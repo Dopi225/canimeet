@@ -80,6 +80,17 @@ class NotificationController {
             "UPDATE notifications SET is_read = 1 WHERE id = ?",
             [$notificationId]
         );
+        
+        // Émettre un événement en temps réel
+        $realtimeService = RealtimeService::getInstance();
+        $realtimeService->emit(
+            $userId,
+            'notification_updated',
+            [
+                'notification_id' => $notificationId,
+                'is_read' => true
+            ]
+        );
 
         Response::success(null, 'Notification marquée comme lue');
     }

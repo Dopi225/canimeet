@@ -99,6 +99,18 @@ class BlockController {
             ], $userId);
 
             $this->db->getConnection()->commit();
+            
+            // Émettre un événement en temps réel pour les deux utilisateurs
+            $realtimeService = RealtimeService::getInstance();
+            $realtimeService->emitToUsers(
+                [$userId, $blockedUserId],
+                'user_blocked',
+                [
+                    'block_id' => $blockId,
+                    'blocker_user_id' => $userId,
+                    'blocked_user_id' => $blockedUserId
+                ]
+            );
 
             Logger::info("User blocked", [
                 'block_id' => $blockId,
@@ -166,6 +178,17 @@ class BlockController {
             ], $userId);
 
             $this->db->getConnection()->commit();
+            
+            // Émettre un événement en temps réel pour les deux utilisateurs
+            $realtimeService = RealtimeService::getInstance();
+            $realtimeService->emitToUsers(
+                [$userId, $blockedUserId],
+                'user_unblocked',
+                [
+                    'blocker_user_id' => $userId,
+                    'blocked_user_id' => $blockedUserId
+                ]
+            );
 
             Logger::info("User unblocked", [
                 'blocker_user_id' => $userId,

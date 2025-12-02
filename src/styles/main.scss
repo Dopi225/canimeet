@@ -16,6 +16,12 @@ body {
   background-color: $bg-secondary;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  
+  // Safe area pour PWA (notch, barre d'état, etc.)
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 // Typographies CaniMeet
@@ -28,6 +34,11 @@ h1, h2, h3, h4, h5, h6,
 
 #root {
   min-height: 100vh;
+  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 a {
@@ -51,12 +62,34 @@ button {
 input, textarea, select {
   font-family: inherit;
   outline: none;
+  font-size: 16px; // Empêcher le zoom automatique sur iOS
+}
+
+// Empêcher le zoom sur les inputs sur mobile
+@media screen and (max-width: 768px) {
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="number"],
+  input[type="search"],
+  input[type="tel"],
+  input[type="url"],
+  textarea,
+  select {
+    font-size: 16px !important; // Empêcher le zoom automatique sur iOS
+  }
 }
 
 .container {
   max-width: 1200px;
   margin: 0 auto;
   padding: 0 $spacing-md;
+
+  // Tablette (768px - 1024px)
+  @media (min-width: 768px) and (max-width: 1024px) {
+    max-width: 900px;
+    padding: 0 $spacing-lg;
+  }
 
   @media (min-width: $breakpoint-md) {
     padding: 0 $spacing-lg;
@@ -74,6 +107,13 @@ input, textarea, select {
   transition: all 0.2s;
   cursor: pointer;
   border: none;
+
+  // CTA agrandis pour tablette
+  @media (min-width: 768px) and (max-width: 1024px) {
+    padding: $spacing-md $spacing-xl;
+    font-size: $font-size-lg;
+    min-height: 48px; // Taille tactile optimale
+  }
 
   &:disabled {
     opacity: 0.5;

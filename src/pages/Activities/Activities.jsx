@@ -1,12 +1,42 @@
-import { useState } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { activityApi, petApi, locationApi } from '@/services/api'
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
 import { defaultMapOptions, tileLayerOptions, osmTileUrl, createCaniMeetIcon, createUserIcon } from '@/lib/leafletConfig'
 import { useAuthStore } from '@/store/authStore'
 import toast from 'react-hot-toast'
 import './Activities.scss'
+
+// Composant pour ajuster automatiquement les bounds de la carte
+function MapBounds({ activities, userLocation }) {
+  const map = useMap()
+  
+  useEffect(() => {
+    if (activities.length === 0) return
+    
+    const bounds = []
+    
+    // Ajouter la position de l'utilisateur si disponible
+    if (userLocation?.latitude && userLocation?.longitude) {
+      bounds.push([userLocation.latitude, userLocation.longitude])
+    }
+    
+    // Ajouter toutes les positions des activités
+    activities.forEach(activity => {
+      if (activity.location_latitude && activity.location_longitude) {
+        bounds.push([activity.location_latitude, activity.location_longitude])
+      }
+    })
+    
+    if (bounds.length > 0) {
+      // Ajuster la vue pour inclure tous les points avec un padding
+      map.fitBounds(bounds, { padding: [50, 50], maxZoom: 13 })
+    }
+  }, [map, activities, userLocation])
+  
+  return null
+}
 
 export default function Activities() {
   const { user } = useAuthStore()
@@ -16,12 +46,14 @@ export default function Activities() {
   const [selectedPetId, setSelectedPetId] = useState(null)
   const [viewMode, setViewMode] = useState('list') // list | map
   const [radiusKm, setRadiusKm] = useState(50)
+  const [cityFilter, setCityFilter] = useState(null)
 
   const { data, isLoading } = useQuery({
-    queryKey: ['activities', filter],
+    queryKey: ['activities', filter, cityFilter],
     queryFn: () => activityApi.getAll({ 
       type: filter !== 'all' ? filter : undefined,
-      upcoming: 'true'
+      upcoming: 'true',
+      city: cityFilter || undefined
     }),
   })
 
@@ -123,12 +155,29 @@ export default function Activities() {
     return { ...activity, distance_km }
   })
 
-  const filteredActivities =
-    userLocation && viewMode === 'map'
-      ? activitiesWithDistance.filter(
-          (a) => a.distance_km === null || a.distance_km <= radiusKm
-        )
-      : activitiesWithDistance
+  // Filtrer les activités selon les critères
+  const filteredActivities = useMemo(() => {
+    let filtered = activitiesWithDistance
+    
+    // Filtrer par distance si l'adresse est validée ET qu'on est en mode carte
+    if (userLocation && userLocation.address_validated && viewMode === 'map') {
+      filtered = filtered.filter(
+        (a) => a.distance_km === null || a.distance_km <= radiusKm
+      )
+    }
+    
+    // Filtrer par ville si un filtre de ville est défini
+    if (cityFilter && cityFilter.trim()) {
+      const cityLower = cityFilter.toLowerCase().trim()
+      filtered = filtered.filter((a) => {
+        // Vérifier si l'activité a une ville dans location_name ou si l'organisateur est dans cette ville
+        const locationName = a.location_name?.toLowerCase() || ''
+        return locationName.includes(cityLower)
+      })
+    }
+    
+    return filtered
+  }, [activitiesWithDistance, userLocation, viewMode, radiusKm, cityFilter])
 
   const getActivityTypeLabel = (type) => {
     const labels = {
@@ -194,19 +243,64 @@ export default function Activities() {
         </div>
 
 
-        {viewMode === 'map' && userLocation && (
-          <div className="proximity-filter">
-            <label>
-              Rayon de recherche : {radiusKm} km
-              <input
-                type="range"
-                min="5"
-                max="200"
-                step="5"
-                value={radiusKm}
-                onChange={(e) => setRadiusKm(Number(e.target.value))}
-              />
-            </label>
+        {viewMode === 'map' && (
+          <div className="map-filters">
+            {userLocation && userLocation.address_validated && (
+              <div className="proximity-filter">
+                <label>
+                  Rayon de recherche : {radiusKm} km
+                  <input
+                    type="range"
+                    min="5"
+                    max="200"
+                    step="5"
+                    value={radiusKm}
+                    onChange={(e) => setRadiusKm(Number(e.target.value))}
+                  />
+                </label>
+              </div>
+            )}
+            <div className="city-filter-section">
+              <label className="city-filter-label">Filtrer par ville (optionnel)</label>
+              <div className="city-filter-input-group">
+                <input
+                  type="text"
+                  className="city-filter-input"
+                  value={cityFilter || ''}
+                  onChange={(e) => {
+                    const value = e.target.value.trim() || null
+                    setCityFilter(value)
+                  }}
+                  placeholder={userLocation?.city || "Entrez une ville"}
+                />
+                {cityFilter && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm city-filter-clear"
+                    onClick={() => setCityFilter(null)}
+                    title="Effacer le filtre"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+              <p className="city-filter-hint">
+                Laissez vide pour voir toutes les activités, ou entrez une ville pour filtrer
+              </p>
+            </div>
+          </div>
+        )}
+
+        {viewMode === 'map' && userLocation && !userLocation.address_validated && (
+          <div className="address-validation-warning">
+            <div className="warning-icon">📍</div>
+            <div className="warning-content">
+              <h3>Validez votre adresse pour voir les activités proches</h3>
+              <p>Pour afficher les activités filtrées par proximité, veuillez valider votre adresse de localisation.</p>
+              <Link to="/location" className="btn btn-primary">
+                Valider mon adresse
+              </Link>
+            </div>
           </div>
         )}
 
@@ -216,9 +310,11 @@ export default function Activities() {
               center={
                 userLocation
                   ? [userLocation.latitude, userLocation.longitude]
+                  : filteredActivities.length > 0 && filteredActivities[0].location_latitude
+                  ? [filteredActivities[0].location_latitude, filteredActivities[0].location_longitude]
                   : [48.8566, 2.3522]
               }
-              zoom={userLocation ? 11 : 5}
+              zoom={userLocation ? 11 : filteredActivities.length > 0 ? 10 : 5}
               style={{ height: '400px', width: '100%', borderRadius: '12px' }}
               {...defaultMapOptions}
             >
@@ -226,12 +322,21 @@ export default function Activities() {
                 url={osmTileUrl}
                 {...tileLayerOptions}
               />
+              <MapBounds activities={filteredActivities.filter(a => a.location_latitude && a.location_longitude)} userLocation={userLocation} />
               {userLocation && (
                 <Marker
                   position={[userLocation.latitude, userLocation.longitude]}
                   icon={createUserIcon()}
                 >
-                  <Popup>Vous êtes ici</Popup>
+                  <Popup>
+                    <strong>Vous êtes ici</strong>
+                    {userLocation.city && (
+                      <>
+                        <br />
+                        {userLocation.city}
+                      </>
+                    )}
+                  </Popup>
                 </Marker>
               )}
               {filteredActivities
@@ -270,6 +375,11 @@ export default function Activities() {
                 Activez votre localisation pour voir les activités près de chez vous.
               </div>
             )}
+            {userLocation && !userLocation.address_validated && (
+              <div className="map-hint">
+                Validez votre adresse pour filtrer les activités par proximité.
+              </div>
+            )}
           </div>
         )}
 
@@ -291,6 +401,15 @@ export default function Activities() {
             <p>Les activités sont basées sur la proximité. Enregistrez votre localisation pour voir celles proches de vous.</p>
             <Link to="/location" className="btn btn-primary">
               Configurer ma localisation
+            </Link>
+          </div>
+        ) : !userLocation.address_validated ? (
+          <div className="empty-state">
+            <div className="empty-icon">📍</div>
+            <h2>Validez votre adresse</h2>
+            <p>Pour voir les activités filtrées par proximité, veuillez valider votre adresse de localisation.</p>
+            <Link to="/location" className="btn btn-primary">
+              Valider mon adresse
             </Link>
           </div>
         ) : filteredActivities.length === 0 ? (

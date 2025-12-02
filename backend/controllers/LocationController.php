@@ -31,7 +31,9 @@ class LocationController {
             'latitude' => 'required|numeric',
             'longitude' => 'required|numeric',
             'city' => 'max:100',
-            'country' => 'max:100'
+            'country' => 'max:100',
+            'address' => 'max:500',
+            'address_validated' => 'boolean'
         ])) {
             Response::error('Validation failed', 400, $validator->getErrors());
         }
@@ -50,13 +52,15 @@ class LocationController {
         // Détection automatique de la ville si non fournie
         $city = !empty($data['city']) ? trim($data['city']) : null;
         $country = !empty($data['country']) ? trim($data['country']) : null;
+        $address = !empty($data['address']) ? trim($data['address']) : null;
+        $addressValidated = isset($data['address_validated']) ? (int)(bool)$data['address_validated'] : 0;
         
         if (!$city && $latitude && $longitude) {
             // Utiliser l'API de géolocalisation inverse (Nominatim - OpenStreetMap)
             $city = $this->reverseGeocode($latitude, $longitude);
         }
 
-        $location = $this->db->fetchOne("SELECT id, user_id, latitude, longitude, city, country, last_updated FROM locations WHERE user_id = ?", [$userId]);
+        $location = $this->db->fetchOne("SELECT id, user_id, latitude, longitude, city, country, address, address_validated, last_updated FROM locations WHERE user_id = ?", [$userId]);
 
         // Chiffrer les coordonnées GPS sensibles
         $encryptedLatitude = SecurityService::encrypt((string)$latitude);
@@ -69,31 +73,35 @@ class LocationController {
         
         if ($location) {
             $this->db->query(
-                "UPDATE locations SET latitude = ?, longitude = ?, city = ?, country = ?, last_updated = NOW() 
+                "UPDATE locations SET latitude = ?, longitude = ?, city = ?, country = ?, address = ?, address_validated = ?, last_updated = NOW() 
                  WHERE user_id = ?",
                 [
                     $encryptedLatitude,
                     $encryptedLongitude,
                     $city,
                     $country,
+                    $address,
+                    $addressValidated,
                     $userId
                 ]
             );
         } else {
             $this->db->query(
-                "INSERT INTO locations (user_id, latitude, longitude, city, country) 
-                 VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO locations (user_id, latitude, longitude, city, country, address, address_validated) 
+                 VALUES (?, ?, ?, ?, ?, ?, ?)",
                 [
                     $userId,
                     $encryptedLatitude,
                     $encryptedLongitude,
                     $city,
-                    $country
+                    $country,
+                    $address,
+                    $addressValidated
                 ]
             );
         }
 
-        $location = $this->db->fetchOne("SELECT id, user_id, latitude, longitude, city, country, last_updated FROM locations WHERE user_id = ?", [$userId]);
+        $location = $this->db->fetchOne("SELECT id, user_id, latitude, longitude, city, country, address, address_validated, last_updated FROM locations WHERE user_id = ?", [$userId]);
         
         // Déchiffrer pour la réponse
         if ($location) {
@@ -112,7 +120,7 @@ class LocationController {
             Response::error('Unauthorized', 401);
         }
 
-        $location = $this->db->fetchOne("SELECT id, user_id, latitude, longitude, city, country, last_updated FROM locations WHERE user_id = ?", [$userId]);
+        $location = $this->db->fetchOne("SELECT id, user_id, latitude, longitude, city, country, address, address_validated, last_updated FROM locations WHERE user_id = ?", [$userId]);
         
         // Déchiffrer les coordonnées GPS
         if ($location) {
@@ -120,6 +128,8 @@ class LocationController {
             $decryptedLng = SecurityService::decrypt($location['longitude']);
             if ($decryptedLat !== false) $location['latitude'] = (float)$decryptedLat;
             if ($decryptedLng !== false) $location['longitude'] = (float)$decryptedLng;
+            // Convertir address_validated en booléen pour le frontend
+            $location['address_validated'] = (bool)($location['address_validated'] ?? 0);
         }
         
         Response::success($location);

@@ -505,6 +505,30 @@ class ChatController {
                     $message['decryption_error'] = true;
                 }
             }
+            
+            // Émettre un événement en temps réel pour le destinataire
+            $conversation = $this->db->fetchOne(
+                "SELECT m.user1_id, m.user2_id FROM conversations c
+                 JOIN matches m ON c.match_id = m.id
+                 WHERE c.id = ?",
+                [$conversationId]
+            );
+            
+            if ($conversation) {
+                $recipientId = $conversation['user1_id'] == $userId 
+                    ? $conversation['user2_id'] 
+                    : $conversation['user1_id'];
+                
+                $realtimeService = RealtimeService::getInstance();
+                $realtimeService->emit(
+                    $recipientId,
+                    'message_sent',
+                    [
+                        'conversation_id' => $conversationId,
+                        'message' => $message
+                    ]
+                );
+            }
         } else {
             // Message d'activité : pas de chiffrement pour l'instant
             $this->db->query(
@@ -580,6 +604,17 @@ class ChatController {
             }
             
             $this->db->getConnection()->commit();
+            
+            // Émettre un événement en temps réel pour les deux utilisateurs
+            $realtimeService = RealtimeService::getInstance();
+            $realtimeService->emitToUsers(
+                [$userId, $conversation['user1_id'] === $userId ? $conversation['user2_id'] : $conversation['user1_id']],
+                'conversation_deleted',
+                [
+                    'conversation_id' => $conversationId,
+                    'match_id' => $matchId
+                ]
+            );
             
             Response::success(null, 'Conversation et match supprimés');
         } catch (Exception $e) {

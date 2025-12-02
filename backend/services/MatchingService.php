@@ -230,8 +230,14 @@ class MatchingService {
             }
         }
 
+        // Bonus de qualité : Si le score est déjà élevé (>70), ajouter un petit bonus pour la cohérence
+        // Cela permet de mieux différencier les très bons matches
+        if ($score > 70) {
+            $score = min($score + 2, $maxScore); // Bonus de 2 points pour les matches excellents
+        }
+
         // Limiter le score à 100 maximum
-        return min($score, $maxScore);
+        return min((int)round($score), $maxScore);
     }
 
     /**
@@ -684,6 +690,12 @@ class MatchingService {
                 $potentialPet['profile_picture_url'] = null;
             }
             
+            // Ne pas ajouter si le score est trop faible (< 20) sauf si c'est le seul résultat disponible
+            // Cela évite de proposer des matches vraiment incompatibles
+            if ($compatibilityScore < 20 && count($petsWithScores) > 0) {
+                continue; // Ignorer les matches avec score très faible
+            }
+            
             $petsWithScores[] = $potentialPet;
             
             // Limiter le nombre de résultats (après filtres)
@@ -691,6 +703,32 @@ class MatchingService {
                 break;
             }
         }
+        
+        // Supprimer les doublons basés sur l'ID de l'animal (sécurité supplémentaire)
+        $seenIds = [];
+        $petsWithScores = array_filter($petsWithScores, function($pet) use (&$seenIds) {
+            if (in_array($pet['id'], $seenIds)) {
+                return false; // Doublon, on l'exclut
+            }
+            $seenIds[] = $pet['id'];
+            return true;
+        });
+        
+        // Réindexer le tableau après filtrage
+        $petsWithScores = array_values($petsWithScores);
+        
+        // Trier par score de compatibilité décroissant, puis par distance croissante
+        // Cela garantit que les meilleurs matches apparaissent en premier
+        usort($petsWithScores, function($a, $b) {
+            // D'abord par score de compatibilité (décroissant)
+            if ($b['compatibility_score'] !== $a['compatibility_score']) {
+                return $b['compatibility_score'] - $a['compatibility_score'];
+            }
+            // En cas d'égalité de score, trier par distance (croissante)
+            $distA = $a['distance_km'] ?? PHP_INT_MAX;
+            $distB = $b['distance_km'] ?? PHP_INT_MAX;
+            return $distA <=> $distB;
+        });
 
         // Trier par score de compatibilité décroissant (meilleurs matches en premier)
         usort($petsWithScores, function($a, $b) {

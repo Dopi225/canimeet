@@ -36,9 +36,17 @@ class JWT {
     }
 
     /**
-     * Décode et vérifie un JWT
+     * Décode et vérifie un JWT (méthode statique pour compatibilité)
      */
-    public function decode($token) {
+    public static function decode($token) {
+        $instance = new self();
+        return $instance->decodeInstance($token);
+    }
+
+    /**
+     * Décode et vérifie un JWT (méthode d'instance)
+     */
+    public function decodeInstance($token) {
         $parts = explode('.', $token);
         if (count($parts) !== 3) {
             return null;
@@ -95,7 +103,7 @@ class JWT {
      * Révoque un token (ajoute à la blacklist)
      */
     public function revoke($token) {
-        $payload = $this->decode($token);
+        $payload = $this->decodeInstance($token);
         if (!$payload || !isset($payload['jti'])) {
             return false;
         }

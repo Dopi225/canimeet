@@ -40,11 +40,14 @@ require_once __DIR__ . '/../core/FileUpload.php';
 require_once __DIR__ . '/../core/Logger.php';
 require_once __DIR__ . '/../core/PermissionChecker.php';
 require_once __DIR__ . '/../core/Cache.php';
+require_once __DIR__ . '/../core/MemoryCache.php';
 require_once __DIR__ . '/../core/ErrorMonitor.php';
 require_once __DIR__ . '/../core/CircuitBreaker.php';
+require_once __DIR__ . '/../core/AsyncLogger.php';
 
-// Initialiser le logger
+// Initialiser les loggers
 Logger::init();
+AsyncLogger::init();
 
 // Valider l'environnement au démarrage
 require_once __DIR__ . '/../core/EnvironmentValidator.php';

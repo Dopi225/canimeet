@@ -10,12 +10,32 @@
       display: inline-block;
       color: $primary-color;
       font-weight: 500;
+      margin-bottom: 0;
+    }
+
+    .conversation-actions-wrapper {
+      display: flex;
+      flex-wrap: wrap;
+      gap: $spacing-sm;
+      align-items: center;
+      margin-left: auto;
+
+      @media (max-width: 768px) {
+        width: 100%;
+        margin-left: 0;
+        margin-top: $spacing-sm;
+        justify-content: flex-start;
+      }
     }
 
     .conversation-actions {
       display: flex;
       gap: $spacing-sm;
-      margin-left: auto;
+      flex-wrap: wrap;
+    }
+
+    .delete-conversation-btn {
+      white-space: nowrap;
     }
   }
 
@@ -202,7 +222,7 @@
         padding: $spacing-md;
         border: 1px solid $border-color;
         border-radius: $border-radius;
-        font-size: $font-size-base;
+        font-size: 16px; // Empêcher le zoom automatique sur iOS
         max-width: 100%;
         word-wrap: break-word;
         overflow-wrap: break-word;

@@ -16,6 +16,7 @@ export default function PetDetail() {
   const [uploadProgress, setUploadProgress] = useState({})
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef(null)
+  const [lightboxImage, setLightboxImage] = useState(null)
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['pet', id],
@@ -192,7 +193,12 @@ export default function PetDetail() {
               <div className="image-gallery">
                 {pet.images.map((img) => (
                   <div key={img.id} className="image-item">
-                    <img src={getImageUrl(img.image_url)} alt={pet.name} />
+                    <img 
+                      src={getImageUrl(img.image_url)} 
+                      alt={pet.name}
+                      onClick={() => setLightboxImage(getImageUrl(img.image_url))}
+                      style={{ cursor: 'pointer' }}
+                    />
                     {img.is_primary && <span className="primary-badge">Principale</span>}
                     {isOwner && (
                       <button
@@ -445,6 +451,25 @@ export default function PetDetail() {
           </div>
         </div>
       </div>
+
+      {/* Lightbox pour les images */}
+      {lightboxImage && (
+        <div 
+          className="lightbox-overlay"
+          onClick={() => setLightboxImage(null)}
+        >
+          <div className="lightbox-content" onClick={(e) => e.stopPropagation()}>
+            <button 
+              className="lightbox-close"
+              onClick={() => setLightboxImage(null)}
+              aria-label="Fermer"
+            >
+              ×
+            </button>
+            <img src={lightboxImage} alt={pet.name} className="lightbox-image" />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

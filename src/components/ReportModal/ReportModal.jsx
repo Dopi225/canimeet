@@ -22,6 +22,7 @@ export default function ReportModal({
   reportedMessageId,
   reportedActivityId,
   reportedMediaUrl,
+  onReportSuccess,
 }) {
   const [type, setType] = useState('spam');
   const [description, setDescription] = useState('');
@@ -29,12 +30,24 @@ export default function ReportModal({
 
   const reportMutation = useMutation({
     mutationFn: (data) => reportApi.create(data),
-    onSuccess: () => {
+    onSuccess: (response) => {
       toast.success('Signalement envoyé avec succès');
+      const reportData = {
+        type: type,
+        description: description.trim()
+      };
       setDescription('');
       setType('spam');
       onClose();
       queryClient.invalidateQueries({ queryKey: ['reports'] });
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      queryClient.invalidateQueries({ queryKey: ['matches'] });
+      queryClient.invalidateQueries({ queryKey: ['blocks'] });
+      queryClient.refetchQueries({ queryKey: ['conversations'] });
+      // Appeler le callback si fourni avec les données du signalement
+      if (onReportSuccess) {
+        onReportSuccess(reportData);
+      }
     },
     onError: (error) => {
       toast.error(error.response?.data?.error || 'Erreur lors du signalement');

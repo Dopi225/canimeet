@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import { initCsrf } from './lib/csrf.js'
+import { setupOfflineSync } from './lib/offlineQueue.js'
 import 'leaflet/dist/leaflet.css'
 import './styles/leaflet-overrides.scss'
 import './index.css'
@@ -11,6 +12,9 @@ import App from './App.jsx'
 
 // Initialiser le CSRF au démarrage
 initCsrf()
+
+// Initialiser la synchronisation offline
+setupOfflineSync()
 
 // Enregistrer le Service Worker pour la PWA
 if ('serviceWorker' in navigator) {

@@ -109,8 +109,8 @@ Options -Indexes
     # Politique de référent
     Header set Referrer-Policy "strict-origin-when-cross-origin"
     
-    # Permissions Policy
-    Header set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+    # Permissions Policy - Autoriser la géolocalisation pour l'application
+    Header set Permissions-Policy "geolocation=(self), microphone=(), camera=()"
     
     # Cache control pour les assets statiques
     <FilesMatch "\.(jpg|jpeg|png|gif|ico|svg|webp|css|js|woff|woff2|ttf|eot)$">

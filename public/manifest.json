@@ -3,10 +3,11 @@
   "short_name": "CaniMeet",
   "description": "L'application ludique et fun pour rencontrer d'autres propriétaires d'animaux. Saillies, promenades, rencontres sociales et chat.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#E0F7FA",
   "theme_color": "#FFD700",
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "icons": [
     {
       "src": "/icon-192.png",

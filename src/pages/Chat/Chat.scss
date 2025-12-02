@@ -9,89 +9,285 @@
     display: flex;
     flex-direction: column;
     gap: $spacing-md;
+
+    // Tablette: grille 2 colonnes
+    @media (min-width: 768px) and (max-width: 1024px) {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: $spacing-lg;
+    }
   }
 
-  .conversation-item {
-    display: flex;
-    align-items: center;
-    gap: $spacing-lg;
-    padding: $spacing-lg;
-    background-color: $bg-primary;
-    border-radius: $border-radius-lg;
-    box-shadow: $shadow;
-    text-decoration: none;
-    color: inherit;
-    transition: transform 0.2s, box-shadow 0.2s;
+  .conversation-item-wrapper {
     position: relative;
+    overflow: hidden;
+    border-radius: $border-radius-lg;
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    touch-action: pan-y;
 
-    &:hover {
-      transform: translateY(-2px);
-      box-shadow: $shadow-md;
-    }
+    .conversation-item {
+      display: flex;
+      align-items: center;
+      gap: $spacing-lg;
+      padding: $spacing-lg;
+      background-color: $bg-primary;
+      border-radius: $border-radius-lg;
+      box-shadow: $shadow;
+      text-decoration: none;
+      color: inherit;
+      transition: transform 0.2s, box-shadow 0.2s;
+      position: relative;
+      z-index: 2;
 
-    .conversation-avatar {
-      width: 60px;
-      height: 60px;
-      border-radius: 50%;
-      overflow: hidden;
-      flex-shrink: 0;
+      &:hover {
+        transform: translateY(-2px);
+        box-shadow: $shadow-md;
+      }
 
-      img, .avatar-placeholder {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        background-color: $bg-secondary;
+      .conversation-avatar {
+        width: 60px;
+        height: 60px;
+        border-radius: 50%;
+        overflow: hidden;
+        flex-shrink: 0;
+
+        img, .avatar-placeholder {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          background-color: $bg-secondary;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 1.5rem;
+        }
+      }
+
+      .conversation-content {
+        flex: 1;
+        min-width: 0;
+
+        .conversation-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: $spacing-xs;
+
+          h3 {
+            font-size: $font-size-lg;
+            color: $text-primary;
+          }
+
+          .conversation-time {
+            font-size: $font-size-xs;
+            color: $text-light;
+          }
+        }
+
+        .conversation-preview {
+          color: $text-secondary;
+          font-size: $font-size-sm;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+      }
+
+      .conversation-actions-buttons {
+        position: absolute;
+        top: 50%;
+        right: $spacing-md;
+        transform: translateY(-50%);
+        display: flex;
+        align-items: center;
+        gap: $spacing-xs;
+        z-index: 10; // Au-dessus des zones d'action
+        flex-shrink: 0;
+        background-color: rgba(255, 255, 255, 0.9);
+        padding: $spacing-xs;
+        border-radius: $border-radius;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        backdrop-filter: blur(4px);
+
+        // Mobile: réduire l'espacement
+        @media (max-width: 768px) {
+          gap: 4px;
+          right: $spacing-sm;
+          padding: 2px;
+        }
+      }
+
+      .report-btn-visible,
+      .block-btn-visible,
+      .delete-btn-visible {
+        border: none;
+        border-radius: 50%;
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        min-height: 44px;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 1.5rem;
-      }
-    }
+        font-size: $font-size-xl;
+        cursor: pointer;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+        flex-shrink: 0;
+        position: relative;
+        z-index: 11;
 
-    .conversation-content {
-      flex: 1;
-      min-width: 0;
-
-      .conversation-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: $spacing-xs;
-
-        h3 {
+        // Mobile: boutons légèrement plus petits mais toujours tactiles
+        @media (max-width: 768px) {
+          width: 40px;
+          height: 40px;
+          min-width: 40px;
+          min-height: 40px;
           font-size: $font-size-lg;
-          color: $text-primary;
         }
 
-        .conversation-time {
-          font-size: $font-size-xs;
-          color: $text-light;
+        &:hover:not(:disabled) {
+          transform: scale(1.15) translateY(-2px);
+          box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+        }
+
+        &:active:not(:disabled) {
+          transform: scale(1.05) translateY(0);
+        }
+
+        &:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+          transform: none;
         }
       }
 
-      .conversation-preview {
-        color: $text-secondary;
-        font-size: $font-size-sm;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+      .report-btn-visible {
+        background: linear-gradient(135deg, #ff9800, #f57c00);
+        color: white;
+        box-shadow: 0 2px 8px rgba(255, 152, 0, 0.3);
+
+        &:hover:not(:disabled) {
+          box-shadow: 0 4px 12px rgba(255, 152, 0, 0.5);
+          background: linear-gradient(135deg, #f57c00, #e65100);
+        }
+      }
+
+      .block-btn-visible {
+        background: linear-gradient(135deg, #9c27b0, #7b1fa2);
+        color: white;
+        box-shadow: 0 2px 8px rgba(156, 39, 176, 0.3);
+
+        &:hover:not(:disabled) {
+          box-shadow: 0 4px 12px rgba(156, 39, 176, 0.5);
+          background: linear-gradient(135deg, #7b1fa2, #6a1b9a);
+        }
+      }
+
+      .delete-btn-visible {
+        background: linear-gradient(135deg, #dc3545, #c82333);
+        color: white;
+        box-shadow: 0 2px 8px rgba(220, 53, 69, 0.3);
+
+        &:hover:not(:disabled) {
+          box-shadow: 0 4px 12px rgba(220, 53, 69, 0.5);
+          background: linear-gradient(135deg, #c82333, #bd2130);
+        }
+      }
+
+      .unread-badge {
+        position: absolute;
+        top: $spacing-md;
+        right: calc(44px * 3 + $spacing-xs * 2 + $spacing-md + 8px); // Décaler pour laisser place aux 3 boutons d'action
+        background-color: $primary-color;
+        color: white;
+        border-radius: 50%;
+        width: 24px;
+        height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: $font-size-xs;
+        font-weight: 600;
+        z-index: 12;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+
+        @media (max-width: 768px) {
+          right: calc(40px * 3 + 4px * 2 + $spacing-sm + 8px);
+        }
       }
     }
 
-    .unread-badge {
+    .conversation-action-zone {
       position: absolute;
-      top: $spacing-md;
-      right: $spacing-md;
-      background-color: $primary-color;
-      color: white;
-      border-radius: 50%;
-      width: 24px;
-      height: 24px;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: 140px;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      font-size: $font-size-xs;
-      font-weight: 600;
+      gap: $spacing-xs;
+      color: white;
+      z-index: 1;
+      cursor: pointer;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: inset 2px 0 8px rgba(0, 0, 0, 0.2);
+      opacity: 0.95;
+
+      .action-icon {
+        font-size: $font-size-2xl;
+        transition: transform 0.2s;
+        filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+      }
+
+      .action-text {
+        font-size: $font-size-xs;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+      }
+
+      &:hover,
+      &.active {
+        opacity: 1;
+        .action-icon {
+          transform: scale(1.2);
+          animation: pulse 1.5s infinite;
+        }
+      }
+
+      &.active {
+        box-shadow: inset 2px 0 12px rgba(0, 0, 0, 0.4);
+        transform: scale(1.02);
+      }
+    }
+
+    .conversation-report-action {
+      right: 280px;
+      background: linear-gradient(135deg, #ff9800, #f57c00);
+      border-radius: $border-radius-lg 0 0 $border-radius-lg;
+    }
+
+    .conversation-block-action {
+      right: 140px;
+      background: linear-gradient(135deg, #9c27b0, #7b1fa2);
+    }
+
+    .conversation-delete-action {
+      background: linear-gradient(135deg, #dc3545, #c82333);
+      border-radius: 0 $border-radius-lg $border-radius-lg 0;
+    }
+
+    @keyframes pulse {
+      0%, 100% {
+        transform: scale(1);
+      }
+      50% {
+        transform: scale(1.1);
+      }
     }
   }
 

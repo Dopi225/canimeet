@@ -117,16 +117,21 @@ class Logger {
 
         self::init();
         
-        // Nettoyer le contexte des données personnelles
-        $context = self::sanitizeContext($context);
-
-        $timestamp = date('Y-m-d H:i:s');
-        $logFile = self::$logDir . '/' . date('Y-m-d') . '.log';
-        
-        $contextStr = !empty($context) ? ' ' . json_encode($context) : '';
-        $logMessage = "[$timestamp] [$level] $message$contextStr" . PHP_EOL;
-        
-        file_put_contents($logFile, $logMessage, FILE_APPEND | LOCK_EX);
+        // Utiliser AsyncLogger pour les logs non critiques (non bloquant)
+        // Pour les erreurs critiques, on peut toujours utiliser l'ancien système
+        if (class_exists('AsyncLogger')) {
+            AsyncLogger::log($level, $message, $context);
+        } else {
+            // Fallback vers l'ancien système si AsyncLogger n'est pas disponible
+            $context = self::sanitizeContext($context);
+            $timestamp = date('Y-m-d H:i:s');
+            $logFile = self::$logDir . '/' . date('Y-m-d') . '.log';
+            $contextStr = !empty($context) ? ' ' . json_encode($context) : '';
+            $logMessage = "[$timestamp] [$level] $message$contextStr" . PHP_EOL;
+            
+            // Utiliser @ pour éviter de bloquer si le fichier est verrouillé
+            @file_put_contents($logFile, $logMessage, FILE_APPEND | LOCK_EX);
+        }
     }
 }
 

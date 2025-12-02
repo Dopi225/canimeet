@@ -1,11 +1,12 @@
 .offline-banner {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
+  top: env(safe-area-inset-top);
+  left: env(safe-area-inset-left);
+  right: env(safe-area-inset-right);
   background: linear-gradient(135deg, rgba($warning-color, 0.95), rgba($error-color, 0.95));
   color: white;
   padding: $spacing-sm $spacing-md;
+  padding-top: calc($spacing-sm + env(safe-area-inset-top));
   z-index: 10000;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
   animation: slideDown 0.3s ease-out;
@@ -45,13 +46,18 @@
 .layout {
   display: flex;
   min-height: 100vh;
+  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   background-color: $bg-secondary;
   
-  // Ajuster le padding-top si bannière offline visible
-  padding-top: 0;
+  // Safe area pour PWA
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
   
+  // Ajuster le padding-top si bannière offline visible
   &.has-offline-banner {
-    padding-top: 40px;
+    padding-top: calc(40px + env(safe-area-inset-top));
   }
 }
 
@@ -82,10 +88,19 @@
   flex-direction: column;
   justify-content: space-between;
   padding: $spacing-md 0;
+  padding-top: calc($spacing-md + env(safe-area-inset-top));
+  padding-bottom: calc($spacing-md + env(safe-area-inset-bottom));
   position: sticky;
   top: 0;
   height: 100vh;
+  height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   box-shadow: $shadow-sm;
+
+  // Tablette: sidebar plus large
+  @media (min-width: 768px) and (max-width: 1024px) {
+    width: 120px;
+    padding: $spacing-lg 0;
+  }
 
   &-top,
   &-bottom {
@@ -189,6 +204,10 @@
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+
+  @media (max-width: $breakpoint-md) {
+    padding-top: calc(56px + env(safe-area-inset-top)); // Espace pour topbar fixe
+  }
 }
 
 .topbar {
@@ -196,15 +215,28 @@
   border-bottom: 1px solid $border-color;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
   position: sticky;
-  top: 0;
+  top: env(safe-area-inset-top);
   z-index: 100;
   backdrop-filter: blur(10px);
   background-color: rgba(255, 255, 255, 0.95);
+  padding-top: env(safe-area-inset-top);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+
+  @media (max-width: $breakpoint-md) {
+    position: fixed;
+    top: env(safe-area-inset-top);
+    left: 0;
+    right: 0;
+    width: 100%;
+  }
 
   &-inner {
     max-width: 1200px;
     margin: 0 auto;
     padding: $spacing-sm $spacing-md;
+    padding-left: calc($spacing-md + env(safe-area-inset-left));
+    padding-right: calc($spacing-md + env(safe-area-inset-right));
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -237,14 +269,21 @@
   cursor: pointer;
   padding: $spacing-xs;
   border-radius: 8px;
-  transition: background-color 0.2s;
-  width: 40px;
-  height: 40px;
+  transition: all 0.2s;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 
   &:hover {
     background-color: $bg-secondary;
+  }
+
+  &:active {
+    transform: scale(0.95);
   }
 
   @media (max-width: $breakpoint-lg) {
@@ -422,6 +461,10 @@
   z-index: 1000;
   animation: fadeIn 0.2s ease-out;
   backdrop-filter: blur(4px);
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 @keyframes fadeIn {
@@ -435,15 +478,17 @@
 
 .mobile-menu {
   position: fixed;
-  top: 0;
-  left: 0;
+  top: env(safe-area-inset-top);
+  left: env(safe-area-inset-left);
   width: 280px;
-  max-width: 85vw;
-  height: 100vh;
+  max-width: calc(85vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+  height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   background-color: $bg-primary;
   box-shadow: 2px 0 16px rgba(0, 0, 0, 0.15);
   z-index: 1001;
   display: flex;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
   flex-direction: column;
   animation: slideIn 0.3s ease-out;
   overflow-y: auto;
@@ -463,6 +508,9 @@
   align-items: center;
   justify-content: space-between;
   padding: $spacing-md;
+  padding-top: calc($spacing-md + env(safe-area-inset-top));
+  padding-left: calc($spacing-md + env(safe-area-inset-left));
+  padding-right: calc($spacing-md + env(safe-area-inset-right));
   border-bottom: 1px solid $border-color;
   background: linear-gradient(135deg, $primary-color, lighten($primary-color, 10%));
   color: white;
@@ -580,10 +628,20 @@
 .main {
   flex: 1;
   padding: $spacing-xl $spacing-md;
+  padding-left: calc($spacing-md + env(safe-area-inset-left));
+  padding-right: calc($spacing-md + env(safe-area-inset-right));
+  padding-bottom: calc($spacing-xl + env(safe-area-inset-bottom));
+
+  @media (max-width: $breakpoint-md) {
+    padding-bottom: calc($spacing-xl + 80px + env(safe-area-inset-bottom)); // Espace pour bottom-nav
+  }
 }
 
 .footer {
   padding: $spacing-lg $spacing-md;
+  padding-left: calc($spacing-md + env(safe-area-inset-left));
+  padding-right: calc($spacing-md + env(safe-area-inset-right));
+  padding-bottom: calc($spacing-lg + env(safe-area-inset-bottom));
   background-color: $bg-primary;
   border-top: 1px solid $border-color;
   margin-top: auto;
@@ -646,15 +704,19 @@
   z-index: 1000;
   animation: fadeIn 0.2s ease-out;
   backdrop-filter: blur(4px);
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 .notifications-panel {
   position: fixed;
-  top: 0;
-  right: 0;
+  top: env(safe-area-inset-top);
+  right: env(safe-area-inset-right);
   width: 100%;
   max-width: 400px;
-  height: 100vh;
+  height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   background-color: $bg-primary;
   box-shadow: -2px 0 16px rgba(0, 0, 0, 0.15);
   z-index: 1001;
@@ -662,6 +724,8 @@
   flex-direction: column;
   animation: slideInRight 0.3s ease-out;
   overflow: hidden;
+  padding-top: calc(56px + env(safe-area-inset-top)); // Espace pour topbar
+  padding-bottom: calc(80px + env(safe-area-inset-bottom)); // Espace pour bottom-nav
 }
 
 @keyframes slideInRight {
@@ -980,17 +1044,24 @@
 
   .main {
     padding: $spacing-md $spacing-sm;
+    padding-bottom: calc($spacing-md + 80px + env(safe-area-inset-bottom)); // Espace pour bottom-nav
   }
 
   .topbar {
     &-inner {
       padding: $spacing-sm $spacing-md;
+      padding-left: calc($spacing-md + env(safe-area-inset-left));
+      padding-right: calc($spacing-md + env(safe-area-inset-right));
       min-height: 56px;
     }
   }
 
   .notifications-panel {
     max-width: 100%;
+  }
+
+  .footer {
+    display: none; // Cacher le footer sur tablette, on a la bottom-nav
   }
 }
 
@@ -1009,11 +1080,14 @@
 
   .main {
     padding: $spacing-md $spacing-sm;
+    padding-bottom: calc($spacing-md + 80px + env(safe-area-inset-bottom)); // Espace pour bottom-nav
   }
 
   .topbar {
     &-inner {
       padding: $spacing-sm $spacing-md;
+      padding-left: calc($spacing-md + env(safe-area-inset-left));
+      padding-right: calc($spacing-md + env(safe-area-inset-right));
       min-height: 56px;
     }
   }
@@ -1021,12 +1095,17 @@
   .notifications-panel {
     max-width: 100%;
   }
+
+  .footer {
+    display: none; // Cacher le footer sur mobile, on a la bottom-nav
+  }
 }
 
 @media (max-width: $breakpoint-sm) {
   .topbar {
     &-inner {
       padding: $spacing-xs $spacing-sm;
+      min-height: 56px;
     }
   }
 
@@ -1046,6 +1125,105 @@
   .topbar-messages-indicator {
     width: 40px;
     height: 40px;
+  }
+}
+
+// Barre de navigation en bas pour mobile/PWA
+.bottom-nav {
+  display: none;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background-color: $bg-primary;
+  border-top: 1px solid $border-color;
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.05);
+  z-index: 100;
+  padding: $spacing-xs 0;
+  padding-bottom: calc($spacing-xs + env(safe-area-inset-bottom));
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  backdrop-filter: blur(10px);
+  background-color: rgba(255, 255, 255, 0.95);
+
+  @media (max-width: $breakpoint-md) {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+  }
+}
+
+.bottom-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $spacing-xs;
+  flex: 1;
+  padding: $spacing-sm;
+  color: $text-secondary;
+  text-decoration: none;
+  transition: all 0.2s;
+  position: relative;
+  min-height: 56px;
+  border-radius: $border-radius;
+
+  .bottom-nav-icon {
+    font-size: $font-size-xl;
+    line-height: 1;
+    transition: transform 0.2s;
+  }
+
+  .bottom-nav-label {
+    font-size: $font-size-xs;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .bottom-nav-badge {
+    position: absolute;
+    top: $spacing-xs;
+    right: calc(50% - 20px);
+    background: linear-gradient(135deg, #ef4444, #dc2626);
+    color: white;
+    border-radius: 10px;
+    min-width: 18px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 0 4px;
+    border: 2px solid $bg-primary;
+    box-shadow: 0 2px 4px rgba(239, 68, 68, 0.3);
+    animation: pulse 2s infinite;
+  }
+
+  &:hover {
+    color: $primary-color;
+    background-color: rgba($primary-color, 0.05);
+    
+    .bottom-nav-icon {
+      transform: scale(1.1);
+    }
+  }
+
+  &:active {
+    transform: scale(0.95);
+  }
+
+  &.active {
+    color: $primary-color;
+    background-color: rgba($primary-color, 0.1);
+    
+    .bottom-nav-icon {
+      transform: scale(1.15);
+    }
+    
+    .bottom-nav-label {
+      font-weight: 600;
+    }
   }
 }
 

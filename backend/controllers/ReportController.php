@@ -165,6 +165,18 @@ class ReportController {
                         OR (m.user1_id = ? AND m.user2_id = ?)",
                     [$userId, $reportedUserId, $reportedUserId, $userId]
                 );
+                
+                // Émettre un événement en temps réel pour les deux utilisateurs
+                $realtimeService = RealtimeService::getInstance();
+                $realtimeService->emitToUsers(
+                    [$userId, $reportedUserId],
+                    'report_created',
+                    [
+                        'report_id' => $reportId,
+                        'reporter_user_id' => $userId,
+                        'reported_user_id' => $reportedUserId
+                    ]
+                );
             }
 
             // Enregistrer dans les logs d'audit

@@ -21,6 +21,8 @@ export default function Location() {
   const [isGeocoding, setIsGeocoding] = useState(false)
   const [locationPermission, setLocationPermission] = useState(null)
   const [showMap, setShowMap] = useState(false)
+  const [showAddressModal, setShowAddressModal] = useState(false)
+  const [tempAddress, setTempAddress] = useState('')
 
   const { data: locationData } = useQuery({
     queryKey: ['location'],
@@ -50,7 +52,7 @@ export default function Location() {
               latitude: locationData.data.latitude || null,
               longitude: locationData.data.longitude || null,
               city: locationData.data.city || geocodeResult.city || '',
-              address: geocodeResult.address || '',
+              address: locationData.data.address || geocodeResult.address || '',
             })
           } catch (error) {
             console.error('Erreur lors du géocodage:', error)
@@ -58,7 +60,7 @@ export default function Location() {
               latitude: locationData.data.latitude || null,
               longitude: locationData.data.longitude || null,
               city: locationData.data.city || '',
-              address: '',
+              address: locationData.data.address || '',
             })
           } finally {
             setIsGeocoding(false)
@@ -68,7 +70,7 @@ export default function Location() {
             latitude: locationData.data.latitude || null,
             longitude: locationData.data.longitude || null,
             city: locationData.data.city || '',
-            address: '',
+            address: locationData.data.address || '',
           })
         }
       }
@@ -144,7 +146,35 @@ export default function Location() {
       toast.error('Veuillez récupérer votre position GPS ou renseigner les coordonnées')
       return
     }
-    updateMutation.mutate(location)
+    
+    // Si l'adresse existe, afficher la modal de confirmation
+    if (location.address || location.city) {
+      setTempAddress(location.address || location.city)
+      setShowAddressModal(true)
+    } else {
+      // Si pas d'adresse, enregistrer directement sans validation
+      updateMutation.mutate({
+        ...location,
+        address_validated: false
+      })
+    }
+  }
+
+  const handleConfirmAddress = () => {
+    updateMutation.mutate({
+      ...location,
+      address: tempAddress,
+      address_validated: true
+    })
+    setShowAddressModal(false)
+  }
+
+  const handleSkipAddress = () => {
+    updateMutation.mutate({
+      ...location,
+      address_validated: false
+    })
+    setShowAddressModal(false)
   }
 
   return (
@@ -176,18 +206,17 @@ export default function Location() {
 
               {location.latitude && location.longitude && (
                 <div className="location-info">
-                  {location.address && (
-                    <div className="form-group">
-                      <label>Adresse</label>
-                      <input
-                        type="text"
-                        value={location.address}
-                        readOnly
-                        className="readonly-input"
-                        placeholder="Adresse détectée automatiquement"
-                      />
-                    </div>
-                  )}
+                  <div className="form-group">
+                    <label>Adresse complète</label>
+                    <input
+                      type="text"
+                      value={location.address}
+                      onChange={(e) => setLocation({ ...location, address: e.target.value })}
+                      placeholder="Ex: 123 Rue de la Paix, 75001 Paris"
+                      className="address-input"
+                    />
+                    <small>Vérifiez et modifiez si nécessaire votre adresse complète</small>
+                  </div>
                   
                   <div className="form-group">
                     <label>Ville *</label>
@@ -243,9 +272,12 @@ export default function Location() {
           {locationData?.data && (
             <div className="current-location">
               <h3>Localisation actuelle</h3>
-              {location.address && (
+              {locationData.data.address && (
                 <p>
-                  <strong>Adresse:</strong> {location.address}
+                  <strong>Adresse:</strong> {locationData.data.address}
+                  {locationData.data.address_validated && (
+                    <span className="validation-badge">✓ Validée</span>
+                  )}
                 </p>
               )}
               {locationData.data.city && (
@@ -253,10 +285,66 @@ export default function Location() {
                   <strong>Ville:</strong> {locationData.data.city}
                 </p>
               )}
+              {!locationData.data.address_validated && (
+                <p className="validation-warning">
+                  ⚠️ Votre adresse n'est pas encore validée. Validez-la pour voir les activités filtrées par proximité.
+                </p>
+              )}
             </div>
           )}
         </div>
       </div>
+
+      {/* Modal de confirmation d'adresse */}
+      {showAddressModal && (
+        <div className="address-modal-overlay" onClick={() => setShowAddressModal(false)}>
+          <div className="address-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="address-modal-header">
+              <h3>📍 Confirmez votre adresse</h3>
+              <button 
+                className="address-modal-close"
+                onClick={() => setShowAddressModal(false)}
+                aria-label="Fermer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="address-modal-content">
+              <p className="address-modal-description">
+                Veuillez vérifier et confirmer votre adresse. Cette information sera utilisée pour afficher les activités proches de vous.
+              </p>
+              <div className="form-group">
+                <label>Adresse complète *</label>
+                <input
+                  type="text"
+                  value={tempAddress}
+                  onChange={(e) => setTempAddress(e.target.value)}
+                  placeholder="Ex: 123 Rue de la Paix, 75001 Paris"
+                  className="address-input"
+                  required
+                />
+              </div>
+              <div className="address-modal-actions">
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={handleSkipAddress}
+                >
+                  Passer cette étape
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleConfirmAddress}
+                  disabled={!tempAddress.trim()}
+                >
+                  Confirmer et enregistrer
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

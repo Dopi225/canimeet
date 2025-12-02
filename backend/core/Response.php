@@ -32,7 +32,16 @@ class Response {
             // MAIS exclure les messages texte qui sont déjà sécurisés côté frontend
             $response['data'] = self::sanitizeDataSafely($data);
         }
-        echo json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        
+        $json = json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        
+        // Compression pour les grandes réponses (>1KB)
+        if (strlen($json) > 1024 && extension_loaded('zlib') && !ob_get_level()) {
+            ob_start('ob_gzhandler');
+            header('Content-Encoding: gzip');
+        }
+        
+        echo $json;
         exit;
     }
     

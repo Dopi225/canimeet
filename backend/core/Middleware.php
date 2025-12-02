@@ -30,11 +30,45 @@ class Middleware {
         $requestPath = $_SERVER['REQUEST_URI'] ?? 'unknown';
         $ipAddress = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
         
+        // Récupérer le token depuis l'en-tête Authorization ou depuis la query string (pour SSE)
+        $token = null;
+        
+        // Essayer d'abord depuis l'en-tête Authorization
+        if (!empty($authHeader) && preg_match('/Bearer\s+(.*)$/i', $authHeader, $matches)) {
+            $token = $matches[1];
+        }
+        // Sinon, essayer depuis la query string (pour EventSource/SSE qui ne supporte pas les headers personnalisés)
+        else {
+            // Essayer depuis $_GET d'abord
+            if (isset($_GET['token']) && !empty($_GET['token'])) {
+                $token = $_GET['token'];
+            }
+            // Sinon, extraire directement depuis REQUEST_URI ou QUERY_STRING
+            else {
+                $queryString = $_SERVER['QUERY_STRING'] ?? '';
+                if (empty($queryString) && strpos($requestPath, '?') !== false) {
+                    // Extraire la query string depuis REQUEST_URI si QUERY_STRING n'est pas disponible
+                    $parts = explode('?', $requestPath, 2);
+                    $queryString = $parts[1] ?? '';
+                }
+                
+                if (!empty($queryString)) {
+                    parse_str($queryString, $queryParams);
+                    if (isset($queryParams['token']) && !empty($queryParams['token'])) {
+                        $token = $queryParams['token'];
+                    }
+                }
+            }
+        }
+        
         // Vérifier si le token est présent
-        if (empty($authHeader) || !preg_match('/Bearer\s+(.*)$/i', $authHeader, $matches)) {
+        if (empty($token)) {
             Logger::warning('Middleware::auth - No token provided', [
                 'path' => $requestPath,
-                'ip' => $ipAddress
+                'ip' => $ipAddress,
+                'has_auth_header' => !empty($authHeader),
+                'has_get_token' => isset($_GET['token']),
+                'query_string' => $_SERVER['QUERY_STRING'] ?? 'none'
             ]);
             http_response_code(401);
             header('Content-Type: application/json');
@@ -45,9 +79,6 @@ class Middleware {
             ]);
             exit;
         }
-
-        $token = $matches[1];
-        $jwt = new JWT();
         
         // Vérifier d'abord si le token est expiré (sans vérifier la signature)
         // Cela permet de distinguer EXPIRED_TOKEN de INVALID_TOKEN
@@ -82,7 +113,23 @@ class Middleware {
         }
         
         // Décoder et vérifier la validité complète du token (signature, etc.)
-        $payload = $jwt->decode($token);
+        try {
+            $payload = JWT::decode($token);
+        } catch (Exception $e) {
+            Logger::warning('Middleware::auth - Token decode failed', [
+                'path' => $requestPath,
+                'ip' => $ipAddress,
+                'error' => $e->getMessage()
+            ]);
+            http_response_code(401);
+            header('Content-Type: application/json');
+            echo json_encode([
+                'success' => false,
+                'error' => 'Token invalide',
+                'error_code' => 'INVALID_TOKEN'
+            ]);
+            exit;
+        }
 
         // Vérifier la validité complète du token
         if (!$payload || !isset($payload['user_id'])) {
@@ -456,8 +503,8 @@ class Middleware {
         // Referrer-Policy
         header('Referrer-Policy: strict-origin-when-cross-origin');
         
-        // Permissions-Policy
-        header('Permissions-Policy: geolocation=(), microphone=(), camera=()');
+        // Permissions-Policy - Autoriser la géolocalisation pour l'application
+        header('Permissions-Policy: geolocation=(self), microphone=(), camera=()');
         
         return true;
     }

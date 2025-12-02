@@ -11,7 +11,10 @@ export default function LazyImage({
   className = '', 
   placeholder = '🐾',
   onLoad,
-  onError 
+  onError,
+  width,
+  height,
+  aspectRatio
 }) {
   const [isLoaded, setIsLoaded] = useState(false)
   const [hasError, setHasError] = useState(false)
@@ -64,16 +67,29 @@ export default function LazyImage({
     )
   }
 
+  // Calculer le style pour prévenir le layout shift
+  const containerStyle = {}
+  if (width) containerStyle.width = width
+  if (height) containerStyle.height = height
+  if (aspectRatio) containerStyle.aspectRatio = aspectRatio
+  if (!aspectRatio && width && height) {
+    containerStyle.aspectRatio = `${width} / ${height}`
+  }
+
   return (
-    <div className={`lazy-image-container ${className}`} ref={imgRef}>
+    <div 
+      className={`lazy-image-container ${className}`} 
+      ref={imgRef}
+      style={containerStyle}
+    >
       {!isLoaded && !hasError && (
-        <div className="lazy-image-placeholder">
+        <div className="lazy-image-placeholder" style={containerStyle}>
           <span>{placeholder}</span>
           <div className="lazy-image-skeleton" />
         </div>
       )}
       {hasError && (
-        <div className="lazy-image-placeholder">
+        <div className="lazy-image-placeholder" style={containerStyle}>
           <span>{placeholder}</span>
         </div>
       )}
@@ -86,6 +102,9 @@ export default function LazyImage({
           onError={handleError}
           loading="lazy"
           decoding="async"
+          width={width}
+          height={height}
+          style={{ aspectRatio: aspectRatio || (width && height ? `${width} / ${height}` : undefined) }}
         />
       )}
     </div>

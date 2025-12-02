@@ -46,6 +46,23 @@ const obfuscateUrl = (url) => {
 // Intercepteur pour ajouter le token, CSRF, captcha et masquer les requêtes sensibles
 api.interceptors.request.use(
   async (config) => {
+    // Vérifier si on est hors ligne pour les requêtes modifiantes
+    if (!navigator.onLine && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(config.method?.toUpperCase())) {
+      // Mettre en queue offline
+      const { queueOfflineAction } = await import('./offlineQueue.js')
+      queueOfflineAction({
+        type: 'API_REQUEST',
+        url: config.url,
+        method: config.method,
+        data: config.data
+      })
+      
+      // Retourner une promesse rejetée avec un code spécial
+      return Promise.reject({
+        isOffline: true,
+        message: 'Hors ligne. L\'action sera synchronisée automatiquement.'
+      })
+    }
     // Si le header Authorization est déjà défini (par exemple après un refresh), l'utiliser
     if (config.headers.Authorization && config.headers.Authorization.startsWith('Bearer ')) {
       // Le token est déjà défini, ne pas le remplacer
@@ -182,6 +199,11 @@ api.interceptors.response.use(
   (response) => {
     // Réinitialiser le compteur d'échecs en cas de succès
     consecutive401Errors = 0;
+    
+    // Si réponse depuis le cache, indiquer dans les headers
+    if (response.headers.get('X-Served-From-Cache') === 'true') {
+      console.log('[API] Réponse servie depuis le cache')
+    }
     
     // Gérer les headers de rate limiting
     const rateLimitRemaining = response.headers['x-ratelimit-remaining']

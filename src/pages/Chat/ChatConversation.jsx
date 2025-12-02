@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { chatApi, blockApi, reportApi } from '@/services/api'
+import { chatApi, blockApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { getImageUrl } from '@/lib/imageUtils'
 import { moderationReminders } from '@/services/moderationReminders'
@@ -25,7 +25,11 @@ export default function ChatConversation() {
   const conversationType = searchParams.get('type') || 'match'
 
   const isActive = !document.hidden
-  const messagesInterval = useAdaptivePolling(isActive, 5000) // Base: 5s, ralentit si inactif
+  // Désactiver le polling si SSE est connecté
+  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
+  // Toujours appeler le hook (règle des hooks React)
+  const adaptiveInterval = useAdaptivePolling(isActive, 5000)
+  const messagesInterval = !isRealtimeConnected ? adaptiveInterval : false
 
   const { data, isLoading } = useQuery({
     queryKey: ['messages', id, conversationType],
@@ -37,7 +41,35 @@ export default function ChatConversation() {
   })
 
   const sendMutation = useMutation({
-    mutationFn: (data) => chatApi.sendMessage(Number(id), data, conversationType),
+    mutationFn: async (data) => {
+      try {
+        return await chatApi.sendMessage(Number(id), data, conversationType)
+      } catch (error) {
+        // Si erreur offline, mettre en queue
+        if (error.isOffline || !navigator.onLine) {
+          const { queueOfflineAction } = await import('@/lib/offlineQueue')
+          queueOfflineAction({
+            type: 'SEND_MESSAGE',
+            conversationId: Number(id),
+            conversationType,
+            data
+          })
+          // Retourner une réponse simulée pour l'UI optimiste
+          return {
+            success: true,
+            data: {
+              id: Date.now(),
+              conversation_id: Number(id),
+              sender_user_id: user?.id,
+              message_text: data.message_text,
+              created_at: new Date().toISOString(),
+              is_queued: true
+            }
+          }
+        }
+        throw error
+      }
+    },
     onSuccess: (response) => {
       setMessage('')
       
@@ -77,7 +109,14 @@ export default function ChatConversation() {
       queryClient.refetchQueries({ queryKey: ['conversations'] })
     },
     onError: (error) => {
-      toast.error(error.response?.data?.error || 'Erreur lors de l\'envoi')
+      if (error.isOffline) {
+        toast.success('Message mis en queue. Il sera envoyé dès que la connexion reviendra.', {
+          icon: '📤',
+          duration: 3000
+        })
+      } else {
+        toast.error(error.response?.data?.error || 'Erreur lors de l\'envoi')
+      }
     },
   })
 
@@ -180,12 +219,39 @@ export default function ChatConversation() {
 
   const deleteConversationMutation = useMutation({
     mutationFn: () => chatApi.deleteConversation(Number(id)),
+    onMutate: async () => {
+      // Annuler les requêtes en cours pour éviter les conflits
+      await queryClient.cancelQueries({ queryKey: ['conversations'] })
+      await queryClient.cancelQueries({ queryKey: ['messages', id] })
+      
+      // Snapshot de la valeur précédente
+      const previousConversations = queryClient.getQueryData(['conversations'])
+      
+      // Mise à jour optimiste : supprimer la conversation du cache
+      queryClient.setQueryData(['conversations'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: oldData.data.filter(c => c.id !== Number(id))
+        }
+      })
+      
+      // Supprimer aussi les messages de cette conversation
+      queryClient.removeQueries({ queryKey: ['messages', id] })
+      
+      return { previousConversations }
+    },
     onSuccess: () => {
       toast.success('Conversation supprimée')
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.invalidateQueries({ queryKey: ['matches'] })
       navigate('/chat')
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // Restaurer la valeur précédente en cas d'erreur
+      if (context?.previousConversations) {
+        queryClient.setQueryData(['conversations'], context.previousConversations)
+      }
       toast.error(error.response?.data?.error || 'Erreur lors de la suppression')
     },
   })
@@ -201,36 +267,40 @@ export default function ChatConversation() {
       <div className="container">
         <div className="chat-header-actions">
           <Link to="/chat" className="back-link">← Retour aux conversations</Link>
-          {conversationType === 'match' && otherUserId && otherPetId && (
-            <div className="conversation-actions">
-              <BlockButton 
-                userId={otherUserId} 
-                isBlocked={isBlocked}
-                onBlockChange={(blocked) => {
-                  setIsBlocked(blocked)
-                  if (blocked) {
-                    toast.success('Utilisateur bloqué. La conversation sera supprimée.')
-                    setTimeout(() => navigate('/chat'), 1000)
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                onClick={() => setShowReportModal(true)}
-              >
-                🚨 Signaler
-              </button>
-            </div>
-          )}
-          <button
-            type="button"
-            className="btn btn-ghost delete-conversation-btn"
-            onClick={handleDeleteConversation}
-            disabled={deleteConversationMutation.isPending}
-          >
-            {deleteConversationMutation.isPending ? 'Suppression...' : 'Supprimer la conversation'}
-          </button>
+          <div className="conversation-actions-wrapper">
+            {conversationType === 'match' && otherUserId && otherPetId && (
+              <div className="conversation-actions">
+                <BlockButton 
+                  userId={otherUserId} 
+                  isBlocked={isBlocked}
+                  onBlockChange={(blocked) => {
+                    setIsBlocked(blocked)
+                    if (blocked) {
+                      toast.success('Utilisateur bloqué. La conversation sera supprimée.')
+                      setTimeout(() => navigate('/chat'), 1000)
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setShowReportModal(true)}
+                  aria-label="Signaler cette conversation"
+                >
+                  🚨 Signaler
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm delete-conversation-btn"
+              onClick={handleDeleteConversation}
+              disabled={deleteConversationMutation.isPending}
+              aria-label="Supprimer cette conversation"
+            >
+              {deleteConversationMutation.isPending ? 'Suppression...' : '🗑️ Supprimer'}
+            </button>
+          </div>
         </div>
 
         <LegalDisclaimer type="chat" />

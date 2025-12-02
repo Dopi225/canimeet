@@ -5,6 +5,7 @@ import { useAuthStore } from '@/store/authStore'
 import { chatApi, notificationApi } from '@/services/api'
 import { getImageUrl } from '@/lib/imageUtils'
 import { useAdaptivePolling } from '@/hooks/useAdaptivePolling'
+import { useRealtime } from '@/hooks/useRealtime'
 import FeedbackModal from '@/components/FeedbackModal/FeedbackModal'
 import NotificationItem from '@/components/NotificationItem/NotificationItem'
 import './Layout.scss'
@@ -27,6 +28,9 @@ export default function Layout() {
   
   // Désactiver les requêtes si trop d'erreurs d'authentification
   const shouldDisableQueries = authErrorsCount >= 3
+  
+  // Activer les mises à jour en temps réel
+  useRealtime()
   
   // Synchroniser le token du store avec sessionStorage si nécessaire
   useEffect(() => {
@@ -55,9 +59,16 @@ export default function Layout() {
   }, [token])
 
   // Polling adaptatif basé sur l'activité
-  const conversationsInterval = useAdaptivePolling(isActive, 10000) // Base: 10s, ralentit si inactif
-  const notificationsInterval = useAdaptivePolling(isActive, 12000) // Base: 12s
-  const unreadCountInterval = useAdaptivePolling(isActive, 8000) // Base: 8s
+  // Désactiver le polling si SSE est connecté (évite les requêtes redondantes)
+  // Les hooks doivent être appelés inconditionnellement
+  const conversationsIntervalHook = useAdaptivePolling(isActive, 10000)
+  const notificationsIntervalHook = useAdaptivePolling(isActive, 12000)
+  const unreadCountIntervalHook = useAdaptivePolling(isActive, 8000)
+  
+  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
+  const conversationsInterval = !isRealtimeConnected ? conversationsIntervalHook : false
+  const notificationsInterval = !isRealtimeConnected ? notificationsIntervalHook : false
+  const unreadCountInterval = !isRealtimeConnected ? unreadCountIntervalHook : false
 
   // Vérifier les messages non lus
   const { data: conversationsData } = useQuery({
@@ -535,6 +546,33 @@ export default function Layout() {
       <main className="main">
         <Outlet />
       </main>
+
+      {/* Barre de navigation en bas pour mobile/PWA */}
+      <nav className="bottom-nav">
+        <NavLink to="/" className="bottom-nav-item" title="Accueil">
+          <span className="bottom-nav-icon">🏠</span>
+          <span className="bottom-nav-label">Accueil</span>
+        </NavLink>
+        <NavLink to="/matching" className="bottom-nav-item" title="Découvrir">
+          <span className="bottom-nav-icon">💕</span>
+          <span className="bottom-nav-label">Matching</span>
+        </NavLink>
+        <NavLink to="/activities" className="bottom-nav-item" title="Activités">
+          <span className="bottom-nav-icon">📍</span>
+          <span className="bottom-nav-label">Activités</span>
+        </NavLink>
+        <NavLink to="/chat" className="bottom-nav-item" title="Messages">
+          <span className="bottom-nav-icon">💬</span>
+          <span className="bottom-nav-label">Messages</span>
+          {unreadCount > 0 && (
+            <span className="bottom-nav-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
+          )}
+        </NavLink>
+        <NavLink to="/profile" className="bottom-nav-item" title="Profil">
+          <span className="bottom-nav-icon">👤</span>
+          <span className="bottom-nav-label">Profil</span>
+        </NavLink>
+      </nav>
 
       <footer className="footer">
         <div className="footer-content">

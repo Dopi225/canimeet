@@ -17,6 +17,7 @@ export default function Matching() {
 
   const [cityFilter, setCityFilter] = useState(null)
   const [distanceFilter, setDistanceFilter] = useState(null)
+  const [lightboxImage, setLightboxImage] = useState(null)
 
   const {
     data: potentialData,
@@ -69,7 +70,60 @@ export default function Matching() {
   }, [settingsData, distanceFilter])
 
   const likeMutation = useMutation({
-    mutationFn: likeApi.like,
+    mutationFn: async (data) => {
+      try {
+        return await likeApi.like(data)
+      } catch (error) {
+        // Si erreur offline, mettre en queue
+        if (error.isOffline || !navigator.onLine) {
+          const { queueOfflineAction } = await import('@/lib/offlineQueue')
+          queueOfflineAction({
+            type: 'LIKE',
+            data
+          })
+          // Retourner une réponse simulée pour l'UI optimiste
+          return {
+            success: true,
+            data: {
+              action: data.is_liked ? 'like' : 'pass',
+              is_queued: true
+            }
+          }
+        }
+        throw error
+      }
+    },
+    onMutate: async () => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['potential-matches'] });
+      await queryClient.cancelQueries({ queryKey: ['conversations'] });
+      await queryClient.cancelQueries({ queryKey: ['matches'] });
+      
+      // Snapshot de la valeur précédente
+      const previousMatches = queryClient.getQueryData(['potential-matches']);
+      
+      // Mise à jour optimiste : retirer le profil actuel
+      const currentPetId = currentPet?.id;
+      if (currentPetId) {
+        queryClient.setQueryData(['potential-matches'], (oldData) => {
+          if (!oldData) return oldData;
+          const filteredPets = oldData.data?.filter(pet => pet.id !== currentPetId) || [];
+          return {
+            ...oldData,
+            data: filteredPets
+          };
+        });
+        
+        // Passer au profil suivant
+        if (currentIndex < pets.length - 1) {
+          setCurrentIndex(currentIndex + 1);
+        } else {
+          setCurrentIndex(0);
+        }
+      }
+      
+      return { previousMatches };
+    },
     onSuccess: (response) => {
       if (response.success && response.data) {
         const data = response.data
@@ -155,7 +209,25 @@ export default function Matching() {
         }
       }
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // Si erreur offline, ne pas restaurer (l'action est en queue)
+      if (error.isOffline) {
+        toast.success('Action mise en queue. Elle sera synchronisée dès que la connexion reviendra.', {
+          icon: '📤',
+          duration: 3000
+        })
+        return
+      }
+      
+      // Restaurer la valeur précédente en cas d'erreur
+      if (context?.previousMatches) {
+        queryClient.setQueryData(['potential-matches'], context.previousMatches);
+        // Revenir au profil précédent
+        if (currentIndex > 0) {
+          setCurrentIndex(currentIndex - 1);
+        }
+      }
+      
       // Gérer spécifiquement les erreurs 429 (Too Many Requests)
       if (error.response?.status === 429) {
         const retryAfter = error.response.data?.retry_after || 60
@@ -441,17 +513,30 @@ export default function Matching() {
 
         <div className="matching-card">
           <div className="pet-image-container">
-            <LazyImage
-              src={
-                getImageUrl(currentPet.profile_picture_url) ||
-                (currentPet.images && currentPet.images.length > 0
-                  ? getImageUrl(currentPet.images[0].image_url)
-                  : null)
-              }
-              alt={currentPet.name}
-              className="pet-image"
-              placeholder="🐾"
-            />
+            <div
+              onClick={() => {
+                const imageUrl = getImageUrl(currentPet.profile_picture_url) ||
+                  (currentPet.images && currentPet.images.length > 0
+                    ? getImageUrl(currentPet.images[0].image_url)
+                    : null)
+                if (imageUrl) {
+                  setLightboxImage(imageUrl)
+                }
+              }}
+              style={{ cursor: 'pointer' }}
+            >
+              <LazyImage
+                src={
+                  getImageUrl(currentPet.profile_picture_url) ||
+                  (currentPet.images && currentPet.images.length > 0
+                    ? getImageUrl(currentPet.images[0].image_url)
+                    : null)
+                }
+                alt={currentPet.name}
+                className="pet-image"
+                placeholder="🐾"
+              />
+            </div>
             {currentPet.compatibility_score && (
               <div className="compatibility-badge">
                 <span className="compatibility-score">{currentPet.compatibility_score}%</span>
@@ -506,6 +591,25 @@ export default function Matching() {
           </div>
         </div>
       </div>
+
+      {/* Lightbox pour les images */}
+      {lightboxImage && (
+        <div 
+          className="lightbox-overlay"
+          onClick={() => setLightboxImage(null)}
+        >
+          <div className="lightbox-content" onClick={(e) => e.stopPropagation()}>
+            <button 
+              className="lightbox-close"
+              onClick={() => setLightboxImage(null)}
+              aria-label="Fermer"
+            >
+              ×
+            </button>
+            <img src={lightboxImage} alt={currentPet?.name || 'Image'} className="lightbox-image" />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -258,9 +258,14 @@
     }
   }
 
-  .proximity-filter {
+  .map-filters {
     margin-bottom: $spacing-lg;
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-md;
+  }
 
+  .proximity-filter {
     label {
       display: flex;
       flex-direction: column;
@@ -269,6 +274,45 @@
 
       input[type='range'] {
         width: 100%;
+      }
+    }
+  }
+
+  .address-validation-warning {
+    display: flex;
+    align-items: center;
+    gap: $spacing-lg;
+    padding: $spacing-lg;
+    margin-bottom: $spacing-lg;
+    background-color: rgba($warning-color, 0.1);
+    border: 1px solid rgba($warning-color, 0.3);
+    border-radius: $border-radius-lg;
+    border-left: 4px solid $warning-color;
+
+    .warning-icon {
+      font-size: $font-size-2xl;
+      flex-shrink: 0;
+    }
+
+    .warning-content {
+      flex: 1;
+
+      h3 {
+        margin: 0 0 $spacing-xs 0;
+        color: $text-primary;
+        font-size: $font-size-lg;
+        font-weight: 600;
+      }
+
+      p {
+        margin: 0 0 $spacing-md 0;
+        color: $text-secondary;
+        font-size: $font-size-sm;
+        line-height: 1.6;
+      }
+
+      .btn {
+        margin-top: $spacing-sm;
       }
     }
   }
@@ -544,7 +588,41 @@
     border-color: $border-color;
   }
 
-  // Mobile / petits écrans
+  // Tablette: grille 2 colonnes
+  @media (min-width: 768px) and (max-width: 1024px) {
+    .activities-grid {
+      grid-template-columns: repeat(2, 1fr);
+      gap: $spacing-lg;
+    }
+    
+    .activity-card {
+      padding: $spacing-lg;
+      
+      .btn {
+        padding: $spacing-md $spacing-xl;
+        font-size: $font-size-lg;
+        min-height: 48px;
+      }
+    }
+
+    .activities-map {
+      .leaflet-container {
+        height: 450px !important;
+      }
+    }
+
+    .map-filters {
+      flex-direction: row;
+      gap: $spacing-lg;
+      align-items: flex-end;
+
+      .proximity-filter,
+      .city-filter-section {
+        flex: 1;
+      }
+    }
+  }
+
   @media (max-width: 768px) {
     .page-header {
       flex-direction: column;
@@ -591,7 +669,21 @@
 
     .activities-map {
       .leaflet-container {
-        height: 320px !important;
+        height: 350px !important;
+      }
+    }
+
+    .map-filters {
+      .city-filter-section {
+        .city-filter-input-group {
+          flex-direction: column;
+          align-items: stretch;
+
+          .city-filter-clear {
+            align-self: flex-end;
+            margin-top: $spacing-xs;
+          }
+        }
       }
     }
 

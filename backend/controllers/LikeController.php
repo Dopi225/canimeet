@@ -167,6 +167,19 @@ class LikeController {
                 );
                 $conversationId = $this->db->lastInsertId();
                 
+                // Émettre un événement en temps réel pour les deux utilisateurs
+                $realtimeService = RealtimeService::getInstance();
+                $realtimeService->emitToUsers(
+                    [$userId, $toPet['user_id']],
+                    'match_created',
+                    [
+                        'match_id' => $matchId,
+                        'conversation_id' => $conversationId,
+                        'user1_id' => $userId,
+                        'user2_id' => $toPet['user_id']
+                    ]
+                );
+                
                 // Récupérer les noms des animaux pour les notifications
                 $fromPetInfo = $this->db->fetchOne("SELECT name FROM pets WHERE id = ?", [$fromPet['id']]);
                 $toPetInfo = $this->db->fetchOne("SELECT name FROM pets WHERE id = ?", [$toPetId]);
@@ -197,6 +210,25 @@ class LikeController {
                         $conversationId
                     ]
                 );
+                $notificationId2 = $this->db->lastInsertId();
+                
+                // Émettre des événements en temps réel pour les notifications
+                $realtimeService = RealtimeService::getInstance();
+                $notification1 = $this->db->fetchOne(
+                    "SELECT *, is_read = 0 as is_read FROM notifications WHERE id = ?", 
+                    [$notificationId1]
+                );
+                $notification2 = $this->db->fetchOne(
+                    "SELECT *, is_read = 0 as is_read FROM notifications WHERE id = ?", 
+                    [$notificationId2]
+                );
+                
+                // Convertir is_read en booléen
+                $notification1['is_read'] = (bool)$notification1['is_read'];
+                $notification2['is_read'] = (bool)$notification2['is_read'];
+                
+                $realtimeService->emit($userId, 'notification_created', ['notification' => $notification1]);
+                $realtimeService->emit($toPet['user_id'], 'notification_created', ['notification' => $notification2]);
 
                 $matchData = [
                     'match_id' => $matchId,
