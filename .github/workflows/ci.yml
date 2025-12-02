@@ -41,6 +41,7 @@ jobs:
       
       - name: Run migrations
         run: |
+          chmod +x database/migrate.sh
           mysql -h 127.0.0.1 -u root -proot -e "CREATE DATABASE IF NOT EXISTS mattingmatch_test;"
           bash database/migrate.sh mattingmatch_test root root 127.0.0.1
         env:
@@ -75,7 +76,7 @@ jobs:
           cache: 'npm'
       
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --legacy-peer-deps
       
       - name: Run ESLint
         run: npm run lint
