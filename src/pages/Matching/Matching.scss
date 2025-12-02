@@ -1,0 +1,256 @@
+.matching-page {
+  .matching-filters-card {
+    max-width: 600px;
+    margin: 0 auto $spacing-xl;
+    padding: $spacing-lg;
+    border-radius: $border-radius-lg;
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.06), rgba(16, 185, 129, 0.06));
+    border: 1px solid rgba($border-color, 0.7);
+    box-shadow: $shadow;
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-md;
+
+    .matching-filters-header {
+      display: flex;
+      align-items: baseline;
+      gap: $spacing-xs;
+      font-size: $font-size-sm;
+
+      .label {
+        color: $text-secondary;
+      }
+
+      .value {
+        font-weight: 600;
+        color: $text-primary;
+      }
+
+      .active-indicator {
+        font-size: $font-size-base;
+        margin-left: $spacing-xs;
+      }
+    }
+
+    .matching-filters-body {
+      p {
+        margin: 0 0 $spacing-md;
+        color: $text-secondary;
+        font-size: $font-size-sm;
+      }
+
+      .city-filter-section {
+        margin: $spacing-md 0;
+        padding: $spacing-md;
+        background-color: rgba($bg-secondary, 0.5);
+        border-radius: $border-radius;
+        border: 1px solid $border-color;
+
+        .city-filter-label {
+          display: block;
+          font-size: $font-size-sm;
+          font-weight: 500;
+          color: $text-primary;
+          margin-bottom: $spacing-xs;
+        }
+
+        .city-filter-input-group {
+          display: flex;
+          gap: $spacing-xs;
+          align-items: center;
+
+          .city-filter-input {
+            flex: 1;
+            padding: $spacing-sm $spacing-md;
+            border: 1px solid $border-color;
+            border-radius: $border-radius;
+            font-size: $font-size-sm;
+            background-color: $bg-primary;
+            color: $text-primary;
+
+            &:focus {
+              outline: none;
+              border-color: $primary-color;
+              box-shadow: 0 0 0 2px rgba($primary-color, 0.1);
+            }
+          }
+
+          .city-filter-clear {
+            padding: $spacing-sm;
+            min-width: auto;
+            font-size: $font-size-lg;
+            line-height: 1;
+          }
+        }
+
+        .city-filter-hint {
+          margin: $spacing-xs 0 0;
+          font-size: $font-size-xs;
+          color: $text-secondary;
+        }
+      }
+
+      .matching-filters-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: $spacing-sm;
+
+        .btn {
+          font-size: $font-size-xs;
+        }
+      }
+    }
+  }
+
+  h1 {
+    font-size: $font-size-3xl;
+    color: $text-primary;
+    margin-bottom: $spacing-xl;
+    text-align: center;
+  }
+
+  .matching-card {
+    max-width: 600px;
+    margin: 0 auto;
+    background-color: $bg-primary;
+    border-radius: $border-radius-lg;
+    box-shadow: $shadow-lg;
+    overflow: hidden;
+
+    .pet-image-container {
+      position: relative;
+      width: 100%;
+      height: 400px;
+      overflow: hidden;
+
+      img, .pet-placeholder {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        background-color: $bg-secondary;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 5rem;
+      }
+
+      .compatibility-badge {
+        position: absolute;
+        top: $spacing-md;
+        right: $spacing-md;
+        background-color: rgba(16, 185, 129, 0.9);
+        color: white;
+        padding: $spacing-sm $spacing-md;
+        border-radius: $border-radius;
+        font-weight: 600;
+        font-size: $font-size-sm;
+      }
+    }
+
+    .pet-info {
+      padding: $spacing-xl;
+
+      h2 {
+        font-size: $font-size-2xl;
+        color: $text-primary;
+        margin-bottom: $spacing-sm;
+      }
+
+      .pet-details {
+        color: $text-secondary;
+        margin-bottom: $spacing-md;
+        font-size: $font-size-sm;
+      }
+
+      .pet-description {
+        color: $text-secondary;
+        line-height: 1.6;
+        margin-bottom: $spacing-md;
+      }
+
+      .pet-attributes {
+        display: flex;
+        gap: $spacing-sm;
+        flex-wrap: wrap;
+
+        .badge {
+          background-color: $bg-secondary;
+          color: $text-primary;
+          padding: $spacing-xs $spacing-sm;
+          border-radius: $border-radius;
+          font-size: $font-size-xs;
+          font-weight: 500;
+        }
+      }
+    }
+
+    .matching-actions {
+      display: flex;
+      gap: $spacing-md;
+      padding: $spacing-xl;
+      border-top: 1px solid $border-color;
+
+      .btn {
+        flex: 1;
+      }
+    }
+  }
+
+  .empty-state, .loading-state {
+    text-align: center;
+    padding: $spacing-2xl;
+    background-color: $bg-primary;
+    border-radius: $border-radius-lg;
+    box-shadow: $shadow;
+
+    .empty-icon {
+      font-size: 5rem;
+      margin-bottom: $spacing-lg;
+    }
+
+    h2 {
+      font-size: $font-size-2xl;
+      color: $text-primary;
+      margin-bottom: $spacing-md;
+    }
+
+    p {
+      color: $text-secondary;
+    }
+  }
+}
+
+// Responsive pour mobile
+@media (max-width: $breakpoint-md) {
+  .matching-page {
+    .matching-card {
+      .pet-image-container {
+        height: 300px;
+      }
+
+      .pet-info {
+        padding: $spacing-lg;
+      }
+
+      .matching-actions {
+        flex-direction: column;
+        gap: $spacing-sm;
+
+        .btn {
+          width: 100%;
+        }
+      }
+    }
+
+    .matching-filters-card {
+      .matching-filters-actions {
+        flex-direction: column;
+
+        .btn {
+          width: 100%;
+        }
+      }
+    }
+  }
+}
+

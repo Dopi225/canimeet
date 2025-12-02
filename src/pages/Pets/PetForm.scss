@@ -1,0 +1,135 @@
+.pet-form-page {
+  h1 {
+    font-size: $font-size-3xl;
+    color: $text-primary;
+    margin-bottom: $spacing-xl;
+  }
+
+  .pet-form {
+    .form-row {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: $spacing-lg;
+
+      @media (max-width: $breakpoint-md) {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .form-checkboxes {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: $spacing-md;
+      margin: $spacing-xl 0;
+
+      .checkbox-label {
+        display: flex;
+        align-items: center;
+        gap: $spacing-sm;
+        cursor: pointer;
+        padding: $spacing-sm;
+        border-radius: $border-radius;
+        transition: background-color 0.2s;
+
+        &:hover {
+          background-color: $bg-secondary;
+        }
+
+        input[type="checkbox"] {
+          width: auto;
+          cursor: pointer;
+        }
+      }
+    }
+
+    .preferences-section {
+      margin-top: $spacing-2xl;
+      padding-top: $spacing-2xl;
+      border-top: 2px solid $border-color;
+
+      h3 {
+        font-size: $font-size-xl;
+        color: $text-primary;
+        margin-bottom: $spacing-sm;
+      }
+
+      .section-description {
+        color: $text-secondary;
+        margin-bottom: $spacing-lg;
+        font-size: $font-size-sm;
+      }
+
+      .activities-checkboxes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: $spacing-sm $spacing-md;
+        margin-top: $spacing-sm;
+
+        .checkbox-label {
+          display: flex;
+          align-items: center;
+          gap: $spacing-xs;
+          font-size: $font-size-sm;
+          cursor: pointer;
+
+          input[type='checkbox'] {
+            width: auto;
+          }
+        }
+      }
+    }
+
+    .form-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: $spacing-md;
+      margin-top: $spacing-xl;
+
+      @media (max-width: 768px) {
+        flex-direction: column-reverse;
+        
+        .btn {
+          width: 100%;
+        }
+      }
+    }
+  }
+
+  // Mobile / petits écrans
+  @media (max-width: 768px) {
+    h1 {
+      font-size: $font-size-2xl;
+    }
+
+    .pet-form {
+      .form-checkboxes {
+        grid-template-columns: 1fr;
+        gap: $spacing-sm;
+      }
+
+      .preferences-section {
+        margin-top: $spacing-xl;
+        padding-top: $spacing-xl;
+
+        h3 {
+          font-size: $font-size-lg;
+        }
+
+        .form-row {
+          grid-template-columns: 1fr;
+        }
+      }
+    }
+  }
+
+  @media (max-width: 480px) {
+    .pet-form {
+      .form-checkboxes {
+        .checkbox-label {
+          font-size: $font-size-sm;
+        }
+      }
+    }
+  }
+}
+

@@ -1,0 +1,434 @@
+import { useState, useMemo, useCallback } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { matchApi, likeApi, petApi, locationApi, userApi } from '@/services/api'
+import { useAuthStore } from '@/store/authStore'
+import { getImageUrl } from '@/lib/imageUtils'
+import LegalDisclaimer from '@/components/LegalDisclaimer/LegalDisclaimer'
+import LazyImage from '@/components/LazyImage/LazyImage'
+import toast from 'react-hot-toast'
+import './Matching.scss'
+
+export default function Matching() {
+  const { user } = useAuthStore()
+  const navigate = useNavigate()
+  const [currentIndex, setCurrentIndex] = useState(0)
+  const queryClient = useQueryClient()
+
+  const {
+    data: potentialData,
+    isLoading: isLoadingMatches,
+    error: matchesError,
+    refetch,
+  } = useQuery({
+    queryKey: ['potential-matches'],
+    queryFn: () => matchApi.getPotentialMatches({ 
+      limit: 10
+    }),
+    staleTime: 30000, // Considérer comme frais pendant 30s (évite les requêtes inutiles)
+    cacheTime: 300000, // Garder en cache 5 minutes
+    refetchOnWindowFocus: false, // Ne pas refetch automatiquement au focus
+  })
+
+  const { data: myPetsData, isLoading: isLoadingPets } = useQuery({
+    queryKey: ['pets', { user_id: user?.id }],
+    queryFn: () => petApi.getAll({ user_id: user?.id }),
+    enabled: !!user?.id,
+    staleTime: 60000, // Considérer comme frais pendant 1 minute
+    cacheTime: 300000, // Garder en cache 5 minutes
+    refetchOnWindowFocus: false,
+  })
+
+  const { data: locationData, isLoading: isLoadingLocation } = useQuery({
+    queryKey: ['location'],
+    queryFn: () => locationApi.getLocation(),
+    staleTime: 300000, // Considérer comme frais pendant 5 minutes (localisation change peu)
+    cacheTime: 600000, // Garder en cache 10 minutes
+    refetchOnWindowFocus: false,
+  })
+
+  const { isLoading: isLoadingSettings } = useQuery({
+    queryKey: ['user-settings'],
+    queryFn: () => userApi.getSettings(),
+    enabled: !!user,
+    staleTime: 300000, // Considérer comme frais pendant 5 minutes
+    cacheTime: 600000, // Garder en cache 10 minutes
+    refetchOnWindowFocus: false,
+  })
+
+  const likeMutation = useMutation({
+    mutationFn: likeApi.like,
+    onSuccess: (response) => {
+      if (response.success && response.data) {
+        const data = response.data
+        
+        // Gérer les matches
+        if (data.match) {
+          toast.success('🎉 Match ! Vous pouvez maintenant discuter', {
+            duration: 5000,
+            icon: '❤️',
+          })
+          
+          // CRITIQUE : Forcer le refetch immédiat des conversations et matches
+          queryClient.invalidateQueries({ queryKey: ['conversations'] })
+          queryClient.invalidateQueries({ queryKey: ['matches'] })
+          
+          // Refetch immédiat pour voir la conversation tout de suite
+          queryClient.refetchQueries({ queryKey: ['conversations'] })
+          queryClient.refetchQueries({ queryKey: ['matches'] })
+          
+          // Navigation automatique vers la conversation si conversation_id disponible
+          if (data.conversation_id) {
+            // Petit délai pour laisser le temps au refetch de se terminer
+            setTimeout(() => {
+              navigate(`/chat/${data.conversation_id}`)
+            }, 500)
+          }
+        } else {
+          toast.success(data.action === 'like' ? 'Like enregistré' : 'Pass enregistré', {
+            duration: 2000,
+          })
+        }
+
+        // Mise à jour immédiate : utiliser le prochain profil renvoyé par le backend
+        const currentPetId = currentPet?.id
+        
+        if (data.next_profile) {
+          // Mettre à jour le state local avec le nouveau profil
+          queryClient.setQueryData(['potential-matches'], (oldData) => {
+            if (!oldData) return { data: [data.next_profile] }
+            
+            // Retirer le profil actuel de la liste et ajouter le nouveau au début
+            const filteredPets = oldData.data?.filter(pet => pet.id !== currentPetId) || []
+            
+            return {
+              ...oldData,
+              data: [data.next_profile, ...filteredPets]
+            }
+          })
+          
+          // Réinitialiser l'index pour afficher le nouveau profil
+          setCurrentIndex(0)
+        } else if (data.empty || !data.has_more) {
+          // Plus de profils disponibles - retirer le profil actuel
+          queryClient.setQueryData(['potential-matches'], (oldData) => {
+            if (!oldData) return { data: [] }
+            
+            const filteredPets = oldData.data?.filter(pet => pet.id !== currentPetId) || []
+            
+            return {
+              ...oldData,
+              data: filteredPets
+            }
+          })
+          
+          // Vérifier s'il reste des profils après suppression
+          const updatedData = queryClient.getQueryData(['potential-matches'])
+          const remainingPets = updatedData?.data || []
+          
+          if (remainingPets.length > 0) {
+            // Il reste des profils, passer au suivant (index 0 car on a retiré le premier)
+            setCurrentIndex(0)
+          } else {
+            // Plus de profils, forcer un refetch pour vérifier s'il y en a de nouveaux
+            refetch().then(() => {
+              setCurrentIndex(0)
+            }).catch(() => {
+              // En cas d'erreur, on reste sur le dernier index
+            })
+          }
+        } else {
+          // Fallback : utiliser l'ancienne méthode si le backend ne renvoie pas next_profile
+          nextPet()
+        }
+      }
+    },
+    onError: (error) => {
+      // Gérer spécifiquement les erreurs 429 (Too Many Requests)
+      if (error.response?.status === 429) {
+        const retryAfter = error.response.data?.retry_after || 60
+        toast.error(`Trop de requêtes. Veuillez ralentir et réessayer dans ${retryAfter} secondes.`, {
+          duration: 5000,
+        })
+      } else {
+        toast.error(error.response?.data?.error || 'Erreur lors de l\'action')
+      }
+    },
+  })
+
+  // Mémoïsation : éviter les recalculs inutiles
+  const pets = useMemo(() => potentialData?.data || [], [potentialData?.data])
+  const currentPet = useMemo(() => pets[currentIndex], [pets, currentIndex])
+
+  // Mémoïsation des callbacks pour éviter les re-renders
+  // Protection contre les race conditions (double clic rapide)
+  const handleLike = useCallback(() => {
+    if (currentPet && !likeMutation.isPending) {
+      likeMutation.mutate({ to_pet_id: currentPet.id, is_liked: true })
+    }
+  }, [currentPet, likeMutation])
+
+  const handlePass = useCallback(() => {
+    if (currentPet && !likeMutation.isPending) {
+      likeMutation.mutate({ to_pet_id: currentPet.id, is_liked: false })
+    }
+  }, [currentPet, likeMutation])
+
+  const nextPet = useCallback(() => {
+    if (currentIndex < pets.length - 1) {
+      setCurrentIndex(currentIndex + 1)
+    } else {
+      // Seulement refetch quand on arrive vraiment au bout (pas à chaque like)
+      // Cela évite les requêtes inutiles
+      refetch().then(() => {
+        setCurrentIndex(0)
+      }).catch(() => {
+        // En cas d'erreur, on reste sur le dernier index
+        toast.error('Impossible de charger plus de profils pour le moment')
+      })
+    }
+  }, [currentIndex, pets.length, refetch])
+
+  // États de chargement globaux
+  if (isLoadingMatches || isLoadingPets || isLoadingLocation || isLoadingSettings) {
+    return (
+      <div className="matching-page">
+        <div className="container">
+          <div className="loading-state">Chargement des profils...</div>
+        </div>
+      </div>
+    )
+  }
+
+  const myPets = myPetsData?.data || []
+  const mainPet = myPets[0]
+  const userLocation = locationData?.data
+
+  // Gestion des prérequis côté UI pour un parcours logique
+  if (!myPets.length) {
+    return (
+      <div className="matching-page">
+        <div className="container">
+          <div className="empty-state">
+            <div className="empty-icon">🐾</div>
+            <h2>Ajoutez un animal pour commencer</h2>
+            <p>Le matching nécessite au moins un profil animal complet.</p>
+            <Link to="/pets/new" className="btn btn-primary">
+              Créer mon premier animal
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (!mainPet.preferences) {
+    return (
+      <div className="matching-page">
+        <div className="container">
+          <div className="empty-state">
+            <div className="empty-icon">✨</div>
+            <h2>Définissez les préférences de votre animal</h2>
+            <p>
+              Pour proposer des profils pertinents, MattingMatch a besoin des préférences de{' '}
+              {mainPet.name}.
+            </p>
+            <Link to={`/pets/${mainPet.id}/preferences`} className="btn btn-primary">
+              Définir mes préférences
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (!userLocation || !userLocation.latitude || !userLocation.longitude) {
+    return (
+      <div className="matching-page">
+        <div className="container">
+          <div className="empty-state">
+            <div className="empty-icon">🧭</div>
+            <h2>Activez votre localisation</h2>
+            <p>
+              Le matching tient compte de la distance. Configurez votre localisation pour voir les
+              animaux proches de vous.
+            </p>
+            <Link to="/location" className="btn btn-primary">
+              Activer ma localisation
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Erreurs renvoyées par l’API de matching (ex: aucun animal configuré côté serveur)
+  if (matchesError) {
+    const message =
+      matchesError.response?.data?.error ||
+      'Impossible de charger les profils à matcher pour le moment.'
+
+    return (
+      <div className="matching-page">
+        <div className="container">
+          <div className="empty-state">
+            <div className="empty-icon">⚠️</div>
+            <h2>Matching indisponible</h2>
+            <p>{message}</p>
+            <Link to="/pets" className="btn btn-outline">
+              Vérifier mes animaux
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Gestion du cas "plus de profils"
+  if (!currentPet || pets.length === 0) {
+    return (
+      <div className="matching-page">
+        <div className="container">
+          <div className="empty-state">
+            <div className="empty-icon">🐾</div>
+            <h2>Aucun profil à proposer pour le moment</h2>
+            <p>
+              Vous avez vu tous les profils disponibles dans votre secteur.
+              Revenez plus tard pour découvrir de nouveaux profils !
+            </p>
+            <div className="empty-state-actions">
+              <button
+                onClick={() => {
+                  queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+                  refetch().then(() => {
+                    setCurrentIndex(0)
+                  })
+                }}
+                className="btn btn-primary"
+              >
+                Actualiser
+              </button>
+              <Link to="/pets" className="btn btn-outline">
+                Gérer mes animaux
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="matching-page">
+      <div className="container">
+        <h1>Découvrir</h1>
+
+        <LegalDisclaimer type="matching" />
+
+        {mainPet && (
+          <div className="matching-filters-card">
+            <div className="matching-filters-header">
+              <span className="label">Matching pour </span>
+              <span className="value">{mainPet.name}</span>
+              {mainPet.is_matching_active && (
+                <span className="active-indicator" title="Animal actif pour le matching">⭐</span>
+              )}
+            </div>
+            <div className="matching-filters-body">
+              <p>
+                Ajustez les préférences de {mainPet.name} ou votre distance maximale pour affiner les
+                profils proposés.
+              </p>
+
+              <div className="matching-filters-actions">
+                <Link
+                  to={`/pets/${mainPet.id}/preferences`}
+                  className="btn btn-outline btn-sm"
+                >
+                  Préférences de matching
+                </Link>
+                <Link
+                  to="/settings"
+                  className="btn btn-outline btn-sm"
+                >
+                  Distance & paramètres
+                </Link>
+                <Link
+                  to="/pets"
+                  className="btn btn-outline btn-sm"
+                >
+                  Changer d'animal actif
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="matching-card">
+          <div className="pet-image-container">
+            <LazyImage
+              src={
+                getImageUrl(currentPet.profile_picture_url) ||
+                (currentPet.images && currentPet.images.length > 0
+                  ? getImageUrl(currentPet.images[0].image_url)
+                  : null)
+              }
+              alt={currentPet.name}
+              className="pet-image"
+              placeholder="🐾"
+            />
+            {currentPet.compatibility_score && (
+              <div className="compatibility-badge">
+                {currentPet.compatibility_score}% de compatibilité
+              </div>
+            )}
+          </div>
+
+          <div className="pet-info">
+            <h2>{currentPet.name}</h2>
+            <div className="pet-details">
+              <span>{currentPet.type}</span>
+              {currentPet.breed && <span>• {currentPet.breed}</span>}
+              {currentPet.age && <span>• {currentPet.age}</span>}
+            </div>
+            {currentPet.description && (
+              <p className="pet-description">{currentPet.description}</p>
+            )}
+            <div className="pet-attributes">
+              {currentPet.is_sterilized && <span className="badge">Stérilisé</span>}
+              {currentPet.has_vaccines && <span className="badge">Vacciné</span>}
+              {currentPet.is_dominant && <span className="badge">Dominant</span>}
+            </div>
+            <div className="pet-actions-secondary">
+              <Link
+                to={`/pets/${currentPet.id}`}
+                state={{ from: 'matching' }}
+                className="btn btn-outline btn-sm"
+              >
+                Voir le profil complet
+              </Link>
+            </div>
+          </div>
+
+          <div className="matching-actions">
+            <button
+              onClick={handlePass}
+              className="btn btn-ghost btn-lg"
+              disabled={likeMutation.isPending}
+            >
+              ✕ Passer
+            </button>
+            <button
+              onClick={handleLike}
+              className="btn btn-primary btn-lg"
+              disabled={likeMutation.isPending}
+            >
+              ❤️ Like
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+

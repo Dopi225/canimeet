@@ -1,0 +1,734 @@
+.activities-page {
+  .page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: $spacing-xl;
+
+    .page-header-actions {
+      display: flex;
+      align-items: center;
+      gap: $spacing-md;
+    }
+
+    .view-toggle {
+      display: inline-flex;
+      border-radius: $border-radius;
+      overflow: hidden;
+      border: 1px solid $border-color;
+
+      button {
+        border: none;
+        background: $bg-secondary;
+        padding: $spacing-xs $spacing-md;
+        font-size: $font-size-sm;
+        cursor: pointer;
+
+        &.active {
+          background: $primary-color;
+          color: #fff;
+        }
+      }
+    }
+  }
+
+  .filters {
+    display: flex;
+    gap: $spacing-md;
+    margin-bottom: $spacing-lg;
+    flex-wrap: wrap;
+
+    button {
+      padding: $spacing-sm $spacing-lg;
+      border: 1px solid $border-color;
+      background-color: $bg-secondary;
+      border-radius: $border-radius;
+      cursor: pointer;
+      transition: all 0.2s;
+
+      &:hover {
+        background-color: $bg-primary;
+      }
+
+      &.active {
+        background-color: $primary-color;
+        color: white;
+        border-color: $primary-color;
+      }
+    }
+  }
+
+  .city-filter-section {
+    margin-bottom: $spacing-xl;
+    padding: $spacing-md;
+    background-color: $bg-primary;
+    border-radius: $border-radius;
+    border: 1px solid $border-color;
+    box-shadow: $shadow-sm;
+
+    .city-filter-label {
+      display: block;
+      font-size: $font-size-sm;
+      font-weight: 500;
+      color: $text-primary;
+      margin-bottom: $spacing-xs;
+    }
+
+    .city-filter-input-group {
+      display: flex;
+      gap: $spacing-xs;
+      align-items: center;
+
+      .city-filter-input {
+        flex: 1;
+        padding: $spacing-sm $spacing-md;
+        border: 1px solid $border-color;
+        border-radius: $border-radius;
+        font-size: $font-size-sm;
+        background-color: $bg-secondary;
+        color: $text-primary;
+
+        &:focus {
+          outline: none;
+          border-color: $primary-color;
+          box-shadow: 0 0 0 2px rgba($primary-color, 0.1);
+        }
+      }
+
+      .city-filter-clear {
+        padding: $spacing-sm;
+        min-width: auto;
+        font-size: $font-size-lg;
+        line-height: 1;
+      }
+    }
+
+    .city-filter-hint {
+      margin: $spacing-xs 0 0;
+      font-size: $font-size-xs;
+      color: $text-secondary;
+    }
+  }
+
+  .activities-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: $spacing-lg;
+  }
+
+  // Styles pour le formulaire d'activité
+  .activities-form {
+    .form-group {
+      margin-bottom: $spacing-lg;
+
+      label {
+        display: block;
+        margin-bottom: $spacing-sm;
+        font-weight: 500;
+        color: $text-primary;
+      }
+
+      input, select, textarea {
+        width: 100%;
+        padding: $spacing-sm $spacing-md;
+        border: 1px solid $border-color;
+        border-radius: $border-radius;
+        font-size: $font-size-base;
+        background-color: $bg-secondary;
+        color: $text-primary;
+
+        &:focus {
+          outline: none;
+          border-color: $primary-color;
+          box-shadow: 0 0 0 2px rgba($primary-color, 0.1);
+        }
+      }
+
+      textarea {
+        resize: vertical;
+        min-height: 100px;
+      }
+
+      small {
+        display: block;
+        margin-top: $spacing-xs;
+        font-size: $font-size-sm;
+        color: $text-secondary;
+      }
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: $spacing-md;
+      margin-bottom: $spacing-lg;
+    }
+
+    .form-actions {
+      display: flex;
+      gap: $spacing-md;
+      margin-top: $spacing-xl;
+      justify-content: flex-end;
+    }
+  }
+
+  .activity-card {
+    background-color: $bg-primary;
+    border-radius: $border-radius-lg;
+    padding: $spacing-lg;
+    box-shadow: $shadow;
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-md;
+
+    .activity-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: start;
+      margin-bottom: $spacing-sm;
+
+      h3 {
+        margin: 0;
+        color: $text-primary;
+        flex: 1;
+      }
+
+      .activity-type {
+        font-size: $font-size-sm;
+        padding: $spacing-xs $spacing-sm;
+        background-color: $bg-secondary;
+        border-radius: $border-radius;
+        white-space: nowrap;
+      }
+    }
+
+    .activity-description {
+      color: $text-secondary;
+      line-height: 1.6;
+    }
+
+    .activity-info {
+      display: flex;
+      flex-direction: column;
+      gap: $spacing-xs;
+
+      .info-item {
+        font-size: $font-size-sm;
+        color: $text-secondary;
+
+        strong {
+          color: $text-primary;
+        }
+      }
+    }
+
+    .activity-owner {
+      padding-top: $spacing-md;
+      border-top: 1px solid $border-color;
+      font-size: $font-size-sm;
+      color: $text-secondary;
+    }
+
+    .activity-actions {
+      display: flex;
+      gap: $spacing-sm;
+      margin-top: auto;
+    }
+  }
+
+  .loading-state, .empty-state {
+    text-align: center;
+    padding: $spacing-2xl;
+    color: $text-secondary;
+  }
+
+  .activities-map {
+    margin-bottom: $spacing-xl;
+
+    .leaflet-container {
+      border-radius: $border-radius-lg;
+      box-shadow: $shadow;
+    }
+
+    .map-hint {
+      margin-top: $spacing-md;
+      font-size: $font-size-sm;
+      color: $text-secondary;
+      text-align: center;
+    }
+  }
+
+  .proximity-filter {
+    margin-bottom: $spacing-lg;
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: $spacing-xs;
+      font-size: $font-size-sm;
+
+      input[type='range'] {
+        width: 100%;
+      }
+    }
+  }
+
+  // Styles pour la page de détails
+  .activity-detail-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: $spacing-xl;
+
+    .activity-owner-actions {
+      display: flex;
+      gap: $spacing-md;
+    }
+  }
+
+  .activity-detail-card {
+    background-color: $bg-primary;
+    border-radius: $border-radius-lg;
+    padding: $spacing-xl;
+    box-shadow: $shadow;
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-xl;
+
+    .activity-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: start;
+      gap: $spacing-md;
+
+      h1 {
+        margin: 0;
+        color: $text-primary;
+        flex: 1;
+      }
+
+      .activity-type {
+        font-size: $font-size-base;
+        padding: $spacing-xs $spacing-md;
+        background-color: $bg-secondary;
+        border-radius: $border-radius;
+        white-space: nowrap;
+      }
+    }
+
+    .activity-description-section {
+      h3 {
+        margin-bottom: $spacing-sm;
+        color: $text-primary;
+      }
+
+      p {
+        color: $text-secondary;
+        line-height: 1.8;
+        margin: 0;
+      }
+    }
+
+    .activity-info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: $spacing-md;
+      padding: $spacing-lg;
+      background-color: $bg-secondary;
+      border-radius: $border-radius;
+
+      .info-item {
+        display: flex;
+        flex-direction: column;
+        gap: $spacing-xs;
+
+        strong {
+          color: $text-primary;
+          font-size: $font-size-sm;
+        }
+
+        span {
+          color: $text-secondary;
+          font-size: $font-size-base;
+        }
+      }
+    }
+
+    .activity-map-section {
+      h3 {
+        margin-bottom: $spacing-md;
+        color: $text-primary;
+      }
+
+      .leaflet-container {
+        border-radius: $border-radius-lg;
+        box-shadow: $shadow-sm;
+      }
+    }
+
+    .activity-owner-section {
+      padding-top: $spacing-lg;
+      border-top: 1px solid $border-color;
+
+      h3 {
+        margin-bottom: $spacing-md;
+        color: $text-primary;
+      }
+
+      .owner-info {
+        display: flex;
+        align-items: center;
+        gap: $spacing-md;
+
+        .owner-avatar {
+          width: 60px;
+          height: 60px;
+          border-radius: 50%;
+          object-fit: cover;
+        }
+
+        .owner-name {
+          margin: 0 0 $spacing-xs 0;
+          color: $text-primary;
+          font-weight: 500;
+        }
+      }
+    }
+
+    .participants-section {
+      padding-top: $spacing-lg;
+      border-top: 1px solid $border-color;
+
+      h3 {
+        margin-bottom: $spacing-md;
+        color: $text-primary;
+      }
+
+      .participants-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+        gap: $spacing-md;
+      }
+
+      .participant-card {
+        background-color: $bg-secondary;
+        border-radius: $border-radius;
+        padding: $spacing-md;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: $spacing-md;
+
+        .participant-header {
+          display: flex;
+          align-items: center;
+          gap: $spacing-md;
+          flex: 1;
+
+          .participant-avatar {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            object-fit: cover;
+          }
+
+          .participant-info {
+            flex: 1;
+
+            .participant-name {
+              margin: 0 0 $spacing-xs 0;
+              color: $text-primary;
+              font-weight: 500;
+            }
+
+            .participant-pet {
+              display: flex;
+              align-items: center;
+              gap: $spacing-xs;
+
+              .pet-avatar-small {
+                width: 24px;
+                height: 24px;
+                border-radius: 50%;
+                object-fit: cover;
+              }
+
+              span {
+                font-size: $font-size-sm;
+                color: $text-secondary;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    .activity-participation-section {
+      padding-top: $spacing-lg;
+      border-top: 1px solid $border-color;
+
+      .already-participating {
+        display: flex;
+        flex-direction: column;
+        gap: $spacing-md;
+        align-items: flex-start;
+
+        p {
+          margin: 0;
+          color: $text-primary;
+          font-weight: 500;
+        }
+      }
+
+      .join-section {
+        display: flex;
+        flex-direction: column;
+        gap: $spacing-md;
+
+        h3 {
+          margin: 0;
+          color: $text-primary;
+        }
+
+        .pet-select {
+          padding: $spacing-sm $spacing-md;
+          border: 1px solid $border-color;
+          border-radius: $border-radius;
+          background-color: $bg-secondary;
+          color: $text-primary;
+          font-size: $font-size-base;
+
+          &:focus {
+            outline: none;
+            border-color: $primary-color;
+            box-shadow: 0 0 0 2px rgba($primary-color, 0.1);
+          }
+        }
+
+        .no-pets-message {
+          p {
+            margin: 0 0 $spacing-md 0;
+            color: $text-secondary;
+          }
+        }
+      }
+    }
+  }
+
+  .btn-danger {
+    background-color: #dc3545;
+    color: white;
+    border: none;
+
+    &:hover {
+      background-color: #c82333;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+
+  .disabled-input {
+    background-color: $bg-secondary;
+    color: $text-secondary;
+    cursor: not-allowed;
+    opacity: 0.7;
+  }
+
+  .readonly-input {
+    background-color: $bg-primary;
+    cursor: not-allowed;
+    opacity: 0.8;
+    border-color: $border-color;
+  }
+
+  // Mobile / petits écrans
+  @media (max-width: 768px) {
+    .page-header {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: $spacing-md;
+
+      .page-header-actions {
+        width: 100%;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: $spacing-sm;
+      }
+    }
+
+    .filters {
+      flex-wrap: wrap;
+
+      button {
+        flex: 1 1 calc(50% - #{$spacing-sm});
+        text-align: center;
+      }
+    }
+
+    .city-filter-section {
+      padding: $spacing-sm;
+    }
+
+    .activities-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .activity-card {
+      padding: $spacing-md;
+
+      .activity-actions {
+        flex-direction: column;
+        align-items: stretch;
+
+        .btn {
+          width: 100%;
+        }
+      }
+    }
+
+    .activities-map {
+      .leaflet-container {
+        height: 320px !important;
+      }
+    }
+
+    .activity-detail-header {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: $spacing-md;
+
+      .activity-owner-actions {
+        width: 100%;
+        flex-direction: column;
+
+        .btn {
+          width: 100%;
+        }
+      }
+    }
+
+    .activities-form {
+      .form-row {
+        grid-template-columns: 1fr;
+      }
+
+      .form-actions {
+        flex-direction: column-reverse;
+
+        .btn {
+          width: 100%;
+        }
+      }
+    }
+
+    .activity-detail-card {
+      padding: $spacing-lg;
+
+      .activity-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: $spacing-sm;
+
+        h1 {
+          font-size: $font-size-2xl;
+        }
+      }
+
+      .activity-info-grid {
+        grid-template-columns: 1fr;
+        padding: $spacing-md;
+      }
+
+      .activity-owner-section {
+        .owner-info {
+          flex-direction: column;
+          align-items: flex-start;
+          gap: $spacing-sm;
+        }
+      }
+
+      .participants-list {
+        grid-template-columns: 1fr;
+      }
+
+      .participant-card {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: $spacing-sm;
+
+        .participant-header {
+          width: 100%;
+        }
+
+        .btn {
+          width: 100%;
+        }
+      }
+
+      .activity-participation-section {
+        .join-section {
+          .pet-select {
+            width: 100%;
+          }
+
+          .btn {
+            width: 100%;
+          }
+        }
+      }
+    }
+  }
+
+  @media (max-width: 480px) {
+    .activities-form {
+      .form-group {
+        margin-bottom: $spacing-md;
+
+        label {
+          font-size: $font-size-sm;
+        }
+
+        input, select, textarea {
+          font-size: $font-size-sm;
+          padding: $spacing-xs $spacing-sm;
+        }
+      }
+    }
+
+    .activity-detail-card {
+      padding: $spacing-md;
+
+      .activity-header {
+        h1 {
+          font-size: $font-size-xl;
+        }
+
+        .activity-type {
+          font-size: $font-size-xs;
+          padding: $spacing-xs $spacing-sm;
+        }
+      }
+
+      .activity-info-grid {
+        padding: $spacing-sm;
+        gap: $spacing-sm;
+      }
+
+      .activity-map-section {
+        .leaflet-container {
+          height: 250px !important;
+        }
+      }
+
+      .activity-owner-section,
+      .participants-section,
+      .activity-participation-section {
+        padding-top: $spacing-md;
+      }
+    }
+  }
+}
+

@@ -1,0 +1,230 @@
+﻿# ============================================
+# Configuration .htaccess pour MattingMatch
+# Production - Optimisé pour Hostinger
+# ============================================
+
+# Activer le moteur de réécriture
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+    
+    # Rediriger HTTP vers HTTPS (décommentez si vous avez SSL)
+    # RewriteCond %{HTTPS} off
+    # RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+    
+    # ============================================
+    # PRIORITÉ 1 : Servir les fichiers uploads
+    # ============================================
+    # Servir les fichiers uploads depuis backend/public/uploads
+    RewriteCond %{REQUEST_URI} ^/uploads/
+    RewriteCond %{DOCUMENT_ROOT}/backend/public%{REQUEST_URI} -f
+    RewriteRule ^uploads/(.*)$ backend/public/uploads/$1 [L]
+    
+    # ============================================
+    # PRIORITÉ 2 : Ne pas traiter /backend directement
+    # ============================================
+    RewriteCond %{REQUEST_URI} ^/backend/
+    RewriteRule ^ - [L]
+    
+    # ============================================
+    # PRIORITÉ 3 : API - Rediriger /api vers /backend/public/index.php
+    # ============================================
+    RewriteCond %{REQUEST_URI} ^/api/
+    RewriteRule ^api/?(.*)$ backend/public/index.php [L]
+    
+    # ============================================
+    # PRIORITÉ 4 : Servir les fichiers statiques
+    # ============================================
+    # Servir les fichiers statiques depuis build/ ou directement
+    RewriteCond %{REQUEST_URI} ^/(assets/|vite\.svg|.*\.(css|js|mjs|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot|webp))$
+    RewriteCond %{DOCUMENT_ROOT}/build%{REQUEST_URI} -f
+    RewriteRule ^(.*)$ build/$1 [L]
+    
+    # Si le fichier existe directement (production), le servir
+    RewriteCond %{REQUEST_URI} ^/(assets/|vite\.svg|.*\.(css|js|mjs|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot|webp))$
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+    
+    # ============================================
+    # PRIORITÉ 5 : Si le fichier existe directement, le servir
+    # ============================================
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+    
+    # ============================================
+    # PRIORITÉ 6 : Si c'est un dossier qui existe, ne pas réécrire
+    # ============================================
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+    
+    # ============================================
+    # PRIORITÉ 7 : SPA React - Rediriger vers index.html
+    # ============================================
+    # Pour toutes les autres requêtes (SPA), servir index.html
+    # Essaie d'abord build/index.html, puis index.html directement
+    RewriteCond %{REQUEST_URI} !^/api/
+    RewriteCond %{REQUEST_URI} !^/backend/
+    RewriteCond %{REQUEST_URI} !^/uploads/
+    RewriteCond %{DOCUMENT_ROOT}/build/index.html -f
+    RewriteRule ^(.*)$ build/index.html [L]
+    
+    # Si build/index.html n'existe pas, utiliser index.html directement (production)
+    RewriteCond %{REQUEST_URI} !^/api/
+    RewriteCond %{REQUEST_URI} !^/backend/
+    RewriteCond %{REQUEST_URI} !^/uploads/
+    RewriteCond %{DOCUMENT_ROOT}/index.html -f
+    RewriteRule ^(.*)$ index.html [L]
+</IfModule>
+
+# ============================================
+# Désactiver la liste des répertoires
+# ============================================
+Options -Indexes
+
+# ============================================
+# Protéger les fichiers sensibles
+# ============================================
+<FilesMatch "\.(env|log|ini|conf|htaccess|htpasswd|bak|backup|sql|db|md)$">
+    Require all denied
+</FilesMatch>
+
+# Protéger les fichiers de configuration
+<FilesMatch "^(config|database|auth|security)\.php$">
+    Require all denied
+</FilesMatch>
+
+# ============================================
+# Headers de sécurité
+# ============================================
+<IfModule mod_headers.c>
+    # Protection XSS
+    Header set X-XSS-Protection "1; mode=block"
+    
+    # Empêcher le MIME type sniffing
+    Header set X-Content-Type-Options "nosniff"
+    
+    # Protection contre le clickjacking
+    Header set X-Frame-Options "DENY"
+    
+    # Politique de référent
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
+    
+    # Permissions Policy
+    Header set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+    
+    # Cache control pour les assets statiques
+    <FilesMatch "\.(jpg|jpeg|png|gif|ico|svg|webp|css|js|woff|woff2|ttf|eot)$">
+        Header set Cache-Control "max-age=31536000, public"
+    </FilesMatch>
+    
+    # Pas de cache pour HTML
+    <FilesMatch "\.(html|htm)$">
+        Header set Cache-Control "no-cache, no-store, must-revalidate"
+        Header set Pragma "no-cache"
+        Header set Expires "0"
+    </FilesMatch>
+</IfModule>
+
+# ============================================
+# Compression GZIP
+# ============================================
+<IfModule mod_deflate.c>
+    # Compresser HTML, CSS, JavaScript, Text, XML et fonts
+    AddOutputFilterByType DEFLATE text/html
+    AddOutputFilterByType DEFLATE text/css
+    AddOutputFilterByType DEFLATE text/javascript
+    AddOutputFilterByType DEFLATE text/xml
+    AddOutputFilterByType DEFLATE text/plain
+    AddOutputFilterByType DEFLATE application/xml
+    AddOutputFilterByType DEFLATE application/xhtml+xml
+    AddOutputFilterByType DEFLATE application/rss+xml
+    AddOutputFilterByType DEFLATE application/javascript
+    AddOutputFilterByType DEFLATE application/x-javascript
+    AddOutputFilterByType DEFLATE application/json
+    AddOutputFilterByType DEFLATE image/svg+xml
+    AddOutputFilterByType DEFLATE font/ttf
+    AddOutputFilterByType DEFLATE font/otf
+    AddOutputFilterByType DEFLATE font/woff
+    AddOutputFilterByType DEFLATE font/woff2
+</IfModule>
+
+# ============================================
+# Cache des fichiers statiques
+# ============================================
+<IfModule mod_expires.c>
+    ExpiresActive On
+    
+    # Images
+    ExpiresByType image/jpeg "access plus 1 year"
+    ExpiresByType image/jpg "access plus 1 year"
+    ExpiresByType image/png "access plus 1 year"
+    ExpiresByType image/gif "access plus 1 year"
+    ExpiresByType image/webp "access plus 1 year"
+    ExpiresByType image/svg+xml "access plus 1 year"
+    ExpiresByType image/x-icon "access plus 1 year"
+    
+    # CSS et JavaScript
+    ExpiresByType text/css "access plus 1 month"
+    ExpiresByType text/javascript "access plus 1 month"
+    ExpiresByType application/javascript "access plus 1 month"
+    ExpiresByType application/x-javascript "access plus 1 month"
+    
+    # Fonts
+    ExpiresByType font/ttf "access plus 1 year"
+    ExpiresByType font/otf "access plus 1 year"
+    ExpiresByType font/woff "access plus 1 year"
+    ExpiresByType font/woff2 "access plus 1 year"
+    
+    # HTML
+    ExpiresByType text/html "access plus 0 seconds"
+</IfModule>
+
+# ============================================
+# Définir les types MIME corrects
+# ============================================
+<IfModule mod_mime.c>
+    AddType application/javascript js mjs
+    AddType text/css css
+    AddType image/svg+xml svg
+    AddType image/png png
+    AddType image/jpeg jpg jpeg
+    AddType image/gif gif
+    AddType image/webp webp
+    AddType font/woff woff
+    AddType font/woff2 woff2
+    AddType font/ttf ttf
+    AddType font/eot eot
+</IfModule>
+
+# ============================================
+# Désactiver l'affichage des erreurs PHP en production
+# ============================================
+<IfModule mod_php.c>
+    php_flag display_errors Off
+    php_flag log_errors On
+    php_value error_log /path/to/error.log
+</IfModule>
+
+# ============================================
+# Limiter les méthodes HTTP autorisées
+# ============================================
+<LimitExcept GET POST PUT PATCH DELETE OPTIONS>
+    Require all denied
+</LimitExcept>
+
+# ============================================
+# Protection contre les attaques de force brute (si mod_evasive disponible)
+# ============================================
+<IfModule mod_evasive.c>
+    DOSHashTableSize    2048
+    DOSPageCount        10
+    DOSSiteCount        50
+    DOSPageInterval     1
+    DOSSiteInterval     1
+    DOSBlockingPeriod   600
+</IfModule>
+
+# ============================================
+# Redirection des erreurs 404 vers build/index.html (pour React Router)
+# ============================================
+ErrorDocument 404 /build/index.html

@@ -1,0 +1,68 @@
+.pet-preferences-page {
+  .card {
+    background-color: $bg-primary;
+    border-radius: $border-radius-lg;
+    padding: $spacing-xl;
+    box-shadow: $shadow;
+  }
+
+  .preferences-form {
+    .form-group {
+      margin-bottom: $spacing-lg;
+
+      label {
+        display: block;
+        margin-bottom: $spacing-sm;
+        font-weight: 500;
+        color: $text-primary;
+      }
+
+      input, select {
+        width: 100%;
+        padding: $spacing-md;
+        border: 1px solid $border-color;
+        border-radius: $border-radius;
+        font-size: $font-size-base;
+        background-color: $bg-secondary;
+        color: $text-primary;
+
+        &:focus {
+          outline: none;
+          border-color: $primary-color;
+        }
+      }
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: $spacing-md;
+    }
+
+    .activities-checkboxes {
+      display: flex;
+      flex-wrap: wrap;
+      gap: $spacing-sm $spacing-md;
+
+      .checkbox-label {
+        display: flex;
+        align-items: center;
+        gap: $spacing-xs;
+        font-size: $font-size-sm;
+        cursor: pointer;
+
+        input[type='checkbox'] {
+          width: auto;
+        }
+      }
+    }
+
+    .form-actions {
+      display: flex;
+      gap: $spacing-md;
+      justify-content: flex-end;
+      margin-top: $spacing-xl;
+    }
+  }
+}
+

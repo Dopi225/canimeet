@@ -1,0 +1,55 @@
+<?php
+// Configuration de l'application MattingMatch
+// Copiez ce fichier vers config.php et remplissez vos valeurs
+
+return [
+    'database' => [
+        'host' => $_ENV['DB_HOST'] ?? 'localhost', // Exemple Hostinger: mysql.hostinger.com
+        'dbname' => $_ENV['DB_NAME'] ?? 'mattingmatch', // Votre nom de base de données
+        'username' => $_ENV['DB_USER'] ?? 'root', // Votre nom d'utilisateur MySQL
+        'password' => $_ENV['DB_PASS'] ?? '', // Votre mot de passe MySQL
+        'charset' => 'utf8mb4'
+    ],
+    'jwt' => [
+        'secret' => $_ENV['JWT_SECRET'] ?? 'CHANGEZ-CE-SECRET-EN-PRODUCTION-MINIMUM-32-CARACTERES', // ⚠️ IMPORTANT: Changez ce secret en production !
+        'algorithm' => 'HS256',
+        'expiration' => 86400 // 24 heures
+    ],
+    'cors' => [
+        // Ajoutez votre domaine de production ici
+        'allowed_origins' => [
+            'http://localhost:5173',
+            'http://localhost:3000',
+            'https://votre-domaine.com', // Remplacez par votre domaine
+        ],
+        'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+        'allowed_headers' => ['Content-Type', 'Authorization', 'X-Requested-With']
+    ],
+    'upload' => [
+        'path' => __DIR__ . '/../public/uploads/', // Chemin relatif vers le dossier uploads
+        'max_size' => 5242880, // 5MB maximum par fichier
+        'allowed_types' => ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+    ],
+    'rate_limit' => [
+        'enabled' => true,
+        // Limites pour utilisateurs authentifiés (plus élevées)
+        'authenticated' => [
+            'max_requests' => 1000, // 1000 requêtes par heure
+            'window' => 3600, // 1 heure
+            'burst' => 50 // Permet jusqu'à 50 requêtes en rafale
+        ],
+        // Limites pour utilisateurs non authentifiés (plus strictes)
+        'unauthenticated' => [
+            'max_requests' => 100, // 100 requêtes par heure
+            'window' => 3600, // 1 heure
+            'burst' => 10 // Permet jusqu'à 10 requêtes en rafale
+        ],
+        // Routes exclues du rate limiting
+        'excluded_paths' => [
+            '/uploads/',
+            '/auth/login',
+            '/auth/register'
+        ]
+    ]
+];
+

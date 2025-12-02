@@ -1,0 +1,78 @@
+.profile-page {
+  .profile-header {
+    display: flex;
+    align-items: center;
+    gap: $spacing-xl;
+    margin-bottom: $spacing-2xl;
+    padding: $spacing-xl;
+    background-color: $bg-primary;
+    border-radius: $border-radius-lg;
+    box-shadow: $shadow;
+
+    .profile-avatar {
+      img, .avatar-placeholder {
+        width: 120px;
+        height: 120px;
+        border-radius: 50%;
+        object-fit: cover;
+        background-color: $bg-secondary;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: $font-size-3xl;
+        font-weight: 700;
+        color: $primary-color;
+      }
+    }
+
+    .profile-info {
+      flex: 1;
+
+      h1 {
+        font-size: $font-size-3xl;
+        color: $text-primary;
+        margin-bottom: $spacing-sm;
+      }
+
+      .profile-email {
+        color: $text-secondary;
+        margin-bottom: $spacing-xs;
+      }
+
+      .profile-city {
+        color: $text-secondary;
+        font-size: $font-size-sm;
+      }
+    }
+  }
+
+  .profile-form {
+    .form-group {
+      margin-bottom: $spacing-lg;
+    }
+  }
+
+  .info-row {
+    display: flex;
+    padding: $spacing-md 0;
+    border-bottom: 1px solid $border-color;
+
+    &:last-child {
+      border-bottom: none;
+    }
+
+    .info-label {
+      font-weight: 600;
+      color: $text-primary;
+      min-width: 150px;
+    }
+  }
+}
+
+@media (max-width: $breakpoint-md) {
+  .profile-page .profile-header {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+

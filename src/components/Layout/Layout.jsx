@@ -1,0 +1,536 @@
+import { useEffect, useState, useRef } from 'react'
+import { Outlet, NavLink, useNavigate, useLocation, Link } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useAuthStore } from '@/store/authStore'
+import { chatApi, notificationApi } from '@/services/api'
+import { getImageUrl } from '@/lib/imageUtils'
+import { useAdaptivePolling } from '@/hooks/useAdaptivePolling'
+import './Layout.scss'
+
+export default function Layout() {
+  const { user, logout, isAuthenticated, token } = useAuthStore()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const queryClient = useQueryClient()
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [authErrorsCount, setAuthErrorsCount] = useState(0)
+  const authErrorsRef = useRef(0)
+
+  // Vérifier que le token existe vraiment (vérifier aussi sessionStorage pour être sûr)
+  const hasToken = !!(token || sessionStorage.getItem('token'))
+  const isActive = !document.hidden && isAuthenticated
+  
+  // Désactiver les requêtes si trop d'erreurs d'authentification
+  const shouldDisableQueries = authErrorsCount >= 3
+  
+  // Synchroniser le token du store avec sessionStorage si nécessaire
+  useEffect(() => {
+    const storedToken = sessionStorage.getItem('token');
+    if (storedToken && storedToken !== token) {
+      // Si le token dans sessionStorage est différent, mettre à jour le store
+      import('@/store/authStore').then(({ useAuthStore }) => {
+        const store = useAuthStore.getState();
+        if (store.user && store.updateToken) {
+          store.updateToken(storedToken);
+        } else if (store.user) {
+          store.setAuth(store.user, storedToken);
+        }
+      }).catch(() => {
+        // Ignorer les erreurs d'import
+      });
+    }
+  }, [token])
+  
+  // Réinitialiser le compteur d'erreurs quand le token change (après un refresh réussi)
+  useEffect(() => {
+    if (token && authErrorsRef.current > 0) {
+      authErrorsRef.current = 0;
+      setAuthErrorsCount(0);
+    }
+  }, [token])
+
+  // Polling adaptatif basé sur l'activité
+  const conversationsInterval = useAdaptivePolling(isActive, 10000) // Base: 10s, ralentit si inactif
+  const notificationsInterval = useAdaptivePolling(isActive, 12000) // Base: 12s
+  const unreadCountInterval = useAdaptivePolling(isActive, 8000) // Base: 8s
+
+  // Vérifier les messages non lus
+  const { data: conversationsData } = useQuery({
+    queryKey: ['conversations'],
+    queryFn: () => chatApi.getConversations(),
+    enabled: isAuthenticated && hasToken && location.pathname !== '/login' && location.pathname !== '/register',
+    refetchInterval: conversationsInterval,
+    refetchOnWindowFocus: true, // Rafraîchir quand on revient sur la fenêtre
+    staleTime: 5000, // Considérer les données comme fraîches pendant 5s
+    cacheTime: 60000, // Garder en cache 60s
+  })
+
+  const unreadCount = conversationsData?.data?.reduce((total, conv) => {
+    return total + (conv.unread_count || 0)
+  }, 0) || 0
+
+  // Récupérer les notifications (avec gestion d'erreur pour éviter les boucles)
+  const { data: notificationsData, error: notificationsError } = useQuery({
+    queryKey: ['notifications'],
+    queryFn: () => notificationApi.getAll({ limit: 50 }),
+    enabled: isAuthenticated && hasToken && location.pathname !== '/login' && location.pathname !== '/register' && !shouldDisableQueries,
+    refetchInterval: shouldDisableQueries ? false : notificationsInterval,
+    refetchOnWindowFocus: !shouldDisableQueries, // Désactiver si trop d'erreurs
+    staleTime: 8000, // Considérer les données comme fraîches pendant 8s
+    cacheTime: 60000, // Garder en cache 60s
+    retry: (failureCount, error) => {
+      // Ne pas retry si erreur 401 ou 429 (évite les boucles)
+      if (error?.response?.status === 401 || error?.response?.status === 429) {
+        // Incrémenter le compteur d'erreurs
+        authErrorsRef.current += 1;
+        setAuthErrorsCount(authErrorsRef.current);
+        return false;
+      }
+      return failureCount < 2; // Retry max 2 fois pour les autres erreurs
+    },
+    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000), // Backoff exponentiel
+  })
+  
+  // Réinitialiser le compteur d'erreurs en cas de succès
+  useEffect(() => {
+    if (notificationsData && !notificationsError) {
+      if (authErrorsRef.current > 0) {
+        authErrorsRef.current = 0;
+        setAuthErrorsCount(0);
+      }
+    }
+  }, [notificationsData, notificationsError])
+
+  // Nombre de notifications non lues (avec gestion d'erreur pour éviter les boucles)
+  const { data: unreadNotificationsData, error: unreadNotificationsError } = useQuery({
+    queryKey: ['notifications-unread-count'],
+    queryFn: () => notificationApi.getUnreadCount(),
+    enabled: isAuthenticated && hasToken && location.pathname !== '/login' && location.pathname !== '/register' && !shouldDisableQueries && authErrorsCount < 3,
+    refetchInterval: (query) => {
+      // Désactiver complètement le polling si erreur 401 ou trop d'erreurs
+      if (shouldDisableQueries || authErrorsCount >= 3) {
+        return false;
+      }
+      // Désactiver si la dernière requête a échoué avec 401
+      if (query.state.error?.response?.status === 401) {
+        // Incrémenter le compteur et désactiver
+        authErrorsRef.current += 1;
+        setAuthErrorsCount(authErrorsRef.current);
+        return false;
+      }
+      return unreadCountInterval;
+    },
+    refetchOnWindowFocus: !shouldDisableQueries && authErrorsCount < 3, // Désactiver si trop d'erreurs
+    staleTime: 5000, // Considérer les données comme fraîches pendant 5s
+    cacheTime: 60000, // Garder en cache 60s
+    retry: (failureCount, error) => {
+      // Ne pas retry si erreur 401 ou 429 (évite les boucles)
+      if (error?.response?.status === 401 || error?.response?.status === 429) {
+        // Incrémenter le compteur d'erreurs
+        authErrorsRef.current += 1;
+        setAuthErrorsCount(authErrorsRef.current);
+        // Désactiver la requête si trop d'erreurs
+        if (authErrorsRef.current >= 3) {
+          return false;
+        }
+        return false;
+      }
+      return failureCount < 2; // Retry max 2 fois pour les autres erreurs
+    },
+    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000), // Backoff exponentiel
+  })
+  
+  // Réinitialiser le compteur d'erreurs en cas de succès
+  useEffect(() => {
+    if (unreadNotificationsData && !unreadNotificationsError) {
+      if (authErrorsRef.current > 0) {
+        authErrorsRef.current = 0;
+        setAuthErrorsCount(0);
+      }
+    }
+  }, [unreadNotificationsData, unreadNotificationsError])
+  
+  // Désactiver complètement les requêtes si trop d'erreurs 401 consécutives
+  useEffect(() => {
+    if (authErrorsCount >= 3) {
+      // Désactiver toutes les requêtes de polling
+      queryClient.cancelQueries({ queryKey: ['notifications-unread-count'] });
+      queryClient.cancelQueries({ queryKey: ['notifications'] });
+      queryClient.cancelQueries({ queryKey: ['conversations'] });
+    }
+  }, [authErrorsCount, queryClient])
+
+  const notificationsUnreadCount = unreadNotificationsData?.data?.unread_count || 0
+  const notifications = notificationsData?.data || []
+
+  // Mutation pour marquer une notification comme lue
+  const markAsReadMutation = useMutation({
+    mutationFn: (id) => notificationApi.markAsRead(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications'] })
+      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
+    },
+  })
+
+  // Mutation pour marquer toutes comme lues
+  const markAllAsReadMutation = useMutation({
+    mutationFn: () => notificationApi.markAllAsRead(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications'] })
+      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
+    },
+  })
+
+  // Fermer les menus quand on change de page
+  const prevPathname = useRef(location.pathname)
+  useEffect(() => {
+    if (prevPathname.current !== location.pathname) {
+      prevPathname.current = location.pathname
+      // Fermer les menus de manière asynchrone
+      requestAnimationFrame(() => {
+        setMobileMenuOpen(false)
+        setNotificationsOpen(false)
+      })
+    }
+  }, [location.pathname])
+
+  // Rediriger vers login si non authentifié
+  useEffect(() => {
+    if (!isAuthenticated && location.pathname !== '/login') {
+      navigate('/login', { replace: true })
+    }
+  }, [isAuthenticated, navigate, location.pathname])
+
+  // Afficher un loader pendant la vérification ou si non authentifié
+  if (!isAuthenticated) {
+    return (
+      <div className="layout">
+        <div className="layout-loading">
+          <div className="spinner" />
+          <p>Chargement...</p>
+        </div>
+      </div>
+    )
+  }
+
+  const handleLogout = () => {
+    logout()
+    navigate('/login')
+  }
+
+  return (
+    <div className="layout">
+      <aside className="sidebar">
+        <div className="sidebar-top">
+          <NavLink to="/" className="sidebar-logo">
+            🐾
+          </NavLink>
+          <nav className="sidebar-nav">
+            <NavLink to="/" className="sidebar-link" title="Accueil">
+              <span className="icon">🏠</span>
+              <span className="label">Accueil</span>
+            </NavLink>
+            <NavLink to="/matching" className="sidebar-link" title="Découvrir">
+              <span className="icon">💕</span>
+              <span className="label">Matching</span>
+            </NavLink>
+            <NavLink to="/activities" className="sidebar-link" title="Activités">
+              <span className="icon">📍</span>
+              <span className="label">Activités</span>
+            </NavLink>
+            <NavLink to="/chat" className="sidebar-link" title="Messages">
+              <span className="icon">💬</span>
+              <span className="label">Messages</span>
+              {unreadCount > 0 && <span className="unread-indicator">{unreadCount}</span>}
+            </NavLink>
+            <NavLink to="/pets" className="sidebar-link" title="Mes animaux">
+              <span className="icon">🐶</span>
+              <span className="label">Mes animaux</span>
+            </NavLink>
+            <NavLink to="/matches" className="sidebar-link" title="Matches">
+              <span className="icon">❤️</span>
+              <span className="label">Matches</span>
+            </NavLink>
+            <NavLink to="/likes" className="sidebar-link" title="Mes likes">
+              <span className="icon">💖</span>
+              <span className="label">Mes likes</span>
+            </NavLink>
+          </nav>
+        </div>
+        <div className="sidebar-bottom">
+              {user?.role === 'admin' && (
+            <NavLink to="/admin" className="sidebar-link sidebar-link-admin" title="Admin">
+              <span className="icon">🛡️</span>
+              <span className="label">Admin</span>
+            </NavLink>
+              )}
+          <NavLink to="/profile" className="sidebar-link" title="Profil">
+            <span className="icon">👤</span>
+            <span className="label">Profil</span>
+          </NavLink>
+          <NavLink to="/onboarding" className="sidebar-link" title="Tutoriel">
+            <span className="icon">❔</span>
+            <span className="label">Tutoriel</span>
+          </NavLink>
+          <NavLink to="/settings" className="sidebar-link" title="Paramètres">
+            <span className="icon">⚙️</span>
+            <span className="label">Paramètres</span>
+          </NavLink>
+          <button onClick={handleLogout} className="sidebar-link sidebar-logout" title="Déconnexion">
+            <span className="icon">↩</span>
+            <span className="label">Déconnexion</span>
+              </button>
+        </div>
+      </aside>
+
+      <div className="layout-main">
+        <header className="topbar">
+          <div className="topbar-inner">
+            <div className="topbar-left">
+              <button 
+                className="mobile-menu-toggle"
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                aria-label="Menu"
+              >
+                <span className={mobileMenuOpen ? 'open' : ''}>☰</span>
+              </button>
+              <Link to="/" className="topbar-logo-link">
+                <span className="topbar-logo-icon">🐾</span>
+                <span className="topbar-logo-text">MattingMatch</span>
+              </Link>
+            </div>
+            
+            <div className="topbar-right">
+              {/* Bouton notifications mobile */}
+              <button
+                className="topbar-notifications-btn"
+                onClick={() => setNotificationsOpen(!notificationsOpen)}
+                title="Notifications"
+              >
+                <span className="icon">🔔</span>
+                {notificationsUnreadCount > 0 && (
+                  <span className="unread-badge">{notificationsUnreadCount > 99 ? '99+' : notificationsUnreadCount}</span>
+                )}
+              </button>
+
+              {unreadCount > 0 && (
+                <NavLink 
+                  to="/chat" 
+                  className="topbar-messages-indicator" 
+                  title={`${unreadCount} message${unreadCount > 1 ? 's' : ''} non lu${unreadCount > 1 ? 's' : ''}`}
+                >
+                  <span className="icon">💬</span>
+                  <span className="unread-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
+                </NavLink>
+              )}
+              
+              <div className="topbar-user-menu">
+                <div className="user-avatar">
+                  {user?.profile_picture_url ? (
+                    <img 
+                      src={getImageUrl(user.profile_picture_url)} 
+                      alt={`${user.first_name} ${user.last_name}`}
+                    />
+                  ) : (
+                    <span className="avatar-placeholder">
+                      {user?.first_name?.[0]?.toUpperCase() || '👤'}
+                    </span>
+                  )}
+                </div>
+              <span className="user-name">
+                  <span className="user-name-first">{user?.first_name}</span>
+                  <span className="user-name-last">{user?.last_name}</span>
+              </span>
+              </div>
+          </div>
+        </div>
+      </header>
+        
+        {/* Panneau de notifications mobile */}
+        {notificationsOpen && (
+          <div className="notifications-overlay" onClick={() => setNotificationsOpen(false)}>
+            <div className="notifications-panel" onClick={(e) => e.stopPropagation()}>
+              <div className="notifications-header">
+                <h3>Notifications</h3>
+                {notificationsUnreadCount > 0 && (
+                  <button
+                    className="notifications-mark-all-read"
+                    onClick={() => markAllAsReadMutation.mutate()}
+                    disabled={markAllAsReadMutation.isPending}
+                  >
+                    Tout marquer comme lu
+                  </button>
+                )}
+                <button
+                  className="notifications-close"
+                  onClick={() => setNotificationsOpen(false)}
+                  aria-label="Fermer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="notifications-content">
+                {notifications.length === 0 ? (
+                  <div className="notifications-empty">
+                    <span className="empty-icon">🔔</span>
+                    <p>Aucune notification</p>
+                  </div>
+                ) : (
+                  notifications.map((notification) => (
+                    <div
+                      key={notification.id}
+                      className={`notification-item ${!notification.is_read ? 'unread' : ''}`}
+                      onClick={() => {
+                        if (!notification.is_read) {
+                          markAsReadMutation.mutate(notification.id)
+                        }
+                        // Rediriger selon le type
+                        if (notification.type === 'match' && notification.related_conversation_id) {
+                          navigate(`/chat/${notification.related_conversation_id}`)
+                          setNotificationsOpen(false)
+                        } else if (notification.type === 'activity' && notification.related_activity_id) {
+                          navigate(`/activities/${notification.related_activity_id}`)
+                          setNotificationsOpen(false)
+                        }
+                      }}
+                    >
+                      <div className="notification-icon">
+                        {notification.type === 'match' && '🎉'}
+                        {notification.type === 'message' && '💬'}
+                        {notification.type === 'like' && '❤️'}
+                        {notification.type === 'activity' && '📍'}
+                        {notification.type === 'system' && 'ℹ️'}
+                      </div>
+                      <div className="notification-content">
+                        <div className="notification-title">{notification.title}</div>
+                        {notification.message && (
+                          <div className="notification-message">{notification.message}</div>
+                        )}
+                        <div className="notification-time">
+                          {new Date(notification.created_at).toLocaleString('fr-FR', {
+                            day: 'numeric',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </div>
+                      </div>
+                      {!notification.is_read && <div className="notification-dot"></div>}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Menu mobile overlay */}
+        {mobileMenuOpen && (
+          <div className="mobile-menu-overlay" onClick={() => setMobileMenuOpen(false)}>
+            <nav className="mobile-menu" onClick={(e) => e.stopPropagation()}>
+              <div className="mobile-menu-header">
+                <span className="mobile-menu-logo">🐾 MattingMatch</span>
+                <button 
+                  className="mobile-menu-close"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Fermer"
+                >
+                  ✕
+                </button>
+              </div>
+              
+              <div className="mobile-menu-content">
+                <NavLink to="/" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">🏠</span>
+                  <span className="label">Accueil</span>
+                </NavLink>
+                <NavLink to="/matching" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">💕</span>
+                  <span className="label">Matching</span>
+                </NavLink>
+                <NavLink to="/activities" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">📍</span>
+                  <span className="label">Activités</span>
+                </NavLink>
+                <NavLink to="/chat" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">💬</span>
+                  <span className="label">Messages</span>
+                  {unreadCount > 0 && <span className="unread-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+                </NavLink>
+                <NavLink to="/pets" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">🐶</span>
+                  <span className="label">Mes animaux</span>
+                </NavLink>
+                <NavLink to="/matches" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">❤️</span>
+                  <span className="label">Matches</span>
+                </NavLink>
+                <NavLink to="/likes" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">💖</span>
+                  <span className="label">Mes likes</span>
+                </NavLink>
+                
+                <div className="mobile-menu-divider"></div>
+                
+                {user?.role === 'admin' && (
+                  <NavLink to="/admin" className="mobile-menu-link mobile-menu-link-admin" onClick={() => setMobileMenuOpen(false)}>
+                    <span className="icon">🛡️</span>
+                    <span className="label">Admin</span>
+                  </NavLink>
+                )}
+                <NavLink to="/profile" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">👤</span>
+                  <span className="label">Profil</span>
+                </NavLink>
+                <NavLink to="/settings" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">⚙️</span>
+                  <span className="label">Paramètres</span>
+                </NavLink>
+                <button 
+                  onClick={() => {
+                    setMobileMenuOpen(false)
+                    handleLogout()
+                  }} 
+                  className="mobile-menu-link mobile-menu-link-logout"
+                >
+                  <span className="icon">↩</span>
+                  <span className="label">Déconnexion</span>
+                </button>
+              </div>
+            </nav>
+          </div>
+        )}
+
+      <main className="main">
+        <Outlet />
+      </main>
+
+      <footer className="footer">
+        <div className="footer-content">
+          <p>&copy; {new Date().getFullYear()} MattingMatch. Tous droits réservés.</p>
+          <nav className="footer-links">
+            <Link to="/legal/cgu">CGU</Link>
+            <Link to="/legal/privacy">Confidentialité</Link>
+            <Link to="/legal/mentions">Mentions légales</Link>
+            <Link to="/legal/moderation">Modération</Link>
+            <Link to="/legal/animal-rules">Règles animales</Link>
+          </nav>
+          <p className="footer-credit">
+            Créé par{' '}
+            <a
+              href="https://pixelfounderstudio.fr"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Pixel Founder Studio
+            </a>
+          </p>
+        </div>
+      </footer>
+      </div>
+    </div>
+  )
+}
+

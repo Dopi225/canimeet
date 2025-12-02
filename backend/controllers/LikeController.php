@@ -1,0 +1,413 @@
+<?php
+
+class LikeController {
+    private $db;
+    private $matchingService;
+
+    public function __construct() {
+        $this->db = Database::getInstance();
+        $this->matchingService = new MatchingService();
+    }
+
+    public function like() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $data = json_decode(file_get_contents('php://input'), true);
+        
+        if (!$data || !is_array($data)) {
+            Response::error('Invalid request data', 400);
+        }
+        
+        // Sanitization des données
+        $data = Validator::sanitizeInput($data);
+        
+        if (!isset($data['to_pet_id'])) {
+            Response::error('to_pet_id is required', 400);
+        }
+        
+        // Validation du to_pet_id
+        $toPetId = filter_var($data['to_pet_id'], FILTER_VALIDATE_INT);
+        if ($toPetId === false || $toPetId <= 0) {
+            Response::error('to_pet_id must be a positive integer', 400);
+        }
+
+        // Récupérer l'animal actif pour le matching (is_matching_active = 1)
+        // Un seul animal actif à la fois
+        $fromPet = $this->db->fetchOne(
+            "SELECT id FROM pets 
+             WHERE user_id = ? AND is_active = 1 
+             AND COALESCE(is_matching_active, 0) = 1
+             ORDER BY created_at ASC 
+             LIMIT 1",
+            [$userId]
+        );
+        
+        // Si aucun animal n'est marqué comme actif, prendre le premier animal de l'utilisateur
+        if (!$fromPet) {
+            $fromPet = $this->db->fetchOne(
+                "SELECT id FROM pets 
+                 WHERE user_id = ? AND is_active = 1 
+                 ORDER BY created_at ASC 
+                 LIMIT 1",
+                [$userId]
+            );
+        }
+
+        if (!$fromPet) {
+            Response::error('Aucun animal trouvé. Créez d\'abord un profil animal.', 404);
+        }
+        $toPet = $this->db->fetchOne("SELECT id, user_id FROM pets WHERE id = ? AND is_active = 1", [$toPetId]);
+        
+        if (!$toPet) {
+            Response::error('Pet not found', 404);
+        }
+
+        // Vérifier si l'utilisateur est bloqué
+        if (BlockController::isBlocked($userId, $toPet['user_id'])) {
+            Response::error('Cannot like pet from blocked user', 403);
+        }
+
+        if ($fromPet['id'] == $toPetId) {
+            Response::error('Cannot like your own pet', 400);
+        }
+
+        // Vérifier si le like existe déjà
+        $existingLike = $this->db->fetchOne(
+            "SELECT id, from_pet_id, to_pet_id, is_liked FROM likes WHERE from_pet_id = ? AND to_pet_id = ?",
+            [$fromPet['id'], $toPetId]
+        );
+
+        if ($existingLike) {
+            // Mettre à jour le like
+            $this->db->query(
+                "UPDATE likes SET is_liked = ? WHERE id = ?",
+                [$data['is_liked'] ?? true, $existingLike['id']]
+            );
+        } else {
+            // Créer le like
+            $this->db->query(
+                "INSERT INTO likes (from_pet_id, to_pet_id, from_user_id, to_user_id, is_liked) 
+                 VALUES (?, ?, ?, ?, ?)",
+                [$fromPet['id'], $toPetId, $userId, $toPet['user_id'], $data['is_liked'] ?? true]
+            );
+        }
+
+        // Vérifier si c'est un match (like mutuel)
+        $mutualLike = $this->db->fetchOne(
+            "SELECT id, from_pet_id, to_pet_id, is_liked FROM likes 
+             WHERE from_pet_id = ? AND to_pet_id = ? AND is_liked = 1",
+            [$toPetId, $fromPet['id']]
+        );
+
+        // Invalider le cache des matches potentiels pour cet animal
+        // IMPORTANT: On invalide TOUS les caches pour cet animal, peu importe les paramètres
+        require_once __DIR__ . '/../core/Cache.php';
+        
+        // Invalider tous les caches de matching pour cet animal
+        // La méthode deleteByPrefix va chercher tous les caches de matching et les supprimer
+        $prefix = "potential_matches_{$fromPet['id']}_";
+        $deletedCount = Cache::deleteByPrefix($prefix);
+
+        $matchData = null;
+        $isMatch = false;
+
+        if ($mutualLike && ($data['is_liked'] ?? true)) {
+            $isMatch = true;
+            
+            // Calculer la distance pour le score de compatibilité
+            $userLocation = $this->db->fetchOne(
+                "SELECT latitude, longitude FROM locations WHERE user_id = ?",
+                [$userId]
+            );
+            $otherLocation = $this->db->fetchOne(
+                "SELECT latitude, longitude FROM locations WHERE user_id = ?",
+                [$toPet['user_id']]
+            );
+            
+            $distanceKm = null;
+            if ($userLocation && $otherLocation && 
+                isset($userLocation['latitude'], $userLocation['longitude']) &&
+                isset($otherLocation['latitude'], $otherLocation['longitude'])) {
+                require_once __DIR__ . '/../utils/Geo.php';
+                $distanceKm = haversineDistanceKm(
+                    (float)$userLocation['latitude'],
+                    (float)$userLocation['longitude'],
+                    (float)$otherLocation['latitude'],
+                    (float)$otherLocation['longitude']
+                );
+            }
+            
+            // Vérifier si le match existe déjà
+            $existingMatch = $this->db->fetchOne(
+                "SELECT id, pet1_id, pet2_id FROM matches 
+                 WHERE (pet1_id = ? AND pet2_id = ?) OR (pet1_id = ? AND pet2_id = ?)",
+                [$fromPet['id'], $toPetId, $toPetId, $fromPet['id']]
+            );
+
+            if (!$existingMatch) {
+                // Calculer le score de compatibilité avec la distance
+                $compatibilityScore = $this->matchingService->calculateCompatibility($fromPet['id'], $toPetId, $distanceKm);
+                
+                // Créer le match avec match_date (date actuelle)
+                $this->db->query(
+                    "INSERT INTO matches (pet1_id, pet2_id, user1_id, user2_id, compatibility_score, match_date, is_active) 
+                     VALUES (?, ?, ?, ?, ?, NOW(), 1)",
+                    [$fromPet['id'], $toPetId, $userId, $toPet['user_id'], $compatibilityScore]
+                );
+
+                $matchId = $this->db->lastInsertId();
+
+                // Créer la conversation
+                $conversationResult = $this->db->query(
+                    "INSERT INTO conversations (match_id) VALUES (?)",
+                    [$matchId]
+                );
+                $conversationId = $this->db->lastInsertId();
+                
+                // Récupérer les noms des animaux pour les notifications
+                $fromPetInfo = $this->db->fetchOne("SELECT name FROM pets WHERE id = ?", [$fromPet['id']]);
+                $toPetInfo = $this->db->fetchOne("SELECT name FROM pets WHERE id = ?", [$toPetId]);
+                
+                // Créer des notifications pour les deux utilisateurs
+                // Notification pour l'utilisateur qui a liké (celui qui a déclenché le match)
+                $this->db->query(
+                    "INSERT INTO notifications (user_id, type, title, message, related_match_id, related_conversation_id) 
+                     VALUES (?, 'match', ?, ?, ?, ?)",
+                    [
+                        $userId,
+                        '🎉 Nouveau match !',
+                        "Vous avez un nouveau match avec {$toPetInfo['name']} !",
+                        $matchId,
+                        $conversationId
+                    ]
+                );
+                
+                // Notification pour l'autre utilisateur
+                $this->db->query(
+                    "INSERT INTO notifications (user_id, type, title, message, related_match_id, related_conversation_id) 
+                     VALUES (?, 'match', ?, ?, ?, ?)",
+                    [
+                        $toPet['user_id'],
+                        '🎉 Nouveau match !',
+                        "Vous avez un nouveau match avec {$fromPetInfo['name']} !",
+                        $matchId,
+                        $conversationId
+                    ]
+                );
+
+                $matchData = [
+                    'match_id' => $matchId,
+                    'conversation_id' => $conversationId,
+                    'compatibility_score' => $compatibilityScore
+                ];
+                
+                // Invalider le cache des matchs pour que le nouveau match apparaisse immédiatement
+                require_once __DIR__ . '/../core/Cache.php';
+                // Note: On pourrait aussi invalider le cache des matchs ici si on en avait un
+            } else {
+                $matchData = [
+                    'match_id' => $existingMatch['id'],
+                    'already_matched' => true
+                ];
+            }
+        }
+
+        // Récupérer le prochain profil disponible (après avoir invalidé le cache)
+        // IMPORTANT: On force le refresh pour éviter d'utiliser un cache obsolète
+        // Cela garantit que les animaux swipés ne réapparaîtront pas
+        $nextProfiles = $this->matchingService->findPotentialMatches($fromPet['id'], 1, 0, null, true);
+        $nextProfile = !empty($nextProfiles) ? $nextProfiles[0] : null;
+        
+        // Double vérification : s'assurer que le prochain profil n'est pas celui qu'on vient de swiper
+        if ($nextProfile && $nextProfile['id'] == $toPetId) {
+            // Si c'est le cas, récupérer le suivant
+            $nextProfiles = $this->matchingService->findPotentialMatches($fromPet['id'], 2, 0, null, true);
+            $nextProfile = null;
+            foreach ($nextProfiles as $profile) {
+                if ($profile['id'] != $toPetId) {
+                    $nextProfile = $profile;
+                    break;
+                }
+            }
+        }
+
+        // Construire la réponse
+        $responseData = [
+            'liked' => true,
+            'match' => $isMatch,
+            'action' => ($data['is_liked'] ?? true) ? 'like' : 'pass'
+        ];
+
+        if ($matchData) {
+            $responseData = array_merge($responseData, $matchData);
+        }
+
+        if ($nextProfile) {
+            $responseData['next_profile'] = $nextProfile;
+            $responseData['has_more'] = true;
+        } else {
+            $responseData['next_profile'] = null;
+            $responseData['has_more'] = false;
+            $responseData['empty'] = true;
+        }
+
+        if ($isMatch && $matchData) {
+            Response::success($responseData, 'Match créé ! 🎉');
+        } else {
+            Response::success($responseData, $isMatch ? 'Déjà en match' : 'Action enregistrée');
+        }
+    }
+
+    public function getLikes() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $page = $_GET['page'] ?? 1;
+        $limit = $_GET['limit'] ?? 20;
+        $offset = ($page - 1) * $limit;
+
+        // Exclure les likes des utilisateurs bloqués
+        $blockedUserIds = BlockController::getBlockedUserIds($userId);
+        $whereClause = "l.to_user_id = ? AND l.is_liked = 1";
+        $params = [$userId];
+        
+        if (!empty($blockedUserIds)) {
+            $placeholders = implode(',', array_fill(0, count($blockedUserIds), '?'));
+            $whereClause .= " AND l.from_user_id NOT IN ($placeholders)";
+            $params = array_merge($params, $blockedUserIds);
+        }
+        
+        // Likes reçus
+        $receivedLikes = $this->db->fetchAll(
+            "SELECT l.*, 
+                    p.id as pet_id, p.name as pet_name, p.profile_picture_url as pet_picture,
+                    u.first_name, u.last_name
+             FROM likes l
+             JOIN pets p ON l.from_pet_id = p.id
+             JOIN users u ON l.from_user_id = u.id
+             WHERE $whereClause
+             ORDER BY l.created_at DESC
+             LIMIT ? OFFSET ?",
+            array_merge($params, [$limit, $offset])
+        );
+
+        $total = $this->db->fetchOne(
+            "SELECT COUNT(*) as total FROM likes WHERE to_user_id = ? AND is_liked = 1",
+            [$userId]
+        )['total'];
+
+        Response::paginated($receivedLikes, $page, $limit, $total);
+    }
+
+    /**
+     * Récupère les likes envoyés par l'utilisateur (les chiens qu'il a likés)
+     */
+    public function getSentLikes() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        // Récupérer l'animal actif pour le matching (is_matching_active = 1)
+        // Un seul animal actif à la fois
+        $fromPet = $this->db->fetchOne(
+            "SELECT id FROM pets 
+             WHERE user_id = ? AND is_active = 1 
+             AND COALESCE(is_matching_active, 0) = 1
+             ORDER BY created_at ASC 
+             LIMIT 1",
+            [$userId]
+        );
+        
+        // Si aucun animal n'est marqué comme actif, prendre le premier animal de l'utilisateur
+        if (!$fromPet) {
+            $fromPet = $this->db->fetchOne(
+                "SELECT id FROM pets 
+                 WHERE user_id = ? AND is_active = 1 
+                 ORDER BY created_at ASC 
+                 LIMIT 1",
+                [$userId]
+            );
+        }
+
+        if (!$fromPet) {
+            Response::error('Aucun animal trouvé. Créez d\'abord un profil animal.', 404);
+        }
+
+        $page = $_GET['page'] ?? 1;
+        $limit = $_GET['limit'] ?? 20;
+        $offset = ($page - 1) * $limit;
+
+        // Exclure les likes des utilisateurs bloqués
+        $blockedUserIds = BlockController::getBlockedUserIds($userId);
+        $whereClause = "l.from_pet_id = ? AND l.is_liked = 1";
+        $params = [$fromPet['id']];
+        
+        if (!empty($blockedUserIds)) {
+            $placeholders = implode(',', array_fill(0, count($blockedUserIds), '?'));
+            $whereClause .= " AND l.to_user_id NOT IN ($placeholders)";
+            $params = array_merge($params, $blockedUserIds);
+        }
+        
+        // Likes envoyés (les chiens que l'utilisateur a likés)
+        $sentLikes = $this->db->fetchAll(
+            "SELECT l.*, 
+                    p.id as pet_id, p.name as pet_name, p.type, p.gender, p.breed, p.age, 
+                    p.profile_picture_url as pet_picture,
+                    u.id as owner_id, u.first_name, u.last_name, u.city as owner_city
+             FROM likes l
+             JOIN pets p ON l.to_pet_id = p.id
+             JOIN users u ON l.to_user_id = u.id
+             WHERE $whereClause
+             ORDER BY l.created_at DESC
+             LIMIT ? OFFSET ?",
+            array_merge($params, [$limit, $offset])
+        );
+
+        // Ajouter les images pour chaque animal liké
+        foreach ($sentLikes as &$like) {
+            $images = $this->db->fetchAll(
+                "SELECT id, pet_id, image_url, is_primary, created_at 
+                 FROM pet_images 
+                 WHERE pet_id = ? 
+                 ORDER BY is_primary DESC, created_at ASC",
+                [$like['pet_id']]
+            );
+            
+            // Convertir les booléens des images
+            foreach ($images as &$img) {
+                $img['is_primary'] = (bool)$img['is_primary'];
+            }
+            unset($img);
+            
+            // Définir profile_picture_url depuis l'image principale ou la première image
+            if (!empty($images)) {
+                $primaryImage = null;
+                foreach ($images as $img) {
+                    if ($img['is_primary']) {
+                        $primaryImage = $img;
+                        break;
+                    }
+                }
+                if (!$primaryImage) {
+                    $primaryImage = $images[0];
+                }
+                $like['pet_picture'] = $primaryImage['image_url'];
+            }
+        }
+        unset($like);
+
+        $total = $this->db->fetchOne(
+            "SELECT COUNT(*) as total FROM likes WHERE from_pet_id = ? AND is_liked = 1",
+            [$fromPet['id']]
+        )['total'];
+
+        Response::paginated($sentLikes, $page, $limit, $total);
+    }
+}
+

@@ -1,0 +1,245 @@
+<?php
+/**
+ * Service de sécurité centralisé
+ * Gère : CSRF, chiffrement, validation renforcée, détection d'anomalies
+ */
+
+class SecurityService {
+    private static $csrfTokens = [];
+    
+    /**
+     * Génère un token CSRF
+     */
+    public static function generateCsrfToken() {
+        $token = bin2hex(random_bytes(32));
+        $_SESSION['csrf_token'] = $token;
+        $_SESSION['csrf_token_time'] = time();
+        return $token;
+    }
+    
+    /**
+     * Vérifie un token CSRF
+     */
+    public static function verifyCsrfToken($token) {
+        if (!isset($_SESSION['csrf_token']) || !isset($_SESSION['csrf_token_time'])) {
+            return false;
+        }
+        
+        // Token expire après 2 heures
+        if (time() - $_SESSION['csrf_token_time'] > 7200) {
+            unset($_SESSION['csrf_token'], $_SESSION['csrf_token_time']);
+            return false;
+        }
+        
+        return hash_equals($_SESSION['csrf_token'], $token);
+    }
+    
+    /**
+     * Chiffre des données sensibles (AES-256-GCM)
+     * IMPORTANT : La clé doit être de 32 bytes (256 bits) pour AES-256
+     */
+    public static function encrypt($data, $key = null) {
+        if ($key === null) {
+            $config = require __DIR__ . '/../config/config.php';
+            $key = $config['encryption']['key'] ?? null;
+        }
+        
+        if (!$key) {
+            Logger::error('SecurityService::encrypt - No encryption key found');
+            return false;
+        }
+        
+        // S'assurer que la clé est en format binaire (32 bytes)
+        // Si la clé est en hex, la convertir
+        if (strlen($key) === 64 && ctype_xdigit($key)) {
+            $key = hex2bin($key);
+        } elseif (strlen($key) !== 32) {
+            // Si la clé n'est pas de la bonne taille, la hasher pour obtenir 32 bytes
+            $key = hash('sha256', $key, true);
+        }
+        
+        // S'assurer que les données sont en UTF-8
+        if (!mb_check_encoding($data, 'UTF-8')) {
+            $data = mb_convert_encoding($data, 'UTF-8', 'auto');
+        }
+        
+        $iv = random_bytes(16);
+        $tag = '';
+        $ciphertext = openssl_encrypt($data, 'AES-256-GCM', $key, OPENSSL_RAW_DATA, $iv, $tag);
+        
+        if ($ciphertext === false) {
+            Logger::error('SecurityService::encrypt - Encryption failed', [
+                'openssl_error' => openssl_error_string()
+            ]);
+            return false;
+        }
+        
+        return base64_encode($iv . $tag . $ciphertext);
+    }
+    
+    /**
+     * Déchiffre des données sensibles
+     * IMPORTANT : La clé doit être la même que celle utilisée pour le chiffrement
+     */
+    public static function decrypt($encrypted, $key = null) {
+        if ($key === null) {
+            $config = require __DIR__ . '/../config/config.php';
+            $key = $config['encryption']['key'] ?? null;
+        }
+        
+        if (!$key) {
+            Logger::error('SecurityService::decrypt - No encryption key found');
+            return false;
+        }
+        
+        // S'assurer que la clé est en format binaire (32 bytes)
+        // Si la clé est en hex, la convertir
+        if (strlen($key) === 64 && ctype_xdigit($key)) {
+            $key = hex2bin($key);
+        } elseif (strlen($key) !== 32) {
+            // Si la clé n'est pas de la bonne taille, la hasher pour obtenir 32 bytes
+            $key = hash('sha256', $key, true);
+        }
+        
+        // Décoder le base64
+        $data = base64_decode($encrypted, true);
+        if ($data === false) {
+            Logger::warning('SecurityService::decrypt - Base64 decode failed', [
+                'encrypted_length' => strlen($encrypted),
+                'encrypted_preview' => substr($encrypted, 0, 50)
+            ]);
+            return false;
+        }
+        
+        // Vérifier la longueur minimale (16 bytes IV + 16 bytes tag + au moins 1 byte de ciphertext)
+        if (strlen($data) < 33) {
+            Logger::warning('SecurityService::decrypt - Data too short', [
+                'data_length' => strlen($data)
+            ]);
+            return false;
+        }
+        
+        $iv = substr($data, 0, 16);
+        $tag = substr($data, 16, 16);
+        $ciphertext = substr($data, 32);
+        
+        $decrypted = openssl_decrypt($ciphertext, 'AES-256-GCM', $key, OPENSSL_RAW_DATA, $iv, $tag);
+        
+        if ($decrypted === false) {
+            $opensslError = openssl_error_string();
+            Logger::warning('SecurityService::decrypt - Decryption failed', [
+                'openssl_error' => $opensslError,
+                'data_length' => strlen($data),
+                'encrypted_preview' => substr($encrypted, 0, 50)
+            ]);
+            return false;
+        }
+        
+        // S'assurer que le résultat est en UTF-8
+        if (!mb_check_encoding($decrypted, 'UTF-8')) {
+            $decrypted = mb_convert_encoding($decrypted, 'UTF-8', 'auto');
+        }
+        
+        return $decrypted;
+    }
+    
+    /**
+     * Nettoie les données pour éviter XSS
+     */
+    public static function sanitizeOutput($data) {
+        if (is_array($data)) {
+            return array_map([self::class, 'sanitizeOutput'], $data);
+        }
+        
+        if (is_string($data)) {
+            return htmlspecialchars($data, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+        
+        return $data;
+    }
+    
+    /**
+     * Valide et nettoie une URL
+     */
+    public static function sanitizeUrl($url) {
+        $url = filter_var($url, FILTER_SANITIZE_URL);
+        $url = filter_var($url, FILTER_VALIDATE_URL);
+        return $url !== false ? $url : null;
+    }
+    
+    /**
+     * Détecte les tentatives d'injection SQL dans une chaîne
+     */
+    public static function detectSqlInjection($input) {
+        $patterns = [
+            '/(\bUNION\b.*\bSELECT\b)/i',
+            '/(\bSELECT\b.*\bFROM\b)/i',
+            '/(\bINSERT\b.*\bINTO\b)/i',
+            '/(\bDELETE\b.*\bFROM\b)/i',
+            '/(\bUPDATE\b.*\bSET\b)/i',
+            '/(\bDROP\b.*\bTABLE\b)/i',
+            '/(\bEXEC\b|\bEXECUTE\b)/i',
+            '/(\bSCRIPT\b)/i',
+            '/(\b--\b|\b\/\*|\*\/)/',
+            '/(\bOR\b.*=.*=)/i',
+            '/(\bAND\b.*=.*=)/i',
+            '/(\b1\s*=\s*1\b)/i',
+            '/(\b1\s*=\s*0\b)/i',
+        ];
+        
+        foreach ($patterns as $pattern) {
+            if (preg_match($pattern, $input)) {
+                return true;
+            }
+        }
+        
+        return false;
+    }
+    
+    /**
+     * Détecte les tentatives XSS
+     */
+    public static function detectXss($input) {
+        $patterns = [
+            '/<script[^>]*>.*?<\/script>/is',
+            '/<iframe[^>]*>.*?<\/iframe>/is',
+            '/javascript:/i',
+            '/on\w+\s*=/i',
+            '/<img[^>]+src[^>]*=.*javascript:/i',
+            '/<style[^>]*>.*?<\/style>/is',
+        ];
+        
+        foreach ($patterns as $pattern) {
+            if (preg_match($pattern, $input)) {
+                return true;
+            }
+        }
+        
+        return false;
+    }
+    
+    /**
+     * Obfusque un endpoint pour les logs
+     */
+    public static function obfuscateEndpoint($endpoint) {
+        $sensitivePatterns = [
+            '/\/auth\/login/i',
+            '/\/auth\/register/i',
+            '/\/users\/profile/i',
+            '/\/conversations\/\d+/i',
+            '/\/messages\/\d+/i',
+            '/\/reports\/\d+/i',
+            '/\/admin/i',
+            '/\/blocks/i',
+        ];
+        
+        foreach ($sensitivePatterns as $pattern) {
+            if (preg_match($pattern, $endpoint)) {
+                return preg_replace('/\/\d+/', '/[ID]', $endpoint);
+            }
+        }
+        
+        return $endpoint;
+    }
+}
+

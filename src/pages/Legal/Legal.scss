@@ -1,0 +1,131 @@
+.legal-page {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: $spacing-xl $spacing-md;
+  line-height: 1.7;
+  color: $text-primary;
+
+  .container {
+    background: $bg-primary;
+    border-radius: $border-radius-lg;
+    padding: $spacing-xl;
+    box-shadow: $shadow-md;
+  }
+
+  h1 {
+    font-size: $font-size-3xl;
+    color: $primary-color;
+    margin-bottom: $spacing-sm;
+    font-weight: 700;
+  }
+
+  .last-updated {
+    color: $text-secondary;
+    font-size: $font-size-sm;
+    margin-bottom: $spacing-xl;
+    font-style: italic;
+  }
+
+  section {
+    margin-bottom: $spacing-2xl;
+
+    h2 {
+      font-size: $font-size-2xl;
+      color: $primary-color;
+      margin-top: $spacing-xl;
+      margin-bottom: $spacing-md;
+      font-weight: 600;
+      border-bottom: 2px solid $border-color;
+      padding-bottom: $spacing-xs;
+    }
+
+    h3 {
+      font-size: $font-size-xl;
+      color: $text-primary;
+      margin-top: $spacing-lg;
+      margin-bottom: $spacing-sm;
+      font-weight: 600;
+    }
+
+    p {
+      margin-bottom: $spacing-md;
+      color: $text-primary;
+    }
+
+    ul, ol {
+      margin-bottom: $spacing-md;
+      padding-left: $spacing-lg;
+
+      li {
+        margin-bottom: $spacing-xs;
+        color: $text-primary;
+
+        strong {
+          color: $primary-color;
+          font-weight: 600;
+        }
+      }
+    }
+
+    a {
+      color: $primary-color;
+      text-decoration: underline;
+      transition: color 0.2s;
+
+      &:hover {
+        color: $primary-dark;
+      }
+    }
+  }
+
+  .warning-box {
+    background: #fff3cd;
+    border: 2px solid #ffc107;
+    border-radius: $border-radius;
+    padding: $spacing-lg;
+    margin-bottom: $spacing-xl;
+
+    h2 {
+      color: #856404;
+      border: none;
+      margin-top: 0;
+      padding: 0;
+    }
+
+    p {
+      color: #856404;
+      margin-bottom: 0;
+    }
+  }
+
+  .disclaimer {
+    background: #f8f9fa;
+    border-left: 4px solid $primary-color;
+    padding: $spacing-md;
+    margin: $spacing-lg 0;
+    font-style: italic;
+  }
+
+  @media (max-width: $breakpoint-md) {
+    padding: $spacing-md;
+
+    .container {
+      padding: $spacing-lg;
+    }
+
+    h1 {
+      font-size: $font-size-2xl;
+    }
+
+    section {
+      h2 {
+        font-size: $font-size-xl;
+      }
+
+      h3 {
+        font-size: $font-size-lg;
+      }
+    }
+  }
+}
+

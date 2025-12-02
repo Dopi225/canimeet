@@ -1,0 +1,105 @@
+.legal-disclaimer {
+  background: linear-gradient(135deg, #fff3cd 0%, #ffe69c 100%);
+  border: 2px solid #ffc107;
+  border-radius: 8px;
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+  box-shadow: 0 2px 8px rgba(255, 193, 7, 0.2);
+
+  .disclaimer-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+
+    h3 {
+      margin: 0;
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #856404;
+    }
+
+    .disclaimer-close {
+      background: none;
+      border: none;
+      font-size: 1.5rem;
+      color: #856404;
+      cursor: pointer;
+      padding: 0;
+      width: 24px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      transition: background-color 0.2s;
+
+      &:hover {
+        background-color: rgba(133, 100, 4, 0.1);
+      }
+    }
+  }
+
+  .disclaimer-content {
+    color: #856404;
+    font-size: 0.9rem;
+    line-height: 1.6;
+
+    p {
+      margin: 0.75rem 0;
+
+      &:first-child {
+        margin-top: 0;
+      }
+
+      &:last-child {
+        margin-bottom: 0;
+      }
+    }
+
+    strong {
+      font-weight: 600;
+      color: #664d03;
+    }
+
+    ul {
+      margin: 0.75rem 0;
+      padding-left: 1.5rem;
+
+      li {
+        margin: 0.5rem 0;
+      }
+    }
+
+    a {
+      color: #664d03;
+      text-decoration: underline;
+      font-weight: 500;
+
+      &:hover {
+        text-decoration: none;
+      }
+    }
+  }
+
+  .disclaimer-footer {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid rgba(133, 100, 4, 0.2);
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+
+    .disclaimer-link {
+      color: #664d03;
+      font-size: 0.85rem;
+      text-decoration: underline;
+      font-weight: 500;
+
+      &:hover {
+        text-decoration: none;
+      }
+    }
+  }
+}
+

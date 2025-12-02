@@ -1,0 +1,239 @@
+.chat-conversation-page {
+  .back-link {
+    display: inline-block;
+    margin-bottom: $spacing-lg;
+    color: $primary-color;
+    font-weight: 500;
+  }
+
+  .chat-container {
+    max-width: 800px;
+    margin: 0 auto;
+    background-color: $bg-primary;
+    border-radius: $border-radius-lg;
+    box-shadow: $shadow-lg;
+    display: flex;
+    flex-direction: column;
+    height: 70vh;
+    min-height: 400px;
+  }
+
+  .messages-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: $spacing-lg;
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-md;
+    min-height: 0; // Important pour le responsive
+
+    .message {
+      max-width: 70%;
+      min-width: 0; // Important pour le responsive
+      padding: $spacing-md;
+      border-radius: $border-radius;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+      word-break: break-word;
+
+      &.message-sent {
+        align-self: flex-end;
+        background-color: $primary-color;
+        color: white;
+
+        .message-time {
+          color: rgba(255, 255, 255, 0.8);
+        }
+      }
+
+      &.message-received {
+        align-self: flex-start;
+        background-color: $bg-secondary;
+        color: $text-primary;
+
+        .message-time {
+          color: $text-light;
+        }
+      }
+
+      .message-image {
+        max-width: 100%;
+        border-radius: $border-radius;
+        margin-bottom: $spacing-xs;
+      }
+
+      p {
+        margin-bottom: $spacing-xs;
+      }
+
+      .message-time {
+        font-size: $font-size-xs;
+        display: block;
+        margin-top: $spacing-xs;
+      }
+    }
+
+    .loading-state, .empty-state {
+      text-align: center;
+      color: $text-secondary;
+      padding: $spacing-xl;
+    }
+  }
+
+  .message-form {
+    padding: $spacing-lg;
+    border-top: 1px solid $border-color;
+
+    .image-preview {
+      position: relative;
+      margin-bottom: $spacing-md;
+      display: inline-block;
+
+      img {
+        max-width: 200px;
+        max-height: 200px;
+        border-radius: $border-radius;
+      }
+
+      .remove-image-btn {
+        position: absolute;
+        top: -10px;
+        right: -10px;
+        background-color: rgba(255, 0, 0, 0.8);
+        color: white;
+        border: none;
+        border-radius: 50%;
+        width: 24px;
+        height: 24px;
+        cursor: pointer;
+        font-size: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 2;
+        transition: background-color 0.2s;
+
+        &:hover:not(:disabled) {
+          background-color: rgba(255, 0, 0, 1);
+        }
+
+        &:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+      }
+
+      .upload-progress {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background-color: rgba(0, 0, 0, 0.7);
+        padding: $spacing-xs;
+        border-radius: 0 0 $border-radius $border-radius;
+
+        .progress-bar {
+          width: 100%;
+          height: 4px;
+          background-color: rgba(255, 255, 255, 0.3);
+          border-radius: 2px;
+          overflow: hidden;
+          margin-bottom: $spacing-xs;
+
+          .progress-fill {
+            height: 100%;
+            background-color: $primary-color;
+            transition: width 0.3s ease;
+          }
+        }
+
+        .progress-text {
+          color: white;
+          font-size: $font-size-xs;
+          font-weight: 600;
+        }
+      }
+    }
+
+    .input-group {
+      display: flex;
+      gap: $spacing-sm;
+      align-items: center;
+      flex-wrap: nowrap;
+      min-width: 0; // Important pour le responsive
+
+      input {
+        flex: 1;
+        min-width: 0; // Important pour le responsive
+        padding: $spacing-md;
+        border: 1px solid $border-color;
+        border-radius: $border-radius;
+        font-size: $font-size-base;
+        max-width: 100%;
+      }
+
+      .image-upload-btn {
+        padding: $spacing-md;
+        cursor: pointer;
+        font-size: 20px;
+        background-color: transparent;
+        border: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: transform 0.2s;
+
+        &:hover {
+          transform: scale(1.1);
+        }
+      }
+
+      .btn {
+        padding: $spacing-md $spacing-xl;
+        flex-shrink: 0; // Empêcher le bouton de rétrécir
+        white-space: nowrap;
+      }
+    }
+  }
+
+  .delete-conversation-btn {
+    margin-bottom: $spacing-md;
+  }
+}
+
+// Responsive pour mobile
+@media (max-width: $breakpoint-md) {
+  .chat-conversation-page {
+    .chat-container {
+      height: calc(100vh - 200px);
+      max-height: 600px;
+    }
+
+    .messages-list {
+      padding: $spacing-md;
+
+      .message {
+        max-width: 85%;
+        padding: $spacing-sm $spacing-md;
+        font-size: $font-size-sm;
+      }
+    }
+
+    .message-form {
+      padding: $spacing-md;
+
+      .input-group {
+        input {
+          font-size: $font-size-sm;
+          padding: $spacing-sm $spacing-md;
+        }
+
+        .btn {
+          padding: $spacing-sm $spacing-md;
+          font-size: $font-size-sm;
+        }
+      }
+    }
+  }
+}
+

@@ -1,0 +1,122 @@
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, $primary-color 0%, $secondary-color 100%);
+  padding: $spacing-lg;
+}
+
+.auth-container {
+  width: 100%;
+  max-width: 450px;
+}
+
+.auth-card {
+  background-color: $bg-primary;
+  border-radius: $border-radius-lg;
+  box-shadow: $shadow-lg;
+  padding: $spacing-2xl;
+}
+
+.auth-title {
+  font-size: $font-size-3xl;
+  font-weight: 700;
+  color: $text-primary;
+  margin-bottom: $spacing-sm;
+  text-align: center;
+}
+
+.auth-subtitle {
+  color: $text-secondary;
+  text-align: center;
+  margin-bottom: $spacing-xl;
+}
+
+.auth-form {
+  .form-group {
+    margin-bottom: $spacing-lg;
+  }
+
+  .btn {
+    width: 100%;
+    margin-top: $spacing-md;
+  }
+}
+
+.auth-footer {
+  text-align: center;
+  margin-top: $spacing-xl;
+  color: $text-secondary;
+  font-size: $font-size-sm;
+
+  a {
+    color: $primary-color;
+    font-weight: 500;
+  }
+}
+
+.consents-section {
+  margin: $spacing-xl 0;
+  padding: $spacing-lg;
+  background-color: rgba($primary-color, 0.05);
+  border-radius: $border-radius;
+  border: 1px solid rgba($primary-color, 0.1);
+
+  h3 {
+    font-size: $font-size-lg;
+    font-weight: 600;
+    color: $text-primary;
+    margin-bottom: $spacing-md;
+  }
+
+  .consent-item {
+    margin-bottom: $spacing-md;
+
+    &.required {
+      .consent-checkbox span {
+        font-weight: 500;
+      }
+    }
+
+    .consent-checkbox {
+      display: flex;
+      align-items: flex-start;
+      gap: $spacing-sm;
+      cursor: pointer;
+      user-select: none;
+
+      input[type="checkbox"] {
+        margin-top: 4px;
+        cursor: pointer;
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+      }
+
+      span {
+        font-size: $font-size-sm;
+        color: $text-secondary;
+        line-height: 1.5;
+
+        a {
+          color: $primary-color;
+          text-decoration: underline;
+          font-weight: 500;
+
+          &:hover {
+            text-decoration: none;
+          }
+        }
+      }
+    }
+  }
+
+  .consent-note {
+    margin-top: $spacing-md;
+    font-size: $font-size-xs;
+    color: $text-secondary;
+    font-style: italic;
+  }
+}
+

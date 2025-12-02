@@ -1,0 +1,208 @@
+import { useState, useEffect } from 'react'
+import { useParams, useNavigate } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { petApi } from '@/services/api'
+import toast from 'react-hot-toast'
+import './PetPreferences.scss'
+
+export default function PetPreferences() {
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+
+  const { data: petData } = useQuery({
+    queryKey: ['pet', id],
+    queryFn: () => petApi.getOne(Number(id)),
+  })
+
+  const [formData, setFormData] = useState({
+    preferred_size: 'any',
+    preferred_type: 'any',
+    preferred_gender: 'any',
+    preferred_age_min: 0,
+    preferred_age_max: 20,
+    preferred_breeds: [],
+    preferred_activities: [],
+  })
+
+  useEffect(() => {
+    if (petData?.data?.preferences) {
+      const prefs = petData.data.preferences
+      setFormData({
+        preferred_size: prefs.preferred_size || 'any',
+        preferred_type: prefs.preferred_type || 'any',
+        preferred_gender: prefs.preferred_gender || 'any',
+        preferred_age_min: prefs.preferred_age_min || 0,
+        preferred_age_max: prefs.preferred_age_max || 20,
+        preferred_breeds: prefs.preferred_breeds 
+          ? (typeof prefs.preferred_breeds === 'string' 
+            ? JSON.parse(prefs.preferred_breeds) 
+            : prefs.preferred_breeds)
+          : [],
+        preferred_activities: prefs.preferred_activities
+          ? (typeof prefs.preferred_activities === 'string'
+            ? JSON.parse(prefs.preferred_activities)
+            : prefs.preferred_activities)
+          : [],
+      })
+    }
+  }, [petData])
+
+  const updateMutation = useMutation({
+    mutationFn: (data) => petApi.updatePreferences(Number(id), data),
+    onSuccess: () => {
+      toast.success('Préférences mises à jour')
+      // Invalider toutes les queries liées aux pets pour forcer le rechargement
+      queryClient.invalidateQueries({ queryKey: ['pet', id] })
+      queryClient.invalidateQueries({ queryKey: ['pets'] })
+      // Attendre un peu pour s'assurer que la navigation se fait après l'invalidation
+      setTimeout(() => {
+        navigate(`/pets/${id}`)
+      }, 100)
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour')
+    },
+  })
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    updateMutation.mutate(formData)
+  }
+
+  const pet = petData?.data
+
+  const activitiesOptions = [
+    { value: 'group_walk', label: 'Promenade en groupe' },
+    { value: 'playmate', label: 'Compagnon de jeu' },
+    { value: 'breeding', label: 'Reproduction' },
+    { value: 'social', label: 'Socialisation' },
+    { value: 'sport', label: 'Activités sportives' },
+    { value: 'owner_meet', label: 'Rencontre de propriétaires' },
+    { value: 'training', label: 'Éducation / renforcement comportemental' },
+  ]
+
+  const toggleActivity = (value) => {
+    setFormData((prev) => {
+      const exists = prev.preferred_activities.includes(value)
+      return {
+        ...prev,
+        preferred_activities: exists
+          ? prev.preferred_activities.filter((v) => v !== value)
+          : [...prev.preferred_activities, value],
+      }
+    })
+  }
+
+  return (
+    <div className="pet-preferences-page">
+      <div className="container">
+        <h1>Préférences de {pet?.name}</h1>
+
+        <div className="card">
+          <form onSubmit={handleSubmit} className="preferences-form">
+            <div className="form-group">
+              <label>Taille préférée</label>
+              <select
+                value={formData.preferred_size}
+                onChange={(e) => setFormData({ ...formData, preferred_size: e.target.value })}
+              >
+                <option value="any">Toutes</option>
+                <option value="small">Petite</option>
+                <option value="medium">Moyenne</option>
+                <option value="large">Grande</option>
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label>Type préféré</label>
+              <select
+                value={formData.preferred_type}
+                onChange={(e) => setFormData({ ...formData, preferred_type: e.target.value })}
+              >
+                <option value="any">Tous</option>
+                <option value="dog">Chien</option>
+                <option value="cat">Chat</option>
+                <option value="other">Autre</option>
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label>Sexe préféré</label>
+              <select
+                value={formData.preferred_gender}
+                onChange={(e) => setFormData({ ...formData, preferred_gender: e.target.value })}
+              >
+                <option value="any">Tous</option>
+                <option value="male">Mâle</option>
+                <option value="female">Femelle</option>
+              </select>
+              <small>Choisissez le sexe préféré pour le matching (important pour la reproduction)</small>
+            </div>
+
+            <div className="form-group">
+              <label>Activités recherchées</label>
+              <div className="activities-checkboxes">
+                {activitiesOptions.map((activity) => (
+                  <label key={activity.value} className="checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={formData.preferred_activities.includes(activity.value)}
+                      onChange={() => toggleActivity(activity.value)}
+                    />
+                    <span>{activity.label}</span>
+                  </label>
+                ))}
+              </div>
+              <small>
+                Ces activités sont utilisées pour proposer des profils et événements pertinents (matching intelligent).
+              </small>
+            </div>
+
+            <div className="form-row">
+              <div className="form-group">
+                <label>Âge minimum (années)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="30"
+                  value={formData.preferred_age_min}
+                  onChange={(e) => setFormData({ ...formData, preferred_age_min: parseInt(e.target.value) || 0 })}
+                />
+              </div>
+
+              <div className="form-group">
+                <label>Âge maximum (années)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="30"
+                  value={formData.preferred_age_max}
+                  onChange={(e) => setFormData({ ...formData, preferred_age_max: parseInt(e.target.value) || 20 })}
+                />
+              </div>
+            </div>
+
+            <div className="form-actions">
+              <button
+                type="button"
+                onClick={() => navigate(`/pets/${id}`)}
+                className="btn btn-ghost"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={updateMutation.isPending}
+              >
+                {updateMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  )
+}
+

@@ -1,0 +1,154 @@
+@import '@/styles/variables';
+
+.likes-page {
+  padding: $spacing-xl 0;
+  min-height: calc(100vh - 200px);
+
+  h1 {
+    font-size: $font-size-3xl;
+    color: $text-primary;
+    margin-bottom: $spacing-sm;
+  }
+
+  .page-subtitle {
+    color: $text-secondary;
+    font-size: $font-size-base;
+    margin-bottom: $spacing-xl;
+  }
+
+  .likes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: $spacing-lg;
+  }
+
+  .like-card {
+    background-color: $bg-primary;
+    border-radius: $border-radius-lg;
+    overflow: hidden;
+    box-shadow: $shadow;
+    transition: transform 0.2s, box-shadow 0.2s;
+
+    &:hover {
+      transform: translateY(-4px);
+      box-shadow: $shadow-lg;
+    }
+
+    .like-card-link {
+      text-decoration: none;
+      color: inherit;
+      display: block;
+    }
+
+    .like-image {
+      position: relative;
+      width: 100%;
+      height: 250px;
+      overflow: hidden;
+      background-color: $bg-secondary;
+
+      img, .like-placeholder {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .like-placeholder {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 4rem;
+        background-color: $bg-secondary;
+      }
+
+      .like-badge {
+        position: absolute;
+        top: $spacing-md;
+        right: $spacing-md;
+        background-color: rgba(255, 255, 255, 0.9);
+        border-radius: 50%;
+        width: 40px;
+        height: 40px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.2rem;
+        box-shadow: $shadow;
+      }
+    }
+
+    .like-info {
+      padding: $spacing-lg;
+
+      h3 {
+        font-size: $font-size-xl;
+        color: $text-primary;
+        margin-bottom: $spacing-sm;
+      }
+
+      .like-type {
+        color: $text-secondary;
+        font-size: $font-size-sm;
+        margin-bottom: $spacing-xs;
+      }
+
+      .like-age {
+        color: $text-secondary;
+        font-size: $font-size-sm;
+        margin-bottom: $spacing-xs;
+      }
+
+      .like-location {
+        color: $text-secondary;
+        font-size: $font-size-sm;
+        margin-bottom: $spacing-sm;
+      }
+
+      .like-owner {
+        color: $text-primary;
+        font-size: $font-size-sm;
+        font-weight: 500;
+        margin-bottom: $spacing-xs;
+      }
+
+      .like-date {
+        color: $text-secondary;
+        font-size: $font-size-xs;
+        margin-top: $spacing-sm;
+        padding-top: $spacing-sm;
+        border-top: 1px solid $border-color;
+      }
+    }
+  }
+
+  .empty-state {
+    text-align: center;
+    padding: $spacing-2xl;
+    background-color: $bg-primary;
+    border-radius: $border-radius-lg;
+    box-shadow: $shadow;
+
+    .empty-icon {
+      font-size: 5rem;
+      margin-bottom: $spacing-lg;
+    }
+
+    h2 {
+      font-size: $font-size-2xl;
+      color: $text-primary;
+      margin-bottom: $spacing-md;
+    }
+
+    p {
+      color: $text-secondary;
+      margin-bottom: $spacing-xl;
+    }
+  }
+
+  .loading-state {
+    text-align: center;
+    padding: $spacing-2xl;
+    color: $text-secondary;
+  }
+}
+

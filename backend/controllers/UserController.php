@@ -1,0 +1,314 @@
+<?php
+
+class UserController {
+    private $db;
+
+    public function __construct() {
+        $this->db = Database::getInstance();
+    }
+
+    public function getProfile($params = []) {
+        $currentUserId = $GLOBALS['current_user_id'] ?? null;
+        $requestedUserId = $params['id'] ?? $currentUserId;
+        
+        // Si on demande un autre utilisateur, vérifier qu'il n'est pas bloqué
+        if ($currentUserId && $requestedUserId != $currentUserId) {
+            if (BlockController::isBlocked($currentUserId, $requestedUserId)) {
+                Response::error('User not found', 404);
+            }
+        }
+        
+        $user = $this->db->fetchOne(
+            "SELECT id, email, first_name, last_name, phone_number, city, profile_picture_url, 
+                    user_type, is_verified, created_at, is_active 
+             FROM users WHERE id = ?",
+            [$requestedUserId]
+        );
+
+        if (!$user) {
+            Response::error('User not found', 404);
+        }
+
+        // Récupérer les animaux actifs de l'utilisateur
+        $pets = $this->db->fetchAll(
+            "SELECT * FROM pets WHERE user_id = ? AND is_active = 1",
+            [$requestedUserId]
+        );
+        
+        // Convertir les booléens pour chaque animal
+        foreach ($pets as &$pet) {
+            $pet['is_sterilized'] = (bool)$pet['is_sterilized'];
+            $pet['has_vaccines'] = (bool)$pet['has_vaccines'];
+            $pet['is_dominant'] = (bool)$pet['is_dominant'];
+            $pet['is_active'] = (bool)$pet['is_active'];
+        }
+
+        $user['pets'] = $pets;
+
+        Response::success($user);
+    }
+
+    public function updateProfile($params = []) {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $rawInput = file_get_contents('php://input');
+        $data = json_decode($rawInput, true);
+        
+        if (!$data || !is_array($data)) {
+            Logger::error('UserController::updateProfile - Invalid request data', [
+                'raw_input' => $rawInput,
+                'decoded' => $data
+            ]);
+            Response::error('Invalid request data', 400);
+        }
+        
+        // Sanitization des données
+        $data = Validator::sanitizeInput($data);
+        
+        $validator = new Validator();
+        $validationRules = [];
+        if (isset($data['first_name'])) $validationRules['first_name'] = 'max:100';
+        if (isset($data['last_name'])) $validationRules['last_name'] = 'max:100';
+        if (isset($data['phone_number'])) $validationRules['phone_number'] = 'max:20';
+        if (isset($data['city'])) $validationRules['city'] = 'max:100';
+        
+        if (!empty($validationRules) && !$validator->validate($data, $validationRules)) {
+            Response::error('Validation failed', 400, $validator->getErrors());
+        }
+        
+        $allowedFields = ['first_name', 'last_name', 'phone_number', 'city'];
+        $updateFields = [];
+        $updateValues = [];
+
+        foreach ($allowedFields as $field) {
+            // Permettre la mise à jour même si la valeur est vide (pour permettre de vider un champ)
+            if (array_key_exists($field, $data)) {
+                $updateFields[] = "$field = ?";
+                $value = $data[$field];
+                $updateValues[] = is_string($value) ? trim($value) : ($value === null ? null : $value);
+            }
+        }
+
+        if (empty($updateFields)) {
+            Logger::error('UserController::updateProfile - No fields to update', [
+                'data' => $data,
+                'allowedFields' => $allowedFields
+            ]);
+            Response::error('No fields to update', 400);
+        }
+
+        $updateValues[] = $userId;
+        $sql = "UPDATE users SET " . implode(', ', $updateFields) . " WHERE id = ?";
+        $this->db->query($sql, $updateValues);
+
+        $user = $this->db->fetchOne(
+            "SELECT id, email, first_name, last_name, phone_number, city, profile_picture_url, user_type 
+             FROM users WHERE id = ?",
+            [$userId]
+        );
+
+        Response::success($user, 'Profil mis à jour');
+    }
+
+    public function updateProfilePicture($params = []) {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        if (!isset($_FILES['profile_picture'])) {
+            Response::error('No file uploaded', 400);
+        }
+
+        $fileUpload = new FileUpload();
+        $filepath = $fileUpload->upload($_FILES['profile_picture'], 'profiles/');
+
+        // Supprimer l'ancienne image si elle existe
+        $oldUser = $this->db->fetchOne("SELECT profile_picture_url FROM users WHERE id = ?", [$userId]);
+        if ($oldUser && $oldUser['profile_picture_url']) {
+            $fileUpload->delete($oldUser['profile_picture_url']);
+        }
+
+        $this->db->query("UPDATE users SET profile_picture_url = ? WHERE id = ?", [$filepath, $userId]);
+
+        Response::success(['profile_picture_url' => $filepath], 'Photo de profil mise à jour');
+    }
+
+    public function getSettings() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $settings = $this->db->fetchOne(
+            "SELECT * FROM user_settings WHERE user_id = ?",
+            [$userId]
+        );
+
+        if (!$settings) {
+            // Créer les paramètres par défaut
+            $this->db->query("INSERT INTO user_settings (user_id) VALUES (?)", [$userId]);
+            $settings = $this->db->fetchOne("SELECT * FROM user_settings WHERE user_id = ?", [$userId]);
+        }
+        
+        // Convertir les booléens MySQL (0/1) en booléens PHP
+        if ($settings) {
+            $settings['notifications_enabled'] = (bool)$settings['notifications_enabled'];
+            $settings['location_services_enabled'] = (bool)$settings['location_services_enabled'];
+            $settings['dark_mode_enabled'] = (bool)$settings['dark_mode_enabled'];
+            $settings['auto_match_enabled'] = (bool)$settings['auto_match_enabled'];
+        }
+
+        Response::success($settings);
+    }
+
+    public function updateSettings() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $data = json_decode(file_get_contents('php://input'), true);
+        
+        if (!$data || !is_array($data)) {
+            Response::error('Invalid request data', 400);
+        }
+        
+        // Sanitization des données
+        $data = Validator::sanitizeInput($data);
+        
+        $allowedFields = [
+            'notifications_enabled', 'location_services_enabled', 'dark_mode_enabled',
+            'auto_match_enabled', 'max_distance', 'age_range_min', 'age_range_max'
+        ];
+        
+        $updateFields = [];
+        $updateValues = [];
+
+        foreach ($allowedFields as $field) {
+            if (isset($data[$field])) {
+                $updateFields[] = "$field = ?";
+                // Conversion appropriée selon le type
+                if (in_array($field, ['max_distance', 'age_range_min', 'age_range_max'])) {
+                    $updateValues[] = is_numeric($data[$field]) ? (int)$data[$field] : 0;
+                } else {
+                    $updateValues[] = (bool)$data[$field];
+                }
+            }
+        }
+        
+        // Validation des valeurs numériques
+        if (isset($data['max_distance']) && ($data['max_distance'] < 0 || $data['max_distance'] > 1000)) {
+            Response::error('max_distance must be between 0 and 1000', 400);
+        }
+        if (isset($data['age_range_min']) && ($data['age_range_min'] < 0 || $data['age_range_min'] > 30)) {
+            Response::error('age_range_min must be between 0 and 30', 400);
+        }
+        if (isset($data['age_range_max']) && ($data['age_range_max'] < 0 || $data['age_range_max'] > 30)) {
+            Response::error('age_range_max must be between 0 and 30', 400);
+        }
+        if (isset($data['age_range_min']) && isset($data['age_range_max']) && 
+            $data['age_range_min'] > $data['age_range_max']) {
+            Response::error('age_range_min cannot be greater than age_range_max', 400);
+        }
+
+        if (empty($updateFields)) {
+            Response::error('No fields to update', 400);
+        }
+
+        $updateValues[] = $userId;
+        $sql = "UPDATE user_settings SET " . implode(', ', $updateFields) . " WHERE user_id = ?";
+        $this->db->query($sql, $updateValues);
+
+        $settings = $this->db->fetchOne("SELECT * FROM user_settings WHERE user_id = ?", [$userId]);
+        
+        // Convertir les booléens MySQL (0/1) en booléens PHP
+        if ($settings) {
+            $settings['notifications_enabled'] = (bool)$settings['notifications_enabled'];
+            $settings['location_services_enabled'] = (bool)$settings['location_services_enabled'];
+            $settings['dark_mode_enabled'] = (bool)$settings['dark_mode_enabled'];
+            $settings['auto_match_enabled'] = (bool)$settings['auto_match_enabled'];
+        }
+
+        Response::success($settings, 'Paramètres mis à jour');
+    }
+
+    /**
+     * Statistiques de base pour l'utilisateur courant
+     * GET /api/users/stats
+     */
+    public function getStats() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $views = $this->db->fetchOne(
+            "SELECT COUNT(*) as total 
+             FROM pet_views 
+             WHERE viewed_user_id = ?",
+            [$userId]
+        )['total'] ?? 0;
+
+        $likes = $this->db->fetchOne(
+            "SELECT COUNT(*) as total 
+             FROM likes 
+             WHERE to_user_id = ? AND is_liked = 1",
+            [$userId]
+        )['total'] ?? 0;
+
+        $matches = $this->db->fetchOne(
+            "SELECT COUNT(*) as total 
+             FROM matches 
+             WHERE (user1_id = ? OR user2_id = ?) AND is_active = 1",
+            [$userId, $userId]
+        )['total'] ?? 0;
+
+        $sentMessages = $this->db->fetchOne(
+            "SELECT COUNT(*) as total 
+             FROM messages 
+             WHERE sender_user_id = ?",
+            [$userId]
+        )['total'] ?? 0;
+
+        $receivedMessages = $this->db->fetchOne(
+            "SELECT COUNT(*) as total 
+             FROM messages m
+             JOIN conversations c ON m.conversation_id = c.id
+             JOIN matches mt ON c.match_id = mt.id
+             WHERE m.sender_user_id != ? 
+               AND (mt.user1_id = ? OR mt.user2_id = ?)",
+            [$userId, $userId, $userId]
+        )['total'] ?? 0;
+
+        Response::success([
+            'profile_views' => (int)$views,
+            'likes_received' => (int)$likes,
+            'active_matches' => (int)$matches,
+            'messages_sent' => (int)$sentMessages,
+            'messages_received' => (int)$receivedMessages,
+        ]);
+    }
+
+    /**
+     * Désactivation du compte de l'utilisateur courant (suppression logique)
+     * DELETE /api/users/profile
+     */
+    public function deleteAccount() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $this->db->query(
+            "UPDATE users SET is_active = 0 WHERE id = ?",
+            [$userId]
+        );
+
+        Response::success(null, 'Compte désactivé');
+    }
+}
+

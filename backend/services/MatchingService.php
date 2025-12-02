@@ -1,0 +1,718 @@
+<?php
+/**
+ * Service de matching pour PetsMatch
+ * 
+ * Ce service implémente l'algorithme de compatibilité entre animaux de compagnie.
+ * Il calcule un score de compatibilité basé sur plusieurs critères :
+ * - Type et race
+ * - Distance géographique (formule Haversine)
+ * - Âge
+ * - Stérilisation
+ * - Caractère dominant
+ * - Taille/poids
+ * - Cycle de chaleur (pour la reproduction)
+ * - Préférences utilisateur
+ * 
+ * @package Services
+ * @author PetsMatch Team
+ */
+
+require_once __DIR__ . '/../utils/Geo.php';
+require_once __DIR__ . '/../controllers/BlockController.php';
+
+class MatchingService {
+    private $db;
+
+    public function __construct() {
+        $this->db = Database::getInstance();
+    }
+
+    /**
+     * Calcule le score de compatibilité entre deux animaux (0-100)
+     * 
+     * Algorithme de scoring :
+     * - Type identique : 20 points
+     * - Race identique : 15 points
+     * - Distance : 0-20 points (0 km = 20 pts, 50+ km = 0 pts)
+     * - Âge compatible : 0-10 points (voir calculateAgeCompatibility)
+     * - Stérilisation : 5-10 points
+     * - Caractère dominant : 0-15 points
+     * - Taille compatible : 0-10 points (basé sur la différence de poids)
+     * - Cycle de chaleur : 0-10 points (voir calculateHeatCompatibility)
+     * - Préférences : 0-30 points (type + taille)
+     * 
+     * Score maximum : 100 points
+     * 
+     * @param int $pet1Id ID du premier animal
+     * @param int $pet2Id ID du deuxième animal
+     * @param float|null $distanceKm Distance en kilomètres (calculée via Haversine)
+     * @return int Score de compatibilité entre 0 et 100
+     */
+    public function calculateCompatibility($pet1Id, $pet2Id, $distanceKm = null) {
+        // Optimisation : sélectionner uniquement les colonnes nécessaires pour le calcul de compatibilité
+        $pet1 = $this->db->fetchOne(
+            "SELECT id, type, breed, age, weight, is_sterilized, is_dominant, is_pedigree 
+             FROM pets WHERE id = ?", 
+            [$pet1Id]
+        );
+        $pet2 = $this->db->fetchOne(
+            "SELECT id, type, breed, age, weight, is_sterilized, is_dominant, is_pedigree 
+             FROM pets WHERE id = ?", 
+            [$pet2Id]
+        );
+        
+        if (!$pet1 || !$pet2) {
+            return 0;
+        }
+
+        $score = 0;
+        $maxScore = 100;
+
+        // Type (20 points) - Les animaux du même type sont plus compatibles
+        if ($pet1['type'] === $pet2['type']) {
+            $score += 20;
+        }
+
+        // Race (15 points) - Même race = meilleure compatibilité génétique
+        if ($pet1['breed'] && $pet2['breed'] && $pet1['breed'] === $pet2['breed']) {
+            $score += 15;
+        }
+
+        // Distance (20 points) - Utilisation de la formule Haversine
+        // Plus les animaux sont proches, plus le score est élevé
+        // Formule linéaire : 0 km = 20 points, 50 km = 0 points
+        if ($distanceKm !== null && $distanceKm >= 0) {
+            // Calcul linéaire inversé : score diminue avec la distance
+            // distanceKm / 50 donne un ratio (0 à 1+), on le limite à 1
+            // 20 - (20 * ratio) donne un score décroissant
+            $distanceScore = max(0, 20 - (20 * min(1, $distanceKm / 50)));
+            $score += $distanceScore;
+        }
+
+        // Âge (10 points) - Comparaison des âges pour compatibilité
+        // Voir calculateAgeCompatibility() pour les détails
+        $ageScore = $this->calculateAgeCompatibility($pet1['age'], $pet2['age']);
+        $score += $ageScore;
+
+        // Stérilisation (10 points) - Important pour éviter les reproductions non désirées
+        // Les deux stérilisés = meilleur score (sécurité)
+        // Aucun stérilisé = score moyen (reproduction possible)
+        if ($pet1['is_sterilized'] && $pet2['is_sterilized']) {
+            $score += 10;
+        } elseif (!$pet1['is_sterilized'] && !$pet2['is_sterilized']) {
+            $score += 5;
+        }
+
+        // Caractère dominant (15 points) - Deux animaux dominants = meilleure interaction
+        if ($pet1['is_dominant'] && $pet2['is_dominant']) {
+            $score += 15;
+        }
+
+        // Taille (10 points) - Différence de taille acceptable
+        // Calcul basé sur le ratio de différence de poids
+        // Plus la différence est petite, plus le score est élevé
+        if ($pet1['weight'] && $pet2['weight']) {
+            $weightDiff = abs($pet1['weight'] - $pet2['weight']);
+            $maxWeight = max($pet1['weight'], $pet2['weight']);
+            if ($maxWeight > 0) {
+                // Ratio : 1 = identique, 0 = très différent
+                $weightRatio = 1 - ($weightDiff / $maxWeight);
+                $score += 10 * $weightRatio;
+            }
+        }
+
+        // Cycle de chaleur (10 points) - Bonus si périodes compatibles pour reproduction
+        // Voir calculateHeatCompatibility() pour les détails
+        $heatScore = $this->calculateHeatCompatibility($pet1Id, $pet2Id);
+        $score += $heatScore;
+
+        // Préférences (30+ points) - Respect des préférences utilisateur
+        // Type préféré : 10 points par animal (max 20)
+        // Taille préférée : 5 points par animal (max 10)
+        // Activités souhaitées : jusqu'à 15 points (overlap)
+        // Optimisation : sélectionner uniquement les colonnes nécessaires
+        // Gestion de la colonne optionnelle preferred_activities
+        $sqlPrefsWithActivities = "SELECT preferred_size, preferred_age_min, preferred_age_max, preferred_type, 
+                    preferred_gender, preferred_breeds, preferred_activities 
+             FROM pet_preferences WHERE pet_id = ?";
+        $sqlPrefsWithoutActivities = "SELECT preferred_size, preferred_age_min, preferred_age_max, preferred_type, 
+                    preferred_gender, preferred_breeds 
+             FROM pet_preferences WHERE pet_id = ?";
+        
+        $pref1 = $this->db->fetchOneSafe(
+            $sqlPrefsWithActivities,
+            $sqlPrefsWithoutActivities,
+            [$pet1Id],
+            'pet_preferences',
+            'preferred_activities'
+        );
+        $pref2 = $this->db->fetchOneSafe(
+            $sqlPrefsWithActivities,
+            $sqlPrefsWithoutActivities,
+            [$pet2Id],
+            'pet_preferences',
+            'preferred_activities'
+        );
+        
+        // Ajouter preferred_activities avec valeur par défaut si la colonne n'existe pas
+        if ($pref1 && !isset($pref1['preferred_activities'])) {
+            $pref1['preferred_activities'] = [];
+        }
+        if ($pref2 && !isset($pref2['preferred_activities'])) {
+            $pref2['preferred_activities'] = [];
+        }
+
+        // Normaliser les champs JSON éventuels (peuvent être renvoyés comme chaînes)
+        if ($pref1) {
+            if (isset($pref1['preferred_activities']) && is_string($pref1['preferred_activities'])) {
+                $pref1['preferred_activities'] = json_decode($pref1['preferred_activities'], true) ?: [];
+            }
+        }
+        if ($pref2) {
+            if (isset($pref2['preferred_activities']) && is_string($pref2['preferred_activities'])) {
+                $pref2['preferred_activities'] = json_decode($pref2['preferred_activities'], true) ?: [];
+            }
+        }
+
+        if ($pref1 && $pref2) {
+            // Type préféré - Vérifie si le type de l'autre animal correspond aux préférences
+            if ($pref1['preferred_type'] === 'any' || $pref1['preferred_type'] === $pet2['type']) {
+                $score += 10;
+            }
+            if ($pref2['preferred_type'] === 'any' || $pref2['preferred_type'] === $pet1['type']) {
+                $score += 10;
+            }
+
+            // Taille préférée - Compare les catégories de taille (small/medium/large)
+            $size1 = $this->getSizeCategory($pet1['weight']);
+            $size2 = $this->getSizeCategory($pet2['weight']);
+            
+            if ($pref1['preferred_size'] === 'any' || $pref1['preferred_size'] === $size2) {
+                $score += 5;
+            }
+            if ($pref2['preferred_size'] === 'any' || $pref2['preferred_size'] === $size1) {
+                $score += 5;
+            }
+
+            // Activités souhaitées (jusqu'à 15 points)
+            $activities1 = [];
+            $activities2 = [];
+            if (isset($pref1['preferred_activities'])) {
+                $activities1 = is_array($pref1['preferred_activities'])
+                    ? $pref1['preferred_activities']
+                    : [];
+            }
+            if (isset($pref2['preferred_activities'])) {
+                $activities2 = is_array($pref2['preferred_activities'])
+                    ? $pref2['preferred_activities']
+                    : [];
+            }
+
+            if (!empty($activities1) && !empty($activities2)) {
+                $intersection = array_values(array_unique(array_intersect($activities1, $activities2)));
+                if (!empty($intersection)) {
+                    $union = array_values(array_unique(array_merge($activities1, $activities2)));
+                    $overlapRatio = count($union) > 0 ? (count($intersection) / count($union)) : 0;
+                    // Overlap parfait = +15 pts, un peu d'overlap = bonus plus faible
+                    $score += 15 * $overlapRatio;
+                }
+            }
+        }
+
+        // Pédigrée (jusqu'à 5 points) – léger bonus si les deux ont le même statut
+        if (isset($pet1['is_pedigree'], $pet2['is_pedigree'])) {
+            $p1 = (bool)$pet1['is_pedigree'];
+            $p2 = (bool)$pet2['is_pedigree'];
+            if ($p1 && $p2) {
+                $score += 5; // deux animaux LOF / pedigree
+            } elseif (!$p1 && !$p2) {
+                $score += 2; // profils similaires sans pedigree
+            }
+        }
+
+        // Limiter le score à 100 maximum
+        return min($score, $maxScore);
+    }
+
+    /**
+     * Calcule la compatibilité basée sur l'âge des animaux
+     * 
+     * Algorithme :
+     * - Différence de 0 ans : 10 points (même âge = idéal)
+     * - Différence de 1-2 ans : 8 points (très compatible)
+     * - Différence de 3-5 ans : 5 points (compatible)
+     * - Différence de 6+ ans : Score décroissant (moins compatible)
+     * 
+     * L'âge est extrait depuis une chaîne de caractères (ex: "3 ans" -> 3)
+     * 
+     * @param string|null $age1 Âge du premier animal (format libre, ex: "3 ans")
+     * @param string|null $age2 Âge du deuxième animal (format libre, ex: "5 ans")
+     * @return int Score de compatibilité d'âge (0-10)
+     */
+    private function calculateAgeCompatibility($age1, $age2) {
+        if (!$age1 || !$age2) {
+            return 5; // Score neutre si âge non renseigné
+        }
+
+        // Extraire les nombres d'années depuis les chaînes (ex: "3 ans" -> 3)
+        // Utilise une expression régulière pour trouver le premier nombre
+        preg_match('/(\d+)/', $age1, $matches1);
+        preg_match('/(\d+)/', $age2, $matches2);
+        
+        if (empty($matches1) || empty($matches2)) {
+            return 5; // Si on ne peut pas extraire l'âge, score neutre
+        }
+
+        $years1 = (int)$matches1[1];
+        $years2 = (int)$matches2[1];
+        
+        $ageDiff = abs($years1 - $years2);
+        
+        // Plus la différence est petite, plus le score est élevé
+        // Les animaux du même âge ou d'âge proche sont plus compatibles
+        if ($ageDiff === 0) {
+            return 10; // Même âge = score maximum
+        } elseif ($ageDiff <= 2) {
+            return 8; // Différence de 1-2 ans = très compatible
+        } elseif ($ageDiff <= 5) {
+            return 5; // Différence de 3-5 ans = compatible
+        } else {
+            // Différence de 6+ ans = score décroissant
+            return max(0, 5 - ($ageDiff - 5));
+        }
+    }
+
+    /**
+     * Calcule la compatibilité basée sur les cycles de chaleur
+     * 
+     * Algorithme pour la reproduction :
+     * - Si aucun suivi activé : score neutre (5 points)
+     * - Si deux femelles : score neutre (pas de reproduction)
+     * - Si mâle + femelle avec suivi :
+     *   - Prochaine période dans 0-7 jours : 10 points (période optimale)
+     *   - Prochaine période dans 8-14 jours : 7 points (période proche)
+     *   - Prochaine période dans 15-30 jours : 5 points (score neutre)
+     *   - Plus de 30 jours : 5 points (score neutre)
+     * 
+     * Cette fonction est importante pour les éleveurs qui cherchent
+     * à faire reproduire leurs animaux au bon moment.
+     * 
+     * @param int $pet1Id ID du premier animal
+     * @param int $pet2Id ID du deuxième animal
+     * @return int Score de compatibilité de cycle (0-10)
+     */
+    private function calculateHeatCompatibility($pet1Id, $pet2Id) {
+        // Optimisation : sélectionner uniquement les colonnes nécessaires
+        $heat1 = $this->db->fetchOne(
+            "SELECT is_female, is_tracking, next_heat_period FROM heat_periods WHERE pet_id = ?", 
+            [$pet1Id]
+        );
+        $heat2 = $this->db->fetchOne(
+            "SELECT is_female, is_tracking, next_heat_period FROM heat_periods WHERE pet_id = ?", 
+            [$pet2Id]
+        );
+
+        // Si aucun des deux ne suit les périodes, score neutre
+        if ((!$heat1 || !$heat1['is_tracking']) && (!$heat2 || !$heat2['is_tracking'])) {
+            return 5;
+        }
+
+        // Si un seul suit, score neutre (besoin des deux pour calculer)
+        if ((!$heat1 || !$heat1['is_tracking']) || (!$heat2 || !$heat2['is_tracking'])) {
+            return 5;
+        }
+
+        // Si les deux suivent et que ce sont des femelles, vérifier la compatibilité
+        if ($heat1['is_female'] && $heat2['is_female']) {
+            // Deux femelles = pas de reproduction possible, score neutre
+            return 5;
+        }
+
+        // Si un mâle et une femelle, vérifier si les périodes sont compatibles
+        // C'est le cas le plus intéressant pour la reproduction
+        if (($heat1['is_female'] && !$heat2['is_female']) || (!$heat1['is_female'] && $heat2['is_female'])) {
+            // Identifier la femelle
+            $femaleHeat = $heat1['is_female'] ? $heat1 : $heat2;
+            
+            if ($femaleHeat['next_heat_period']) {
+                $nextHeat = new DateTime($femaleHeat['next_heat_period']);
+                $now = new DateTime();
+                $daysUntilHeat = $now->diff($nextHeat)->days;
+                
+                // Bonus si la prochaine période est dans les 7 prochains jours (période optimale)
+                // C'est le moment idéal pour la reproduction
+                if ($daysUntilHeat <= 7 && $daysUntilHeat >= 0) {
+                    return 10; // Bonus maximum - période optimale
+                } elseif ($daysUntilHeat <= 14) {
+                    return 7; // Bonus moyen - période proche
+                } elseif ($daysUntilHeat <= 30) {
+                    return 5; // Score neutre - période dans le mois
+                }
+            }
+        }
+
+        return 5; // Score neutre par défaut
+    }
+
+    /**
+     * Détermine la catégorie de taille d'un animal basée sur son poids
+     * 
+     * Catégories :
+     * - Small (petit) : < 10 kg
+     * - Medium (moyen) : 10-25 kg
+     * - Large (grand) : >= 25 kg
+     * 
+     * Utilisé pour comparer les préférences de taille entre animaux.
+     * 
+     * @param float|null $weight Poids de l'animal en kg
+     * @return string Catégorie de taille : 'small', 'medium', ou 'large'
+     */
+    private function getSizeCategory($weight) {
+        if (!$weight) return 'medium'; // Par défaut si poids non renseigné
+        if ($weight < 10) return 'small'; // Petit animal (< 10 kg)
+        if ($weight < 25) return 'medium'; // Animal moyen (10-25 kg)
+        return 'large'; // Grand animal (>= 25 kg)
+    }
+
+    /**
+     * Trouve les animaux potentiellement compatibles pour un animal donné
+     * 
+     * Algorithme de recherche :
+     * 1. Récupère les préférences de l'animal
+     * 2. Récupère la localisation et les paramètres de distance de l'utilisateur
+     * 3. Détermine automatiquement la ville de l'utilisateur (depuis sa localisation)
+     * 4. Filtre d'abord par ville, puis étend au rayon si aucun résultat
+     * 5. Filtre les animaux par :
+     *    - Type (si préférence spécifiée)
+     *    - Âge (si préférence spécifiée)
+     *    - Distance maximale (paramètre utilisateur)
+     *    - Ville (priorité sur la distance)
+     *    - Exclusion des animaux déjà likés OU dislikés (swipés)
+     * 6. Calcule le score de compatibilité pour chaque animal
+     * 7. Trie par score décroissant
+     * 
+     * Optimisation : Récupère 2x plus d'animaux que demandé pour compenser
+     * les filtres par distance et âge qui peuvent exclure des résultats.
+     * 
+     * @param int $petId ID de l'animal pour lequel chercher des matches
+     * @param int $limit Nombre maximum de résultats à retourner
+     * @param int $offset Offset pour la pagination
+     * @param string|null $cityFilter Nom de la ville pour filtrer (optionnel, si null utilise la ville de l'utilisateur)
+     * @return array Liste des animaux potentiels avec leur score de compatibilité
+     */
+    public function findPotentialMatches($petId, $limit = 20, $offset = 0, $cityFilter = null, $forceRefresh = false) {
+        // Optimisation : utiliser le cache pour les données fréquemment accédées
+        require_once __DIR__ . '/../core/Cache.php';
+        
+        // Cache key basé sur les paramètres de recherche
+        $cacheKey = "potential_matches_{$petId}_{$limit}_{$offset}_" . md5($cityFilter ?? '');
+        
+        // Vérifier le cache (TTL de 5 minutes pour les résultats de matching)
+        // Si forceRefresh est true, on ignore le cache (utile après un swipe)
+        if (!$forceRefresh) {
+            $cached = Cache::get($cacheKey);
+            if ($cached !== null) {
+                return $cached;
+            }
+        }
+        
+        // Optimisation : sélectionner uniquement les colonnes nécessaires
+        $pet = $this->db->fetchOne(
+            "SELECT id, user_id, type, gender, breed, age, weight, is_sterilized, has_vaccines, is_dominant, is_pedigree 
+             FROM pets WHERE id = ?", 
+            [$petId]
+        );
+        if (!$pet) {
+            return [];
+        }
+
+        $userId = $pet['user_id'];
+        // Optimisation : sélectionner uniquement les colonnes nécessaires
+        // Gestion de la colonne optionnelle preferred_activities
+        $sqlPrefsWithActivities = "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, preferred_type, 
+                    preferred_gender, preferred_breeds, preferred_activities 
+             FROM pet_preferences WHERE pet_id = ?";
+        $sqlPrefsWithoutActivities = "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, preferred_type, 
+                    preferred_gender, preferred_breeds 
+             FROM pet_preferences WHERE pet_id = ?";
+        
+        $preferences = $this->db->fetchOneSafe(
+            $sqlPrefsWithActivities,
+            $sqlPrefsWithoutActivities,
+            [$petId],
+            'pet_preferences',
+            'preferred_activities'
+        );
+        
+        // Ajouter preferred_activities avec valeur par défaut si la colonne n'existe pas
+        if ($preferences && !isset($preferences['preferred_activities'])) {
+            $preferences['preferred_activities'] = [];
+        }
+        
+        // Récupérer la localisation de l'utilisateur actuel pour calculer les distances
+        $userLocation = $this->db->fetchOne(
+            "SELECT latitude, longitude, city FROM locations WHERE user_id = ?",
+            [$userId]
+        );
+        
+        // Récupérer les paramètres de distance de l'utilisateur
+        // max_distance définit le rayon de recherche en kilomètres
+        $userSettings = $this->db->fetchOne(
+            "SELECT max_distance FROM user_settings WHERE user_id = ?",
+            [$userId]
+        );
+        $maxDistance = $userSettings['max_distance'] ?? 50; // Par défaut 50 km
+        
+        // Si aucun filtre de ville n'est fourni, utiliser la ville de l'utilisateur par défaut
+        if ($cityFilter === null && $userLocation && !empty($userLocation['city'])) {
+            $cityFilter = trim($userLocation['city']);
+        }
+
+        // Construire la requête SQL avec filtres de base
+        $where = "p.id != ? AND p.user_id != ? AND p.is_active = 1";
+        $params = [$petId, $userId];
+
+        // Exclure les pets des utilisateurs bloqués
+        $blockedUserIds = BlockController::getBlockedUserIds($userId);
+        if (!empty($blockedUserIds)) {
+            $placeholders = implode(',', array_fill(0, count($blockedUserIds), '?'));
+            $where .= " AND p.user_id NOT IN ($placeholders)";
+            $params = array_merge($params, $blockedUserIds);
+        }
+
+        // Filtrer par type si préférence spécifiée (évite les chiens si on cherche des chats)
+        if ($preferences && $preferences['preferred_type'] !== 'any') {
+            $where .= " AND p.type = ?";
+            $params[] = $preferences['preferred_type'];
+        }
+
+        // Filtrer par sexe si préférence spécifiée (important pour la reproduction)
+        if ($preferences && isset($preferences['preferred_gender']) && $preferences['preferred_gender'] !== 'any') {
+            $where .= " AND p.gender = ?";
+            $params[] = $preferences['preferred_gender'];
+        }
+
+        // Filtrer par âge si préférence spécifiée
+        // Note: L'âge est stocké comme VARCHAR, donc on ne peut pas filtrer directement en SQL
+        // On filtrera après récupération avec extractAgeFromString()
+        if ($preferences && $preferences['preferred_age_min'] !== null && $preferences['preferred_age_max'] !== null) {
+            // Filtrage fait plus tard dans la boucle
+        }
+
+        // Exclure les animaux déjà swipés (likés OU dislikés)
+        // Un animal swipé ne doit PLUS JAMAIS réapparaître dans le flux
+        $swipedPets = $this->db->fetchAll(
+            "SELECT to_pet_id FROM likes WHERE from_pet_id = ?",
+            [$petId]
+        );
+        $swipedIds = array_column($swipedPets, 'to_pet_id');
+        if (!empty($swipedIds)) {
+            $placeholders = implode(',', array_fill(0, count($swipedIds), '?'));
+            $where .= " AND p.id NOT IN ($placeholders)";
+            $params = array_merge($params, $swipedIds);
+        }
+
+        // Stratégie de recherche en deux phases :
+        // Phase 1 : Filtrer d'abord par ville si disponible
+        // Phase 2 : Si aucun résultat, étendre au rayon défini
+        
+        $pets = [];
+        $citySearchAttempted = false;
+        
+        // Phase 1 : Recherche par ville (si filtre de ville disponible)
+        if ($cityFilter && !empty(trim($cityFilter))) {
+            $citySearchAttempted = true;
+            $cityWhere = $where . " AND EXISTS (
+                SELECT 1 FROM locations l 
+                WHERE l.user_id = u.id 
+                AND LOWER(TRIM(l.city)) = LOWER(?)
+            )";
+            
+            $pets = $this->db->fetchAll(
+                "SELECT p.id, p.user_id, p.name, p.type, p.gender, p.breed, p.age, p.weight, p.height, 
+                        p.color, p.description, p.is_sterilized, p.has_vaccines, p.is_dominant, 
+                        p.is_active, p.is_pedigree, p.profile_picture_url, p.created_at, p.updated_at,
+                        COALESCE(p.is_matching_active, 0) as is_matching_active,
+                        u.id as owner_user_id 
+                 FROM pets p 
+                 JOIN users u ON p.user_id = u.id 
+                 WHERE $cityWhere
+                 ORDER BY p.created_at DESC 
+                 LIMIT ? OFFSET ?",
+                array_merge($params, [trim($cityFilter), $limit * 2, $offset])
+            );
+        }
+        
+        // Phase 2 : Si aucun résultat par ville, étendre au rayon
+        if (empty($pets) && $citySearchAttempted) {
+            // Recherche dans le rayon défini (sans filtre de ville)
+            $pets = $this->db->fetchAll(
+                "SELECT p.id, p.user_id, p.name, p.type, p.gender, p.breed, p.age, p.weight, p.height, 
+                        p.color, p.description, p.is_sterilized, p.has_vaccines, p.is_dominant, 
+                        p.is_active, p.is_pedigree, p.profile_picture_url, p.created_at, p.updated_at,
+                        COALESCE(p.is_matching_active, 0) as is_matching_active,
+                        u.id as owner_user_id 
+                 FROM pets p 
+                 JOIN users u ON p.user_id = u.id 
+                 WHERE $where
+                 ORDER BY p.created_at DESC 
+                 LIMIT ? OFFSET ?",
+                array_merge($params, [$limit * 2, $offset])
+            );
+        } elseif (empty($pets) && !$citySearchAttempted) {
+            // Si pas de filtre de ville, recherche normale dans le rayon
+            $pets = $this->db->fetchAll(
+                "SELECT p.id, p.user_id, p.name, p.type, p.gender, p.breed, p.age, p.weight, p.height, 
+                        p.color, p.description, p.is_sterilized, p.has_vaccines, p.is_dominant, 
+                        p.is_active, p.is_pedigree, p.profile_picture_url, p.created_at, p.updated_at,
+                        COALESCE(p.is_matching_active, 0) as is_matching_active,
+                        u.id as owner_user_id 
+                 FROM pets p 
+                 JOIN users u ON p.user_id = u.id 
+                 WHERE $where
+                 ORDER BY p.created_at DESC 
+                 LIMIT ? OFFSET ?",
+                array_merge($params, [$limit * 2, $offset])
+            );
+        }
+
+        // Calculer le score de compatibilité pour chaque animal avec distance
+        $petsWithScores = [];
+        foreach ($pets as $potentialPet) {
+            $distanceKm = null;
+            
+            // Calculer la distance si les deux utilisateurs ont une localisation
+            // Utilise la formule Haversine pour calculer la distance géographique
+            if ($userLocation && $userLocation['latitude'] && $userLocation['longitude']) {
+                $otherLocation = $this->db->fetchOne(
+                    "SELECT latitude, longitude, city FROM locations WHERE user_id = ?",
+                    [$potentialPet['owner_user_id']]
+                );
+                
+                if ($otherLocation && $otherLocation['latitude'] && $otherLocation['longitude']) {
+                    // Calcul de la distance en kilomètres via Haversine
+                    $distanceKm = haversineDistanceKm(
+                        (float)$userLocation['latitude'],
+                        (float)$userLocation['longitude'],
+                        (float)$otherLocation['latitude'],
+                        (float)$otherLocation['longitude']
+                    );
+                    
+                    // Filtrer par distance maximale (paramètre utilisateur)
+                    // Si on a fait une recherche par ville, on accepte tous les résultats de la ville
+                    // Sinon, on filtre par distance maximale
+                    if (!$citySearchAttempted && $distanceKm > $maxDistance) {
+                        continue; // Ignorer cet animal si trop loin
+                    }
+                    
+                    // Ajouter la ville au résultat
+                    $potentialPet['owner_city'] = $otherLocation['city'] ?? null;
+                }
+            } else {
+                // Si pas de localisation GPS, essayer de récupérer la ville depuis la table locations
+                $otherLocation = $this->db->fetchOne(
+                    "SELECT city FROM locations WHERE user_id = ?",
+                    [$potentialPet['owner_user_id']]
+                );
+                if ($otherLocation) {
+                    $potentialPet['owner_city'] = $otherLocation['city'] ?? null;
+                }
+            }
+            
+            // Filtrer par âge si préférence spécifiée
+            // Extrait l'âge numérique depuis la chaîne (ex: "3 ans" -> 3)
+            if ($preferences && $preferences['preferred_age_min'] !== null && $preferences['preferred_age_max'] !== null) {
+                $age = $this->extractAgeFromString($potentialPet['age']);
+                if ($age !== null) {
+                    // Vérifie si l'âge est dans la plage préférée
+                    if ($age < $preferences['preferred_age_min'] || $age > $preferences['preferred_age_max']) {
+                        continue; // Ignorer si l'âge ne correspond pas
+                    }
+                }
+            }
+            
+            // Calculer le score de compatibilité global (0-100)
+            $compatibilityScore = $this->calculateCompatibility($petId, $potentialPet['id'], $distanceKm);
+            
+            // Convertir les booléens MySQL (0/1) en booléens PHP
+            $potentialPet['is_sterilized'] = (bool)$potentialPet['is_sterilized'];
+            $potentialPet['has_vaccines'] = (bool)$potentialPet['has_vaccines'];
+            $potentialPet['is_dominant'] = (bool)$potentialPet['is_dominant'];
+            $potentialPet['is_active'] = (bool)$potentialPet['is_active'];
+            $potentialPet['is_pedigree'] = isset($potentialPet['is_pedigree']) ? (bool)$potentialPet['is_pedigree'] : false;
+            $potentialPet['is_matching_active'] = isset($potentialPet['is_matching_active']) ? (bool)$potentialPet['is_matching_active'] : false;
+            
+            // Ajouter les métadonnées au résultat
+            $potentialPet['compatibility_score'] = $compatibilityScore;
+            $potentialPet['distance_km'] = $distanceKm;
+            // Optimisation : sélectionner uniquement les colonnes nécessaires
+            $potentialPet['images'] = $this->db->fetchAll(
+                "SELECT id, pet_id, image_url, is_primary, created_at FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC",
+                [$potentialPet['id']]
+            );
+            
+            // Convertir les booléens des images
+            foreach ($potentialPet['images'] as &$img) {
+                $img['is_primary'] = (bool)$img['is_primary'];
+            }
+            unset($img);
+            
+            // Définir profile_picture_url depuis l'image principale ou la première image
+            if (!empty($potentialPet['images'])) {
+                $primaryImage = null;
+                foreach ($potentialPet['images'] as $img) {
+                    if ($img['is_primary']) {
+                        $primaryImage = $img;
+                        break;
+                    }
+                }
+                if (!$primaryImage) {
+                    $primaryImage = $potentialPet['images'][0];
+                }
+                $potentialPet['profile_picture_url'] = $primaryImage['image_url'];
+            } else {
+                $potentialPet['profile_picture_url'] = null;
+            }
+            
+            $petsWithScores[] = $potentialPet;
+            
+            // Limiter le nombre de résultats (après filtres)
+            if (count($petsWithScores) >= $limit) {
+                break;
+            }
+        }
+
+        // Trier par score de compatibilité décroissant (meilleurs matches en premier)
+        usort($petsWithScores, function($a, $b) {
+            return $b['compatibility_score'] - $a['compatibility_score'];
+        });
+
+        // Mettre en cache les résultats (5 minutes) seulement si on n'a pas forcé le refresh
+        if (!$forceRefresh) {
+            Cache::set($cacheKey, $petsWithScores, 300);
+        }
+
+        return $petsWithScores;
+    }
+
+    /**
+     * Extrait l'âge numérique depuis une chaîne de caractères
+     * 
+     * Exemples :
+     * - "3 ans" -> 3
+     * - "5 années" -> 5
+     * - "1 an" -> 1
+     * 
+     * @param string|null $ageString Chaîne contenant l'âge
+     * @return int|null Âge en années, ou null si non trouvé
+     */
+    private function extractAgeFromString($ageString) {
+        if (!$ageString) {
+            return null;
+        }
+        // Utilise une expression régulière pour trouver le premier nombre
+        preg_match('/(\d+)/', $ageString, $matches);
+        return !empty($matches) ? (int)$matches[1] : null;
+    }
+}
+

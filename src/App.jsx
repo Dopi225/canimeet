@@ -1,0 +1,111 @@
+import { Suspense, lazy } from 'react'
+import { Routes, Route, Navigate } from 'react-router-dom'
+import { useAuthStore } from './store/authStore'
+import Layout from './components/Layout/Layout'
+import './App.scss'
+
+// Lazy loading des pages pour optimiser le code splitting
+const Login = lazy(() => import('./pages/Auth/Login'))
+const Register = lazy(() => import('./pages/Auth/Register'))
+const Home = lazy(() => import('./pages/Home/Home'))
+const Landing = lazy(() => import('./pages/Landing/Landing'))
+const Profile = lazy(() => import('./pages/Profile/Profile'))
+const Pets = lazy(() => import('./pages/Pets/Pets'))
+const PetDetail = lazy(() => import('./pages/Pets/PetDetail'))
+const PetForm = lazy(() => import('./pages/Pets/PetForm'))
+const PetPreferences = lazy(() => import('./pages/Pets/PetPreferences'))
+const PetHeatPeriod = lazy(() => import('./pages/Pets/PetHeatPeriod'))
+const Matching = lazy(() => import('./pages/Matching/Matching'))
+const Matches = lazy(() => import('./pages/Matches/Matches'))
+const Likes = lazy(() => import('./pages/Likes/Likes'))
+const Chat = lazy(() => import('./pages/Chat/Chat'))
+const ChatConversation = lazy(() => import('./pages/Chat/ChatConversation'))
+const Settings = lazy(() => import('./pages/Settings/Settings'))
+const Location = lazy(() => import('./pages/Location/Location'))
+const Activities = lazy(() => import('./pages/Activities/Activities'))
+const ActivityForm = lazy(() => import('./pages/Activities/ActivityForm'))
+const ActivityDetail = lazy(() => import('./pages/Activities/ActivityDetail'))
+const Admin = lazy(() => import('./pages/Admin/Admin'))
+const Onboarding = lazy(() => import('./pages/Onboarding/Onboarding'))
+const CGU = lazy(() => import('./pages/Legal/CGU'))
+const Privacy = lazy(() => import('./pages/Legal/Privacy'))
+const Mentions = lazy(() => import('./pages/Legal/Mentions'))
+const Moderation = lazy(() => import('./pages/Legal/Moderation'))
+const AnimalRules = lazy(() => import('./pages/Legal/AnimalRules'))
+
+// Composant de chargement
+const LoadingFallback = () => (
+  <div style={{ 
+    display: 'flex', 
+    justifyContent: 'center', 
+    alignItems: 'center', 
+    minHeight: '100vh',
+    flexDirection: 'column',
+    gap: '1rem'
+  }}>
+    <div style={{
+      width: '40px',
+      height: '40px',
+      border: '4px solid #f3f3f3',
+      borderTop: '4px solid #3498db',
+      borderRadius: '50%',
+      animation: 'spin 1s linear infinite'
+    }} />
+    <p style={{ color: '#666' }}>Chargement...</p>
+    <style>{`
+      @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+    `}</style>
+  </div>
+)
+
+function App() {
+  const { isAuthenticated } = useAuthStore()
+
+  return (
+    <Suspense fallback={<LoadingFallback />}>
+      <Routes>
+        <Route path="/" element={!isAuthenticated ? <Landing /> : <Navigate to="/home" replace />} />
+        <Route path="/login" element={!isAuthenticated ? <Login /> : <Navigate to="/home" replace />} />
+        <Route path="/register" element={!isAuthenticated ? <Register /> : <Navigate to="/home" replace />} />
+        <Route path="/onboarding" element={isAuthenticated ? <Onboarding /> : <Navigate to="/login" replace />} />
+        
+        {/* Pages légales - accessibles sans authentification */}
+        <Route path="/legal/cgu" element={<CGU />} />
+        <Route path="/legal/privacy" element={<Privacy />} />
+        <Route path="/legal/mentions" element={<Mentions />} />
+        <Route path="/legal/moderation" element={<Moderation />} />
+        <Route path="/legal/animal-rules" element={<AnimalRules />} />
+
+        <Route element={isAuthenticated ? <Layout /> : <Navigate to="/" replace />}>
+          <Route path="/home" element={<Home />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/pets" element={<Pets />} />
+          <Route path="/pets/new" element={<PetForm />} />
+          <Route path="/pets/:id" element={<PetDetail />} />
+          <Route path="/pets/:id/edit" element={<PetForm />} />
+          <Route path="/pets/:id/preferences" element={<PetPreferences />} />
+          <Route path="/pets/:id/heat-period" element={<PetHeatPeriod />} />
+          <Route path="/matching" element={<Matching />} />
+          <Route path="/matches" element={<Matches />} />
+          <Route path="/likes" element={<Likes />} />
+          <Route path="/chat" element={<Chat />} />
+          <Route path="/chat/:id" element={<ChatConversation />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/location" element={<Location />} />
+          <Route path="/activities" element={<Activities />} />
+          <Route path="/activities/new" element={<ActivityForm />} />
+          <Route path="/activities/:id" element={<ActivityDetail />} />
+          <Route path="/activities/:id/edit" element={<ActivityForm />} />
+          <Route path="/admin" element={<Admin />} />
+        </Route>
+
+        <Route path="*" element={<Navigate to={isAuthenticated ? '/home' : '/'} replace />} />
+      </Routes>
+    </Suspense>
+  )
+}
+
+export default App

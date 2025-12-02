@@ -1,0 +1,176 @@
+.location-page {
+  .description {
+    color: $text-secondary;
+    margin-bottom: $spacing-xl;
+  }
+
+  .card {
+    background-color: $bg-primary;
+    border-radius: $border-radius-lg;
+    padding: $spacing-xl;
+    box-shadow: $shadow;
+  }
+
+  .location-form {
+    .location-section {
+      margin-bottom: $spacing-xl;
+
+      h3 {
+        margin-bottom: $spacing-md;
+        color: $text-primary;
+      }
+
+      .coordinates {
+        margin-top: $spacing-md;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: $spacing-md;
+
+        .coord-item {
+          display: flex;
+          flex-direction: column;
+
+          label {
+            margin-bottom: $spacing-xs;
+            font-weight: 500;
+            color: $text-secondary;
+          }
+
+          input {
+            padding: $spacing-md;
+            border: 1px solid $border-color;
+            border-radius: $border-radius;
+            font-size: $font-size-base;
+            background-color: $bg-secondary;
+            color: $text-primary;
+
+            &:focus {
+              outline: none;
+              border-color: $primary-color;
+            }
+          }
+        }
+      }
+    }
+
+    .form-group {
+      margin-bottom: $spacing-lg;
+
+      label {
+        display: block;
+        margin-bottom: $spacing-sm;
+        font-weight: 500;
+        color: $text-primary;
+      }
+
+      input {
+        width: 100%;
+        padding: $spacing-md;
+        border: 1px solid $border-color;
+        border-radius: $border-radius;
+        font-size: $font-size-base;
+        background-color: $bg-secondary;
+        color: $text-primary;
+
+        &:focus {
+          outline: none;
+          border-color: $primary-color;
+        }
+      }
+
+      .readonly-input {
+        background-color: $bg-primary;
+        cursor: not-allowed;
+        opacity: 0.8;
+        border-color: $border-color;
+      }
+
+      small {
+        display: block;
+        margin-top: $spacing-xs;
+        font-size: $font-size-sm;
+        color: $text-secondary;
+      }
+    }
+
+    .location-info {
+      margin-top: $spacing-md;
+    }
+
+    .geocoding-status {
+      margin-top: $spacing-sm;
+      color: $text-secondary;
+      font-size: $font-size-sm;
+      font-style: italic;
+    }
+
+    .form-actions {
+      margin-top: $spacing-xl;
+    }
+  }
+
+  .current-location {
+    margin-top: $spacing-xl;
+    padding-top: $spacing-xl;
+    border-top: 1px solid $border-color;
+
+    h3 {
+      margin-bottom: $spacing-md;
+      color: $text-primary;
+    }
+
+    p {
+      margin-bottom: $spacing-sm;
+      color: $text-secondary;
+    }
+  }
+
+  // Mobile / petits écrans
+  @media (max-width: 768px) {
+    .card {
+      padding: $spacing-lg;
+    }
+
+    .location-form {
+      .location-section {
+        h3 {
+          font-size: $font-size-lg;
+        }
+
+        button {
+          width: 100%;
+        }
+      }
+
+      .form-group {
+        margin-bottom: $spacing-md;
+      }
+
+      .form-actions {
+        button {
+          width: 100%;
+        }
+      }
+    }
+
+    .current-location {
+      padding-top: $spacing-lg;
+      margin-top: $spacing-lg;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .card {
+      padding: $spacing-md;
+    }
+
+    .location-form {
+      .location-info {
+        .form-group {
+          margin-bottom: $spacing-sm;
+        }
+      }
+    }
+  }
+}
+

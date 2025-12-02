@@ -1,0 +1,123 @@
+<?php
+
+class NotificationController {
+    private $db;
+
+    public function __construct() {
+        $this->db = Database::getInstance();
+    }
+
+    /**
+     * Récupère toutes les notifications de l'utilisateur
+     * GET /api/notifications
+     */
+    public function getAll() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $page = $_GET['page'] ?? 1;
+        $limit = $_GET['limit'] ?? 20;
+        $offset = ($page - 1) * $limit;
+        $unreadOnly = isset($_GET['unread_only']) && $_GET['unread_only'] === 'true';
+
+        $where = "user_id = ?";
+        $params = [$userId];
+        
+        if ($unreadOnly) {
+            $where .= " AND is_read = 0";
+        }
+
+        $notifications = $this->db->fetchAll(
+            "SELECT * FROM notifications 
+             WHERE $where 
+             ORDER BY created_at DESC 
+             LIMIT ? OFFSET ?",
+            array_merge($params, [$limit, $offset])
+        );
+
+        // Convertir les booléens
+        foreach ($notifications as &$notification) {
+            $notification['is_read'] = (bool)$notification['is_read'];
+        }
+        unset($notification);
+
+        $total = $this->db->fetchOne(
+            "SELECT COUNT(*) as total FROM notifications WHERE $where",
+            $params
+        )['total'];
+
+        Response::paginated($notifications, $page, $limit, $total);
+    }
+
+    /**
+     * Marque une notification comme lue
+     * PUT /api/notifications/{id}/read
+     */
+    public function markAsRead($params) {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $notificationId = $params['id'] ?? null;
+        if (!$notificationId) {
+            Response::error('Notification ID is required', 400);
+        }
+
+        // Vérifier que la notification appartient à l'utilisateur
+        $notification = $this->db->fetchOne(
+            "SELECT id FROM notifications WHERE id = ? AND user_id = ?",
+            [$notificationId, $userId]
+        );
+
+        if (!$notification) {
+            Response::error('Notification not found', 404);
+        }
+
+        $this->db->query(
+            "UPDATE notifications SET is_read = 1 WHERE id = ?",
+            [$notificationId]
+        );
+
+        Response::success(null, 'Notification marquée comme lue');
+    }
+
+    /**
+     * Marque toutes les notifications comme lues
+     * PUT /api/notifications/read-all
+     */
+    public function markAllAsRead() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $this->db->query(
+            "UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0",
+            [$userId]
+        );
+
+        Response::success(null, 'Toutes les notifications ont été marquées comme lues');
+    }
+
+    /**
+     * Récupère le nombre de notifications non lues
+     * GET /api/notifications/unread-count
+     */
+    public function getUnreadCount() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $count = $this->db->fetchOne(
+            "SELECT COUNT(*) as total FROM notifications WHERE user_id = ? AND is_read = 0",
+            [$userId]
+        )['total'];
+
+        Response::success(['unread_count' => (int)$count]);
+    }
+}
+

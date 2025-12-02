@@ -1,0 +1,413 @@
+import axios from 'axios';
+import { getCaptchaChallenge, requiresCaptcha } from './captcha.js';
+
+const api = axios.create({
+  baseURL: '/api',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  withCredentials: true, // Important pour envoyer les cookies HTTP-only
+});
+
+// Routes sensibles à masquer dans la console
+const SENSITIVE_ROUTES = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/refresh',
+  '/users/profile',
+  '/users/settings',
+  '/users/delete-account',
+  '/conversations',
+  '/messages',
+  '/reports',
+  '/admin',
+  '/blocks',
+  '/matches',
+  '/activities',
+];
+
+// Fonction pour déterminer si une route est sensible
+const isSensitiveRoute = (url) => {
+  return SENSITIVE_ROUTES.some(route => url.includes(route));
+};
+
+// Fonction pour obfusquer l'URL dans les logs
+const obfuscateUrl = (url) => {
+  if (!isSensitiveRoute(url)) return url;
+  // Remplacer par un identifiant générique
+  const parts = url.split('/');
+  const lastPart = parts[parts.length - 1];
+  if (lastPart.match(/^\d+$/)) {
+    return `${parts.slice(0, -1).join('/')}/[ID]`;
+  }
+  return url.replace(/\/\d+/g, '/[ID]').replace(/\/[^/]+$/g, '/[RESOURCE]');
+};
+
+// Intercepteur pour ajouter le token, CSRF, captcha et masquer les requêtes sensibles
+api.interceptors.request.use(
+  async (config) => {
+    // Si le header Authorization est déjà défini (par exemple après un refresh), l'utiliser
+    if (config.headers.Authorization && config.headers.Authorization.startsWith('Bearer ')) {
+      // Le token est déjà défini, ne pas le remplacer
+      return config;
+    }
+    
+    // Récupérer le token depuis sessionStorage (plus sécurisé que localStorage)
+    let token = sessionStorage.getItem('token');
+    
+    // Si pas de token dans sessionStorage, essayer depuis le store (fallback)
+    if (!token) {
+      try {
+        const { useAuthStore } = await import('@/store/authStore');
+        token = useAuthStore.getState().token;
+        // Si trouvé dans le store, synchroniser avec sessionStorage
+        if (token) {
+          sessionStorage.setItem('token', token);
+        }
+      } catch (e) {
+        // Ignorer si le store n'est pas disponible
+      }
+    }
+    
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+
+    // Ajouter le token CSRF pour les requêtes modifiantes
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(config.method?.toUpperCase())) {
+      const csrfToken = sessionStorage.getItem('csrf_token');
+      if (csrfToken) {
+        config.headers['X-CSRF-Token'] = csrfToken;
+      }
+    }
+
+    // Vérifier si un captcha est requis
+    if (isSensitiveRoute(config.url) && ['POST', 'PUT', 'PATCH'].includes(config.method?.toUpperCase())) {
+      const action = config.url.split('/')[1] || 'default';
+      const needsCaptcha = await requiresCaptcha(action);
+      
+      if (needsCaptcha) {
+        const challenge = await getCaptchaChallenge();
+        if (challenge) {
+          config.data = {
+            ...config.data,
+            captcha_challenge: challenge
+          };
+        }
+      }
+    }
+
+    // Masquer les requêtes sensibles dans la console
+    if (isSensitiveRoute(config.url)) {
+      // En production, masquer complètement les logs
+      if (process.env.NODE_ENV === 'production') {
+        // Override console.log pour cette requête
+        const originalLog = console.log;
+        console.log = () => {}; // Désactiver temporairement
+        
+        // Restaurer après un délai
+        setTimeout(() => {
+          console.log = originalLog;
+        }, 100);
+      }
+      
+      config.metadata = {
+        originalUrl: config.url,
+        obfuscatedUrl: obfuscateUrl(config.url),
+        isSensitive: true
+      };
+    }
+
+    return config;
+  },
+  (error) => {
+    return Promise.reject(error);
+  }
+);
+
+// Système de file d'attente pour éviter les refresh tokens multiples simultanés
+let refreshTokenPromise = null;
+let isRefreshing = false;
+const failedQueue = [];
+let lastRefreshTime = 0;
+const REFRESH_COOLDOWN = 1000; // 1 seconde de cooldown entre les refreshs
+
+// Compteur d'échecs 401 consécutifs pour éviter les boucles infinies
+let consecutive401Errors = 0;
+const MAX_CONSECUTIVE_401 = 3; // Après 3 échecs, désactiver temporairement
+
+// Fonction pour traiter la file d'attente après un refresh réussi
+const processQueue = (token, error = null) => {
+  failedQueue.forEach(prom => {
+    if (error) {
+      prom.reject(error);
+    } else {
+      prom.resolve(token);
+    }
+  });
+  failedQueue.length = 0;
+};
+
+// Fonction pour déconnecter proprement l'utilisateur
+const logout = async (message = null) => {
+  sessionStorage.removeItem('token');
+  localStorage.removeItem('user');
+  // Le refresh_token est dans un cookie HTTP-only, il sera supprimé côté serveur
+  try {
+    const { useAuthStore } = await import('@/store/authStore');
+    useAuthStore.getState().logout();
+  } catch (e) {
+    console.error('Erreur lors de la déconnexion:', e);
+  }
+  
+  // Afficher un message si fourni
+  if (message) {
+    // Utiliser une notification ou un toast si disponible
+    if (window.showNotification) {
+      window.showNotification(message, 'warning');
+    } else {
+      alert(message);
+    }
+  }
+  
+  // Rediriger vers la page de login seulement si on n'y est pas déjà
+  const currentPath = window.location.pathname;
+  if (!currentPath.includes('/login') && !currentPath.includes('/register')) {
+    window.location.href = '/login';
+  }
+};
+
+// Intercepteur pour gérer les erreurs et refresh token
+api.interceptors.response.use(
+  (response) => {
+    // Réinitialiser le compteur d'échecs en cas de succès
+    consecutive401Errors = 0;
+    
+    // Gérer les headers de rate limiting
+    const rateLimitRemaining = response.headers['x-ratelimit-remaining']
+    const rateLimitReset = response.headers['x-ratelimit-reset']
+    
+    if (rateLimitRemaining !== undefined) {
+      const remaining = parseInt(rateLimitRemaining, 10)
+      // Avertir si on approche de la limite (moins de 20% restant)
+      if (remaining < 20 && remaining > 0) {
+        console.warn(`Rate limit: ${remaining} requêtes restantes`)
+      }
+    }
+    
+    return response
+  },
+  async (error) => {
+    const originalRequest = error.config;
+
+    // Gérer les erreurs 429 (Too Many Requests)
+    if (error.response?.status === 429) {
+      const retryAfter = error.response.headers['retry-after'] || 60
+      const errorData = error.response.data
+      
+      console.warn('Rate limit atteint:', errorData)
+      
+      // Si c'est une erreur de refresh token, déconnecter immédiatement
+      if (originalRequest.url?.includes('/auth/refresh')) {
+        await logout();
+        return Promise.reject(error);
+      }
+      
+      // Attendre avant de réessayer (avec backoff exponentiel)
+      const backoffDelay = Math.min(retryAfter * 1000, 60000); // Max 60 secondes
+      await new Promise(resolve => setTimeout(resolve, backoffDelay))
+      
+      // Réessayer la requête originale (une seule fois)
+      if (!originalRequest._retry429) {
+        originalRequest._retry429 = true;
+        return api(originalRequest);
+      }
+      
+      return Promise.reject(error);
+    }
+
+    // Si erreur 401
+    if (error.response?.status === 401 && !originalRequest._retry) {
+      const errorCode = error.response?.data?.error_code;
+      const errorMessage = error.response?.data?.error || 'Unauthorized';
+      
+      // Ignorer les requêtes de refresh elles-mêmes
+      if (originalRequest.url?.includes('/auth/refresh')) {
+        // Le refresh a échoué, déconnecter
+        await logout();
+        return Promise.reject(error);
+      }
+
+      // ============================================
+      // GESTION DEVICE_SESSION_INVALIDATED
+      // ============================================
+      if (errorCode === 'DEVICE_SESSION_INVALIDATED') {
+        console.warn('Session invalidée - Connexion depuis un autre appareil détectée');
+        await logout('Vous avez été connecté depuis un autre appareil. Veuillez vous reconnecter.');
+        return Promise.reject(error);
+      }
+
+      // Si l'erreur n'est pas EXPIRED_TOKEN, ne pas essayer de refresh
+      // Cela évite les boucles infinies sur les tokens invalides
+      if (errorCode && errorCode !== 'EXPIRED_TOKEN') {
+        // Token invalide ou manquant, déconnecter directement
+        console.warn('Token invalide ou manquant, déconnexion...', errorCode);
+        await logout();
+        return Promise.reject(error);
+      }
+
+      // Si pas de code d'erreur mais 401, vérifier si c'est vraiment un token expiré
+      // En vérifiant si on a un token dans sessionStorage
+      const currentToken = sessionStorage.getItem('token');
+      if (!currentToken && errorCode !== 'EXPIRED_TOKEN') {
+        // Pas de token du tout, déconnecter
+        await logout();
+        return Promise.reject(error);
+      }
+
+      // Vérifier si on a trop d'échecs consécutifs
+      consecutive401Errors++;
+      if (consecutive401Errors >= MAX_CONSECUTIVE_401) {
+        console.warn('Trop d\'erreurs 401 consécutives, déconnexion...');
+        await logout();
+        return Promise.reject(error);
+      }
+
+      const currentPath = window.location.pathname;
+      const isAuthPage = currentPath.includes('/login') || currentPath.includes('/register');
+
+      if (isAuthPage) {
+        // Déjà sur la page d'auth, ne pas essayer de refresh
+        return Promise.reject(error);
+      }
+
+      // Vérifier le cooldown pour éviter les refreshs trop fréquents
+      const now = Date.now();
+      if (now - lastRefreshTime < REFRESH_COOLDOWN && isRefreshing) {
+        // Attendre que le refresh en cours se termine
+        return new Promise((resolve, reject) => {
+          failedQueue.push({ resolve, reject });
+        })
+          .then(token => {
+            // Créer une nouvelle config avec le nouveau token
+            const newConfig = {
+              ...originalRequest,
+              headers: {
+                ...originalRequest.headers,
+                Authorization: `Bearer ${token}`
+              }
+            };
+            delete newConfig._retry;
+            return api(newConfig);
+          })
+          .catch(err => {
+            return Promise.reject(err);
+          });
+      }
+
+      // Si un refresh est déjà en cours, attendre qu'il se termine
+      if (isRefreshing && refreshTokenPromise) {
+        return new Promise((resolve, reject) => {
+          failedQueue.push({ resolve, reject });
+        })
+          .then(token => {
+            // Créer une nouvelle config avec le nouveau token
+            const newConfig = {
+              ...originalRequest,
+              headers: {
+                ...originalRequest.headers,
+                Authorization: `Bearer ${token}`
+              }
+            };
+            delete newConfig._retry;
+            return api(newConfig);
+          })
+          .catch(err => {
+            return Promise.reject(err);
+          });
+      }
+
+      // Marquer comme en cours de refresh
+      isRefreshing = true;
+      lastRefreshTime = now;
+      originalRequest._retry = true;
+
+      try {
+        // Créer la promesse de refresh si elle n'existe pas
+        // Le refresh token est maintenant dans un cookie HTTP-only, pas besoin de l'envoyer dans le body
+        if (!refreshTokenPromise) {
+          refreshTokenPromise = api.post('/auth/refresh', {});
+        }
+
+        const response = await refreshTokenPromise;
+        const { token } = response.data.data;
+        
+        // Réinitialiser le compteur d'échecs après un refresh réussi
+        consecutive401Errors = 0;
+        
+        // Mettre à jour sessionStorage avec le nouveau access token
+        sessionStorage.setItem('token', token);
+        // Ne PAS stocker le refresh_token (il est dans un cookie HTTP-only)
+
+        // Mettre à jour le store Zustand si disponible
+        try {
+          const { useAuthStore } = await import('@/store/authStore');
+          const store = useAuthStore.getState();
+          if (store.user) {
+            store.setAuth(store.user, token);
+          } else if (store.updateToken) {
+            store.updateToken(token);
+          } else {
+            store.token = token;
+            store.isAuthenticated = true;
+          }
+        } catch (e) {
+          console.error('Erreur lors de la mise à jour du store:', e);
+        }
+
+        // Traiter la file d'attente avec le nouveau token
+        processQueue(token);
+
+        // Attendre un petit délai pour s'assurer que le token est bien synchronisé
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        // Réessayer la requête originale avec le nouveau token
+        const newConfig = {
+          ...originalRequest,
+          headers: {
+            ...originalRequest.headers,
+            Authorization: `Bearer ${token}`
+          }
+        };
+        // Réinitialiser _retry pour permettre la requête
+        delete newConfig._retry;
+        delete newConfig._retry429;
+        return api(newConfig);
+      } catch (refreshError) {
+        // Refresh échoué
+        processQueue(null, refreshError);
+        consecutive401Errors++;
+        
+        // Vérifier si c'est une erreur DEVICE_SESSION_INVALIDATED
+        const refreshErrorCode = refreshError.response?.data?.error_code;
+        if (refreshErrorCode === 'DEVICE_SESSION_INVALIDATED') {
+          console.warn('Session invalidée lors du refresh - Connexion depuis un autre appareil');
+          await logout('Vous avez été connecté depuis un autre appareil. Veuillez vous reconnecter.');
+        } else {
+          // Le refresh a échoué, déconnecter
+          console.warn('Échec du refresh token, déconnexion...', refreshError.response?.data);
+          await logout();
+        }
+        return Promise.reject(refreshError);
+      } finally {
+        // Réinitialiser les flags
+        isRefreshing = false;
+        refreshTokenPromise = null;
+      }
+    }
+
+    return Promise.reject(error);
+  }
+);
+
+export default api;

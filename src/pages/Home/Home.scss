@@ -1,0 +1,137 @@
+.home-page {
+  .hero {
+    text-align: center;
+    padding: $spacing-2xl 0;
+    margin-bottom: $spacing-2xl;
+
+    h1 {
+      font-size: $font-size-3xl;
+      color: $text-primary;
+      margin-bottom: $spacing-md;
+    }
+
+    &-subtitle {
+      font-size: $font-size-lg;
+      color: $text-secondary;
+    }
+  }
+
+  .quick-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: $spacing-lg;
+    margin-bottom: $spacing-2xl;
+  }
+
+  .action-card {
+    background-color: $bg-primary;
+    border-radius: $border-radius-lg;
+    padding: $spacing-xl;
+    text-align: center;
+    box-shadow: $shadow;
+    transition: transform 0.2s, box-shadow 0.2s;
+    text-decoration: none;
+    color: inherit;
+
+    &:hover {
+      transform: translateY(-4px);
+      box-shadow: $shadow-lg;
+    }
+
+    .action-icon {
+      font-size: 3rem;
+      margin-bottom: $spacing-md;
+    }
+
+    h3 {
+      font-size: $font-size-xl;
+      color: $text-primary;
+      margin-bottom: $spacing-sm;
+    }
+
+    p {
+      color: $text-secondary;
+      font-size: $font-size-sm;
+    }
+  }
+
+  .my-pets-section {
+    margin-top: $spacing-2xl;
+
+    h2 {
+      font-size: $font-size-2xl;
+      margin-bottom: $spacing-lg;
+      color: $text-primary;
+    }
+
+    .pets-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: $spacing-lg;
+      margin-bottom: $spacing-lg;
+    }
+
+    .pet-card {
+      background-color: $bg-primary;
+      border-radius: $border-radius-lg;
+      overflow: hidden;
+      box-shadow: $shadow;
+      transition: transform 0.2s;
+      text-decoration: none;
+      color: inherit;
+
+      &:hover {
+        transform: translateY(-4px);
+        box-shadow: $shadow-md;
+      }
+
+      img, .pet-placeholder {
+        width: 100%;
+        height: 200px;
+        object-fit: cover;
+        background-color: $bg-secondary;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 4rem;
+      }
+
+      h3 {
+        padding: $spacing-md;
+        font-size: $font-size-lg;
+        color: $text-primary;
+      }
+
+      p {
+        padding: 0 $spacing-md $spacing-md;
+        color: $text-secondary;
+        font-size: $font-size-sm;
+      }
+    }
+  }
+
+  .empty-state {
+    text-align: center;
+    padding: $spacing-2xl;
+    background-color: $bg-primary;
+    border-radius: $border-radius-lg;
+    box-shadow: $shadow;
+
+    .empty-icon {
+      font-size: 5rem;
+      margin-bottom: $spacing-lg;
+    }
+
+    h2 {
+      font-size: $font-size-2xl;
+      color: $text-primary;
+      margin-bottom: $spacing-md;
+    }
+
+    p {
+      color: $text-secondary;
+      margin-bottom: $spacing-xl;
+    }
+  }
+}
+

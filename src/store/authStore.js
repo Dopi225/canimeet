@@ -1,0 +1,49 @@
+import { create } from 'zustand';
+
+// Fonction helper pour récupérer l'utilisateur depuis localStorage de manière sécurisée
+const getUserFromStorage = () => {
+  try {
+    const userStr = localStorage.getItem('user');
+    return userStr ? JSON.parse(userStr) : null;
+  } catch (error) {
+    console.error('Erreur lors de la lecture du localStorage:', error);
+    localStorage.removeItem('user');
+    return null;
+  }
+};
+
+// Fonction helper pour récupérer le token depuis sessionStorage (plus sécurisé)
+const getTokenFromStorage = () => {
+  try {
+    return sessionStorage.getItem('token');
+  } catch (error) {
+    console.error('Erreur lors de la lecture du sessionStorage:', error);
+    return null;
+  }
+};
+
+export const useAuthStore = create((set, get) => ({
+  user: getUserFromStorage(),
+  token: getTokenFromStorage(),
+  isAuthenticated: !!getTokenFromStorage(),
+  setAuth: (user, token) => {
+    localStorage.setItem('user', JSON.stringify(user));
+    sessionStorage.setItem('token', token); // Utiliser sessionStorage pour le token
+    set({ user, token, isAuthenticated: true });
+  },
+  // Méthode pour mettre à jour uniquement le token (sans changer l'utilisateur)
+  updateToken: (token) => {
+    sessionStorage.setItem('token', token); // Utiliser sessionStorage pour le token
+    set({ token, isAuthenticated: !!token });
+  },
+  logout: () => {
+    localStorage.removeItem('user');
+    sessionStorage.removeItem('token'); // Supprimer aussi de sessionStorage
+    // Le refresh_token est dans un cookie HTTP-only, il sera supprimé côté serveur
+    set({ user: null, token: null, isAuthenticated: false });
+  },
+  updateUser: (user) => {
+    localStorage.setItem('user', JSON.stringify(user));
+    set({ user });
+  },
+}));

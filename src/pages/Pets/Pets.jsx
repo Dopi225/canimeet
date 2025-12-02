@@ -1,0 +1,117 @@
+import { Link } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { petApi } from '@/services/api'
+import { useAuthStore } from '@/store/authStore'
+import { getImageUrl } from '@/lib/imageUtils'
+import toast from 'react-hot-toast'
+import './Pets.scss'
+
+export default function Pets() {
+  const { user } = useAuthStore()
+  const queryClient = useQueryClient()
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['pets', { user_id: user?.id }],
+    queryFn: async () => {
+      if (!user?.id) {
+        throw new Error('User ID not available')
+      }
+      const response = await petApi.getAll({ user_id: user.id })
+      return response
+    },
+    enabled: !!user && !!user?.id,
+  })
+
+  const setActiveMutation = useMutation({
+    mutationFn: ({ petId, isActive }) => petApi.patch(petId, { is_matching_active: isActive }),
+    onSuccess: () => {
+      toast.success('Animal actif pour le matching mis à jour')
+      queryClient.invalidateQueries({ queryKey: ['pets'] })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour')
+    },
+  })
+
+  const handleSetActive = (petId, isActive) => {
+    setActiveMutation.mutate({ petId, isActive })
+  }
+
+  if (isLoading) {
+    return (
+      <div className="pets-page">
+        <div className="container">
+          <div className="loading-state">Chargement...</div>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    console.error('Erreur lors du chargement des animaux:', error)
+  }
+
+  const pets = data?.data || []
+
+  return (
+    <div className="pets-page">
+      <div className="container">
+        <div className="pets-header">
+          <h1>Mes Animaux</h1>
+          <Link to="/pets/new" className="btn btn-primary">
+            + Ajouter un animal
+          </Link>
+        </div>
+
+        {pets.length === 0 ? (
+          <div className="empty-state">
+            <div className="empty-icon">🐾</div>
+            <h2>Aucun animal enregistré</h2>
+            <p>Commencez par créer un profil pour votre animal</p>
+            <Link to="/pets/new" className="btn btn-primary">
+              Créer un profil
+            </Link>
+          </div>
+        ) : (
+          <div className="pets-grid">
+            {pets.map((pet) => (
+              <div key={pet.id} className="pet-card">
+                <Link to={`/pets/${pet.id}`} className="pet-card-link">
+                  <div className="pet-image">
+                    {getImageUrl(pet.profile_picture_url) ? (
+                      <img src={getImageUrl(pet.profile_picture_url)} alt={pet.name} />
+                    ) : (
+                      <div className="pet-placeholder">🐾</div>
+                    )}
+                    {pet.is_matching_active && (
+                      <div className="active-badge" title="Animal actif pour le matching">
+                        ⭐ Actif
+                      </div>
+                    )}
+                  </div>
+                  <div className="pet-info">
+                    <h3>{pet.name}</h3>
+                    <p className="pet-type">{pet.type} - {pet.breed || 'Race non spécifiée'}</p>
+                    <p className="pet-age">{pet.age || 'Âge non spécifié'}</p>
+                  </div>
+                </Link>
+                <div className="pet-actions">
+                  <button
+                    className={`btn btn-sm ${pet.is_matching_active ? 'btn-primary' : 'btn-outline'}`}
+                    onClick={() => handleSetActive(pet.id, !pet.is_matching_active)}
+                    disabled={setActiveMutation.isPending}
+                    title={pet.is_matching_active ? 'Désactiver pour le matching' : 'Activer pour le matching'}
+                  >
+                    {pet.is_matching_active ? '⭐ Actif' : 'Activer pour matching'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+

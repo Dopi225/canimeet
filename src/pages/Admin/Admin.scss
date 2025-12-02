@@ -1,0 +1,356 @@
+.admin-container {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 2rem;
+  min-height: calc(100vh - 200px);
+
+  .admin-header {
+    margin-bottom: 2rem;
+    text-align: center;
+
+    h1 {
+      font-size: 2.5rem;
+      color: #333;
+      margin-bottom: 0.5rem;
+    }
+
+    p {
+      color: #666;
+      font-size: 1.1rem;
+    }
+  }
+
+  .admin-error {
+    text-align: center;
+    padding: 3rem;
+    background: #fee;
+    border: 2px solid #fcc;
+    border-radius: 8px;
+    color: #c33;
+
+    h2 {
+      margin-bottom: 1rem;
+    }
+  }
+
+  .admin-tabs {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 2rem;
+    border-bottom: 2px solid #e0e0e0;
+
+    .admin-tab {
+      padding: 1rem 2rem;
+      background: none;
+      border: none;
+      border-bottom: 3px solid transparent;
+      cursor: pointer;
+      font-size: 1.1rem;
+      font-weight: 500;
+      color: #666;
+      transition: all 0.3s ease;
+
+      &:hover {
+        color: #333;
+        background: #f5f5f5;
+      }
+
+      &.active {
+        color: #4a90e2;
+        border-bottom-color: #4a90e2;
+        font-weight: 600;
+      }
+    }
+  }
+
+  .admin-content {
+    background: white;
+    border-radius: 8px;
+    padding: 2rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  }
+
+  .admin-filters {
+    margin-bottom: 1.5rem;
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+
+    select,
+    input {
+      padding: 0.75rem;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 1rem;
+      min-width: 200px;
+
+      &:focus {
+        outline: none;
+        border-color: #4a90e2;
+        box-shadow: 0 0 0 3px rgba(74, 144, 226, 0.1);
+      }
+    }
+  }
+
+  .admin-loading {
+    text-align: center;
+    padding: 3rem;
+    color: #666;
+    font-size: 1.1rem;
+  }
+
+  .admin-table-container {
+    overflow-x: auto;
+    margin-bottom: 1.5rem;
+  }
+
+  .admin-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.95rem;
+
+    thead {
+      background: #f8f9fa;
+      border-bottom: 2px solid #dee2e6;
+
+      th {
+        padding: 1rem;
+        text-align: left;
+        font-weight: 600;
+        color: #333;
+        white-space: nowrap;
+      }
+    }
+
+    tbody {
+      tr {
+        border-bottom: 1px solid #e9ecef;
+        transition: background 0.2s ease;
+
+        &:hover {
+          background: #f8f9fa;
+        }
+
+        td {
+          padding: 1rem;
+          vertical-align: middle;
+        }
+      }
+    }
+  }
+
+  .report-type {
+    display: inline-block;
+    padding: 0.25rem 0.75rem;
+    background: #e3f2fd;
+    color: #1976d2;
+    border-radius: 12px;
+    font-size: 0.85rem;
+    font-weight: 500;
+  }
+
+  .report-description {
+    max-width: 300px;
+    word-wrap: break-word;
+  }
+
+  .status-badge {
+    display: inline-block;
+    padding: 0.4rem 0.8rem;
+    border-radius: 12px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    text-transform: capitalize;
+
+    &.badge-open {
+      background: #fff3cd;
+      color: #856404;
+    }
+
+    &.badge-review {
+      background: #cfe2ff;
+      color: #084298;
+    }
+
+    &.badge-resolved {
+      background: #d1e7dd;
+      color: #0f5132;
+    }
+
+    &.badge-rejected {
+      background: #f8d7da;
+      color: #842029;
+    }
+  }
+
+  .admin-actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .btn-action {
+    padding: 0.5rem 1rem;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 500;
+    transition: all 0.2s ease;
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    &.btn-resolve {
+      background: #28a745;
+      color: white;
+
+      &:hover:not(:disabled) {
+        background: #218838;
+      }
+    }
+
+    &.btn-reject {
+      background: #dc3545;
+      color: white;
+
+      &:hover:not(:disabled) {
+        background: #c82333;
+      }
+    }
+
+    &.btn-view {
+      background: #4a90e2;
+      color: white;
+
+      &:hover:not(:disabled) {
+        background: #357abd;
+      }
+    }
+  }
+
+  .audit-action {
+    display: inline-block;
+    padding: 0.25rem 0.75rem;
+    background: #f0f0f0;
+    color: #333;
+    border-radius: 4px;
+    font-size: 0.85rem;
+    font-family: 'Courier New', monospace;
+  }
+
+  .audit-payload {
+    max-width: 400px;
+
+    details {
+      cursor: pointer;
+
+      summary {
+        color: #4a90e2;
+        font-size: 0.9rem;
+        user-select: none;
+
+        &:hover {
+          text-decoration: underline;
+        }
+      }
+
+      pre {
+        margin-top: 0.5rem;
+        padding: 0.75rem;
+        background: #f8f9fa;
+        border: 1px solid #dee2e6;
+        border-radius: 4px;
+        font-size: 0.85rem;
+        overflow-x: auto;
+        max-height: 300px;
+        overflow-y: auto;
+      }
+    }
+  }
+
+  .admin-pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 2rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid #e9ecef;
+
+    button {
+      padding: 0.75rem 1.5rem;
+      border: 1px solid #ddd;
+      background: white;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 1rem;
+      transition: all 0.2s ease;
+
+      &:hover:not(:disabled) {
+        background: #f8f9fa;
+        border-color: #4a90e2;
+      }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+    }
+
+    span {
+      color: #666;
+      font-weight: 500;
+    }
+  }
+}
+
+// Responsive
+@media (max-width: 768px) {
+  .admin-container {
+    padding: 1rem;
+
+    .admin-header h1 {
+      font-size: 1.8rem;
+    }
+
+    .admin-tabs {
+      flex-direction: column;
+      gap: 0;
+
+      .admin-tab {
+        border-bottom: 1px solid #e0e0e0;
+        border-left: 3px solid transparent;
+
+        &.active {
+          border-left-color: #4a90e2;
+          border-bottom-color: #e0e0e0;
+        }
+      }
+    }
+
+    .admin-table-container {
+      overflow-x: scroll;
+    }
+
+    .admin-table {
+      font-size: 0.85rem;
+
+      thead th,
+      tbody td {
+        padding: 0.75rem 0.5rem;
+      }
+    }
+
+    .admin-actions {
+      flex-direction: column;
+
+      .btn-action {
+        width: 100%;
+      }
+    }
+  }
+}
+

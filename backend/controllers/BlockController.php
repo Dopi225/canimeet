@@ -1,0 +1,245 @@
+<?php
+
+class BlockController {
+    private $db;
+    private $auditService;
+
+    public function __construct() {
+        $this->db = Database::getInstance();
+        $this->auditService = new AuditService();
+    }
+
+    /**
+     * Bloquer un utilisateur
+     * POST /api/blocks
+     */
+    public function create($params = []) {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $data = json_decode(file_get_contents('php://input'), true);
+        if (!$data || !is_array($data)) {
+            Response::error('Invalid request data', 400);
+        }
+
+        $data = Validator::sanitizeInput($data);
+        $validator = new Validator();
+
+        if (!$validator->validate($data, [
+            'blocked_user_id' => 'required|integer'
+        ])) {
+            Response::error('Validation failed', 400, $validator->getErrors());
+        }
+
+        $blockedUserId = (int)$data['blocked_user_id'];
+
+        // Vérifier qu'on ne se bloque pas soi-même
+        if ($blockedUserId === $userId) {
+            Response::error('You cannot block yourself', 400);
+        }
+
+        // Vérifier que l'utilisateur à bloquer existe
+        $blockedUser = $this->db->fetchOne(
+            "SELECT id FROM users WHERE id = ?",
+            [$blockedUserId]
+        );
+        if (!$blockedUser) {
+            Response::error('User to block not found', 404);
+        }
+
+        // Vérifier si le blocage existe déjà
+        $existing = $this->db->fetchOne(
+            "SELECT id FROM blocks WHERE blocker_user_id = ? AND blocked_user_id = ?",
+            [$userId, $blockedUserId]
+        );
+
+        if ($existing) {
+            Response::error('User is already blocked', 409);
+        }
+
+        try {
+            $this->db->getConnection()->beginTransaction();
+
+            // Créer le blocage
+            $this->db->query(
+                "INSERT INTO blocks (blocker_user_id, blocked_user_id) VALUES (?, ?)",
+                [$userId, $blockedUserId]
+            );
+
+            $blockId = $this->db->lastInsertId();
+
+            // Désactiver les matches existants entre les deux utilisateurs
+            $this->db->query(
+                "UPDATE matches 
+                 SET is_active = 0 
+                 WHERE (user1_id = ? AND user2_id = ?) 
+                    OR (user1_id = ? AND user2_id = ?)",
+                [$userId, $blockedUserId, $blockedUserId, $userId]
+            );
+
+            // Supprimer les conversations associées aux matches désactivés
+            $this->db->query(
+                "DELETE c FROM conversations c
+                 INNER JOIN matches m ON c.match_id = m.id
+                 WHERE (m.user1_id = ? AND m.user2_id = ?) 
+                    OR (m.user1_id = ? AND m.user2_id = ?)",
+                [$userId, $blockedUserId, $blockedUserId, $userId]
+            );
+
+            // Supprimer les messages après blocage (conformité RGPD)
+            $dataRetentionService = new DataRetentionService();
+            $dataRetentionService->deleteMessagesAfterBlock($userId, $blockedUserId);
+
+            // Enregistrer dans les logs d'audit
+            $this->auditService->log('user_blocked', [
+                'block_id' => $blockId,
+                'blocked_user_id' => $blockedUserId
+            ], $userId);
+
+            $this->db->getConnection()->commit();
+
+            Logger::info("User blocked", [
+                'block_id' => $blockId,
+                'blocker_user_id' => $userId,
+                'blocked_user_id' => $blockedUserId
+            ]);
+
+            $block = $this->db->fetchOne(
+                "SELECT b.*, u.email as blocked_user_email, u.first_name as blocked_user_first_name, u.last_name as blocked_user_last_name
+                 FROM blocks b
+                 JOIN users u ON b.blocked_user_id = u.id
+                 WHERE b.id = ?",
+                [$blockId]
+            );
+
+            Response::success($block, 'User blocked successfully', 201);
+        } catch (Exception $e) {
+            $this->db->getConnection()->rollBack();
+            Logger::error("Failed to block user", [
+                'error' => $e->getMessage(),
+                'blocker_user_id' => $userId,
+                'blocked_user_id' => $blockedUserId
+            ]);
+            Response::error('Failed to block user', 500);
+        }
+    }
+
+    /**
+     * Débloquer un utilisateur
+     * DELETE /api/blocks/{blocked_user_id}
+     */
+    public function delete($params = []) {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $blockedUserId = $params['id'] ?? null;
+        if (!$blockedUserId) {
+            Response::error('Blocked user ID is required', 400);
+        }
+
+        // Vérifier que le blocage existe
+        $block = $this->db->fetchOne(
+            "SELECT * FROM blocks WHERE blocker_user_id = ? AND blocked_user_id = ?",
+            [$userId, $blockedUserId]
+        );
+
+        if (!$block) {
+            Response::error('Block not found', 404);
+        }
+
+        try {
+            $this->db->getConnection()->beginTransaction();
+
+            // Supprimer le blocage
+            $this->db->query(
+                "DELETE FROM blocks WHERE blocker_user_id = ? AND blocked_user_id = ?",
+                [$userId, $blockedUserId]
+            );
+
+            // Enregistrer dans les logs d'audit
+            $this->auditService->log('user_unblocked', [
+                'blocked_user_id' => $blockedUserId
+            ], $userId);
+
+            $this->db->getConnection()->commit();
+
+            Logger::info("User unblocked", [
+                'blocker_user_id' => $userId,
+                'blocked_user_id' => $blockedUserId
+            ]);
+
+            Response::success(null, 'User unblocked successfully');
+        } catch (Exception $e) {
+            $this->db->getConnection()->rollBack();
+            Logger::error("Failed to unblock user", [
+                'error' => $e->getMessage(),
+                'blocker_user_id' => $userId,
+                'blocked_user_id' => $blockedUserId
+            ]);
+            Response::error('Failed to unblock user', 500);
+        }
+    }
+
+    /**
+     * Lister les utilisateurs bloqués
+     * GET /api/blocks
+     */
+    public function getAll($params = []) {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $blocks = $this->db->fetchAll(
+            "SELECT b.*, u.email as blocked_user_email, u.first_name as blocked_user_first_name, 
+                    u.last_name as blocked_user_last_name, u.profile_picture_url as blocked_user_profile_picture
+             FROM blocks b
+             JOIN users u ON b.blocked_user_id = u.id
+             WHERE b.blocker_user_id = ?
+             ORDER BY b.created_at DESC",
+            [$userId]
+        );
+
+        Response::success($blocks);
+    }
+
+    /**
+     * Vérifier si un utilisateur est bloqué
+     * Utilisé par d'autres contrôleurs
+     */
+    public static function isBlocked($blockerUserId, $blockedUserId) {
+        if (!$blockerUserId || !$blockedUserId) {
+            return false;
+        }
+
+        $db = Database::getInstance();
+        $block = $db->fetchOne(
+            "SELECT id FROM blocks WHERE blocker_user_id = ? AND blocked_user_id = ?",
+            [$blockerUserId, $blockedUserId]
+        );
+
+        return !empty($block);
+    }
+
+    /**
+     * Obtenir la liste des IDs d'utilisateurs bloqués par un utilisateur
+     */
+    public static function getBlockedUserIds($userId) {
+        if (!$userId) {
+            return [];
+        }
+
+        $db = Database::getInstance();
+        $blocks = $db->fetchAll(
+            "SELECT blocked_user_id FROM blocks WHERE blocker_user_id = ?",
+            [$userId]
+        );
+
+        return array_column($blocks, 'blocked_user_id');
+    }
+}
+

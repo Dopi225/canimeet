@@ -1,0 +1,115 @@
+.matches-page {
+  h1 {
+    font-size: $font-size-3xl;
+    color: $text-primary;
+    margin-bottom: $spacing-xl;
+  }
+
+  .matches-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: $spacing-lg;
+  }
+
+  .match-card {
+    background-color: $bg-primary;
+    border-radius: $border-radius-lg;
+    padding: $spacing-xl;
+    box-shadow: $shadow;
+    transition: transform 0.2s, box-shadow 0.2s;
+    text-decoration: none;
+    color: inherit;
+
+    &:hover {
+      transform: translateY(-4px);
+      box-shadow: $shadow-lg;
+    }
+
+    .match-pets {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: $spacing-md;
+      margin-bottom: $spacing-lg;
+
+      .pet-avatar {
+        width: 80px;
+        height: 80px;
+        border-radius: 50%;
+        overflow: hidden;
+
+        img, .avatar-placeholder {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          background-color: $bg-secondary;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 2rem;
+        }
+      }
+
+      .match-heart {
+        font-size: 2rem;
+      }
+    }
+
+    .match-info {
+      text-align: center;
+
+      h3 {
+        font-size: $font-size-xl;
+        color: $text-primary;
+        margin-bottom: $spacing-sm;
+      }
+
+      .match-users {
+        color: $text-secondary;
+        font-size: $font-size-sm;
+        margin-bottom: $spacing-md;
+      }
+
+      .compatibility-score {
+        display: inline-block;
+        background-color: $success-color;
+        color: white;
+        padding: $spacing-xs $spacing-md;
+        border-radius: $border-radius;
+        font-size: $font-size-sm;
+        font-weight: 600;
+      }
+    }
+  }
+
+  .empty-state {
+    text-align: center;
+    padding: $spacing-2xl;
+    background-color: $bg-primary;
+    border-radius: $border-radius-lg;
+    box-shadow: $shadow;
+
+    .empty-icon {
+      font-size: 5rem;
+      margin-bottom: $spacing-lg;
+    }
+
+    h2 {
+      font-size: $font-size-2xl;
+      color: $text-primary;
+      margin-bottom: $spacing-md;
+    }
+
+    p {
+      color: $text-secondary;
+      margin-bottom: $spacing-xl;
+    }
+  }
+
+  .loading-state {
+    text-align: center;
+    padding: $spacing-2xl;
+    color: $text-secondary;
+  }
+}
+

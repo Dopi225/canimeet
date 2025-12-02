@@ -1,0 +1,192 @@
+<?php
+
+class MatchController {
+    private $db;
+    private $matchingService;
+
+    public function __construct() {
+        $this->db = Database::getInstance();
+        $this->matchingService = new MatchingService();
+    }
+
+    public function getPotentialMatches() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        // Récupérer l'animal actif pour le matching (is_matching_active = 1)
+        // Si aucun n'est actif, prendre le premier animal actif par défaut
+        // IMPORTANT : Un seul animal actif à la fois par utilisateur
+        $pet = $this->db->fetchOne(
+            "SELECT id FROM pets 
+             WHERE user_id = ? AND is_active = 1 
+             AND COALESCE(is_matching_active, 0) = 1
+             ORDER BY created_at ASC 
+             LIMIT 1",
+            [$userId]
+        );
+        
+        // Si aucun animal n'est marqué comme actif, prendre le premier animal de l'utilisateur
+        if (!$pet) {
+            $pet = $this->db->fetchOne(
+                "SELECT id FROM pets 
+                 WHERE user_id = ? AND is_active = 1 
+                 ORDER BY created_at ASC 
+                 LIMIT 1",
+                [$userId]
+            );
+        }
+
+        if (!$pet) {
+            Response::error('Aucun animal trouvé. Créez d\'abord un profil animal.', 404);
+        }
+
+        $page = $_GET['page'] ?? 1;
+        $limit = $_GET['limit'] ?? 10;
+        $offset = ($page - 1) * $limit;
+        $cityFilter = $_GET['city'] ?? null; // Filtre par ville optionnel
+
+        $matches = $this->matchingService->findPotentialMatches($pet['id'], $limit, $offset, $cityFilter);
+
+        // Si aucun résultat, renvoyer un état clair
+        if (empty($matches)) {
+            http_response_code(200);
+            header('Content-Type: application/json');
+            echo json_encode([
+                'success' => true,
+                'data' => [],
+                'empty' => true,
+                'message' => 'Aucun profil disponible pour le moment'
+            ]);
+            exit;
+        }
+
+        Response::success($matches);
+    }
+
+    public function getMatches() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $page = $_GET['page'] ?? 1;
+        $limit = $_GET['limit'] ?? 20;
+        $offset = ($page - 1) * $limit;
+
+        // Exclure les matches avec les utilisateurs bloqués
+        $blockedUserIds = BlockController::getBlockedUserIds($userId);
+        $whereClause = "(m.user1_id = ? OR m.user2_id = ?) AND m.is_active = 1";
+        $params = [$userId, $userId];
+        
+        if (!empty($blockedUserIds)) {
+            $placeholders = implode(',', array_fill(0, count($blockedUserIds), '?'));
+            $whereClause .= " AND m.user1_id NOT IN ($placeholders) AND m.user2_id NOT IN ($placeholders)";
+            $params = array_merge($params, $blockedUserIds, $blockedUserIds);
+        }
+        
+        $matches = $this->db->fetchAll(
+            "SELECT m.id, m.pet1_id, m.pet2_id, m.user1_id, m.user2_id, m.compatibility_score, 
+                    COALESCE(m.match_date, m.created_at) as match_date, 
+                    m.is_active, m.created_at,
+                    p1.name as pet1_name,
+                    p2.name as pet2_name,
+                    u1.first_name as user1_first_name, u1.last_name as user1_last_name,
+                    u2.first_name as user2_first_name, u2.last_name as user2_last_name
+             FROM matches m
+             JOIN pets p1 ON m.pet1_id = p1.id AND p1.is_active = 1
+             JOIN pets p2 ON m.pet2_id = p2.id AND p2.is_active = 1
+             JOIN users u1 ON m.user1_id = u1.id
+             JOIN users u2 ON m.user2_id = u2.id
+             WHERE $whereClause
+             ORDER BY COALESCE(m.match_date, m.created_at) DESC
+             LIMIT ? OFFSET ?",
+            array_merge($params, [$limit, $offset])
+        );
+        
+        // Ajouter les images pour chaque match
+        foreach ($matches as &$match) {
+            // Image pour pet1
+            $pet1Images = $this->db->fetchAll(
+                "SELECT image_url FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC LIMIT 1",
+                [$match['pet1_id']]
+            );
+            $match['pet1_picture'] = !empty($pet1Images) ? $pet1Images[0]['image_url'] : null;
+            
+            // Image pour pet2
+            $pet2Images = $this->db->fetchAll(
+                "SELECT image_url FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC LIMIT 1",
+                [$match['pet2_id']]
+            );
+            $match['pet2_picture'] = !empty($pet2Images) ? $pet2Images[0]['image_url'] : null;
+            
+            // S'assurer que match_date est toujours défini
+            if (empty($match['match_date'])) {
+                $match['match_date'] = $match['created_at'];
+            }
+        }
+        unset($match); // Important : libérer la référence
+
+        $total = $this->db->fetchOne(
+            "SELECT COUNT(*) as total FROM matches 
+             WHERE (user1_id = ? OR user2_id = ?) AND is_active = 1",
+            [$userId, $userId]
+        )['total'];
+
+        Response::paginated($matches, $page, $limit, $total);
+    }
+
+    public function getOne($params) {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $matchId = $params['id'];
+
+        $match = $this->db->fetchOne(
+            "SELECT m.id, m.pet1_id, m.pet2_id, m.user1_id, m.user2_id, m.compatibility_score, 
+                    m.match_date, m.is_active, m.created_at,
+                    p1.id as pet1_id, p1.name as pet1_name, p1.type as pet1_type, 
+                    p1.breed as pet1_breed, p1.age as pet1_age,
+                    p1.description as pet1_description, p1.is_sterilized as pet1_is_sterilized,
+                    p1.has_vaccines as pet1_has_vaccines, p1.is_dominant as pet1_is_dominant,
+                    p2.id as pet2_id, p2.name as pet2_name, p2.type as pet2_type,
+                    p2.breed as pet2_breed, p2.age as pet2_age,
+                    p2.description as pet2_description, p2.is_sterilized as pet2_is_sterilized,
+                    p2.has_vaccines as pet2_has_vaccines, p2.is_dominant as pet2_is_dominant,
+                    u1.id as user1_id, u1.first_name as user1_first_name, u1.last_name as user1_last_name,
+                    u1.email as user1_email, u1.city as user1_city, u1.profile_picture_url as user1_picture,
+                    u2.id as user2_id, u2.first_name as user2_first_name, u2.last_name as user2_last_name,
+                    u2.email as user2_email, u2.city as user2_city, u2.profile_picture_url as user2_picture
+             FROM matches m
+             JOIN pets p1 ON m.pet1_id = p1.id
+             JOIN pets p2 ON m.pet2_id = p2.id
+             JOIN users u1 ON m.user1_id = u1.id
+             JOIN users u2 ON m.user2_id = u2.id
+             WHERE m.id = ? AND (m.user1_id = ? OR m.user2_id = ?) AND m.is_active = 1",
+            [$matchId, $userId, $userId]
+        );
+
+        if (!$match) {
+            Response::error('Match not found', 404);
+        }
+        
+        // Ajouter les images pour les deux pets
+        $pet1Images = $this->db->fetchAll(
+            "SELECT * FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC LIMIT 1",
+            [$match['pet1_id']]
+        );
+        $match['pet1_picture'] = !empty($pet1Images) ? $pet1Images[0]['image_url'] : null;
+        
+        $pet2Images = $this->db->fetchAll(
+            "SELECT * FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC LIMIT 1",
+            [$match['pet2_id']]
+        );
+        $match['pet2_picture'] = !empty($pet2Images) ? $pet2Images[0]['image_url'] : null;
+
+        Response::success($match);
+    }
+}
+
