@@ -1,13 +1,32 @@
-# 🐾 MattingMatch - Guide de Déploiement Hostinger
+# 🐾 CaniMeet
 
 Application de mise en relation pour propriétaires d'animaux - Saillies, promenades, rencontres sociales et chat.
+
+## 🎨 Identité Visuelle
+
+- **Nom** : CaniMeet
+- **Ton** : Ludique, fun, simpliste, générationnel
+- **Style** : Joyeux, arrondi, friendly, micro-interactions légères
+
+### Palette de Couleurs
+- **Primaire** : Jaune solaire `#FFD700`
+- **Secondaire** : Orange vif `#FF6B35`
+- **Accent** : Vert pomme `#32CD32`
+- **Background** : Bleu pastel clair `#E0F7FA`
+- **Texte** : Gris très foncé `#212121`
+- **Succès** : `#7CFC00`
+- **Erreur** : `#FF3B30`
+
+### Typographie
+- **Titres & CTA** : Baloo 2
+- **Corps de texte** : Nunito
 
 ## 📋 Architecture du Projet
 
 ```
-MattingMatch/
+CaniMeet/
 ├── build/              # Frontend React compilé (à copier à la racine sur Hostinger)
-├── backend/            # Backend PHP + API REST (à copier dans /backend)
+├── backend/            # Backend PHP + API REST
 │   ├── config/
 │   │   └── config.php  # Configuration (DB, JWT, CORS)
 │   ├── controllers/    # Contrôleurs API
@@ -17,14 +36,17 @@ MattingMatch/
 │   └── public/          # Point d'entrée (index.php)
 │       └── uploads/     # Images uploadées
 ├── database/
-│   ├── migration.sql    # Script SQL complet (toutes les tables)
-│   └── migrate.php      # Script PHP de migration automatique
-├── uploads/             # Dossier uploads (à la racine, pour accès direct)
+│   └── CANIMEET_DATABASE_FINAL.sql  # Script SQL complet (toutes les tables)
+├── public/
+│   ├── manifest.json   # Manifest PWA
+│   └── sw.js           # Service Worker
+├── src/                # Code source React
+├── uploads/            # Dossier uploads (à la racine, pour accès direct)
 ├── .htaccess           # Configuration Apache (routing SPA + API)
 └── README.md            # Ce fichier
 ```
 
-## 🚀 Déploiement sur Hostinger - Guide Complet
+## 🚀 Déploiement sur Hostinger
 
 ### Prérequis
 
@@ -33,14 +55,10 @@ MattingMatch/
 - Accès à phpMyAdmin (fourni par Hostinger)
 - Node.js installé localement (pour compiler le frontend)
 
----
-
-## 📦 ÉTAPE 1 : Préparation Locale
-
-### 1.1 Compiler le Frontend
+### Étape 1 : Compilation du Frontend
 
 ```bash
-# Installer les dépendances (si pas déjà fait)
+# Installer les dépendances
 npm install
 
 # Compiler le frontend React
@@ -49,31 +67,7 @@ npm run build
 
 Le dossier `build/` sera créé avec tous les fichiers statiques compilés.
 
-### 1.2 Vérifier la Structure
-
-Assurez-vous que vous avez :
-- ✅ `build/` avec `index.html` et `assets/`
-- ✅ `backend/` avec tous les fichiers PHP
-- ✅ `database/migration.sql`
-- ✅ `uploads/` (vide, prêt pour les uploads)
-
----
-
-## 📤 ÉTAPE 2 : Upload sur Hostinger
-
-### 2.1 Connexion au Serveur
-
-**Option A - File Manager (Recommandé pour débutants)**
-1. Connectez-vous à votre panneau Hostinger
-2. Allez dans **File Manager**
-3. Naviguez vers `public_html/` (ou votre domaine racine)
-
-**Option B - FTP/SFTP**
-- Utilisez FileZilla ou un autre client FTP
-- Connectez-vous avec vos identifiants Hostinger
-- Naviguez vers `public_html/`
-
-### 2.2 Copier les Fichiers
+### Étape 2 : Upload sur Hostinger
 
 #### A. Frontend (dossier `build/`)
 
@@ -83,12 +77,8 @@ Assurez-vous que vous avez :
 public_html/
 ├── index.html          ← Depuis build/index.html
 ├── assets/             ← Depuis build/assets/
-│   ├── index-xxx.js
-│   └── index-xxx.css
 └── vite.svg            ← Depuis build/vite.svg (si présent)
 ```
-
-**⚠️ IMPORTANT :** Copiez le **contenu** de `build/`, pas le dossier `build/` lui-même !
 
 #### B. Backend (dossier `backend/`)
 
@@ -98,7 +88,6 @@ public_html/
 public_html/
 └── backend/
     ├── config/
-    │   └── config.php
     ├── controllers/
     ├── core/
     ├── routes/
@@ -122,34 +111,33 @@ public_html/
     └── messages/       ← Créer avec permissions 755
 ```
 
-#### D. Fichier `.htaccess`
+#### D. Fichiers PWA
+
+**Copiez les fichiers PWA à la racine de `public_html/`**
+
+```
+public_html/
+├── manifest.json       ← Depuis public/manifest.json
+└── sw.js               ← Depuis public/sw.js
+```
+
+#### E. Fichier `.htaccess`
 
 **Copiez le fichier `.htaccess` à la racine de `public_html/`**
 
----
+### Étape 3 : Configuration
 
-## ⚙️ ÉTAPE 3 : Configuration
+#### 3.1 Base de Données
 
-### 3.1 Configuration de la Base de Données
-
-1. **Récupérez vos identifiants MySQL depuis Hostinger :**
-   - Allez dans **Bases de données MySQL**
-   - Notez :
-     - **Nom de la base de données** (ex: `u123456789_mattingmatch`)
-     - **Nom d'utilisateur** (ex: `u123456789_admin`)
-     - **Mot de passe**
-     - **Hôte** (généralement `localhost` ou `mysql.hostinger.com`)
-
+1. **Récupérez vos identifiants MySQL depuis Hostinger**
 2. **Configurez `backend/config/config.php` :**
-
-   Éditez le fichier `public_html/backend/config/config.php` :
 
 ```php
 <?php
 return [
     'database' => [
         'host' => 'localhost', // ou 'mysql.hostinger.com' selon Hostinger
-        'dbname' => 'u123456789_mattingmatch', // Votre nom de base
+        'dbname' => 'u123456789_canimeet', // Votre nom de base
         'username' => 'u123456789_admin', // Votre utilisateur MySQL
         'password' => 'VOTRE_MOT_DE_PASSE', // Votre mot de passe
         'charset' => 'utf8mb4'
@@ -166,6 +154,14 @@ return [
         'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
         'allowed_headers' => ['Content-Type', 'Authorization', 'X-Requested-With']
     ],
+    'email' => [
+        'smtp_host' => 'smtp.hostinger.com',
+        'smtp_port' => 587,
+        'smtp_username' => 'noreply@votre-domaine.com',
+        'smtp_password' => 'VOTRE_MOT_DE_PASSE_EMAIL',
+        'sender_email' => 'noreply@votre-domaine.com',
+        'sender_name' => 'CaniMeet'
+    ],
     // ... reste de la config
 ];
 ```
@@ -180,148 +176,115 @@ openssl rand -base64 32
 [Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Minimum 0 -Maximum 256 }))
 ```
 
-### 3.2 Permissions des Dossiers
+#### 3.2 Permissions des Dossiers
 
 **Via File Manager Hostinger :**
-1. Clic droit sur le dossier → **Change Permissions**
-2. Définissez :
-   - `backend/public/uploads/` → **755**
-   - `backend/logs/` → **755**
-   - `uploads/` → **755**
-   - `uploads/profiles/` → **755**
-   - `uploads/pets/` → **755**
-   - `uploads/messages/` → **755**
+- `backend/public/uploads/` → **755**
+- `backend/logs/` → **755**
+- `uploads/` → **755**
+- `uploads/profiles/` → **755**
+- `uploads/pets/` → **755**
+- `uploads/messages/` → **755**
 
-**Via FTP (chmod) :**
-```bash
-chmod 755 backend/public/uploads
-chmod 755 backend/logs
-chmod 755 uploads
-chmod 755 uploads/profiles
-chmod 755 uploads/pets
-chmod 755 uploads/messages
-```
-
----
-
-## 🗄️ ÉTAPE 4 : Création de la Base de Données
-
-### Option A : Via phpMyAdmin (Recommandé)
+### Étape 4 : Création de la Base de Données
 
 1. **Accédez à phpMyAdmin** depuis le panneau Hostinger
-2. **Sélectionnez votre base de données** (celle configurée dans `config.php`)
-3. **Onglet "Importer"**
-4. **Choisissez le fichier** `database/migration.sql`
-5. **Cliquez sur "Exécuter"**
+2. **Sélectionnez votre base de données**
+3. **Onglet "SQL"**
+4. **Ouvrez le fichier** `database/CANIMEET_DATABASE_FINAL.sql`
+5. **Copiez-collez TOUT le contenu** dans la zone SQL
+6. **Cliquez sur "Exécuter"**
 
-### Option B : Via Script PHP
+Le script créera automatiquement toutes les tables nécessaires avec l'encodage UTF8MB4.
 
-1. **Téléchargez `database/migrate.php`** sur votre serveur
-2. **Placez-le dans** `public_html/database/migrate.php`
-3. **Accédez via navigateur** : `https://votre-domaine.com/database/migrate.php`
-4. **Supprimez le fichier** après migration (sécurité)
+### Étape 5 : Vérification
 
-### Option C : Via Ligne de Commande (SSH)
+#### Test de santé du Backend
 
-Si vous avez accès SSH :
-
-```bash
-cd public_html
-mysql -u VOTRE_USER -p VOTRE_DB < database/migration.sql
-```
-
----
-
-## ✅ ÉTAPE 5 : Vérification
-
-### 5.1 Vérifier le Backend
-
-**Test de santé :**
 ```
 https://votre-domaine.com/backend/public/healthz.php
 ```
 
 **Résultat attendu :**
 ```json
-{"status":"ok","timestamp":"2025-11-25T21:00:00+00:00"}
+{"status":"ok","timestamp":"2025-11-27T21:00:00+00:00"}
 ```
 
-### 5.2 Vérifier l'API
-
-**Test d'endpoint :**
-```
-https://votre-domaine.com/api/auth/register
-```
-
-**Méthode :** POST  
-**Body (JSON) :**
-```json
-{
-  "email": "test@example.com",
-  "password": "Test123!",
-  "first_name": "Test",
-  "last_name": "User"
-}
-```
-
-**Résultat attendu :** Code 201 avec token JWT
-
-### 5.3 Vérifier le Frontend
+#### Test du Frontend
 
 **Accédez à :**
 ```
 https://votre-domaine.com/
 ```
 
-Vous devriez voir l'application React se charger.
+Vous devriez voir l'application CaniMeet se charger.
 
----
+## 🎯 Fonctionnalités
 
-## 🔧 Configuration Avancée
+### ✅ Implémentées
 
-### CORS pour Production
+- ✅ **Authentification JWT** avec gestion des suspensions/bannissements
+- ✅ **Mot de passe oublié** : Flow complet (email, token, reset)
+- ✅ **CRUD animaux** : Création, modification, suppression
+- ✅ **Upload d'images multiples** avec compression
+- ✅ **Matching avancé** : Filtres par ville et distance, cache intelligent
+- ✅ **Chat en temps réel** : Polling adaptatif, lightbox pour images
+- ✅ **Périodes de chaleur** : Suivi et prédiction
+- ✅ **Préférences de matching** : Taille, âge, race, genre
+- ✅ **Notifications** : Suppression, codes couleur, animations
+- ✅ **Activités** : Création, participation, conversations automatiques
+- ✅ **Localisation** : Leaflet avec configuration optimisée
+- ✅ **Feedback utilisateur** : Système de bug report et suggestions
+- ✅ **Signalement & Blocage** : Modération complète
+- ✅ **Dashboard admin** : Gestion des signalements et modération
+- ✅ **PWA** : Service Worker, Manifest, mode offline
+- ✅ **RGPD** : Consentements, logs légaux, rétention des données
+- ✅ **Sécurité** : Rate limiting, CSRF, XSS/SQL Injection prevention
 
-Dans `backend/config/config.php`, ajoutez votre domaine :
+## 📚 Structure de la Base de Données
 
-```php
-'cors' => [
-    'allowed_origins' => [
-        'https://votre-domaine.com',
-        'https://www.votre-domaine.com', // Si vous utilisez www
-    ],
-    // ...
-],
-```
+### Tables Principales
 
-### Uploads - Chemin Absolu
+- `users` - Utilisateurs (avec suspensions, bannissements)
+- `pets` - Animaux (avec `is_pedigree`, `is_matching_active`)
+- `matches` - Matches entre animaux
+- `conversations` - Conversations de chat
+- `messages` - Messages dans les conversations (UTF8MB4)
+- `activity_conversations` - Conversations d'activités
+- `activity_messages` - Messages d'activités (UTF8MB4)
+- `likes` - Likes entre animaux
+- `pet_preferences` - Préférences de matching
+- `pet_images` - Images des animaux
+- `heat_periods` - Périodes de chaleur
+- `locations` - Localisations des utilisateurs
+- `activities` - Activités (promenades, saillies, rencontres)
+- `activity_participants` - Participants aux activités
+- `notifications` - Notifications utilisateurs
+- `reports` - Signalements
+- `blocks` - Blocages d'utilisateurs
+- `feedbacks` - Feedback et bug reports
+- `password_reset_tokens` - Tokens de réinitialisation
+- `device_sessions` - Sessions d'appareils (single device login)
+- `user_consents` - Consentements RGPD
+- `legal_logs` - Logs légaux
+- `audit_logs` - Logs d'audit (admin)
 
-Si les uploads ne fonctionnent pas, vérifiez le chemin dans `backend/config/config.php` :
-
-```php
-'upload' => [
-    'path' => __DIR__ . '/../public/uploads/', // Chemin relatif (recommandé)
-    // OU
-    'path' => '/home/u123456789/public_html/backend/public/uploads/', // Chemin absolu si nécessaire
-],
-```
-
-### Logs
-
-Les logs sont dans `backend/logs/`. Vérifiez les permissions (755).
-
----
+**📄 Fichier SQL complet :** `database/CANIMEET_DATABASE_FINAL.sql`
 
 ## 📝 Endpoints API Principaux
 
 ### Authentification
 - `POST /api/auth/register` - Inscription
 - `POST /api/auth/login` - Connexion
+- `POST /api/auth/forgot-password` - Demande de réinitialisation
+- `POST /api/auth/reset-password` - Réinitialisation avec token
 - `GET /api/auth/me` - Profil utilisateur actuel
 
 ### Utilisateurs
 - `GET /api/users/profile` - Profil utilisateur
 - `PUT /api/users/profile` - Mettre à jour le profil
 - `POST /api/users/profile-picture` - Upload photo de profil
+- `PUT /api/users/password` - Modifier le mot de passe
 
 ### Animaux (Pets)
 - `GET /api/pets` - Liste des animaux
@@ -334,7 +297,7 @@ Les logs sont dans `backend/logs/`. Vérifiez les permissions (755).
 - `PUT /api/pets/:id/heat-period` - Période de chaleur
 
 ### Matching
-- `GET /api/matches/potential` - Animaux compatibles
+- `GET /api/matches/potential?city=&max_distance=` - Animaux compatibles (avec filtres)
 - `GET /api/matches` - Liste des matches
 - `GET /api/matches/:id` - Détails d'un match
 
@@ -347,6 +310,25 @@ Les logs sont dans `backend/logs/`. Vérifiez les permissions (755).
 - `GET /api/conversations/:id/messages` - Messages d'une conversation
 - `POST /api/conversations/:id/messages` - Envoyer un message
 
+### Activités
+- `GET /api/activities` - Liste des activités
+- `GET /api/activities/:id` - Détails d'une activité
+- `POST /api/activities` - Créer une activité
+- `POST /api/activities/:id/join` - Rejoindre une activité
+- `DELETE /api/activities/:id/leave` - Quitter une activité
+
+### Notifications
+- `GET /api/notifications` - Liste des notifications
+- `PUT /api/notifications/:id/read` - Marquer comme lue
+- `DELETE /api/notifications/:id` - Supprimer une notification
+
+### Localisation
+- `GET /api/location` - Localisation actuelle
+- `PUT /api/location` - Mettre à jour la localisation
+
+### Feedback
+- `POST /api/feedback` - Envoyer un feedback/bug report
+
 ### Signalements & Blocage
 - `POST /api/reports` - Signaler un utilisateur/animal
 - `POST /api/blocks` - Bloquer un utilisateur
@@ -356,23 +338,18 @@ Les logs sont dans `backend/logs/`. Vérifiez les permissions (755).
 ### Admin
 - `GET /api/admin/reports` - Liste des signalements (admin)
 - `POST /api/admin/reports/:id/action` - Traiter un signalement (admin)
-
----
+- `GET /api/admin/feedback` - Liste des feedbacks (admin)
 
 ## 🐛 Dépannage
 
 ### Erreur 404 sur les Routes API
 
-**Problème :** Les routes `/api/*` retournent 404
-
 **Solution :**
 1. Vérifiez que `.htaccess` est bien à la racine de `public_html/`
-2. Vérifiez que `mod_rewrite` est activé sur Hostinger (généralement oui)
-3. Testez : `https://votre-domaine.com/backend/public/healthz.php` (doit fonctionner)
+2. Vérifiez que `mod_rewrite` est activé sur Hostinger
+3. Testez : `https://votre-domaine.com/backend/public/healthz.php`
 
 ### Erreur CORS
-
-**Problème :** Erreur CORS dans la console du navigateur
 
 **Solution :**
 1. Vérifiez `backend/config/config.php` → `allowed_origins`
@@ -381,16 +358,12 @@ Les logs sont dans `backend/logs/`. Vérifiez les permissions (755).
 
 ### Images Non Uploadées
 
-**Problème :** Les images ne s'uploadent pas
-
 **Solution :**
 1. Vérifiez les permissions : `backend/public/uploads/` → 755
 2. Vérifiez que le dossier existe
 3. Vérifiez les logs : `backend/logs/YYYY-MM-DD.log`
 
 ### Erreur de Connexion à la Base de Données
-
-**Problème :** "Database connection failed"
 
 **Solution :**
 1. Vérifiez `backend/config/config.php` → identifiants MySQL
@@ -399,24 +372,11 @@ Les logs sont dans `backend/logs/`. Vérifiez les permissions (755).
 
 ### Frontend Ne Charge Pas
 
-**Problème :** Page blanche ou erreur 404
-
 **Solution :**
 1. Vérifiez que `index.html` est bien à la racine de `public_html/`
 2. Vérifiez que `assets/` contient les fichiers JS/CSS
 3. Vérifiez la console du navigateur (F12) pour les erreurs
 4. Vérifiez que `.htaccess` est présent et correct
-
-### JWT Secret Non Sécurisé
-
-**Problème :** Avertissement de sécurité
-
-**Solution :**
-1. Changez `JWT_SECRET` dans `backend/config/config.php`
-2. Utilisez un secret d'au moins 32 caractères
-3. Ne partagez jamais ce secret
-
----
 
 ## 🔒 Sécurité
 
@@ -437,47 +397,6 @@ Les logs sont dans `backend/logs/`. Vérifiez les permissions (755).
 - `backend/logs/*.log` (contient des informations sensibles)
 - `.env` (si vous en utilisez un)
 
----
-
-## 📚 Structure de la Base de Données
-
-### Tables Principales
-
-- `users` - Utilisateurs
-- `pets` - Animaux (avec `is_pedigree`)
-- `matches` - Matches entre animaux
-- `conversations` - Conversations de chat
-- `messages` - Messages dans les conversations
-- `likes` - Likes entre animaux
-- `pet_preferences` - Préférences de matching
-- `pet_images` - Images des animaux
-- `heat_periods` - Périodes de chaleur
-- `locations` - Localisations des utilisateurs
-- `reports` - Signalements
-- `blocks` - Blocages d'utilisateurs
-- `audit_logs` - Logs d'audit (admin)
-
----
-
-## 🎯 Fonctionnalités
-
-### ✅ Implémentées
-
-- ✅ Authentification JWT
-- ✅ CRUD animaux (création, modification, suppression)
-- ✅ Upload d'images multiples avec compression
-- ✅ Matching algorithmique (score de compatibilité)
-- ✅ Chat en temps réel (polling)
-- ✅ Périodes de chaleur (suivi et prédiction)
-- ✅ Préférences de matching (taille, âge, race, genre)
-- ✅ Signalement d'utilisateurs/animaux
-- ✅ Blocage d'utilisateurs
-- ✅ Dashboard admin pour modération
-- ✅ Logs d'audit
-- ✅ Support pedigree (`is_pedigree`)
-
----
-
 ## 📞 Support
 
 Pour toute question ou problème :
@@ -487,11 +406,9 @@ Pour toute question ou problème :
 3. **Vérifiez la console navigateur** (F12) pour les erreurs frontend
 4. **Consultez la documentation Hostinger** pour les problèmes serveur
 
----
-
 ## 🎉 Déploiement Réussi !
 
-Votre application MattingMatch est maintenant déployée sur Hostinger !
+Votre application CaniMeet est maintenant prête pour les tests utilisateurs !
 
 **Prochaines étapes :**
 1. Créez un compte administrateur via l'API
@@ -500,5 +417,3 @@ Votre application MattingMatch est maintenant déployée sur Hostinger !
 4. Surveillez les logs régulièrement
 
 **Bon déploiement ! 🚀**
-#   c a n i m e e t  
- 

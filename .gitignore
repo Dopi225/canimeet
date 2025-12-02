@@ -12,6 +12,10 @@ build/
 .env.local
 .env.production
 
+# Configuration files (contiennent des secrets)
+backend/config/config.php
+# Garder config.php.example pour la documentation
+
 # Logs
 *.log
 logs/
@@ -19,6 +23,9 @@ backend/logs/*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Logs à la racine (ne doivent pas être commités)
+/*.log
 
 # OS files
 .DS_Store
@@ -49,6 +56,10 @@ backups/
 tmp/
 temp/
 *.tmp
+
+# Fichiers de debug (ne pas versionner en production)
+backend/public/debug*.php
+backend/public/test-*.php
 
 # Docker
 .dockerignore

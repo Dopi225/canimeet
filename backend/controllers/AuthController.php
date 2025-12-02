@@ -235,7 +235,8 @@ class AuthController {
             }
             
             $user = $this->db->fetchOne(
-                "SELECT id, email, password_hash, first_name, last_name, city, profile_picture_url, user_type, is_active 
+                "SELECT id, email, password_hash, first_name, last_name, city, profile_picture_url, user_type, is_active, 
+                        is_banned, is_suspended, suspended_until, suspension_reason, ban_reason
                  FROM users WHERE email = ?",
                 [$email]
             );
@@ -252,6 +253,8 @@ class AuthController {
                 Response::error('Email ou mot de passe incorrect', 401);
             }
 
+            // Vérifier le mot de passe AVANT de vérifier le statut du compte
+            // (pour éviter de révéler si le compte existe si le mot de passe est incorrect)
             if (!password_verify($data['password'], $user['password_hash'])) {
                 if ($behaviorService) {
                     try {
@@ -264,6 +267,66 @@ class AuthController {
                 Response::error('Email ou mot de passe incorrect', 401);
             }
 
+            // Maintenant que le mot de passe est correct, vérifier le statut du compte
+            // Vérifier si le compte est banni
+            if ($user['is_banned'] == 1) {
+                if ($behaviorService) {
+                    try {
+                        $behaviorService->recordAttempt($user['id'], 'login', $ipAddress, false);
+                    } catch (Exception $e) {
+                        // Ignorer l'erreur de logging
+                    }
+                }
+                Logger::warning('AuthController::login - Account banned', ['user_id' => $user['id']]);
+                $banReason = !empty($user['ban_reason']) ? $user['ban_reason'] : 'Votre compte a été banni.';
+                Response::error([
+                    'message' => 'Votre compte a été banni.',
+                    'reason' => $banReason,
+                    'contact_admin' => 'Pour toute question, veuillez contacter l\'administrateur.'
+                ], 403);
+            }
+
+            // Vérifier si le compte est suspendu
+            if ($user['is_suspended'] == 1) {
+                $suspendedUntil = $user['suspended_until'];
+                $isStillSuspended = false;
+                
+                if ($suspendedUntil && strtotime($suspendedUntil) > time()) {
+                    $isStillSuspended = true;
+                } else if ($suspendedUntil) {
+                    // La suspension a expiré, réactiver le compte
+                    $this->db->query(
+                        "UPDATE users SET is_suspended = 0, suspended_until = NULL, suspension_reason = NULL WHERE id = ?",
+                        [$user['id']]
+                    );
+                    Logger::info('AuthController::login - Suspension expired, account reactivated', ['user_id' => $user['id']]);
+                }
+
+                if ($isStillSuspended) {
+                    if ($behaviorService) {
+                        try {
+                            $behaviorService->recordAttempt($user['id'], 'login', $ipAddress, false);
+                        } catch (Exception $e) {
+                            // Ignorer l'erreur de logging
+                        }
+                    }
+                    Logger::warning('AuthController::login - Account suspended', [
+                        'user_id' => $user['id'],
+                        'suspended_until' => $suspendedUntil
+                    ]);
+                    $suspensionReason = !empty($user['suspension_reason']) ? $user['suspension_reason'] : 'Votre compte a été suspendu.';
+                    $suspendedUntilFormatted = date('d/m/Y à H:i', strtotime($suspendedUntil));
+                    Response::error([
+                        'message' => 'Votre compte est suspendu.',
+                        'reason' => $suspensionReason,
+                        'suspended_until' => $suspendedUntil,
+                        'suspended_until_formatted' => $suspendedUntilFormatted,
+                        'contact_admin' => 'Pour toute question, veuillez contacter l\'administrateur.'
+                    ], 403);
+                }
+            }
+
+            // Vérifier si le compte est désactivé
             if (!$user['is_active']) {
                 if ($behaviorService) {
                     try {
@@ -273,7 +336,10 @@ class AuthController {
                     }
                 }
                 Logger::warning('AuthController::login - Account disabled', ['user_id' => $user['id']]);
-                Response::error('Compte désactivé', 403);
+                Response::error([
+                    'message' => 'Votre compte a été désactivé.',
+                    'contact_admin' => 'Pour toute question, veuillez contacter l\'administrateur.'
+                ], 403);
             }
 
             // Mettre à jour last_login_at et last_activity_at
@@ -539,5 +605,206 @@ class AuthController {
         }
 
         Response::success($user);
+    }
+
+    /**
+     * Demande de réinitialisation de mot de passe
+     * POST /api/auth/forgot-password
+     */
+    public function forgotPassword($params = []) {
+        $data = json_decode(file_get_contents('php://input'), true);
+        
+        if (!$data || !isset($data['email'])) {
+            Response::error('Email requis', 400);
+        }
+
+        $email = strtolower(trim($data['email']));
+        
+        // Vérifier si l'utilisateur existe
+        $user = $this->db->fetchOne(
+            "SELECT id, email, first_name, last_name FROM users WHERE email = ?",
+            [$email]
+        );
+
+        // Ne pas révéler si l'email existe ou non (sécurité)
+        // Toujours retourner un succès même si l'email n'existe pas
+        if ($user) {
+            // Générer un token sécurisé
+            $token = bin2hex(random_bytes(32));
+            $expiresAt = date('Y-m-d H:i:s', time() + 3600); // 1 heure
+
+            // Supprimer les anciens tokens non utilisés pour cet utilisateur
+            $this->db->query(
+                "DELETE FROM password_reset_tokens 
+                 WHERE user_id = ? AND (used_at IS NULL OR expires_at < NOW())",
+                [$user['id']]
+            );
+
+            // Créer le nouveau token
+            $this->db->query(
+                "INSERT INTO password_reset_tokens (user_id, token, expires_at) 
+                 VALUES (?, ?, ?)",
+                [$user['id'], password_hash($token, PASSWORD_DEFAULT), $expiresAt]
+            );
+
+            // Construire l'URL de réinitialisation
+            $config = require __DIR__ . '/../config/config.php';
+            $frontendUrl = $config['frontend_url'] ?? 'https://canimeet.com';
+            $resetUrl = $frontendUrl . '/reset-password?token=' . urlencode($token) . '&email=' . urlencode($email);
+
+            // Envoyer l'email
+            try {
+                require_once __DIR__ . '/../core/EmailService.php';
+                $emailService = new EmailService();
+                $userName = trim($user['first_name'] . ' ' . $user['last_name']);
+                $emailSent = $emailService->sendPasswordResetEmail($user['email'], $userName, $token, $resetUrl);
+
+                if (!$emailSent) {
+                    Logger::warning('Failed to send password reset email', ['user_id' => $user['id']]);
+                    // Ne pas révéler l'erreur à l'utilisateur pour la sécurité
+                }
+            } catch (Exception $e) {
+                Logger::error('Error sending password reset email', [
+                    'user_id' => $user['id'],
+                    'error' => $e->getMessage()
+                ]);
+            }
+
+            Logger::info('Password reset requested', ['user_id' => $user['id']]);
+        }
+
+        // Toujours retourner un succès pour ne pas révéler si l'email existe
+        Response::success(null, 'Si cet email existe, vous recevrez un lien de réinitialisation.');
+    }
+
+    /**
+     * Réinitialise le mot de passe avec un token
+     * POST /api/auth/reset-password
+     */
+    public function resetPassword($params = []) {
+        $data = json_decode(file_get_contents('php://input'), true);
+        
+        if (!$data || !isset($data['token']) || !isset($data['email']) || !isset($data['password'])) {
+            Response::error('Token, email et nouveau mot de passe requis', 400);
+        }
+
+        $token = trim($data['token']);
+        $email = strtolower(trim($data['email']));
+        $password = $data['password'];
+
+        // Valider le mot de passe
+        if (strlen($password) < 6) {
+            Response::error('Le mot de passe doit contenir au moins 6 caractères', 400);
+        }
+
+        // Récupérer l'utilisateur
+        $user = $this->db->fetchOne(
+            "SELECT id FROM users WHERE email = ?",
+            [$email]
+        );
+
+        if (!$user) {
+            Response::error('Token invalide ou expiré', 400);
+        }
+
+        // Récupérer tous les tokens non expirés pour cet utilisateur
+        $tokens = $this->db->fetchAll(
+            "SELECT id, token, expires_at, used_at 
+             FROM password_reset_tokens 
+             WHERE user_id = ? AND expires_at > NOW() AND used_at IS NULL
+             ORDER BY created_at DESC",
+            [$user['id']]
+        );
+
+        $validToken = null;
+        foreach ($tokens as $storedToken) {
+            if (password_verify($token, $storedToken['token'])) {
+                $validToken = $storedToken;
+                break;
+            }
+        }
+
+        if (!$validToken) {
+            Response::error('Token invalide ou expiré', 400);
+        }
+
+        // Mettre à jour le mot de passe
+        $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+        $this->db->query(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            [$passwordHash, $user['id']]
+        );
+
+        // Marquer le token comme utilisé
+        $this->db->query(
+            "UPDATE password_reset_tokens SET used_at = NOW() WHERE id = ?",
+            [$validToken['id']]
+        );
+
+        // Supprimer tous les autres tokens de cet utilisateur
+        $this->db->query(
+            "DELETE FROM password_reset_tokens WHERE user_id = ? AND id != ?",
+            [$user['id'], $validToken['id']]
+        );
+
+        Logger::info('Password reset successful', ['user_id' => $user['id']]);
+
+        Response::success(null, 'Mot de passe réinitialisé avec succès');
+    }
+
+    /**
+     * Modifie le mot de passe (utilisateur connecté)
+     * POST /api/auth/change-password
+     */
+    public function changePassword($params = []) {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $data = json_decode(file_get_contents('php://input'), true);
+        
+        if (!$data || !isset($data['current_password']) || !isset($data['new_password'])) {
+            Response::error('Mot de passe actuel et nouveau mot de passe requis', 400);
+        }
+
+        $currentPassword = $data['current_password'];
+        $newPassword = $data['new_password'];
+
+        // Valider le nouveau mot de passe
+        if (strlen($newPassword) < 6) {
+            Response::error('Le nouveau mot de passe doit contenir au moins 6 caractères', 400);
+        }
+
+        // Récupérer l'utilisateur avec son mot de passe
+        $user = $this->db->fetchOne(
+            "SELECT id, password_hash FROM users WHERE id = ?",
+            [$userId]
+        );
+
+        if (!$user) {
+            Response::error('Utilisateur non trouvé', 404);
+        }
+
+        // Vérifier le mot de passe actuel
+        if (!password_verify($currentPassword, $user['password_hash'])) {
+            Response::error('Mot de passe actuel incorrect', 401);
+        }
+
+        // Vérifier que le nouveau mot de passe est différent
+        if (password_verify($newPassword, $user['password_hash'])) {
+            Response::error('Le nouveau mot de passe doit être différent de l\'ancien', 400);
+        }
+
+        // Mettre à jour le mot de passe
+        $newPasswordHash = password_hash($newPassword, PASSWORD_DEFAULT);
+        $this->db->query(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            [$newPasswordHash, $userId]
+        );
+
+        Logger::info('Password changed', ['user_id' => $userId]);
+
+        Response::success(null, 'Mot de passe modifié avec succès');
     }
 }

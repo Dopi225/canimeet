@@ -307,6 +307,34 @@
   }
 }
 
+// Responsive pour tablettes
+@media (min-width: 768px) and (max-width: 1024px) {
+  .admin-container {
+    padding: $spacing-lg;
+
+    .admin-header h1 {
+      font-size: 2rem;
+    }
+
+    .admin-table-container {
+      overflow-x: auto;
+    }
+
+    .admin-table {
+      font-size: $font-size-sm;
+
+      th, td {
+        padding: $spacing-sm $spacing-md;
+      }
+    }
+
+    .modal-content {
+      max-width: 600px;
+      padding: $spacing-lg;
+    }
+  }
+}
+
 // Responsive
 @media (max-width: 768px) {
   .admin-container {

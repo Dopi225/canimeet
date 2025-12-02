@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { activityApi, petApi, locationApi } from '@/services/api'
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
-import L from 'leaflet'
+import { defaultMapOptions, tileLayerOptions, osmTileUrl, createCaniMeetIcon, createUserIcon } from '@/lib/leafletConfig'
 import { useAuthStore } from '@/store/authStore'
 import toast from 'react-hot-toast'
 import './Activities.scss'
@@ -219,22 +219,17 @@ export default function Activities() {
                   : [48.8566, 2.3522]
               }
               zoom={userLocation ? 11 : 5}
-              style={{ height: '400px', width: '100%' }}
-              scrollWheelZoom={false}
+              style={{ height: '400px', width: '100%', borderRadius: '12px' }}
+              {...defaultMapOptions}
             >
               <TileLayer
-                attribution='&copy; OpenStreetMap contributors'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                url={osmTileUrl}
+                {...tileLayerOptions}
               />
               {userLocation && (
                 <Marker
                   position={[userLocation.latitude, userLocation.longitude]}
-                  icon={L.icon({
-                    iconUrl:
-                      'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-                    iconSize: [25, 41],
-                    iconAnchor: [12, 41],
-                  })}
+                  icon={createUserIcon()}
                 >
                   <Popup>Vous êtes ici</Popup>
                 </Marker>
@@ -248,6 +243,7 @@ export default function Activities() {
                       activity.location_latitude,
                       activity.location_longitude,
                     ]}
+                    icon={createCaniMeetIcon('#FF6B35')}
                   >
                     <Popup>
                       <strong>{activity.title}</strong>

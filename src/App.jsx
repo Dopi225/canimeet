@@ -7,6 +7,8 @@ import './App.scss'
 // Lazy loading des pages pour optimiser le code splitting
 const Login = lazy(() => import('./pages/Auth/Login'))
 const Register = lazy(() => import('./pages/Auth/Register'))
+const ForgotPassword = lazy(() => import('./pages/Auth/ForgotPassword'))
+const ResetPassword = lazy(() => import('./pages/Auth/ResetPassword'))
 const Home = lazy(() => import('./pages/Home/Home'))
 const Landing = lazy(() => import('./pages/Landing/Landing'))
 const Profile = lazy(() => import('./pages/Profile/Profile'))
@@ -70,6 +72,8 @@ function App() {
         <Route path="/" element={!isAuthenticated ? <Landing /> : <Navigate to="/home" replace />} />
         <Route path="/login" element={!isAuthenticated ? <Login /> : <Navigate to="/home" replace />} />
         <Route path="/register" element={!isAuthenticated ? <Register /> : <Navigate to="/home" replace />} />
+        <Route path="/forgot-password" element={!isAuthenticated ? <ForgotPassword /> : <Navigate to="/home" replace />} />
+        <Route path="/reset-password" element={!isAuthenticated ? <ResetPassword /> : <Navigate to="/home" replace />} />
         <Route path="/onboarding" element={isAuthenticated ? <Onboarding /> : <Navigate to="/login" replace />} />
         
         {/* Pages légales - accessibles sans authentification */}

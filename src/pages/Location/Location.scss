@@ -1,4 +1,50 @@
 .location-page {
+  .location-map-container {
+    margin-top: $spacing-lg;
+    border-radius: $border-radius;
+    overflow: hidden;
+    box-shadow: $shadow;
+
+    .location-map-wrapper {
+      width: 100%;
+      height: 300px;
+      
+      .leaflet-container {
+        border-radius: $border-radius;
+      }
+    }
+
+    .map-loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 300px;
+      background-color: $bg-secondary;
+      color: $text-secondary;
+      border-radius: $border-radius;
+    }
+  }
+
+  .permission-help {
+    margin-top: $spacing-md;
+    padding: $spacing-md;
+    background-color: rgba($warning-color, 0.1);
+    border-left: 3px solid $warning-color;
+    border-radius: $border-radius;
+
+    .help-text {
+      margin: 0 0 $spacing-xs;
+      color: $text-primary;
+      font-size: $font-size-sm;
+    }
+
+    .help-text-small {
+      margin: 0;
+      color: $text-secondary;
+      font-size: $font-size-xs;
+    }
+  }
+
   .description {
     color: $text-secondary;
     margin-bottom: $spacing-xl;

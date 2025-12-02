@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { activityApi, petApi, userApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
-import L from 'leaflet'
+import { defaultMapOptions, tileLayerOptions, osmTileUrl, createCaniMeetIcon } from '@/lib/leafletConfig'
 import toast from 'react-hot-toast'
 import { getImageUrl } from '@/lib/imageUtils'
 import './Activities.scss'
@@ -235,20 +235,16 @@ export default function ActivityDetail() {
               <MapContainer
                 center={[activity.location_latitude, activity.location_longitude]}
                 zoom={13}
-                style={{ height: '300px', width: '100%' }}
-                scrollWheelZoom={false}
+                style={{ height: '300px', width: '100%', borderRadius: '12px' }}
+                {...defaultMapOptions}
               >
                 <TileLayer
-                  attribution='&copy; OpenStreetMap contributors'
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  url={osmTileUrl}
+                  {...tileLayerOptions}
                 />
                 <Marker
                   position={[activity.location_latitude, activity.location_longitude]}
-                  icon={L.icon({
-                    iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-                    iconSize: [25, 41],
-                    iconAnchor: [12, 41],
-                  })}
+                  icon={createCaniMeetIcon('#FF6B35')}
                 >
                   <Popup>
                     <strong>{activity.title}</strong>

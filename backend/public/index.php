@@ -183,6 +183,7 @@ require_once __DIR__ . '/../routes/admin.php';
 
 // Routes notifications
 require_once __DIR__ . '/../routes/notifications.php';
+require_once __DIR__ . '/../routes/feedback.php';
 
 // Dispatch
 $router->dispatch();

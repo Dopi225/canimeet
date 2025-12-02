@@ -1,0 +1,142 @@
+import { useState, useEffect } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useMutation } from '@tanstack/react-query'
+import { authApi } from '@/services/api'
+import toast from 'react-hot-toast'
+import './Auth.scss'
+
+export default function ResetPassword() {
+  const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const [formData, setFormData] = useState({
+    password: '',
+    confirmPassword: '',
+  })
+  const [token, setToken] = useState('')
+  const [email, setEmail] = useState('')
+
+  useEffect(() => {
+    const tokenParam = searchParams.get('token')
+    const emailParam = searchParams.get('email')
+    
+    if (!tokenParam || !emailParam) {
+      toast.error('Lien de réinitialisation invalide')
+      navigate('/forgot-password')
+      return
+    }
+
+    setToken(tokenParam)
+    setEmail(emailParam)
+  }, [searchParams, navigate])
+
+  const resetPasswordMutation = useMutation({
+    mutationFn: authApi.resetPassword,
+    onSuccess: (response) => {
+      if (response.success) {
+        toast.success('Mot de passe réinitialisé avec succès !')
+        setTimeout(() => {
+          navigate('/login')
+        }, 2000)
+      }
+    },
+    onError: (error) => {
+      const errorMessage = error.response?.data?.error || 'Erreur lors de la réinitialisation'
+      toast.error(errorMessage)
+    },
+  })
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    
+    if (formData.password.length < 6) {
+      toast.error('Le mot de passe doit contenir au moins 6 caractères')
+      return
+    }
+
+    if (formData.password !== formData.confirmPassword) {
+      toast.error('Les mots de passe ne correspondent pas')
+      return
+    }
+
+    if (!token || !email) {
+      toast.error('Lien de réinitialisation invalide')
+      return
+    }
+
+    resetPasswordMutation.mutate({
+      token,
+      email,
+      password: formData.password,
+    })
+  }
+
+  if (!token || !email) {
+    return (
+      <div className="auth-page">
+        <div className="auth-container">
+          <div className="auth-card">
+            <h1 className="auth-title">Lien invalide</h1>
+            <p className="auth-subtitle">Le lien de réinitialisation est invalide ou a expiré.</p>
+            <Link to="/forgot-password" className="btn btn-primary">
+              Demander un nouveau lien
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="auth-page">
+      <div className="auth-container">
+        <div className="auth-card">
+          <h1 className="auth-title">Réinitialiser le mot de passe</h1>
+          <p className="auth-subtitle">Entrez votre nouveau mot de passe</p>
+
+          <form onSubmit={handleSubmit} className="auth-form">
+            <div className="form-group">
+              <label htmlFor="password">Nouveau mot de passe</label>
+              <input
+                type="password"
+                id="password"
+                value={formData.password}
+                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                required
+                disabled={resetPasswordMutation.isPending}
+                minLength={6}
+                placeholder="Minimum 6 caractères"
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="confirmPassword">Confirmer le mot de passe</label>
+              <input
+                type="password"
+                id="confirmPassword"
+                value={formData.confirmPassword}
+                onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
+                required
+                disabled={resetPasswordMutation.isPending}
+                minLength={6}
+                placeholder="Répétez le mot de passe"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={resetPasswordMutation.isPending}
+            >
+              {resetPasswordMutation.isPending ? 'Réinitialisation...' : 'Réinitialiser le mot de passe'}
+            </button>
+          </form>
+
+          <p className="auth-footer">
+            <Link to="/login">← Retour à la connexion</Link>
+          </p>
+        </div>
+      </div>
+    </div>
+  )
+}
+

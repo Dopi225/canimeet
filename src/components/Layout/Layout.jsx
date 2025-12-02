@@ -5,6 +5,8 @@ import { useAuthStore } from '@/store/authStore'
 import { chatApi, notificationApi } from '@/services/api'
 import { getImageUrl } from '@/lib/imageUtils'
 import { useAdaptivePolling } from '@/hooks/useAdaptivePolling'
+import FeedbackModal from '@/components/FeedbackModal/FeedbackModal'
+import NotificationItem from '@/components/NotificationItem/NotificationItem'
 import './Layout.scss'
 
 export default function Layout() {
@@ -14,7 +16,9 @@ export default function Layout() {
   const queryClient = useQueryClient()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [feedbackModalOpen, setFeedbackModalOpen] = useState(false)
   const [authErrorsCount, setAuthErrorsCount] = useState(0)
+  const [isOffline, setIsOffline] = useState(!navigator.onLine)
   const authErrorsRef = useRef(0)
 
   // Vérifier que le token existe vraiment (vérifier aussi sessionStorage pour être sûr)
@@ -173,6 +177,15 @@ export default function Layout() {
     },
   })
 
+  // Mutation pour supprimer une notification
+  const deleteNotificationMutation = useMutation({
+    mutationFn: (id) => notificationApi.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications'] })
+      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
+    },
+  })
+
   // Mutation pour marquer toutes comme lues
   const markAllAsReadMutation = useMutation({
     mutationFn: () => notificationApi.markAllAsRead(),
@@ -194,6 +207,20 @@ export default function Layout() {
       })
     }
   }, [location.pathname])
+
+  // Détecter l'état offline/online
+  useEffect(() => {
+    const handleOnline = () => setIsOffline(false)
+    const handleOffline = () => setIsOffline(true)
+    
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [])
 
   // Rediriger vers login si non authentifié
   useEffect(() => {
@@ -220,8 +247,21 @@ export default function Layout() {
   }
 
   return (
-    <div className="layout">
-      <aside className="sidebar">
+    <>
+      {/* Bannière offline */}
+      {isOffline && (
+        <div className="offline-banner">
+          <div className="offline-banner-content">
+            <span className="offline-icon">📡</span>
+            <span className="offline-message">
+              Vous êtes hors ligne. Certaines fonctionnalités peuvent être limitées.
+            </span>
+          </div>
+        </div>
+      )}
+      
+      <div className={`layout ${isOffline ? 'has-offline-banner' : ''}`}>
+        <aside className="sidebar">
         <div className="sidebar-top">
           <NavLink to="/" className="sidebar-logo">
             🐾
@@ -297,11 +337,20 @@ export default function Layout() {
               </button>
               <Link to="/" className="topbar-logo-link">
                 <span className="topbar-logo-icon">🐾</span>
-                <span className="topbar-logo-text">MattingMatch</span>
+                <span className="topbar-logo-text">CaniMeet</span>
               </Link>
             </div>
             
             <div className="topbar-right">
+              {/* Bouton feedback */}
+              <button
+                className="topbar-feedback-btn"
+                onClick={() => setFeedbackModalOpen(true)}
+                title="Envoyer un feedback"
+              >
+                <span className="icon">💬</span>
+              </button>
+
               {/* Bouton notifications mobile */}
               <button
                 className="topbar-notifications-btn"
@@ -379,46 +428,22 @@ export default function Layout() {
                   </div>
                 ) : (
                   notifications.map((notification) => (
-                    <div
+                    <NotificationItem
                       key={notification.id}
-                      className={`notification-item ${!notification.is_read ? 'unread' : ''}`}
-                      onClick={() => {
-                        if (!notification.is_read) {
-                          markAsReadMutation.mutate(notification.id)
-                        }
-                        // Rediriger selon le type
-                        if (notification.type === 'match' && notification.related_conversation_id) {
-                          navigate(`/chat/${notification.related_conversation_id}`)
-                          setNotificationsOpen(false)
-                        } else if (notification.type === 'activity' && notification.related_activity_id) {
-                          navigate(`/activities/${notification.related_activity_id}`)
-                          setNotificationsOpen(false)
-                        }
+                      notification={notification}
+                      onMarkAsRead={(id) => {
+                        markAsReadMutation.mutate(id)
                       }}
-                    >
-                      <div className="notification-icon">
-                        {notification.type === 'match' && '🎉'}
-                        {notification.type === 'message' && '💬'}
-                        {notification.type === 'like' && '❤️'}
-                        {notification.type === 'activity' && '📍'}
-                        {notification.type === 'system' && 'ℹ️'}
-                      </div>
-                      <div className="notification-content">
-                        <div className="notification-title">{notification.title}</div>
-                        {notification.message && (
-                          <div className="notification-message">{notification.message}</div>
-                        )}
-                        <div className="notification-time">
-                          {new Date(notification.created_at).toLocaleString('fr-FR', {
-                            day: 'numeric',
-                            month: 'short',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </div>
-                      </div>
-                      {!notification.is_read && <div className="notification-dot"></div>}
-                    </div>
+                      onDelete={(id, onSettled) => {
+                        deleteNotificationMutation.mutate(id, {
+                          onSettled: () => {
+                            if (onSettled) onSettled()
+                            setNotificationsOpen(false)
+                          }
+                        })
+                      }}
+                      isDeleting={deleteNotificationMutation.isPending}
+                    />
                   ))
                 )}
               </div>
@@ -431,7 +456,7 @@ export default function Layout() {
           <div className="mobile-menu-overlay" onClick={() => setMobileMenuOpen(false)}>
             <nav className="mobile-menu" onClick={(e) => e.stopPropagation()}>
               <div className="mobile-menu-header">
-                <span className="mobile-menu-logo">🐾 MattingMatch</span>
+                <span className="mobile-menu-logo">🐾 CaniMeet</span>
                 <button 
                   className="mobile-menu-close"
                   onClick={() => setMobileMenuOpen(false)}
@@ -484,6 +509,10 @@ export default function Layout() {
                   <span className="icon">👤</span>
                   <span className="label">Profil</span>
                 </NavLink>
+                <NavLink to="/onboarding" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">❔</span>
+                  <span className="label">Tutoriel</span>
+                </NavLink>
                 <NavLink to="/settings" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
                   <span className="icon">⚙️</span>
                   <span className="label">Paramètres</span>
@@ -509,7 +538,7 @@ export default function Layout() {
 
       <footer className="footer">
         <div className="footer-content">
-          <p>&copy; {new Date().getFullYear()} MattingMatch. Tous droits réservés.</p>
+          <p>&copy; {new Date().getFullYear()} CaniMeet. Tous droits réservés.</p>
           <nav className="footer-links">
             <Link to="/legal/cgu">CGU</Link>
             <Link to="/legal/privacy">Confidentialité</Link>
@@ -530,7 +559,14 @@ export default function Layout() {
         </div>
       </footer>
       </div>
-    </div>
+
+      {/* Modal de feedback */}
+      <FeedbackModal 
+        isOpen={feedbackModalOpen} 
+        onClose={() => setFeedbackModalOpen(false)}
+      />
+      </div>
+    </>
   )
 }
 

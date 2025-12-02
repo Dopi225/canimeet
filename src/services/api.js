@@ -14,6 +14,18 @@ export const authApi = {
     const response = await api.get('/auth/me');
     return response.data;
   },
+  forgotPassword: async (email) => {
+    const response = await api.post('/auth/forgot-password', { email });
+    return response.data;
+  },
+  resetPassword: async (data) => {
+    const response = await api.post('/auth/reset-password', data);
+    return response.data;
+  },
+  changePassword: async (data) => {
+    const response = await api.post('/auth/change-password', data);
+    return response.data;
+  },
 };
 
 // Users
@@ -223,6 +235,26 @@ export const notificationApi = {
   },
   markAllAsRead: async () => {
     const response = await api.put('/notifications/read-all');
+    return response.data;
+  },
+  delete: async (id) => {
+    const response = await api.delete(`/notifications/${id}`);
+    return response.data;
+  },
+};
+
+// Feedback
+export const feedbackApi = {
+  create: async (data) => {
+    const response = await api.post('/feedback', data);
+    return response.data;
+  },
+  getAll: async (params) => {
+    const response = await api.get('/feedback', { params });
+    return response.data;
+  },
+  update: async (id, data) => {
+    const response = await api.put(`/feedback/${id}`, data);
     return response.data;
   },
 };

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Fond avec couleur primaire CaniMeet -->
+  <rect width="512" height="512" rx="100" fill="#FFD700"/>
+  
+  <!-- Cercle pour représenter un animal (simplifié) -->
+  <circle cx="256" cy="200" r="80" fill="#212121"/>
+  
+  <!-- Oreilles -->
+  <ellipse cx="200" cy="150" rx="30" ry="40" fill="#212121"/>
+  <ellipse cx="312" cy="150" rx="30" ry="40" fill="#212121"/>
+  
+  <!-- Corps -->
+  <ellipse cx="256" cy="320" rx="100" ry="120" fill="#212121"/>
+  
+  <!-- Pattes -->
+  <ellipse cx="180" cy="380" rx="25" ry="40" fill="#212121"/>
+  <ellipse cx="332" cy="380" rx="25" ry="40" fill="#212121"/>
+  
+  <!-- Cœur pour représenter les rencontres -->
+  <path d="M256 280 C256 280, 220 250, 220 220 C220 200, 235 200, 256 220 C277 200, 292 200, 292 220 C292 250, 256 280, 256 280 Z" fill="#FF6B35"/>
+</svg>
+

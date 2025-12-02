@@ -8,7 +8,7 @@ export default function Landing() {
         <div className="landing-header-inner container">
           <div className="landing-logo">
             <span className="logo-icon">🐾</span>
-            <span className="logo-text">MattingMatch</span>
+            <span className="logo-text">CaniMeet</span>
           </div>
           <nav className="landing-nav">
             <Link to="/login" className="nav-link">
@@ -31,7 +31,7 @@ export default function Landing() {
                 les <span className="highlight">meilleurs amis</span> de vos animaux
               </h1>
               <p className="hero-subtitle">
-                MattingMatch vous aide à trouver des partenaires compatibles, des amis de promenade
+                CaniMeet vous aide à trouver des partenaires compatibles, des amis de promenade
                 et des activités près de chez vous, dans un environnement sécurisé et bienveillant.
               </p>
               <div className="hero-actions">

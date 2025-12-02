@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { userApi } from '@/services/api'
+import { userApi, authApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import toast from 'react-hot-toast'
 import './Settings.scss'
@@ -64,6 +64,51 @@ export default function Settings() {
     if (window.confirm('Êtes-vous sûr de vouloir désactiver votre compte ? Cette action est réversible uniquement par un administrateur.')) {
       deleteAccountMutation.mutate()
     }
+  }
+
+  // État pour le changement de mot de passe
+  const [passwordData, setPasswordData] = useState({
+    current_password: '',
+    new_password: '',
+    confirm_password: '',
+  })
+  const [showPasswordSection, setShowPasswordSection] = useState(false)
+
+  const changePasswordMutation = useMutation({
+    mutationFn: authApi.changePassword,
+    onSuccess: (response) => {
+      if (response.success) {
+        toast.success('Mot de passe modifié avec succès')
+        setPasswordData({
+          current_password: '',
+          new_password: '',
+          confirm_password: '',
+        })
+        setShowPasswordSection(false)
+      }
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.error || 'Erreur lors de la modification du mot de passe')
+    },
+  })
+
+  const handleChangePassword = (e) => {
+    e.preventDefault()
+    
+    if (passwordData.new_password.length < 6) {
+      toast.error('Le nouveau mot de passe doit contenir au moins 6 caractères')
+      return
+    }
+
+    if (passwordData.new_password !== passwordData.confirm_password) {
+      toast.error('Les mots de passe ne correspondent pas')
+      return
+    }
+
+    changePasswordMutation.mutate({
+      current_password: passwordData.current_password,
+      new_password: passwordData.new_password,
+    })
   }
 
   return (
@@ -153,6 +198,79 @@ export default function Settings() {
               >
                 {updateMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
               </button>
+            </div>
+
+            <div className="password-section">
+              <h2>Mot de passe</h2>
+              {!showPasswordSection ? (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setShowPasswordSection(true)}
+                >
+                  Modifier mon mot de passe
+                </button>
+              ) : (
+                <form onSubmit={handleChangePassword} className="password-form">
+                  <div className="form-group">
+                    <label>Mot de passe actuel</label>
+                    <input
+                      type="password"
+                      value={passwordData.current_password}
+                      onChange={(e) => setPasswordData({ ...passwordData, current_password: e.target.value })}
+                      required
+                      disabled={changePasswordMutation.isPending}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Nouveau mot de passe</label>
+                    <input
+                      type="password"
+                      value={passwordData.new_password}
+                      onChange={(e) => setPasswordData({ ...passwordData, new_password: e.target.value })}
+                      required
+                      minLength={6}
+                      disabled={changePasswordMutation.isPending}
+                      placeholder="Minimum 6 caractères"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Confirmer le nouveau mot de passe</label>
+                    <input
+                      type="password"
+                      value={passwordData.confirm_password}
+                      onChange={(e) => setPasswordData({ ...passwordData, confirm_password: e.target.value })}
+                      required
+                      minLength={6}
+                      disabled={changePasswordMutation.isPending}
+                    />
+                  </div>
+                  <div className="form-actions">
+                    <button
+                      type="submit"
+                      className="btn btn-primary"
+                      disabled={changePasswordMutation.isPending}
+                    >
+                      {changePasswordMutation.isPending ? 'Modification...' : 'Modifier le mot de passe'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => {
+                        setShowPasswordSection(false)
+                        setPasswordData({
+                          current_password: '',
+                          new_password: '',
+                          confirm_password: '',
+                        })
+                      }}
+                      disabled={changePasswordMutation.isPending}
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
 
             <div className="legal-section">

@@ -1,4 +1,24 @@
 .chat-conversation-page {
+  .chat-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $spacing-md;
+    align-items: center;
+    margin-bottom: $spacing-lg;
+
+    .back-link {
+      display: inline-block;
+      color: $primary-color;
+      font-weight: 500;
+    }
+
+    .conversation-actions {
+      display: flex;
+      gap: $spacing-sm;
+      margin-left: auto;
+    }
+  }
+
   .back-link {
     display: inline-block;
     margin-bottom: $spacing-lg;
@@ -58,12 +78,26 @@
 
       .message-image {
         max-width: 100%;
+        max-height: 300px;
         border-radius: $border-radius;
         margin-bottom: $spacing-xs;
+        cursor: pointer;
+        transition: transform 0.2s, opacity 0.2s;
+        object-fit: cover;
+
+        &:hover {
+          transform: scale(1.02);
+          opacity: 0.9;
+        }
       }
 
       p {
         margin-bottom: $spacing-xs;
+        white-space: pre-wrap;
+        word-break: break-word;
+        overflow-wrap: break-word;
+        max-width: 100%;
+        line-height: 1.5;
       }
 
       .message-time {
@@ -170,6 +204,8 @@
         border-radius: $border-radius;
         font-size: $font-size-base;
         max-width: 100%;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
       }
 
       .image-upload-btn {
@@ -198,6 +234,97 @@
 
   .delete-conversation-btn {
     margin-bottom: $spacing-md;
+  }
+}
+
+// Lightbox pour les images
+.lightbox-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+  animation: fadeIn 0.2s ease-in-out;
+  cursor: pointer;
+
+  .lightbox-content {
+    position: relative;
+    max-width: 90vw;
+    max-height: 90vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: default;
+
+    .lightbox-close {
+      position: absolute;
+      top: -40px;
+      right: 0;
+      background-color: rgba(255, 255, 255, 0.2);
+      color: white;
+      border: none;
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      font-size: $font-size-2xl;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+      z-index: 10001;
+
+      &:hover {
+        background-color: rgba(255, 255, 255, 0.3);
+        transform: scale(1.1);
+      }
+    }
+
+    .lightbox-image {
+      max-width: 100%;
+      max-height: 90vh;
+      object-fit: contain;
+      border-radius: $border-radius;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+// Responsive pour tablettes
+@media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {
+  .chat-conversation-page {
+    .chat-container {
+      height: 75vh;
+      max-height: 700px;
+    }
+
+    .chat-header-actions {
+      flex-direction: row;
+      align-items: center;
+    }
+
+    .messages-list {
+      padding: $spacing-lg;
+
+      .message {
+        max-width: 75%;
+        padding: $spacing-md;
+      }
+    }
   }
 }
 

@@ -16,6 +16,7 @@ export default defineConfig({
     outDir: 'build',
     assetsDir: 'assets',
     emptyOutDir: true,
+    copyPublicDir: true,
     chunkSizeWarningLimit: 500, // Réduire la limite pour forcer l'optimisation
     minify: 'terser', // Utiliser terser pour une meilleure minification
     terserOptions: {

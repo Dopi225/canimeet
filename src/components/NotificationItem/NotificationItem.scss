@@ -1,0 +1,28 @@
+@import '@/styles/variables.scss';
+
+.notification-item {
+  position: relative;
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+
+  &.deleting {
+    opacity: 0.5;
+    transform: translateX(-100px) !important;
+  }
+
+  .notification-swipe-hint {
+    position: absolute;
+    right: -80px;
+    top: 50%;
+    transform: translateY(-50%);
+    background-color: rgba($error-color, 0.9);
+    color: white;
+    padding: $spacing-sm $spacing-md;
+    border-radius: $border-radius;
+    font-size: $font-size-xs;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+    animation: fadeIn 0.2s ease-out;
+  }
+}
+

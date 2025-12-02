@@ -119,5 +119,38 @@ class NotificationController {
 
         Response::success(['unread_count' => (int)$count]);
     }
+
+    /**
+     * Supprime une notification
+     * DELETE /api/notifications/{id}
+     */
+    public function delete($params) {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $notificationId = $params['id'] ?? null;
+        if (!$notificationId) {
+            Response::error('Notification ID is required', 400);
+        }
+
+        // Vérifier que la notification appartient à l'utilisateur
+        $notification = $this->db->fetchOne(
+            "SELECT id FROM notifications WHERE id = ? AND user_id = ?",
+            [$notificationId, $userId]
+        );
+
+        if (!$notification) {
+            Response::error('Notification not found', 404);
+        }
+
+        $this->db->query(
+            "DELETE FROM notifications WHERE id = ?",
+            [$notificationId]
+        );
+
+        Response::success(null, 'Notification supprimée');
+    }
 }
 

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../../store/authStore';
-import { adminApi } from '../../services/api';
+import { adminApi, feedbackApi } from '../../services/api';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import toast from 'react-hot-toast';
@@ -21,7 +21,14 @@ const Admin = () => {
     page: 1,
     limit: 50,
   });
+  const [feedbackFilters, setFeedbackFilters] = useState({
+    status: '',
+    type: '',
+    page: 1,
+    limit: 20,
+  });
   const [updatingStatusId, setUpdatingStatusId] = useState(null);
+  const [selectedFeedback, setSelectedFeedback] = useState(null);
 
   // Vérifier que l'utilisateur est admin
   if (!user || user.role !== 'admin') {
@@ -62,6 +69,20 @@ const Admin = () => {
 
   const auditData = auditResponse?.data || [];
   const auditPagination = auditResponse?.pagination || { total: 0, page: 1, limit: 50 };
+
+  // Query pour les feedbacks
+  const {
+    data: feedbackResponse,
+    isLoading: feedbackLoading,
+    error: feedbackError,
+  } = useQuery({
+    queryKey: ['admin-feedback', feedbackFilters],
+    queryFn: () => feedbackApi.getAll(feedbackFilters),
+    enabled: activeTab === 'feedback',
+  });
+
+  const feedbackData = feedbackResponse?.data || [];
+  const feedbackPagination = feedbackResponse?.pagination || { total: 0, page: 1, limit: 20 };
 
   // Mutation pour les actions sur les signalements
   const actionReportMutation = useMutation({
@@ -170,6 +191,42 @@ const Admin = () => {
     return labels[type] || type;
   };
 
+  const getFeedbackTypeLabel = (type) => {
+    const labels = {
+      bug: '🐛 Bug',
+      feature: '✨ Fonctionnalité',
+      improvement: '🔧 Amélioration',
+      other: '📝 Autre',
+    };
+    return labels[type] || type;
+  };
+
+  const getFeedbackStatusLabel = (status) => {
+    const labels = {
+      pending: '⏳ En attente',
+      in_progress: '🔄 En cours',
+      resolved: '✅ Résolu',
+      rejected: '❌ Rejeté',
+    };
+    return labels[status] || status;
+  };
+
+  const feedbackUpdateMutation = useMutation({
+    mutationFn: ({ id, data }) => feedbackApi.update(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries(['admin-feedback']);
+      toast.success('Feedback mis à jour');
+      setSelectedFeedback(null);
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour');
+    },
+  });
+
+  const handleFeedbackUpdate = (feedbackId, updates) => {
+    feedbackUpdateMutation.mutate({ id: feedbackId, data: updates });
+  };
+
   return (
     <div className="admin-container">
       <div className="admin-header">
@@ -189,6 +246,12 @@ const Admin = () => {
           onClick={() => setActiveTab('audit')}
         >
           Logs d'audit ({auditPagination.total || 0})
+        </button>
+        <button
+          className={`admin-tab ${activeTab === 'feedback' ? 'active' : ''}`}
+          onClick={() => setActiveTab('feedback')}
+        >
+          Feedback ({feedbackPagination.total || 0})
         </button>
       </div>
 
@@ -440,6 +503,194 @@ const Admin = () => {
                 </div>
               )}
             </>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'feedback' && (
+        <div className="admin-content">
+          <div className="admin-filters">
+            <select
+              value={feedbackFilters.status}
+              onChange={(e) => setFeedbackFilters({ ...feedbackFilters, status: e.target.value, page: 1 })}
+            >
+              <option value="">Tous les statuts</option>
+              <option value="pending">En attente</option>
+              <option value="in_progress">En cours</option>
+              <option value="resolved">Résolu</option>
+              <option value="rejected">Rejeté</option>
+            </select>
+            <select
+              value={feedbackFilters.type}
+              onChange={(e) => setFeedbackFilters({ ...feedbackFilters, type: e.target.value, page: 1 })}
+            >
+              <option value="">Tous les types</option>
+              <option value="bug">Bug</option>
+              <option value="feature">Fonctionnalité</option>
+              <option value="improvement">Amélioration</option>
+              <option value="other">Autre</option>
+            </select>
+          </div>
+
+          {feedbackLoading && <div className="admin-loading">Chargement...</div>}
+          {feedbackError && (
+            <div className="admin-error">
+              Erreur lors du chargement des feedbacks
+            </div>
+          )}
+
+          {feedbackData.length > 0 && (
+            <>
+              <div className="admin-table-container">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Type</th>
+                      <th>Titre</th>
+                      <th>Utilisateur</th>
+                      <th>Statut</th>
+                      <th>Date</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {feedbackData.map((feedback) => (
+                      <tr key={feedback.id}>
+                        <td>#{feedback.id}</td>
+                        <td>{getFeedbackTypeLabel(feedback.type)}</td>
+                        <td className="feedback-title">{feedback.title}</td>
+                        <td>
+                          {feedback.user_email 
+                            ? `${feedback.first_name || ''} ${feedback.last_name || ''} (${feedback.user_email})`
+                            : 'Anonyme'}
+                        </td>
+                        <td>
+                          <span className={`status-badge ${feedback.status === 'resolved' ? 'badge-resolved' : feedback.status === 'rejected' ? 'badge-rejected' : 'badge-open'}`}>
+                            {getFeedbackStatusLabel(feedback.status)}
+                          </span>
+                        </td>
+                        <td>
+                          {format(new Date(feedback.created_at), 'dd/MM/yyyy HH:mm', { locale: fr })}
+                        </td>
+                        <td className="admin-actions">
+                          <button
+                            className="btn-action btn-view"
+                            onClick={() => setSelectedFeedback(feedback)}
+                          >
+                            Voir/Répondre
+                          </button>
+                          {feedback.status === 'pending' && (
+                            <>
+                              <button
+                                className="btn-action btn-resolve"
+                                onClick={() => handleFeedbackUpdate(feedback.id, { status: 'in_progress' })}
+                                disabled={feedbackUpdateMutation.isLoading}
+                              >
+                                En cours
+                              </button>
+                              <button
+                                className="btn-action btn-resolve"
+                                onClick={() => handleFeedbackUpdate(feedback.id, { status: 'resolved' })}
+                                disabled={feedbackUpdateMutation.isLoading}
+                              >
+                                Résoudre
+                              </button>
+                            </>
+                          )}
+                          {feedback.status === 'in_progress' && (
+                            <button
+                              className="btn-action btn-resolve"
+                              onClick={() => handleFeedbackUpdate(feedback.id, { status: 'resolved' })}
+                              disabled={feedbackUpdateMutation.isLoading}
+                            >
+                              Résoudre
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {feedbackPagination.total > feedbackFilters.limit && (
+                <div className="admin-pagination">
+                  <button
+                    disabled={feedbackFilters.page === 1}
+                    onClick={() => setFeedbackFilters({ ...feedbackFilters, page: feedbackFilters.page - 1 })}
+                  >
+                    Précédent
+                  </button>
+                  <span>
+                    Page {feedbackFilters.page} sur {feedbackPagination.pages || 1}
+                  </span>
+                  <button
+                    disabled={feedbackFilters.page >= (feedbackPagination.pages || 1)}
+                    onClick={() => setFeedbackFilters({ ...feedbackFilters, page: feedbackFilters.page + 1 })}
+                  >
+                    Suivant
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
+          {selectedFeedback && (
+            <div className="modal" onClick={() => setSelectedFeedback(null)}>
+              <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+                <h2>Feedback #{selectedFeedback.id}</h2>
+                <div className="feedback-details">
+                  <p><strong>Type:</strong> {getFeedbackTypeLabel(selectedFeedback.type)}</p>
+                  <p><strong>Titre:</strong> {selectedFeedback.title}</p>
+                  <p><strong>Description:</strong></p>
+                  <div className="feedback-description">{selectedFeedback.description}</div>
+                  {selectedFeedback.user_email && (
+                    <p><strong>Utilisateur:</strong> {selectedFeedback.first_name} {selectedFeedback.last_name} ({selectedFeedback.user_email})</p>
+                  )}
+                  <p><strong>Statut:</strong> {getFeedbackStatusLabel(selectedFeedback.status)}</p>
+                  <p><strong>Date:</strong> {format(new Date(selectedFeedback.created_at), 'dd/MM/yyyy HH:mm', { locale: fr })}</p>
+                  
+                  {selectedFeedback.admin_response && (
+                    <div className="admin-response">
+                      <p><strong>Réponse admin:</strong></p>
+                      <div className="response-text">{selectedFeedback.admin_response}</div>
+                    </div>
+                  )}
+
+                  <div className="feedback-response-form">
+                    <h3>Répondre au feedback</h3>
+                    <textarea
+                      id="admin-response"
+                      rows="4"
+                      placeholder="Votre réponse..."
+                      defaultValue={selectedFeedback.admin_response || ''}
+                    />
+                    <div className="form-actions">
+                      <button
+                        className="btn btn-primary"
+                        onClick={() => {
+                          const response = document.getElementById('admin-response').value
+                          handleFeedbackUpdate(selectedFeedback.id, { 
+                            admin_response: response,
+                            status: response ? 'resolved' : selectedFeedback.status
+                          })
+                        }}
+                        disabled={feedbackUpdateMutation.isLoading}
+                      >
+                        {feedbackUpdateMutation.isLoading ? 'Envoi...' : 'Envoyer la réponse'}
+                      </button>
+                      <button
+                        className="btn btn-ghost"
+                        onClick={() => setSelectedFeedback(null)}
+                      >
+                        Fermer
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           )}
         </div>
       )}

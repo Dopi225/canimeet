@@ -242,6 +242,25 @@ class ChatController {
                 "SELECT COUNT(*) as total FROM messages WHERE conversation_id = ?",
                 [$conversationId]
             )['total'];
+            
+            // Récupérer les infos de la conversation pour bloquer/signaler
+            $conversationInfo = $this->db->fetchOne(
+                "SELECT m.pet1_id, m.pet2_id, m.user1_id, m.user2_id,
+                        CASE 
+                            WHEN m.user1_id = ? THEN p2.id
+                            ELSE p1.id
+                        END as other_pet_id,
+                        CASE 
+                            WHEN m.user1_id = ? THEN m.user2_id
+                            ELSE m.user1_id
+                        END as other_user_id
+                 FROM conversations c
+                 JOIN matches m ON c.match_id = m.id
+                 JOIN pets p1 ON m.pet1_id = p1.id
+                 JOIN pets p2 ON m.pet2_id = p2.id
+                 WHERE c.id = ?",
+                [$userId, $userId, $conversationId]
+            );
         } else {
             // Messages d'activité
             $messages = $this->db->fetchAll(
@@ -271,9 +290,30 @@ class ChatController {
                 "SELECT COUNT(*) as total FROM activity_messages WHERE activity_conversation_id = ?",
                 [$conversationId]
             )['total'];
+            
+            $conversationInfo = null; // Pas d'infos pour les conversations d'activité pour l'instant
         }
 
-        Response::paginated(array_reverse($messages), $page, $limit, $total);
+        // Retourner les messages avec les infos de conversation
+        $responseData = array_reverse($messages);
+        
+        // Ajouter les infos de conversation dans la réponse
+        $response = [
+            'success' => true,
+            'data' => $responseData,
+            'conversation_info' => $conversationInfo ?? null,
+            'pagination' => [
+                'page' => (int)$page,
+                'limit' => (int)$limit,
+                'total' => (int)$total,
+                'pages' => (int)ceil($total / $limit)
+            ]
+        ];
+        
+        http_response_code(200);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
     }
 
     public function sendMessage($params) {

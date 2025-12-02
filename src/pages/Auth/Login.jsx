@@ -11,6 +11,7 @@ export default function Login() {
     email: '',
     password: '',
   })
+  const [authError, setAuthError] = useState(null)
   const navigate = useNavigate()
   const { setAuth } = useAuthStore()
 
@@ -26,7 +27,38 @@ export default function Login() {
       }
     },
     onError: (error) => {
-      toast.error(error.response?.data?.error || 'Erreur de connexion')
+      const errorData = error.response?.data
+      
+      // Gérer les erreurs structurées (suspension, bannissement)
+      if (errorData && typeof errorData === 'object' && errorData.message) {
+        // Afficher une alerte visuelle pour suspendu/banni
+        setAuthError({
+          type: errorData.is_banned ? 'banned' : errorData.is_suspended ? 'suspended' : 'error',
+          message: errorData.message,
+          reason: errorData.reason,
+          suspended_until: errorData.suspended_until_formatted,
+          contact_admin: errorData.contact_admin
+        })
+        
+        // Aussi afficher un toast pour la notification
+        let errorMessage = errorData.message
+        if (errorData.reason) {
+          errorMessage += `\n\nRaison : ${errorData.reason}`
+        }
+        if (errorData.suspended_until_formatted) {
+          errorMessage += `\n\nSuspension jusqu'au : ${errorData.suspended_until_formatted}`
+        }
+        if (errorData.contact_admin) {
+          errorMessage += `\n\n${errorData.contact_admin}`
+        }
+        toast.error(errorMessage, { duration: 8000 })
+      } else {
+        setAuthError({
+          type: 'error',
+          message: errorData?.error || 'Erreur de connexion'
+        })
+        toast.error(errorData?.error || 'Erreur de connexion')
+      }
     },
   })
 
@@ -40,7 +72,46 @@ export default function Login() {
       <div className="auth-container">
         <div className="auth-card">
           <h1 className="auth-title">Connexion</h1>
-          <p className="auth-subtitle">Connectez-vous à votre compte MattingMatch</p>
+          <p className="auth-subtitle">Connectez-vous à votre compte CaniMeet</p>
+
+          {/* Alerte pour compte suspendu/banni */}
+          {authError && (
+            <div className={`auth-alert auth-alert-${authError.type}`}>
+              <div className="auth-alert-icon">
+                {authError.type === 'banned' && '🚫'}
+                {authError.type === 'suspended' && '⏸️'}
+                {authError.type === 'error' && '⚠️'}
+              </div>
+              <div className="auth-alert-content">
+                <div className="auth-alert-title">
+                  {authError.type === 'banned' && 'Compte banni'}
+                  {authError.type === 'suspended' && 'Compte suspendu'}
+                  {authError.type === 'error' && 'Erreur de connexion'}
+                </div>
+                <p className="auth-alert-message">{authError.message}</p>
+                {authError.reason && (
+                  <p className="auth-alert-detail">
+                    <strong>Raison :</strong> {authError.reason}
+                  </p>
+                )}
+                {authError.suspended_until && (
+                  <p className="auth-alert-detail">
+                    <strong>Suspension jusqu'au :</strong> {authError.suspended_until}
+                  </p>
+                )}
+                {authError.contact_admin && (
+                  <p className="auth-alert-contact">{authError.contact_admin}</p>
+                )}
+              </div>
+              <button
+                className="auth-alert-close"
+                onClick={() => setAuthError(null)}
+                aria-label="Fermer"
+              >
+                ×
+              </button>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="auth-form">
             <div className="form-group">
@@ -65,6 +136,9 @@ export default function Login() {
                 required
                 disabled={loginMutation.isPending}
               />
+              <Link to="/forgot-password" className="forgot-password-link">
+                Mot de passe oublié ?
+              </Link>
             </div>
 
             <button

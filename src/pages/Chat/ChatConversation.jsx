@@ -1,11 +1,13 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { chatApi } from '@/services/api'
+import { chatApi, blockApi, reportApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { getImageUrl } from '@/lib/imageUtils'
 import { moderationReminders } from '@/services/moderationReminders'
 import LegalDisclaimer from '@/components/LegalDisclaimer/LegalDisclaimer'
+import BlockButton from '@/components/BlockButton/BlockButton'
+import ReportModal from '@/components/ReportModal/ReportModal'
 import { useAdaptivePolling } from '@/hooks/useAdaptivePolling'
 import toast from 'react-hot-toast'
 import './ChatConversation.scss'
@@ -95,6 +97,7 @@ export default function ChatConversation() {
   const [selectedImage, setSelectedImage] = useState(null)
   const [uploadProgress, setUploadProgress] = useState(0)
   const fileInputRef = useRef(null)
+  const [lightboxImage, setLightboxImage] = useState(null)
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -150,7 +153,30 @@ export default function ChatConversation() {
     }
   }
 
+  // Extraire les messages et les infos de conversation
   const messages = data?.data || []
+  const conversationInfo = data?.conversation_info || null
+  const otherUserId = conversationInfo?.other_user_id || null
+  const otherPetId = conversationInfo?.other_pet_id || null
+
+  const [showReportModal, setShowReportModal] = useState(false)
+  const [isBlocked, setIsBlocked] = useState(false)
+
+  // Vérifier si l'utilisateur est bloqué
+  const { data: blocksData } = useQuery({
+    queryKey: ['blocks'],
+    queryFn: () => blockApi.getAll(),
+    enabled: !!otherUserId,
+  })
+
+  useEffect(() => {
+    if (blocksData?.data && otherUserId) {
+      const blocked = blocksData.data.some(block => 
+        block.blocked_user_id === otherUserId || block.blocker_user_id === otherUserId
+      )
+      setIsBlocked(blocked)
+    }
+  }, [blocksData, otherUserId])
 
   const deleteConversationMutation = useMutation({
     mutationFn: () => chatApi.deleteConversation(Number(id)),
@@ -173,15 +199,39 @@ export default function ChatConversation() {
   return (
     <div className="chat-conversation-page">
       <div className="container">
-        <Link to="/chat" className="back-link">← Retour aux conversations</Link>
-        <button
-          type="button"
-          className="btn btn-ghost delete-conversation-btn"
-          onClick={handleDeleteConversation}
-          disabled={deleteConversationMutation.isPending}
-        >
-          {deleteConversationMutation.isPending ? 'Suppression...' : 'Supprimer la conversation'}
-        </button>
+        <div className="chat-header-actions">
+          <Link to="/chat" className="back-link">← Retour aux conversations</Link>
+          {conversationType === 'match' && otherUserId && otherPetId && (
+            <div className="conversation-actions">
+              <BlockButton 
+                userId={otherUserId} 
+                isBlocked={isBlocked}
+                onBlockChange={(blocked) => {
+                  setIsBlocked(blocked)
+                  if (blocked) {
+                    toast.success('Utilisateur bloqué. La conversation sera supprimée.')
+                    setTimeout(() => navigate('/chat'), 1000)
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => setShowReportModal(true)}
+              >
+                🚨 Signaler
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            className="btn btn-ghost delete-conversation-btn"
+            onClick={handleDeleteConversation}
+            disabled={deleteConversationMutation.isPending}
+          >
+            {deleteConversationMutation.isPending ? 'Suppression...' : 'Supprimer la conversation'}
+          </button>
+        </div>
 
         <LegalDisclaimer type="chat" />
 
@@ -198,9 +248,24 @@ export default function ChatConversation() {
                   className={`message ${msg.sender_user_id === user?.id ? 'message-sent' : 'message-received'}`}
                 >
                   {msg.message_type === 'image' && msg.media_url && (
-                    <img src={getImageUrl(msg.media_url)} alt="Message" className="message-image" />
+                    <img 
+                      src={getImageUrl(msg.media_url)} 
+                      alt="Message" 
+                      className="message-image"
+                      onClick={() => setLightboxImage(getImageUrl(msg.media_url))}
+                      style={{ cursor: 'pointer' }}
+                    />
                   )}
-                  {msg.message_text && <p>{msg.message_text}</p>}
+                  {msg.message_text && (
+                    <p style={{ 
+                      whiteSpace: 'pre-wrap', 
+                      wordBreak: 'break-word',
+                      overflowWrap: 'break-word',
+                      maxWidth: '100%'
+                    }}>
+                      {msg.message_text}
+                    </p>
+                  )}
                   <span className="message-time">
                     {new Date(msg.created_at).toLocaleTimeString()}
                   </span>
@@ -268,6 +333,35 @@ export default function ChatConversation() {
           </form>
         </div>
       </div>
+
+      {/* Lightbox pour les images */}
+      {lightboxImage && (
+        <div 
+          className="lightbox-overlay"
+          onClick={() => setLightboxImage(null)}
+        >
+          <div className="lightbox-content" onClick={(e) => e.stopPropagation()}>
+            <button 
+              className="lightbox-close"
+              onClick={() => setLightboxImage(null)}
+              aria-label="Fermer"
+            >
+              ×
+            </button>
+            <img src={lightboxImage} alt="Message agrandi" className="lightbox-image" />
+          </div>
+        </div>
+      )}
+
+      {/* Modal de signalement */}
+      {showReportModal && otherUserId && otherPetId && (
+        <ReportModal
+          isOpen={showReportModal}
+          onClose={() => setShowReportModal(false)}
+          reportedUserId={otherUserId}
+          reportedPetId={otherPetId}
+        />
+      )}
     </div>
   )
 }

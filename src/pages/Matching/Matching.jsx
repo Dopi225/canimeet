@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { matchApi, likeApi, petApi, locationApi, userApi } from '@/services/api'
@@ -15,15 +15,20 @@ export default function Matching() {
   const [currentIndex, setCurrentIndex] = useState(0)
   const queryClient = useQueryClient()
 
+  const [cityFilter, setCityFilter] = useState(null)
+  const [distanceFilter, setDistanceFilter] = useState(null)
+
   const {
     data: potentialData,
     isLoading: isLoadingMatches,
     error: matchesError,
     refetch,
   } = useQuery({
-    queryKey: ['potential-matches'],
+    queryKey: ['potential-matches', cityFilter, distanceFilter],
     queryFn: () => matchApi.getPotentialMatches({ 
-      limit: 10
+      limit: 10,
+      city: cityFilter || undefined,
+      max_distance: distanceFilter || undefined,
     }),
     staleTime: 30000, // Considérer comme frais pendant 30s (évite les requêtes inutiles)
     cacheTime: 300000, // Garder en cache 5 minutes
@@ -47,7 +52,7 @@ export default function Matching() {
     refetchOnWindowFocus: false,
   })
 
-  const { isLoading: isLoadingSettings } = useQuery({
+  const { data: settingsData, isLoading: isLoadingSettings } = useQuery({
     queryKey: ['user-settings'],
     queryFn: () => userApi.getSettings(),
     enabled: !!user,
@@ -55,6 +60,13 @@ export default function Matching() {
     cacheTime: 600000, // Garder en cache 10 minutes
     refetchOnWindowFocus: false,
   })
+
+  // Initialiser le filtre de distance avec les paramètres utilisateur
+  useEffect(() => {
+    if (settingsData?.data?.max_distance && !distanceFilter) {
+      setDistanceFilter(settingsData.data.max_distance)
+    }
+  }, [settingsData, distanceFilter])
 
   const likeMutation = useMutation({
     mutationFn: likeApi.like,
@@ -157,8 +169,15 @@ export default function Matching() {
   })
 
   // Mémoïsation : éviter les recalculs inutiles
-  const pets = useMemo(() => potentialData?.data || [], [potentialData?.data])
+  const pets = useMemo(() => {
+    // Gérer la nouvelle structure avec métadonnées
+    if (potentialData?.data?.data) {
+      return potentialData.data.data
+    }
+    return potentialData?.data || []
+  }, [potentialData?.data])
   const currentPet = useMemo(() => pets[currentIndex], [pets, currentIndex])
+  const matchingMetadata = useMemo(() => potentialData?.data?.metadata || null, [potentialData?.data])
 
   // Mémoïsation des callbacks pour éviter les re-renders
   // Protection contre les race conditions (double clic rapide)
@@ -325,6 +344,17 @@ export default function Matching() {
 
         <LegalDisclaimer type="matching" />
 
+        {/* Message informatif si fallback vers rayon (pas de résultats dans la ville) */}
+        {matchingMetadata?.fallback_to_radius && cityFilter && (
+          <div className="matching-info-banner">
+            <span className="info-icon">ℹ️</span>
+            <p>
+              Aucun animal trouvé dans <strong>{cityFilter}</strong>. 
+              Voici d'autres animaux disponibles dans votre secteur :
+            </p>
+          </div>
+        )}
+
         {mainPet && (
           <div className="matching-filters-card">
             <div className="matching-filters-header">
@@ -336,9 +366,54 @@ export default function Matching() {
             </div>
             <div className="matching-filters-body">
               <p>
-                Ajustez les préférences de {mainPet.name} ou votre distance maximale pour affiner les
-                profils proposés.
+                Ajustez les filtres pour affiner les profils proposés pour {mainPet.name}.
               </p>
+
+              <div className="matching-filters-controls">
+                <div className="filter-group">
+                  <label htmlFor="city-filter">Ville</label>
+                  <input
+                    id="city-filter"
+                    type="text"
+                    value={cityFilter || ''}
+                    onChange={(e) => {
+                      const value = e.target.value.trim() || null
+                      setCityFilter(value)
+                    }}
+                    placeholder={userLocation?.city || "Toutes les villes"}
+                    className="filter-input"
+                  />
+                </div>
+
+                <div className="filter-group">
+                  <label htmlFor="distance-filter">Distance max (km)</label>
+                  <input
+                    id="distance-filter"
+                    type="number"
+                    value={distanceFilter || settingsData?.data?.max_distance || 50}
+                    onChange={(e) => {
+                      const value = parseInt(e.target.value) || null
+                      setDistanceFilter(value)
+                    }}
+                    min="1"
+                    max="200"
+                    className="filter-input"
+                  />
+                </div>
+
+                {(cityFilter || distanceFilter !== (settingsData?.data?.max_distance || 50)) && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      setCityFilter(null)
+                      setDistanceFilter(settingsData?.data?.max_distance || 50)
+                    }}
+                  >
+                    Réinitialiser les filtres
+                  </button>
+                )}
+              </div>
 
               <div className="matching-filters-actions">
                 <Link
@@ -351,7 +426,7 @@ export default function Matching() {
                   to="/settings"
                   className="btn btn-outline btn-sm"
                 >
-                  Distance & paramètres
+                  Paramètres complets
                 </Link>
                 <Link
                   to="/pets"
@@ -379,7 +454,8 @@ export default function Matching() {
             />
             {currentPet.compatibility_score && (
               <div className="compatibility-badge">
-                {currentPet.compatibility_score}% de compatibilité
+                <span className="compatibility-score">{currentPet.compatibility_score}%</span>
+                <span className="compatibility-label">compatibilité</span>
               </div>
             )}
           </div>
@@ -413,15 +489,17 @@ export default function Matching() {
           <div className="matching-actions">
             <button
               onClick={handlePass}
-              className="btn btn-ghost btn-lg"
+              className="btn btn-pass btn-lg"
               disabled={likeMutation.isPending}
+              aria-label="Passer ce profil"
             >
               ✕ Passer
             </button>
             <button
               onClick={handleLike}
-              className="btn btn-primary btn-lg"
+              className="btn btn-like btn-lg"
               disabled={likeMutation.isPending}
+              aria-label="Like ce profil"
             >
               ❤️ Like
             </button>

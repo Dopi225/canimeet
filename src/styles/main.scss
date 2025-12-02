@@ -6,13 +6,24 @@
   box-sizing: border-box;
 }
 
+// Import des polices CaniMeet
+@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&family=Nunito:wght@300;400;500;600;700&display=swap');
+
 body {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  line-height: 1.5;
+  font-family: 'Nunito', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  line-height: 1.6;
   color: $text-primary;
   background-color: $bg-secondary;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+// Typographies CaniMeet
+h1, h2, h3, h4, h5, h6,
+.btn-primary, .btn-secondary,
+.card-title {
+  font-family: 'Baloo 2', system-ui, sans-serif;
+  font-weight: 600;
 }
 
 #root {
@@ -71,10 +82,19 @@ input, textarea, select {
 
   &-primary {
     background-color: $primary-color;
-    color: white;
+    color: $text-primary;
+    border-radius: $border-radius;
+    font-weight: 600;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 
     &:hover:not(:disabled) {
       background-color: $primary-dark;
+      transform: translateY(-2px);
+      box-shadow: $shadow-md;
+    }
+
+    &:active:not(:disabled) {
+      transform: translateY(0);
     }
   }
 
@@ -89,12 +109,16 @@ input, textarea, select {
 
   &-outline {
     background-color: transparent;
-    border: 2px solid $primary-color;
-    color: $primary-color;
+    border: 2px solid $secondary-color;
+    color: $secondary-color;
+    border-radius: $border-radius;
+    font-weight: 500;
 
     &:hover:not(:disabled) {
-      background-color: $primary-color;
+      background-color: $secondary-color;
       color: white;
+      transform: translateY(-1px);
+      box-shadow: $shadow;
     }
   }
 
@@ -304,6 +328,23 @@ input, textarea, select {
     &-2, &-3 {
       grid-template-columns: 1fr;
     }
+  }
+}
+
+// Media queries pour tablettes (768px - 1024px)
+@media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {
+  .container {
+    max-width: 900px;
+    padding: 0 $spacing-lg;
+  }
+
+  .card {
+    padding: $spacing-md;
+  }
+
+  .btn {
+    padding: $spacing-sm $spacing-md;
+    font-size: $font-size-sm;
   }
 }
 

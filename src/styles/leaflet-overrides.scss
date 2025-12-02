@@ -1,0 +1,56 @@
+// Overrides Leaflet pour CaniMeet
+// Styles personnalisés pour les cartes
+
+.leaflet-container {
+  font-family: 'Nunito', sans-serif;
+  border-radius: $border-radius;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: $border-radius;
+  box-shadow: $shadow-lg;
+}
+
+.leaflet-popup-content {
+  margin: $spacing-md;
+  font-size: $font-size-sm;
+  color: $text-primary;
+  line-height: 1.5;
+
+  strong {
+    font-family: 'Baloo 2', sans-serif;
+    color: $text-primary;
+    font-weight: 600;
+  }
+}
+
+.leaflet-popup-tip {
+  background: white;
+}
+
+.leaflet-control-zoom {
+  border: none;
+  box-shadow: $shadow;
+  border-radius: $border-radius;
+  
+  a {
+    background-color: $bg-primary;
+    color: $text-primary;
+    border: none;
+    border-radius: $border-radius;
+    transition: all 0.2s;
+
+    &:hover {
+      background-color: $primary-color;
+      color: $text-primary;
+    }
+  }
+}
+
+// Styles pour les marqueurs personnalisés CaniMeet
+.canimeet-marker,
+.canimeet-user-marker {
+  background: transparent !important;
+  border: none !important;
+}
+

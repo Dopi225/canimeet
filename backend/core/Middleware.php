@@ -106,12 +106,12 @@ class Middleware {
         try {
             $db = Database::getInstance();
             $user = $db->fetchOne(
-                "SELECT id, is_active FROM users WHERE id = ?",
+                "SELECT id, is_active, is_suspended, is_banned, suspended_until, ban_reason, suspension_reason FROM users WHERE id = ?",
                 [$payload['user_id']]
             );
             
-            if (!$user || !$user['is_active']) {
-                Logger::warning('Middleware::auth - User not found or inactive', [
+            if (!$user) {
+                Logger::warning('Middleware::auth - User not found', [
                     'user_id' => $payload['user_id'],
                     'path' => $requestPath
                 ]);
@@ -119,7 +119,75 @@ class Middleware {
                 header('Content-Type: application/json');
                 echo json_encode([
                     'success' => false,
-                    'error' => 'Utilisateur introuvable ou désactivé',
+                    'error' => 'Utilisateur introuvable',
+                    'error_code' => 'USER_NOT_FOUND'
+                ]);
+                exit;
+            }
+
+            // Vérifier si le compte est banni
+            if ($user['is_banned'] == 1) {
+                Logger::warning('Middleware::auth - Account banned', [
+                    'user_id' => $payload['user_id'],
+                    'path' => $requestPath
+                ]);
+                http_response_code(403);
+                header('Content-Type: application/json');
+                $banReason = !empty($user['ban_reason']) ? $user['ban_reason'] : 'Votre compte a été banni.';
+                echo json_encode([
+                    'success' => false,
+                    'error' => 'Votre compte a été banni.',
+                    'reason' => $banReason,
+                    'contact_admin' => 'Pour toute question, veuillez contacter l\'administrateur.',
+                    'error_code' => 'ACCOUNT_BANNED'
+                ]);
+                exit;
+            }
+
+            // Vérifier si le compte est suspendu
+            if ($user['is_suspended'] == 1) {
+                $suspendedUntil = $user['suspended_until'] ?? null;
+                $isStillSuspended = true;
+                
+                if ($suspendedUntil) {
+                    $suspendedUntilTimestamp = strtotime($suspendedUntil);
+                    $isStillSuspended = $suspendedUntilTimestamp > time();
+                }
+
+                if ($isStillSuspended) {
+                    Logger::warning('Middleware::auth - Account suspended', [
+                        'user_id' => $payload['user_id'],
+                        'path' => $requestPath,
+                        'suspended_until' => $suspendedUntil
+                    ]);
+                    http_response_code(403);
+                    header('Content-Type: application/json');
+                    $suspensionReason = !empty($user['suspension_reason']) ? $user['suspension_reason'] : 'Votre compte a été suspendu.';
+                    $suspendedUntilFormatted = $suspendedUntil ? date('d/m/Y à H:i', strtotime($suspendedUntil)) : null;
+                    echo json_encode([
+                        'success' => false,
+                        'error' => 'Votre compte est suspendu.',
+                        'reason' => $suspensionReason,
+                        'suspended_until' => $suspendedUntil,
+                        'suspended_until_formatted' => $suspendedUntilFormatted,
+                        'contact_admin' => 'Pour toute question, veuillez contacter l\'administrateur.',
+                        'error_code' => 'ACCOUNT_SUSPENDED'
+                    ]);
+                    exit;
+                }
+            }
+
+            // Vérifier si le compte est actif
+            if (!$user['is_active']) {
+                Logger::warning('Middleware::auth - User inactive', [
+                    'user_id' => $payload['user_id'],
+                    'path' => $requestPath
+                ]);
+                http_response_code(401);
+                header('Content-Type: application/json');
+                echo json_encode([
+                    'success' => false,
+                    'error' => 'Utilisateur désactivé',
                     'error_code' => 'USER_INACTIVE'
                 ]);
                 exit;

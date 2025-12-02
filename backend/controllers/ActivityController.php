@@ -471,6 +471,43 @@ class ActivityController {
             [$activityId, $userId, $data['pet_id']]
         );
 
+        // Supprimer automatiquement la conversation d'activité associée
+        // Récupérer l'ID du créateur de l'activité
+        $activityCreator = $this->db->fetchOne(
+            "SELECT user_id FROM activities WHERE id = ?",
+            [$activityId]
+        );
+
+        if ($activityCreator) {
+            // Supprimer la conversation d'activité (si elle existe)
+            // On supprime la conversation où l'utilisateur qui quitte est participant
+            $conversation = $this->db->fetchOne(
+                "SELECT id FROM activity_conversations 
+                 WHERE activity_id = ? AND participant_user_id = ?",
+                [$activityId, $userId]
+            );
+
+            if ($conversation) {
+                // Supprimer d'abord tous les messages de la conversation
+                $this->db->query(
+                    "DELETE FROM activity_messages WHERE activity_conversation_id = ?",
+                    [$conversation['id']]
+                );
+
+                // Puis supprimer la conversation elle-même
+                $this->db->query(
+                    "DELETE FROM activity_conversations WHERE id = ?",
+                    [$conversation['id']]
+                );
+
+                Logger::info('Activity conversation deleted on leave', [
+                    'activity_id' => $activityId,
+                    'user_id' => $userId,
+                    'conversation_id' => $conversation['id']
+                ]);
+            }
+        }
+
         Response::success(null, 'Participation annulée');
     }
 }

@@ -50,7 +50,7 @@ class AdminController {
     /**
      * Met à jour le statut d'un utilisateur (admin only)
      * PUT /api/admin/users/{id}/status
-     * Body JSON : { "is_active": bool, "is_verified": bool }
+     * Body JSON : { "is_active": bool, "is_verified": bool, "is_banned": bool, "ban_reason": string }
      */
     public function updateUserStatus($params = []) {
         $adminId = $GLOBALS['current_user_id'] ?? null;
@@ -90,6 +90,27 @@ class AdminController {
             $updateFields[] = "is_verified = ?";
             $updateValues[] = $data['is_verified'] ? 1 : 0;
         }
+        if (isset($data['is_banned'])) {
+            $updateFields[] = "is_banned = ?";
+            $updateValues[] = $data['is_banned'] ? 1 : 0;
+            
+            // Si on bannit, définir la raison (ou la vider si on débannit)
+            if ($data['is_banned']) {
+                $banReason = !empty($data['ban_reason']) ? $data['ban_reason'] : 'Compte banni par un administrateur.';
+                $updateFields[] = "ban_reason = ?";
+                $updateValues[] = $banReason;
+            } else {
+                // Si on débannit, vider la raison
+                $updateFields[] = "ban_reason = NULL";
+            }
+        } elseif (isset($data['ban_reason']) && !isset($data['is_banned'])) {
+            // Si seulement la raison est fournie, mettre à jour uniquement si l'utilisateur est déjà banni
+            $user = $this->db->fetchOne("SELECT is_banned FROM users WHERE id = ?", [$userId]);
+            if ($user && $user['is_banned'] == 1) {
+                $updateFields[] = "ban_reason = ?";
+                $updateValues[] = $data['ban_reason'];
+            }
+        }
 
         if (empty($updateFields)) {
             Response::error('No fields to update', 400);
@@ -100,7 +121,7 @@ class AdminController {
         $this->db->query($sql, $updateValues);
 
         $updated = $this->db->fetchOne(
-            "SELECT id, email, first_name, last_name, is_active, is_verified 
+            "SELECT id, email, first_name, last_name, is_active, is_verified, is_banned, ban_reason 
              FROM users WHERE id = ?",
             [$userId]
         );

@@ -1,0 +1,110 @@
+import { useState } from 'react'
+import { useNavigate, useLocation } from 'react-router-dom'
+import './NotificationItem.scss'
+
+export default function NotificationItem({ 
+  notification, 
+  onMarkAsRead, 
+  onDelete,
+  isDeleting 
+}) {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [swipeStart, setSwipeStart] = useState(null)
+  const [swipeOffset, setSwipeOffset] = useState(0)
+  const [isDeletingLocal, setIsDeletingLocal] = useState(false)
+  
+  const handleTouchStart = (e) => {
+    setSwipeStart(e.touches[0].clientX)
+  }
+  
+  const handleTouchMove = (e) => {
+    if (swipeStart === null) return
+    const diff = swipeStart - e.touches[0].clientX
+    if (diff > 0) {
+      setSwipeOffset(Math.min(diff, 100))
+    }
+  }
+  
+  const handleTouchEnd = () => {
+    if (swipeOffset > 50) {
+      setIsDeletingLocal(true)
+      onDelete(notification.id, () => {
+        setIsDeletingLocal(false)
+        setSwipeOffset(0)
+        setSwipeStart(null)
+      })
+    } else {
+      setSwipeOffset(0)
+      setSwipeStart(null)
+    }
+  }
+  
+  const handleClick = (e) => {
+    // Ne pas déclencher la navigation si on swipe ou clique sur le bouton de suppression
+    if (swipeOffset > 0 || e.target.closest('.notification-delete-btn')) {
+      return
+    }
+    if (!notification.is_read) {
+      onMarkAsRead(notification.id)
+    }
+    // Rediriger selon le type
+    if (notification.type === 'match' && notification.related_conversation_id) {
+      navigate(`/chat/${notification.related_conversation_id}`)
+    } else if (notification.type === 'activity' && notification.related_activity_id) {
+      navigate(`/activities/${notification.related_activity_id}`)
+    }
+  }
+  
+  return (
+    <div
+      className={`notification-item notification-${notification.type} ${!notification.is_read ? 'unread' : ''} ${isDeletingLocal || isDeleting ? 'deleting' : ''}`}
+      style={{ transform: `translateX(-${swipeOffset}px)` }}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onClick={handleClick}
+    >
+      <div className={`notification-icon notification-icon-${notification.type}`}>
+        {notification.type === 'match' && '🎉'}
+        {notification.type === 'message' && '💬'}
+        {notification.type === 'like' && '❤️'}
+        {notification.type === 'activity' && '📍'}
+        {notification.type === 'system' && 'ℹ️'}
+      </div>
+      <div className="notification-content">
+        <div className="notification-title">{notification.title}</div>
+        {notification.message && (
+          <div className="notification-message">{notification.message}</div>
+        )}
+        <div className="notification-time">
+          {new Date(notification.created_at).toLocaleString('fr-FR', {
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          })}
+        </div>
+      </div>
+      {!notification.is_read && <div className="notification-dot"></div>}
+      <button
+        className="notification-delete-btn"
+        onClick={(e) => {
+          e.stopPropagation()
+          onDelete(notification.id)
+        }}
+        disabled={isDeleting || isDeletingLocal}
+        aria-label="Supprimer la notification"
+        title="Supprimer"
+      >
+        ×
+      </button>
+      {swipeOffset > 0 && (
+        <div className="notification-swipe-hint">
+          <span>Supprimer</span>
+        </div>
+      )}
+    </div>
+  )
+}
+

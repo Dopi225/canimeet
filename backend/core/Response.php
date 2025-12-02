@@ -11,6 +11,20 @@ class Response {
     public static function success($data = null, $message = null, $statusCode = 200) {
         http_response_code($statusCode);
         header('Content-Type: application/json; charset=utf-8');
+        
+        // Headers de cache pour PWA (stratégie Network First)
+        // Les réponses GET peuvent être mises en cache, mais pas les POST/PUT/DELETE
+        $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+        if ($method === 'GET' && $statusCode === 200) {
+            // Cache court pour les données dynamiques (30 secondes)
+            // Le service worker gère le cache offline
+            header('Cache-Control: public, max-age=30, stale-while-revalidate=60');
+            header('ETag: "' . md5(json_encode($data ?? [])) . '"');
+        } else {
+            // Pas de cache pour les mutations
+            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        }
+        
         $response = ['success' => true];
         if ($message) $response['message'] = $message;
         if ($data !== null) {
@@ -125,6 +139,16 @@ class Response {
     public static function paginated($data, $page, $limit, $total) {
         http_response_code(200);
         header('Content-Type: application/json; charset=utf-8');
+        
+        // Headers de cache pour PWA (GET uniquement)
+        $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+        if ($method === 'GET') {
+            header('Cache-Control: public, max-age=30, stale-while-revalidate=60');
+            header('ETag: "' . md5(json_encode($data ?? [])) . '"');
+        } else {
+            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        }
+        
         echo json_encode([
             'success' => true,
             'data' => self::sanitizeDataSafely($data),

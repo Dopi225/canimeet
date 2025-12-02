@@ -5,11 +5,25 @@ import { BrowserRouter } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import { initCsrf } from './lib/csrf.js'
 import 'leaflet/dist/leaflet.css'
+import './styles/leaflet-overrides.scss'
 import './index.css'
 import App from './App.jsx'
 
 // Initialiser le CSRF au démarrage
 initCsrf()
+
+// Enregistrer le Service Worker pour la PWA
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js')
+      .then((registration) => {
+        console.log('[SW] Service Worker enregistré:', registration.scope)
+      })
+      .catch((error) => {
+        console.log('[SW] Erreur lors de l\'enregistrement:', error)
+      })
+  })
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {

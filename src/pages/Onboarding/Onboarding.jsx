@@ -16,6 +16,79 @@ const STEPS = [
     ],
   },
   {
+    id: 'pwa-install',
+    title: '📱 Installez MattingMatch sur votre téléphone',
+    description:
+      'MattingMatch est une Progressive Web App (PWA). Installez-la sur votre téléphone pour une expérience optimale, même hors ligne !',
+    content: (
+      <div className="pwa-install-content">
+        <div className="pwa-benefits">
+          <h3>Avantages de l'installation :</h3>
+          <ul>
+            <li>✅ <strong>Accès rapide</strong> : Lancez l'app directement depuis l'écran d'accueil</li>
+            <li>✅ <strong>Fonctionnement hors ligne</strong> : Utilisez certaines fonctionnalités sans internet</li>
+            <li>✅ <strong>Notifications push</strong> : Recevez des alertes pour vos matches et messages</li>
+            <li>✅ <strong>Expérience native</strong> : Interface optimisée comme une vraie app</li>
+          </ul>
+        </div>
+
+        <div className="pwa-instructions">
+          <h3>Comment installer :</h3>
+          
+          <div className="pwa-instruction-item">
+            <h4>📱 Sur Android (Chrome/Samsung Internet) :</h4>
+            <ol>
+              <li>Ouvrez le menu (⋮) en haut à droite</li>
+              <li>Appuyez sur <strong>"Ajouter à l'écran d'accueil"</strong> ou <strong>"Installer l'application"</strong></li>
+              <li>Confirmez l'installation</li>
+              <li>L'icône MattingMatch apparaîtra sur votre écran d'accueil !</li>
+            </ol>
+            <div className="pwa-note">
+              💡 <strong>Astuce :</strong> Vous pouvez aussi voir une bannière en bas de l'écran proposant l'installation automatiquement.
+            </div>
+          </div>
+
+          <div className="pwa-instruction-item">
+            <h4>🍎 Sur iPhone/iPad (Safari) :</h4>
+            <ol>
+              <li>Appuyez sur le bouton <strong>Partager</strong> (□↑) en bas de l'écran</li>
+              <li>Faites défiler et appuyez sur <strong>"Sur l'écran d'accueil"</strong></li>
+              <li>Personnalisez le nom si vous le souhaitez</li>
+              <li>Appuyez sur <strong>"Ajouter"</strong> en haut à droite</li>
+              <li>L'icône MattingMatch apparaîtra sur votre écran d'accueil !</li>
+            </ol>
+            <div className="pwa-note">
+              💡 <strong>Astuce :</strong> Une fois installée, l'app s'ouvrira en plein écran sans la barre d'adresse Safari.
+            </div>
+          </div>
+
+          <div className="pwa-instruction-item">
+            <h4>💻 Sur ordinateur (Chrome/Edge) :</h4>
+            <ol>
+              <li>Cliquez sur l'icône d'installation (⊕) dans la barre d'adresse</li>
+              <li>Ou allez dans le menu (⋮) → <strong>"Installer MattingMatch"</strong></li>
+              <li>L'app s'ouvrira dans une fenêtre dédiée</li>
+            </ol>
+          </div>
+        </div>
+
+        <div className="pwa-tip">
+          <strong>💡 Conseil :</strong> Vous pouvez continuer le tutoriel maintenant et installer l'app plus tard. L'installation n'est pas obligatoire mais fortement recommandée pour une meilleure expérience !
+        </div>
+      </div>
+    ),
+    actions: [
+      {
+        label: 'J\'ai installé l\'app',
+        to: null,
+      },
+      {
+        label: 'Je l\'installerai plus tard',
+        to: null,
+      },
+    ],
+  },
+  {
     id: 'security',
     title: '🛡️ Règles de Sécurité & Modération',
     description: 'Avant de commencer, veuillez lire attentivement les règles de sécurité.',
@@ -137,13 +210,106 @@ const STEPS = [
     ],
   },
   {
+    id: 'features',
+    title: '✨ Découvrez toutes les fonctionnalités',
+    description:
+      'MattingMatch offre de nombreuses fonctionnalités pour vous et votre animal. Voici un aperçu complet :',
+    content: (
+      <div className="features-content">
+        <div className="feature-grid">
+          <div className="feature-card">
+            <div className="feature-icon">💕</div>
+            <h3>Matching intelligent</h3>
+            <p>Swipez des profils d'animaux compatibles selon vos préférences (type, taille, âge, localisation)</p>
+          </div>
+
+          <div className="feature-card">
+            <div className="feature-icon">💬</div>
+            <h3>Chat en temps réel</h3>
+            <p>Discutez avec vos matches, échangez des photos et organisez des rencontres</p>
+          </div>
+
+          <div className="feature-card">
+            <div className="feature-icon">📍</div>
+            <h3>Activités locales</h3>
+            <p>Créez ou rejoignez des promenades, rencontres sociales ou séances de reproduction près de chez vous</p>
+          </div>
+
+          <div className="feature-card">
+            <div className="feature-icon">🐶</div>
+            <h3>Profils détaillés</h3>
+            <p>Créez des profils complets pour vos animaux avec photos, préférences et informations de santé</p>
+          </div>
+
+          <div className="feature-card">
+            <div className="feature-icon">🧭</div>
+            <h3>Géolocalisation</h3>
+            <p>Trouvez des animaux et activités à proximité avec filtrage par distance</p>
+          </div>
+
+          <div className="feature-card">
+            <div className="feature-icon">🔔</div>
+            <h3>Notifications</h3>
+            <p>Recevez des alertes pour vos matches, messages, likes et activités</p>
+          </div>
+
+          <div className="feature-card">
+            <div className="feature-icon">📅</div>
+            <h3>Suivi des chaleurs</h3>
+            <p>Pour les femelles : suivez les cycles de chaleurs et planifiez les saillies</p>
+          </div>
+
+          <div className="feature-card">
+            <div className="feature-icon">💖</div>
+            <h3>Mes likes</h3>
+            <p>Consultez qui vous a liké et gérez vos interactions</p>
+          </div>
+
+          <div className="feature-card">
+            <div className="feature-icon">🎯</div>
+            <h3>Matches</h3>
+            <p>Voyez tous vos matches mutuels et accédez rapidement au chat</p>
+          </div>
+
+          <div className="feature-card">
+            <div className="feature-icon">🛡️</div>
+            <h3>Sécurité & Modération</h3>
+            <p>Signalement de comportements inappropriés et modération automatique</p>
+          </div>
+
+          <div className="feature-card">
+            <div className="feature-icon">⚙️</div>
+            <h3>Paramètres personnalisés</h3>
+            <p>Configurez vos préférences de matching, notifications et confidentialité</p>
+          </div>
+
+          <div className="feature-card">
+            <div className="feature-icon">📱</div>
+            <h3>Application PWA</h3>
+            <p>Fonctionne hors ligne, notifications push, installation sur l'écran d'accueil</p>
+          </div>
+        </div>
+
+        <div className="features-tip">
+          <strong>💡 Astuce :</strong> Explorez chaque section du menu pour découvrir toutes les possibilités. Vous pouvez revenir à ce tutoriel à tout moment depuis le menu Profil.
+        </div>
+      </div>
+    ),
+    actions: [
+      {
+        label: 'J\'ai compris',
+        to: null,
+      },
+    ],
+  },
+  {
     id: 'done',
     title: 'Vous êtes prêt à utiliser MattingMatch 🎉',
     description:
-      'Votre compte peut maintenant utiliser l’ensemble des fonctionnalités : matching, activités, chat et suivi des chaleurs (pour les femelles).',
+      'Votre compte peut maintenant utiliser l\'ensemble des fonctionnalités. N\'hésitez pas à explorer toutes les sections du menu !',
     actions: [
       {
-        label: 'Retour à l’accueil',
+        label: 'Retour à l\'accueil',
         to: '/',
       },
     ],

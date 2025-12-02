@@ -1,11 +1,11 @@
 <?php
-// Configuration de l'application MattingMatch
+// Configuration de l'application CaniMeet
 // Copiez ce fichier vers config.php et remplissez vos valeurs
 
 return [
     'database' => [
         'host' => $_ENV['DB_HOST'] ?? 'localhost', // Exemple Hostinger: mysql.hostinger.com
-        'dbname' => $_ENV['DB_NAME'] ?? 'mattingmatch', // Votre nom de base de données
+        'dbname' => $_ENV['DB_NAME'] ?? 'canimeet', // Votre nom de base de données
         'username' => $_ENV['DB_USER'] ?? 'root', // Votre nom d'utilisateur MySQL
         'password' => $_ENV['DB_PASS'] ?? '', // Votre mot de passe MySQL
         'charset' => 'utf8mb4'
@@ -30,6 +30,14 @@ return [
         'max_size' => 5242880, // 5MB maximum par fichier
         'allowed_types' => ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
     ],
+    'email' => [
+        'smtp_host' => $_ENV['SMTP_HOST'] ?? 'smtp.hostinger.com', // Serveur SMTP
+        'smtp_port' => $_ENV['SMTP_PORT'] ?? 587, // Port SMTP (587 pour TLS, 465 pour SSL)
+        'smtp_username' => $_ENV['SMTP_USERNAME'] ?? 'noreply@votre-domaine.com', // Email d'envoi
+        'smtp_password' => $_ENV['SMTP_PASSWORD'] ?? '', // Mot de passe SMTP
+        'sender_email' => $_ENV['SENDER_EMAIL'] ?? 'noreply@votre-domaine.com', // Email expéditeur
+        'sender_name' => $_ENV['SENDER_NAME'] ?? 'CaniMeet' // Nom de l'expéditeur
+    ],
     'rate_limit' => [
         'enabled' => true,
         // Limites pour utilisateurs authentifiés (plus élevées)
@@ -52,4 +60,3 @@ return [
         ]
     ]
 ];
-

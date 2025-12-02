@@ -400,19 +400,28 @@ class MatchingService {
      * @param string|null $cityFilter Nom de la ville pour filtrer (optionnel, si null utilise la ville de l'utilisateur)
      * @return array Liste des animaux potentiels avec leur score de compatibilité
      */
-    public function findPotentialMatches($petId, $limit = 20, $offset = 0, $cityFilter = null, $forceRefresh = false) {
+    public function findPotentialMatches($petId, $limit = 20, $offset = 0, $cityFilter = null, $maxDistanceFilter = null, $forceRefresh = false) {
         // Optimisation : utiliser le cache pour les données fréquemment accédées
         require_once __DIR__ . '/../core/Cache.php';
         
-        // Cache key basé sur les paramètres de recherche
-        $cacheKey = "potential_matches_{$petId}_{$limit}_{$offset}_" . md5($cityFilter ?? '');
+        // Cache key basé sur les paramètres de recherche (inclure maxDistanceFilter)
+        $cacheKey = "potential_matches_{$petId}_{$limit}_{$offset}_" . md5(($cityFilter ?? '') . '_' . ($maxDistanceFilter ?? ''));
         
         // Vérifier le cache (TTL de 5 minutes pour les résultats de matching)
         // Si forceRefresh est true, on ignore le cache (utile après un swipe)
         if (!$forceRefresh) {
             $cached = Cache::get($cacheKey);
             if ($cached !== null) {
-                return $cached;
+                // Le cache contient seulement les pets, on doit reconstruire la structure complète
+                // Note: les métadonnées ne sont pas mises en cache car elles dépendent du contexte
+                return [
+                    'pets' => $cached,
+                    'metadata' => [
+                        'city_filter_applied' => false,
+                        'fallback_to_radius' => false,
+                        'total_found' => count($cached)
+                    ]
+                ];
             }
         }
         
@@ -461,7 +470,8 @@ class MatchingService {
             "SELECT max_distance FROM user_settings WHERE user_id = ?",
             [$userId]
         );
-        $maxDistance = $userSettings['max_distance'] ?? 50; // Par défaut 50 km
+        // Utiliser le filtre fourni ou les paramètres utilisateur
+        $maxDistance = $maxDistanceFilter ?? ($userSettings['max_distance'] ?? 50); // Par défaut 50 km
         
         // Si aucun filtre de ville n'est fourni, utiliser la ville de l'utilisateur par défaut
         if ($cityFilter === null && $userLocation && !empty($userLocation['city'])) {
@@ -687,12 +697,24 @@ class MatchingService {
             return $b['compatibility_score'] - $a['compatibility_score'];
         });
 
+        // Construire la réponse avec métadonnées
+        $result = [
+            'pets' => $petsWithScores,
+            'metadata' => [
+                'city_filter_applied' => $citySearchAttempted,
+                'fallback_to_radius' => $citySearchAttempted && empty($pets) && !empty($petsWithScores),
+                'total_found' => count($petsWithScores)
+            ]
+        ];
+
         // Mettre en cache les résultats (5 minutes) seulement si on n'a pas forcé le refresh
+        // Note: on cache seulement les pets, pas les métadonnées (qui dépendent du contexte)
         if (!$forceRefresh) {
             Cache::set($cacheKey, $petsWithScores, 300);
         }
 
-        return $petsWithScores;
+        // Retourner les résultats avec métadonnées
+        return $result;
     }
 
     /**

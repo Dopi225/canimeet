@@ -70,6 +70,11 @@ return [
         'default_ttl' => 3600, // 1 heure par défaut
         'enabled' => true
     ],
+    'email' => [
+        'from_email' => $_ENV['EMAIL_FROM'] ?? 'noreply@canimeet.com',
+        'from_name' => $_ENV['EMAIL_FROM_NAME'] ?? 'CaniMeet'
+    ],
+    'frontend_url' => $_ENV['FRONTEND_URL'] ?? 'https://canimeet.com',
     'environment' => $_ENV['APP_ENV'] ?? 'production'
 ];
 

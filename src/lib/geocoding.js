@@ -16,7 +16,7 @@ export async function reverseGeocode(latitude, longitude) {
       `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&addressdetails=1&accept-language=fr`,
       {
         headers: {
-          'User-Agent': 'MattingMatch/1.0' // Requis par Nominatim
+          'User-Agent': 'CaniMeet/1.0' // Requis par Nominatim
         }
       }
     )

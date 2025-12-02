@@ -1,36 +1,41 @@
-// Variables SCSS
-$primary-color: #ef4444;
-$primary-dark: #dc2626;
-$primary-light: #f87171;
+// Variables SCSS - CaniMeet Design System
+// 🎨 Palette CaniMeet
+$primary-color: #FFD700; // Jaune solaire
+$primary-dark: #FFC700;
+$primary-light: #FFE44D;
 // Alias pour compatibilité avec d'anciens styles
 $primary: $primary-color;
 
-$secondary-color: #6366f1;
-$secondary-dark: #4f46e5;
-$secondary-light: #818cf8;
+$secondary-color: #FF6B35; // Orange vif
+$secondary-dark: #E55A2B;
+$secondary-light: #FF8C5A;
 // Alias éventuel
 $secondary: $secondary-color;
 
-$success-color: #10b981;
-$warning-color: #f59e0b;
-$error-color: #ef4444;
-$info-color: #3b82f6;
+$accent-color: #32CD32; // Vert pomme
+$accent-dark: #28B828;
+$accent-light: #50E050;
 
-$text-primary: #1f2937;
+$success-color: #7CFC00; // Succès CaniMeet
+$warning-color: #FF6B35; // Utilise l'orange comme warning
+$error-color: #FF3B30; // Erreur CaniMeet
+$info-color: #32CD32; // Utilise le vert comme info
+
+$text-primary: #212121; // Gris très foncé
 $text-secondary: #6b7280;
 $text-light: #9ca3af;
 
 $bg-primary: #ffffff;
-$bg-secondary: #f9fafb;
+$bg-secondary: #E0F7FA; // Bleu pastel clair (background CaniMeet)
 $bg-dark: #111827;
 // Alias utilisé par certains anciens styles
-$bg-body: $bg-primary;
+$bg-body: $bg-secondary;
 
 $border-color: #e5e7eb;
-$border-radius: 8px;
-$border-radius-lg: 12px;
+$border-radius: 12px; // Arrondi CaniMeet (joyeux, friendly)
+$border-radius-lg: 16px;
 // Utilisés par certaines nouvelles pages (ex: Landing)
-$border-radius-xl: 16px;
+$border-radius-xl: 20px;
 $border-radius-full: 9999px;
 
 $shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);

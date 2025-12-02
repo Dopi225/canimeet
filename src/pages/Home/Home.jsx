@@ -44,9 +44,9 @@ export default function Home() {
     <div className="home-page">
       <div className="container">
         <div className="hero">
-          <h1>Bienvenue sur MattingMatch 🐾</h1>
+          <h1>Bienvenue sur CaniMeet 🐾</h1>
           <p className="hero-subtitle">
-            La plateforme de rencontre pour vos animaux de compagnie
+            L'application ludique et fun pour rencontrer d'autres propriétaires d'animaux
           </p>
         </div>
 

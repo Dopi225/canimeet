@@ -15,3 +15,6 @@ $router->put('/notifications/:id/read', [$notificationController, 'markAsRead'],
 // PUT /api/notifications/read-all - Marquer toutes les notifications comme lues
 $router->put('/notifications/read-all', [$notificationController, 'markAllAsRead'], ['Middleware::auth']);
 
+// DELETE /api/notifications/{id} - Supprimer une notification
+$router->delete('/notifications/:id', [$notificationController, 'delete'], ['Middleware::auth']);
+

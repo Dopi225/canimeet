@@ -46,8 +46,13 @@ class MatchController {
         $limit = $_GET['limit'] ?? 10;
         $offset = ($page - 1) * $limit;
         $cityFilter = $_GET['city'] ?? null; // Filtre par ville optionnel
+        $maxDistanceFilter = isset($_GET['max_distance']) ? (int)$_GET['max_distance'] : null; // Filtre de distance optionnel
 
-        $matches = $this->matchingService->findPotentialMatches($pet['id'], $limit, $offset, $cityFilter);
+        $result = $this->matchingService->findPotentialMatches($pet['id'], $limit, $offset, $cityFilter, $maxDistanceFilter);
+
+        // Gérer la nouvelle structure avec métadonnées
+        $matches = is_array($result) && isset($result['pets']) ? $result['pets'] : $result;
+        $metadata = is_array($result) && isset($result['metadata']) ? $result['metadata'] : null;
 
         // Si aucun résultat, renvoyer un état clair
         if (empty($matches)) {
@@ -57,12 +62,18 @@ class MatchController {
                 'success' => true,
                 'data' => [],
                 'empty' => true,
-                'message' => 'Aucun profil disponible pour le moment'
+                'message' => 'Aucun profil disponible pour le moment',
+                'metadata' => $metadata
             ]);
             exit;
         }
 
-        Response::success($matches);
+        // Renvoyer les matches avec métadonnées
+        $response = ['data' => $matches];
+        if ($metadata) {
+            $response['metadata'] = $metadata;
+        }
+        Response::success($response);
     }
 
     public function getMatches() {

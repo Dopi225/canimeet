@@ -1,10 +1,52 @@
 .matching-page {
+  .matching-info-banner {
+    max-width: 600px;
+    margin: 0 auto $spacing-lg;
+    padding: $spacing-md $spacing-lg;
+    background: linear-gradient(135deg, rgba($info-color, 0.1), rgba($primary-color, 0.1));
+    border: 1px solid rgba($info-color, 0.3);
+    border-radius: $border-radius;
+    display: flex;
+    align-items: center;
+    gap: $spacing-sm;
+    box-shadow: $shadow-sm;
+    animation: slideDown 0.3s ease-out;
+
+    .info-icon {
+      font-size: $font-size-xl;
+      flex-shrink: 0;
+    }
+
+    p {
+      margin: 0;
+      color: $text-primary;
+      font-size: $font-size-sm;
+      line-height: 1.5;
+
+      strong {
+        color: $primary-color;
+        font-weight: 600;
+      }
+    }
+  }
+
+  @keyframes slideDown {
+    from {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
   .matching-filters-card {
     max-width: 600px;
     margin: 0 auto $spacing-xl;
     padding: $spacing-lg;
     border-radius: $border-radius-lg;
-    background: linear-gradient(135deg, rgba(59, 130, 246, 0.06), rgba(16, 185, 129, 0.06));
+    background: linear-gradient(135deg, rgba($primary-color, 0.08), rgba($accent-color, 0.08));
     border: 1px solid rgba($border-color, 0.7);
     box-shadow: $shadow;
     display: flex;
@@ -37,6 +79,47 @@
         margin: 0 0 $spacing-md;
         color: $text-secondary;
         font-size: $font-size-sm;
+      }
+
+      .matching-filters-controls {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: $spacing-md;
+        margin-bottom: $spacing-md;
+
+        @media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {
+          grid-template-columns: 1fr 1fr;
+          gap: $spacing-sm;
+        }
+
+        @media (max-width: $breakpoint-md) {
+          grid-template-columns: 1fr;
+        }
+
+        .filter-group {
+          display: flex;
+          flex-direction: column;
+          gap: $spacing-xs;
+
+          label {
+            font-size: $font-size-sm;
+            font-weight: 500;
+            color: $text-primary;
+          }
+
+          .filter-input {
+            padding: $spacing-sm $spacing-md;
+            border: 1px solid $border-color;
+            border-radius: $border-radius;
+            font-size: $font-size-base;
+            transition: border-color 0.2s;
+
+            &:focus {
+              outline: none;
+              border-color: $primary-color;
+            }
+          }
+        }
       }
 
       .city-filter-section {
@@ -138,12 +221,30 @@
         position: absolute;
         top: $spacing-md;
         right: $spacing-md;
-        background-color: rgba(16, 185, 129, 0.9);
-        color: white;
+        background: linear-gradient(135deg, $primary-color, $secondary-color);
+        color: $text-primary;
         padding: $spacing-sm $spacing-md;
         border-radius: $border-radius;
-        font-weight: 600;
-        font-size: $font-size-sm;
+        font-weight: 700;
+        box-shadow: $shadow-md;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        z-index: 10;
+        border: 2px solid white;
+
+        .compatibility-score {
+          font-size: $font-size-lg;
+          font-family: 'Baloo 2', sans-serif;
+          line-height: 1;
+        }
+
+        .compatibility-label {
+          font-size: $font-size-xs;
+          opacity: 0.95;
+          font-weight: 600;
+        }
       }
     }
 
@@ -174,12 +275,13 @@
         flex-wrap: wrap;
 
         .badge {
-          background-color: $bg-secondary;
+          background-color: rgba($accent-color, 0.15);
           color: $text-primary;
           padding: $spacing-xs $spacing-sm;
           border-radius: $border-radius;
           font-size: $font-size-xs;
-          font-weight: 500;
+          font-weight: 600;
+          border: 1px solid rgba($accent-color, 0.3);
         }
       }
     }
@@ -189,9 +291,50 @@
       gap: $spacing-md;
       padding: $spacing-xl;
       border-top: 1px solid $border-color;
+      background: linear-gradient(to top, rgba($primary-color, 0.02), transparent);
 
       .btn {
         flex: 1;
+        font-weight: 600;
+        font-size: $font-size-lg;
+        padding: $spacing-md $spacing-xl;
+        border-radius: $border-radius;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .btn-pass {
+        background-color: $bg-secondary;
+        color: $text-primary;
+        border: 2px solid $border-color;
+
+        &:hover:not(:disabled) {
+          background-color: rgba($error-color, 0.1);
+          border-color: $error-color;
+          color: $error-color;
+          transform: translateY(-2px);
+          box-shadow: $shadow;
+        }
+
+        &:active:not(:disabled) {
+          transform: translateY(0);
+        }
+      }
+
+      .btn-like {
+        background: linear-gradient(135deg, $primary-color, $secondary-color);
+        color: $text-primary;
+        border: none;
+        font-weight: 700;
+
+        &:hover:not(:disabled) {
+          transform: translateY(-2px) scale(1.02);
+          box-shadow: $shadow-lg;
+          filter: brightness(1.1);
+        }
+
+        &:active:not(:disabled) {
+          transform: translateY(0) scale(0.98);
+        }
       }
     }
   }
@@ -216,6 +359,39 @@
 
     p {
       color: $text-secondary;
+    }
+  }
+}
+
+// Responsive pour tablettes
+@media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {
+  .matching-page {
+    .matching-filters-card {
+      max-width: 700px;
+      padding: $spacing-md;
+    }
+
+    .matching-card {
+      max-width: 500px;
+      margin: 0 auto;
+
+      .pet-image-container {
+        height: 400px;
+      }
+
+      .pet-info {
+        padding: $spacing-md;
+      }
+
+      .matching-actions {
+        padding: $spacing-md;
+        gap: $spacing-md;
+
+        .btn {
+          padding: $spacing-md $spacing-lg;
+          font-size: $font-size-base;
+        }
+      }
     }
   }
 }
