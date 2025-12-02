@@ -70,6 +70,15 @@ export default function PetForm() {
   }, [isEdit, petData])
 
   const createMutation = useMutation({
+    onMutate: async ({ data, images, preferences }) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['pets'] })
+      
+      // Snapshot de la valeur précédente
+      const previousPets = queryClient.getQueryData(['pets'])
+      
+      return { previousPets }
+    },
     mutationFn: async ({ data, images, preferences }) => {
       const response = await petApi.create(data)
       // Si la création échoue côté API, on lève une erreur pour que onError soit appelé
@@ -109,31 +118,74 @@ export default function PetForm() {
       toast.success('Animal, photos et préférences créés avec succès')
       // Invalider toutes les queries liées aux pets pour forcer le rechargement
       queryClient.invalidateQueries({ queryKey: ['pets'] })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
       // Attendre un peu pour s'assurer que la navigation se fait après l'invalidation
       setTimeout(() => {
         navigate('/pets')
       }, 100)
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // Restaurer la valeur précédente en cas d'erreur
+      if (context?.previousPets) {
+        queryClient.setQueryData(['pets'], context.previousPets)
+      }
       toast.error(error.response?.data?.error || error.message || 'Erreur lors de la création')
     },
   })
 
   const updateMutation = useMutation({
     mutationFn: (data) => petApi.update(Number(id), data),
+    onMutate: async (data) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['pet', id] })
+      await queryClient.cancelQueries({ queryKey: ['pets'] })
+      
+      // Snapshot des valeurs précédentes
+      const previousPet = queryClient.getQueryData(['pet', id])
+      const previousPets = queryClient.getQueryData(['pets'])
+      
+      // Mise à jour optimiste
+      queryClient.setQueryData(['pet', id], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: { ...oldData.data, ...data }
+        }
+      })
+      
+      queryClient.setQueryData(['pets'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: oldData.data.map(p => 
+            p.id === Number(id) ? { ...p, ...data } : p
+          )
+        }
+      })
+      
+      return { previousPet, previousPets }
+    },
     onSuccess: (response) => {
       if (response.success) {
         toast.success('Animal mis à jour')
-        // Invalider toutes les queries liées aux pets pour forcer le rechargement
+        // Invalider pour synchronisation complète
         queryClient.invalidateQueries({ queryKey: ['pet', id] })
         queryClient.invalidateQueries({ queryKey: ['pets'] })
+        queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
         // Attendre un peu pour s'assurer que la navigation se fait après l'invalidation
         setTimeout(() => {
           navigate(`/pets/${id}`)
         }, 100)
       }
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // Restaurer les valeurs précédentes en cas d'erreur
+      if (context?.previousPet) {
+        queryClient.setQueryData(['pet', id], context.previousPet)
+      }
+      if (context?.previousPets) {
+        queryClient.setQueryData(['pets'], context.previousPets)
+      }
       toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour')
     },
   })

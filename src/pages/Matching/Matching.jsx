@@ -107,17 +107,35 @@ export default function Matching() {
       if (currentPetId) {
         queryClient.setQueryData(['potential-matches'], (oldData) => {
           if (!oldData) return oldData;
-          const filteredPets = oldData.data?.filter(pet => pet.id !== currentPetId) || [];
-          return {
-            ...oldData,
-            data: filteredPets
-          };
+          
+          // Gérer la structure avec métadonnées
+          const petsList = oldData.data?.data || oldData.data || [];
+          const filteredPets = petsList.filter(pet => pet.id !== currentPetId);
+          
+          // Reconstruire la structure correcte
+          if (oldData.data?.data) {
+            // Structure avec métadonnées imbriquées
+            return {
+              ...oldData,
+              data: {
+                data: filteredPets,
+                metadata: oldData.data.metadata || { total_found: filteredPets.length }
+              }
+            }
+          } else {
+            // Structure simple
+            return {
+              ...oldData,
+              data: filteredPets,
+              metadata: oldData.metadata || { total_found: filteredPets.length }
+            }
+          }
         });
         
-        // Passer au profil suivant
+        // Passer au profil suivant IMMÉDIATEMENT
         if (currentIndex < pets.length - 1) {
           setCurrentIndex(currentIndex + 1);
-        } else {
+        } else if (pets.length > 1) {
           setCurrentIndex(0);
         }
       }
@@ -157,40 +175,127 @@ export default function Matching() {
         }
 
         // Mise à jour immédiate : utiliser le prochain profil renvoyé par le backend
+        // CRITIQUE : Capturer l'ID AVANT toute mise à jour du cache
         const currentPetId = currentPet?.id
         
-        if (data.next_profile) {
-          // Mettre à jour le state local avec le nouveau profil
+        // CRITIQUE : Vérifier si le next_profile n'est pas le même que l'animal actuel
+        // Si c'est le cas, on passe au suivant dans la liste locale au lieu d'utiliser next_profile
+        if (data.next_profile && data.next_profile.id === currentPetId) {
+          // Le backend a renvoyé le même animal, passer au suivant dans la liste locale
+          const petsList = potentialData?.data?.data || potentialData?.data || []
+          const filteredPets = petsList.filter(pet => pet.id !== currentPetId)
+          
+          if (filteredPets.length > 0) {
+            // Il reste des animaux dans la liste, passer au suivant
+            queryClient.setQueryData(['potential-matches'], (oldData) => {
+              if (!oldData) return oldData
+              
+              const currentPetsList = oldData.data?.data || oldData.data || []
+              const updatedPets = currentPetsList.filter(pet => pet.id !== currentPetId)
+              
+              if (oldData.data?.data) {
+                return {
+                  ...oldData,
+                  data: {
+                    data: updatedPets,
+                    metadata: oldData.data.metadata || { total_found: updatedPets.length }
+                  }
+                }
+              } else {
+                return {
+                  ...oldData,
+                  data: updatedPets,
+                  metadata: oldData.metadata || { total_found: updatedPets.length }
+                }
+              }
+            })
+            setCurrentIndex(0)
+          } else {
+            // Plus d'animaux dans la liste, forcer un refetch
+            refetch().then(() => {
+              setCurrentIndex(0)
+            }).catch(() => {})
+          }
+          
+          // Invalider le cache pour forcer un refresh en arrière-plan
+          queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+        } else if (data.next_profile) {
+          // Mettre à jour le state local avec le nouveau profil IMMÉDIATEMENT
           queryClient.setQueryData(['potential-matches'], (oldData) => {
-            if (!oldData) return { data: [data.next_profile] }
+            if (!oldData) {
+              // Si pas de données, créer une nouvelle structure
+              return { 
+                data: [data.next_profile],
+                metadata: { total_found: 1 }
+              }
+            }
+            
+            // Gérer la structure avec métadonnées
+            // La structure est : { data: { data: [...], metadata: {...} } } ou { data: [...] }
+            const petsList = oldData.data?.data || oldData.data || []
             
             // Retirer le profil actuel de la liste et ajouter le nouveau au début
-            const filteredPets = oldData.data?.filter(pet => pet.id !== currentPetId) || []
+            const filteredPets = petsList.filter(pet => pet.id !== currentPetId)
             
-            return {
-              ...oldData,
-              data: [data.next_profile, ...filteredPets]
+            // Vérifier que le nouveau profil n'est pas déjà dans la liste
+            const exists = filteredPets.some(pet => pet.id === data.next_profile.id)
+            const newPets = exists ? filteredPets : [data.next_profile, ...filteredPets]
+            
+            // Reconstruire la structure correcte
+            if (oldData.data?.data) {
+              // Structure avec métadonnées imbriquées
+              return {
+                ...oldData,
+                data: {
+                  data: newPets,
+                  metadata: oldData.data.metadata || { total_found: newPets.length }
+                }
+              }
+            } else {
+              // Structure simple
+              return {
+                ...oldData,
+                data: newPets,
+                metadata: oldData.metadata || { total_found: newPets.length }
+              }
             }
           })
           
-          // Réinitialiser l'index pour afficher le nouveau profil
+          // Réinitialiser l'index pour afficher le nouveau profil IMMÉDIATEMENT
           setCurrentIndex(0)
+          
+          // Invalider le cache pour forcer un refresh en arrière-plan
+          queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
         } else if (data.empty || !data.has_more) {
           // Plus de profils disponibles - retirer le profil actuel
           queryClient.setQueryData(['potential-matches'], (oldData) => {
-            if (!oldData) return { data: [] }
+            if (!oldData) return { data: { data: [], metadata: { total_found: 0 } } }
             
-            const filteredPets = oldData.data?.filter(pet => pet.id !== currentPetId) || []
+            // Gérer la structure avec métadonnées
+            const petsList = oldData.data?.data || oldData.data || [];
+            const filteredPets = petsList.filter(pet => pet.id !== currentPetId);
             
-            return {
-              ...oldData,
-              data: filteredPets
+            // Reconstruire la structure correcte
+            if (oldData.data?.data) {
+              return {
+                ...oldData,
+                data: {
+                  data: filteredPets,
+                  metadata: oldData.data.metadata || { total_found: filteredPets.length }
+                }
+              }
+            } else {
+              return {
+                ...oldData,
+                data: filteredPets,
+                metadata: oldData.metadata || { total_found: filteredPets.length }
+              }
             }
           })
           
           // Vérifier s'il reste des profils après suppression
           const updatedData = queryClient.getQueryData(['potential-matches'])
-          const remainingPets = updatedData?.data || []
+          const remainingPets = updatedData?.data?.data || updatedData?.data || []
           
           if (remainingPets.length > 0) {
             // Il reste des profils, passer au suivant (index 0 car on a retiré le premier)
@@ -204,8 +309,46 @@ export default function Matching() {
             })
           }
         } else {
-          // Fallback : utiliser l'ancienne méthode si le backend ne renvoie pas next_profile
-          nextPet()
+          // Fallback : retirer l'animal actuel et passer au suivant dans la liste locale
+          queryClient.setQueryData(['potential-matches'], (oldData) => {
+            if (!oldData) return oldData
+            
+            const petsList = oldData.data?.data || oldData.data || []
+            const filteredPets = petsList.filter(pet => pet.id !== currentPetId)
+            
+            if (oldData.data?.data) {
+              return {
+                ...oldData,
+                data: {
+                  data: filteredPets,
+                  metadata: oldData.data.metadata || { total_found: filteredPets.length }
+                }
+              }
+            } else {
+              return {
+                ...oldData,
+                data: filteredPets,
+                metadata: oldData.metadata || { total_found: filteredPets.length }
+              }
+            }
+          })
+          
+          // Vérifier s'il reste des profils après suppression
+          const updatedData = queryClient.getQueryData(['potential-matches'])
+          const remainingPets = updatedData?.data?.data || updatedData?.data || []
+          
+          if (remainingPets.length > 0) {
+            // Il reste des profils, passer au suivant (index 0 car on a retiré le premier)
+            setCurrentIndex(0)
+          } else {
+            // Plus de profils, forcer un refetch
+            refetch().then(() => {
+              setCurrentIndex(0)
+            }).catch(() => {})
+          }
+          
+          // Invalider le cache pour forcer un refresh en arrière-plan
+          queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
         }
       }
     },

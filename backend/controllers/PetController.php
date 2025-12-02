@@ -575,6 +575,13 @@ class PetController {
             $pet['heat_period']['is_tracking'] = (bool)$pet['heat_period']['is_tracking'];
         }
         
+        // Émettre un événement en temps réel
+        $realtimeService = RealtimeService::getInstance();
+        $realtimeService->emit($userId, 'pet_updated', [
+            'pet_id' => $petId,
+            'pet' => $pet
+        ]);
+        
         Response::success($pet, 'Animal mis à jour');
     }
 
@@ -603,6 +610,13 @@ class PetController {
         }
 
         $this->db->query("UPDATE pets SET is_active = 0 WHERE id = ?", [$petId]);
+        
+        // Émettre un événement en temps réel
+        $realtimeService = RealtimeService::getInstance();
+        $realtimeService->emit($userId, 'pet_deleted', [
+            'pet_id' => $petId
+        ]);
+        
         Response::success(null, 'Animal supprimé');
     }
 

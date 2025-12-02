@@ -124,14 +124,48 @@ export default function ChatConversation() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [data])
 
-  // Afficher le rappel de modération une fois au chargement
+  // Afficher le rappel de modération une fois au chargement (avec possibilité de fermer)
+  const [reminderDismissed, setReminderDismissed] = useState(false)
+  const reminderToastIdRef = useRef(null)
+  
   useEffect(() => {
+    // Vérifier si l'utilisateur a déjà fermé le rappel dans cette session
     const hasSeenReminder = sessionStorage.getItem('chatModerationReminder')
-    if (!hasSeenReminder) {
-      moderationReminders.showReminder(moderationReminders.chatMessage(), toast)
+    const hasDismissedReminder = sessionStorage.getItem('chatModerationReminderDismissed')
+    
+    // Ne pas afficher si déjà vu ET fermé dans cette session
+    if (hasSeenReminder && hasDismissedReminder) {
+      return
+    }
+    
+    if (!hasSeenReminder && !reminderDismissed) {
+      const reminder = moderationReminders.chatMessage()
+      
+      // Créer un message avec bouton de fermeture
+      const message = reminder.link 
+        ? `${reminder.message}\n\n👉 ${reminder.linkText}`
+        : reminder.message
+      
+      const toastId = toast(message, {
+        duration: 10000, // 10 secondes
+        position: 'top-right',
+        icon: 'ℹ️',
+        action: {
+          label: 'Ne plus afficher',
+          onClick: () => {
+            setReminderDismissed(true)
+            sessionStorage.setItem('chatModerationReminderDismissed', 'true')
+          }
+        },
+        onClick: reminder.link ? () => {
+          window.location.href = reminder.link
+        } : undefined
+      })
+      
+      reminderToastIdRef.current = toastId
       sessionStorage.setItem('chatModerationReminder', 'true')
     }
-  }, [])
+  }, [reminderDismissed])
 
   const [selectedImage, setSelectedImage] = useState(null)
   const [uploadProgress, setUploadProgress] = useState(0)
@@ -268,7 +302,7 @@ export default function ChatConversation() {
         <div className="chat-header-actions">
           <Link to="/chat" className="back-link">← Retour aux conversations</Link>
           <div className="conversation-actions-wrapper">
-            {conversationType === 'match' && otherUserId && otherPetId && (
+            {conversationType === 'match' && otherUserId && (
               <div className="conversation-actions">
                 <BlockButton 
                   userId={otherUserId} 
@@ -424,12 +458,12 @@ export default function ChatConversation() {
       )}
 
       {/* Modal de signalement */}
-      {showReportModal && otherUserId && otherPetId && (
+      {showReportModal && otherUserId && (
         <ReportModal
           isOpen={showReportModal}
           onClose={() => setShowReportModal(false)}
           reportedUserId={otherUserId}
-          reportedPetId={otherPetId}
+          reportedPetId={otherPetId || null}
         />
       )}
     </div>

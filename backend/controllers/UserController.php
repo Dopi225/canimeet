@@ -133,6 +133,19 @@ class UserController {
         }
 
         $this->db->query("UPDATE users SET profile_picture_url = ? WHERE id = ?", [$filepath, $userId]);
+        
+        $user = $this->db->fetchOne(
+            "SELECT id, email, first_name, last_name, phone_number, city, profile_picture_url, user_type 
+             FROM users WHERE id = ?",
+            [$userId]
+        );
+        
+        // Émettre un événement en temps réel
+        $realtimeService = RealtimeService::getInstance();
+        $realtimeService->emit($userId, 'profile_updated', [
+            'user_id' => $userId,
+            'user' => $user
+        ]);
 
         Response::success(['profile_picture_url' => $filepath], 'Photo de profil mise à jour');
     }

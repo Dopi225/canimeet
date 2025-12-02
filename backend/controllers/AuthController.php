@@ -99,7 +99,7 @@ class AuthController {
         $token = $this->jwt->encode(['user_id' => $userId, 'email' => $data['email']]);
 
         // Récupérer l'utilisateur créé
-        $user = $this->db->fetchOne("SELECT id, email, first_name, last_name, city, profile_picture_url, user_type FROM users WHERE id = ?", [$userId]);
+        $user = $this->db->fetchOne("SELECT id, email, first_name, last_name, city, profile_picture_url, user_type, role FROM users WHERE id = ?", [$userId]);
 
         Response::success([
             'user' => $user,
@@ -235,7 +235,7 @@ class AuthController {
             }
             
             $user = $this->db->fetchOne(
-                "SELECT id, email, password_hash, first_name, last_name, city, profile_picture_url, user_type, is_active, 
+                "SELECT id, email, password_hash, first_name, last_name, city, profile_picture_url, user_type, role, is_active, 
                         is_banned, is_suspended, suspended_until, suspension_reason, ban_reason
                  FROM users WHERE email = ?",
                 [$email]

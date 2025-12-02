@@ -264,6 +264,14 @@ class ActivityController {
              FROM activities WHERE id = ?", 
             [$activityId]
         );
+        
+        // Émettre un événement en temps réel pour tous les utilisateurs (nouvelle activité disponible)
+        $realtimeService = RealtimeService::getInstance();
+        $realtimeService->emit($userId, 'activity_created', [
+            'activity_id' => $activityId,
+            'activity' => $activity
+        ]);
+        
         Response::success($activity, 'Activité créée', 201);
     }
 
@@ -309,6 +317,22 @@ class ActivityController {
         $this->db->query($sql, $updateValues);
 
         $activity = $this->db->fetchOne("SELECT * FROM activities WHERE id = ?", [$activityId]);
+        
+        // Récupérer tous les participants pour leur envoyer l'événement
+        $participants = $this->db->fetchAll(
+            "SELECT DISTINCT user_id FROM activity_participants WHERE activity_id = ?",
+            [$activityId]
+        );
+        $participantIds = array_column($participants, 'user_id');
+        $participantIds[] = $userId; // Ajouter le créateur
+        
+        // Émettre un événement en temps réel pour tous les participants
+        $realtimeService = RealtimeService::getInstance();
+        $realtimeService->emitToUsers(array_unique($participantIds), 'activity_updated', [
+            'activity_id' => $activityId,
+            'activity' => $activity
+        ]);
+        
         Response::success($activity, 'Activité mise à jour');
     }
 
@@ -327,6 +351,21 @@ class ActivityController {
         }
 
         $this->db->query("UPDATE activities SET is_active = 0 WHERE id = ?", [$activityId]);
+        
+        // Récupérer tous les participants pour leur envoyer l'événement
+        $participants = $this->db->fetchAll(
+            "SELECT DISTINCT user_id FROM activity_participants WHERE activity_id = ?",
+            [$activityId]
+        );
+        $participantIds = array_column($participants, 'user_id');
+        $participantIds[] = $userId; // Ajouter le créateur
+        
+        // Émettre un événement en temps réel pour tous les participants
+        $realtimeService = RealtimeService::getInstance();
+        $realtimeService->emitToUsers(array_unique($participantIds), 'activity_deleted', [
+            'activity_id' => $activityId
+        ]);
+        
         Response::success(null, 'Activité supprimée');
     }
 
@@ -428,6 +467,25 @@ class ActivityController {
             }
         }
 
+        // Récupérer tous les participants pour leur envoyer l'événement
+        $allParticipants = $this->db->fetchAll(
+            "SELECT DISTINCT user_id FROM activity_participants WHERE activity_id = ? AND status = 'accepted'",
+            [$activityId]
+        );
+        $participantIds = array_column($allParticipants, 'user_id');
+        if ($activityCreator && $activityCreator['user_id']) {
+            $participantIds[] = $activityCreator['user_id'];
+        }
+        
+        // Émettre un événement en temps réel pour tous les participants
+        $realtimeService = RealtimeService::getInstance();
+        $realtimeService->emitToUsers(array_unique($participantIds), 'activity_joined', [
+            'activity_id' => $activityId,
+            'user_id' => $userId,
+            'pet_id' => $data['pet_id'],
+            'conversation_id' => $conversationId
+        ]);
+
         // Retourner le conversation_id pour que le frontend puisse naviguer vers la conversation
         Response::success([
             'conversation_id' => $conversationId,
@@ -507,6 +565,24 @@ class ActivityController {
                 ]);
             }
         }
+        
+        // Récupérer tous les participants pour leur envoyer l'événement
+        $allParticipants = $this->db->fetchAll(
+            "SELECT DISTINCT user_id FROM activity_participants WHERE activity_id = ? AND status = 'accepted'",
+            [$activityId]
+        );
+        $participantIds = array_column($allParticipants, 'user_id');
+        if ($activityCreator && $activityCreator['user_id']) {
+            $participantIds[] = $activityCreator['user_id'];
+        }
+        
+        // Émettre un événement en temps réel pour tous les participants
+        $realtimeService = RealtimeService::getInstance();
+        $realtimeService->emitToUsers(array_unique($participantIds), 'activity_left', [
+            'activity_id' => $activityId,
+            'user_id' => $userId,
+            'pet_id' => $data['pet_id']
+        ]);
 
         Response::success(null, 'Participation annulée');
     }

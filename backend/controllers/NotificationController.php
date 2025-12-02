@@ -109,6 +109,17 @@ class NotificationController {
             "UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0",
             [$userId]
         );
+        
+        // Émettre un événement en temps réel pour synchroniser toutes les notifications
+        $realtimeService = RealtimeService::getInstance();
+        $realtimeService->emit(
+            $userId,
+            'notification_updated',
+            [
+                'all_read' => true,
+                'user_id' => $userId
+            ]
+        );
 
         Response::success(null, 'Toutes les notifications ont été marquées comme lues');
     }

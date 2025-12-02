@@ -95,30 +95,95 @@ export default function ActivityForm() {
 
   const createMutation = useMutation({
     mutationFn: (payload) => activityApi.create(payload),
-    onSuccess: () => {
+    onMutate: async (payload) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['activities'] })
+      
+      // Snapshot de la valeur précédente
+      const previousActivities = queryClient.getQueryData(['activities'])
+      
+      // Mise à jour optimiste : créer une activité temporaire
+      const tempActivity = {
+        id: Date.now(), // ID temporaire
+        ...payload,
+        user_id: user?.id,
+        is_active: true,
+        participants_count: 1,
+        created_at: new Date().toISOString()
+      }
+      
+      queryClient.setQueryData(['activities'], (oldData) => {
+        if (!oldData?.data) return { data: [tempActivity] }
+        return {
+          ...oldData,
+          data: [tempActivity, ...oldData.data]
+        }
+      })
+      
+      return { previousActivities }
+    },
+    onSuccess: (response) => {
       toast.success('Activité créée')
-      // Invalider et refetch immédiatement
+      // Invalider pour synchronisation complète avec les vraies données
       queryClient.invalidateQueries({ queryKey: ['activities'] })
-      queryClient.refetchQueries({ queryKey: ['activities'] })
       navigate('/activities')
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // Restaurer la valeur précédente en cas d'erreur
+      if (context?.previousActivities) {
+        queryClient.setQueryData(['activities'], context.previousActivities)
+      }
       toast.error(error.response?.data?.error || 'Erreur lors de la création')
     },
   })
 
   const updateMutation = useMutation({
     mutationFn: (payload) => activityApi.update(id, payload),
+    onMutate: async (payload) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['activities'] })
+      await queryClient.cancelQueries({ queryKey: ['activity', id] })
+      
+      // Snapshot des valeurs précédentes
+      const previousActivities = queryClient.getQueryData(['activities'])
+      const previousActivity = queryClient.getQueryData(['activity', id])
+      
+      // Mise à jour optimiste
+      queryClient.setQueryData(['activities'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: oldData.data.map(a => 
+            a.id === Number(id) ? { ...a, ...payload } : a
+          )
+        }
+      })
+      
+      queryClient.setQueryData(['activity', id], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: { ...oldData.data, ...payload }
+        }
+      })
+      
+      return { previousActivities, previousActivity }
+    },
     onSuccess: () => {
       toast.success('Activité modifiée')
-      // Invalider et refetch immédiatement
+      // Invalider pour synchronisation complète
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['activity', id] })
-      queryClient.refetchQueries({ queryKey: ['activities'] })
-      queryClient.refetchQueries({ queryKey: ['activity', id] })
       navigate(`/activities/${id}`)
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // Restaurer les valeurs précédentes en cas d'erreur
+      if (context?.previousActivities) {
+        queryClient.setQueryData(['activities'], context.previousActivities)
+      }
+      if (context?.previousActivity) {
+        queryClient.setQueryData(['activity', id], context.previousActivity)
+      }
       toast.error(error.response?.data?.error || 'Erreur lors de la modification')
     },
   })

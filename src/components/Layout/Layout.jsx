@@ -182,9 +182,49 @@ export default function Layout() {
   // Mutation pour marquer une notification comme lue
   const markAsReadMutation = useMutation({
     mutationFn: (id) => notificationApi.markAsRead(id),
+    onMutate: async (id) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['notifications'] })
+      await queryClient.cancelQueries({ queryKey: ['notifications-unread-count'] })
+      
+      // Snapshot des valeurs précédentes
+      const previousNotifications = queryClient.getQueryData(['notifications'])
+      const previousUnreadCount = queryClient.getQueryData(['notifications-unread-count'])
+      
+      // Mise à jour optimiste : marquer la notification comme lue
+      queryClient.setQueryData(['notifications'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: oldData.data.map(n => 
+            n.id === id ? { ...n, is_read: true } : n
+          )
+        }
+      })
+      
+      // Mettre à jour le compteur
+      queryClient.setQueryData(['notifications-unread-count'], (oldData) => {
+        const currentCount = oldData?.data?.unread_count || 0
+        return {
+          data: { unread_count: Math.max(0, currentCount - 1) }
+        }
+      })
+      
+      return { previousNotifications, previousUnreadCount }
+    },
     onSuccess: () => {
+      // Invalider pour synchronisation complète
       queryClient.invalidateQueries({ queryKey: ['notifications'] })
       queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
+    },
+    onError: (error, variables, context) => {
+      // Restaurer les valeurs précédentes en cas d'erreur
+      if (context?.previousNotifications) {
+        queryClient.setQueryData(['notifications'], context.previousNotifications)
+      }
+      if (context?.previousUnreadCount) {
+        queryClient.setQueryData(['notifications-unread-count'], context.previousUnreadCount)
+      }
     },
   })
 
@@ -200,9 +240,42 @@ export default function Layout() {
   // Mutation pour marquer toutes comme lues
   const markAllAsReadMutation = useMutation({
     mutationFn: () => notificationApi.markAllAsRead(),
+    onMutate: async () => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['notifications'] })
+      await queryClient.cancelQueries({ queryKey: ['notifications-unread-count'] })
+      
+      // Snapshot des valeurs précédentes
+      const previousNotifications = queryClient.getQueryData(['notifications'])
+      const previousUnreadCount = queryClient.getQueryData(['notifications-unread-count'])
+      
+      // Mise à jour optimiste : marquer toutes comme lues
+      queryClient.setQueryData(['notifications'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: oldData.data.map(n => ({ ...n, is_read: true }))
+        }
+      })
+      queryClient.setQueryData(['notifications-unread-count'], () => ({
+        data: { unread_count: 0 }
+      }))
+      
+      return { previousNotifications, previousUnreadCount }
+    },
     onSuccess: () => {
+      // Invalider pour synchronisation complète
       queryClient.invalidateQueries({ queryKey: ['notifications'] })
       queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
+    },
+    onError: (error, variables, context) => {
+      // Restaurer les valeurs précédentes en cas d'erreur
+      if (context?.previousNotifications) {
+        queryClient.setQueryData(['notifications'], context.previousNotifications)
+      }
+      if (context?.previousUnreadCount) {
+        queryClient.setQueryData(['notifications-unread-count'], context.previousUnreadCount)
+      }
     },
   })
 

@@ -1,5 +1,5 @@
 // Service Worker pour CaniMeet PWA
-const CACHE_VERSION = 'v2'
+const CACHE_VERSION = 'v3' // Incrémenter pour forcer la mise à jour
 const CACHE_NAME = `canimeet-${CACHE_VERSION}`
 const RUNTIME_CACHE = `canimeet-runtime-${CACHE_VERSION}`
 const OFFLINE_QUEUE = 'canimeet-offline-queue'
@@ -114,9 +114,29 @@ self.addEventListener('fetch', (event) => {
         if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(request.method)) {
           return fetch(request.clone())
             .then((networkResponse) => {
-              // Mettre en cache les réponses API réussies (sauf auth)
-              if (networkResponse.status === 200 && !url.pathname.includes('/auth/')) {
-                cache.put(request, networkResponse.clone())
+              // Ne PAS mettre en cache les réponses POST/PUT/DELETE pour éviter les données obsolètes
+              // Invalider le cache pour les endpoints concernés
+              if (networkResponse.status === 200) {
+                // Invalider les caches liés pour forcer un refresh
+                const cacheKey = request.url
+                cache.delete(cacheKey)
+                
+                // Invalider aussi les caches de listes liées
+                if (url.pathname.includes('/likes')) {
+                  cache.delete(new Request(url.origin + '/api/matches/potential'))
+                }
+                if (url.pathname.includes('/notifications')) {
+                  cache.delete(new Request(url.origin + '/api/notifications'))
+                  cache.delete(new Request(url.origin + '/api/notifications/unread-count'))
+                }
+                if (url.pathname.includes('/conversations')) {
+                  cache.delete(new Request(url.origin + '/api/conversations'))
+                }
+                if (url.pathname.includes('/blocks')) {
+                  cache.delete(new Request(url.origin + '/api/blocks'))
+                  cache.delete(new Request(url.origin + '/api/matches'))
+                  cache.delete(new Request(url.origin + '/api/conversations'))
+                }
               }
               return networkResponse
             })
@@ -127,30 +147,47 @@ self.addEventListener('fetch', (event) => {
         }
         
         // Pour les requêtes GET, stratégie Network First avec fallback cache
+        // MAIS avec TTL court pour éviter les données obsolètes
         return fetch(request)
           .then((networkResponse) => {
-            // Mettre en cache les réponses API réussies (sauf auth)
-            if (networkResponse.status === 200 && !url.pathname.includes('/auth/')) {
-              cache.put(request, networkResponse.clone())
+            // Mettre en cache les réponses API réussies (sauf auth et temps réel)
+            // Mais avec une durée de vie courte
+            if (networkResponse.status === 200 && 
+                !url.pathname.includes('/auth/') && 
+                !url.pathname.includes('/realtime/')) {
+              // Ne mettre en cache que les données qui changent peu
+              const shouldCache = url.pathname.includes('/pets') || 
+                                  url.pathname.includes('/users/profile') ||
+                                  url.pathname.includes('/location')
+              
+              if (shouldCache) {
+                cache.put(request, networkResponse.clone())
+              }
             }
             return networkResponse
           })
           .catch(() => {
-            // En cas d'erreur réseau, essayer le cache
-            return cache.match(request).then((cachedResponse) => {
-              if (cachedResponse) {
-                // Retourner le cache avec header indiquant que c'est du cache
-                const response = cachedResponse.clone()
-                response.headers.set('X-Served-From-Cache', 'true')
-                return response
-              }
-              return new Response(JSON.stringify({ 
-                success: false, 
-                error: 'Hors ligne. Veuillez vérifier votre connexion.' 
-              }), {
-                status: 503,
-                headers: { 'Content-Type': 'application/json' }
+            // En cas d'erreur réseau, essayer le cache SEULEMENT pour certaines routes
+            const canUseCache = url.pathname.includes('/pets') || 
+                               url.pathname.includes('/users/profile')
+            
+            if (canUseCache) {
+              return cache.match(request).then((cachedResponse) => {
+                if (cachedResponse) {
+                  // Retourner le cache avec header indiquant que c'est du cache
+                  const response = cachedResponse.clone()
+                  response.headers.set('X-Served-From-Cache', 'true')
+                  return response
+                }
               })
+            }
+            
+            return new Response(JSON.stringify({ 
+              success: false, 
+              error: 'Hors ligne. Veuillez vérifier votre connexion.' 
+            }), {
+              status: 503,
+              headers: { 'Content-Type': 'application/json' }
             })
           })
       })

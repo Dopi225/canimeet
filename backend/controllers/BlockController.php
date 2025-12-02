@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../services/DataRetentionService.php';
+
 class BlockController {
     private $db;
     private $auditService;
@@ -89,8 +91,17 @@ class BlockController {
             );
 
             // Supprimer les messages après blocage (conformité RGPD)
-            $dataRetentionService = new DataRetentionService();
-            $dataRetentionService->deleteMessagesAfterBlock($userId, $blockedUserId);
+            try {
+                $dataRetentionService = new DataRetentionService();
+                $dataRetentionService->deleteMessagesAfterBlock($userId, $blockedUserId);
+            } catch (Exception $e) {
+                // Logger l'erreur mais ne pas faire échouer le blocage
+                Logger::warning("Failed to delete messages after block, but block continues", [
+                    'error' => $e->getMessage(),
+                    'user_id' => $userId,
+                    'blocked_user_id' => $blockedUserId
+                ]);
+            }
 
             // Enregistrer dans les logs d'audit
             $this->auditService->log('user_blocked', [

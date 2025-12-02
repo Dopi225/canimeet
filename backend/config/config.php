@@ -34,9 +34,9 @@ return [
         'enabled' => true,
         // Limites pour utilisateurs authentifiés (plus élevées)
         'authenticated' => [
-            'max_requests' => 1000, // 1000 requêtes par heure (réduit pour sécurité)
+            'max_requests' => 2000, // 2000 requêtes par heure (augmenté pour fluidité)
             'window' => 3600, // 1 heure
-            'burst' => 50 // Permet jusqu'à 50 requêtes en rafale (sur 1 minute)
+            'burst' => 100 // Permet jusqu'à 100 requêtes en rafale (sur 1 minute)
         ],
         // Limites pour utilisateurs non authentifiés (plus strictes)
         'unauthenticated' => [
@@ -49,20 +49,21 @@ return [
             '/auth/login' => ['max_requests' => 5, 'window' => 900, 'burst' => 3], // 5 tentatives / 15 min
             '/auth/register' => ['max_requests' => 3, 'window' => 3600, 'burst' => 2], // 3 inscriptions / heure
             '/auth/refresh' => ['max_requests' => 60, 'window' => 3600, 'burst' => 10], // 60 refresh/heure (augmenté pour éviter les problèmes de rate limiting)
-            '/conversations' => ['max_requests' => 600, 'window' => 3600, 'burst' => 30], // 600 requêtes/heure (polling toutes les 6s)
-            '/messages' => ['max_requests' => 1200, 'window' => 3600, 'burst' => 50], // 1200 requêtes/heure (polling toutes les 3s)
-            '/notifications' => ['max_requests' => 600, 'window' => 3600, 'burst' => 30], // 600 requêtes/heure (polling toutes les 6s)
-            '/notifications/unread-count' => ['max_requests' => 1200, 'window' => 3600, 'burst' => 50], // 1200 requêtes/heure (polling toutes les 3s)
-            '/likes' => ['max_requests' => 500, 'window' => 3600, 'burst' => 50], // 500 likes/heure (pour swiper intensivement)
-            '/matches/potential' => ['max_requests' => 300, 'window' => 3600, 'burst' => 20], // 300 requêtes/heure (recharger les profils)
-            '/matches' => ['max_requests' => 200, 'window' => 3600, 'burst' => 20], // 200 requêtes/heure (consulter les matches)
-            '/pets' => ['max_requests' => 100, 'window' => 3600, 'burst' => 15], // 100 requêtes/heure (consulter les animaux)
-            '/location' => ['max_requests' => 50, 'window' => 3600, 'burst' => 10], // 50 requêtes/heure (localisation)
-            '/activities' => ['max_requests' => 20, 'window' => 3600, 'burst' => 5], // 20 activités / heure
+            '/conversations' => ['max_requests' => 1200, 'window' => 3600, 'burst' => 60], // 1200 requêtes/heure (augmenté pour fluidité)
+            '/messages' => ['max_requests' => 1800, 'window' => 3600, 'burst' => 100], // 1800 requêtes/heure (augmenté pour fluidité)
+            '/notifications' => ['max_requests' => 1200, 'window' => 3600, 'burst' => 60], // 1200 requêtes/heure (augmenté pour fluidité)
+            '/notifications/unread-count' => ['max_requests' => 1800, 'window' => 3600, 'burst' => 100], // 1800 requêtes/heure (augmenté pour fluidité)
+            '/likes' => ['max_requests' => 1000, 'window' => 3600, 'burst' => 100], // 1000 likes/heure (augmenté pour swiper intensivement)
+            '/matches/potential' => ['max_requests' => 600, 'window' => 3600, 'burst' => 50], // 600 requêtes/heure (augmenté pour fluidité)
+            '/matches' => ['max_requests' => 400, 'window' => 3600, 'burst' => 40], // 400 requêtes/heure (augmenté pour fluidité)
+            '/pets' => ['max_requests' => 200, 'window' => 3600, 'burst' => 30], // 200 requêtes/heure (augmenté pour fluidité)
+            '/location' => ['max_requests' => 100, 'window' => 3600, 'burst' => 20], // 100 requêtes/heure (augmenté pour fluidité)
+            '/activities' => ['max_requests' => 200, 'window' => 3600, 'burst' => 30], // 200 activités/heure (augmenté pour fluidité)
         ],
-        // Routes exclues du rate limiting (fichiers statiques, etc.)
+        // Routes exclues du rate limiting (fichiers statiques, temps réel, etc.)
         'excluded_paths' => [
             '/uploads/',
+            '/realtime/events', // SSE ne doit pas être limité
         ]
     ],
     'cache' => [

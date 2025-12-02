@@ -5,9 +5,16 @@ import { getImageUrl } from '@/lib/imageUtils'
 import './Likes.scss'
 
 export default function Likes() {
+  // Désactiver le polling si SSE est connecté
+  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
+  
   const { data, isLoading } = useQuery({
     queryKey: ['sent-likes'],
     queryFn: () => likeApi.getSentLikes(),
+    refetchInterval: !isRealtimeConnected ? 15000 : false, // Polling seulement si SSE non connecté
+    refetchOnWindowFocus: !isRealtimeConnected, // Rafraîchir au focus seulement si pas SSE
+    staleTime: 10000, // Considérer comme frais pendant 10s
+    cacheTime: 120000, // Garder en cache 2 minutes
   })
 
   if (isLoading) {

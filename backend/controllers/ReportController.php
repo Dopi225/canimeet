@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../services/DataRetentionService.php';
+
 class ReportController {
     private $db;
     private $auditService;
@@ -156,6 +158,19 @@ class ReportController {
                         OR (user1_id = ? AND user2_id = ?)",
                     [$userId, $reportedUserId, $reportedUserId, $userId]
                 );
+                
+                // Supprimer les messages après signalement (conformité RGPD)
+                try {
+                    $dataRetentionService = new DataRetentionService();
+                    $dataRetentionService->deleteMessagesAfterBlock($userId, $reportedUserId);
+                } catch (Exception $e) {
+                    // Logger l'erreur mais ne pas faire échouer le signalement
+                    Logger::warning("Failed to delete messages after report, but report continues", [
+                        'error' => $e->getMessage(),
+                        'user_id' => $userId,
+                        'reported_user_id' => $reportedUserId
+                    ]);
+                }
                 
                 // Supprimer les conversations
                 $this->db->query(

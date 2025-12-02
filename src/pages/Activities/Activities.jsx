@@ -48,6 +48,9 @@ export default function Activities() {
   const [radiusKm, setRadiusKm] = useState(50)
   const [cityFilter, setCityFilter] = useState(null)
 
+  // Désactiver le polling si SSE est connecté
+  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
+  
   const { data, isLoading } = useQuery({
     queryKey: ['activities', filter, cityFilter],
     queryFn: () => activityApi.getAll({ 
@@ -55,6 +58,10 @@ export default function Activities() {
       upcoming: 'true',
       city: cityFilter || undefined
     }),
+    refetchInterval: !isRealtimeConnected ? 10000 : false, // Polling seulement si SSE non connecté
+    refetchOnWindowFocus: !isRealtimeConnected, // Rafraîchir au focus seulement si pas SSE
+    staleTime: 5000, // Considérer comme frais pendant 5s
+    cacheTime: 60000, // Garder en cache 60s
   })
 
   const { data: locationData } = useQuery({
@@ -70,12 +77,50 @@ export default function Activities() {
 
   const joinMutation = useMutation({
     mutationFn: ({ id, petId }) => activityApi.join(id, { pet_id: petId }),
+    onMutate: async ({ id: activityId }) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['activities'] })
+      await queryClient.cancelQueries({ queryKey: ['activity', activityId] })
+      
+      // Snapshot des valeurs précédentes
+      const previousActivities = queryClient.getQueryData(['activities'])
+      const previousActivity = queryClient.getQueryData(['activity', activityId])
+      
+      // Mise à jour optimiste : incrémenter le nombre de participants
+      queryClient.setQueryData(['activities'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: oldData.data.map(a => {
+            if (a.id === activityId) {
+              return {
+                ...a,
+                participants_count: (a.participants_count || 0) + 1
+              }
+            }
+            return a
+          })
+        }
+      })
+      
+      queryClient.setQueryData(['activity', activityId], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: {
+            ...oldData.data,
+            participants_count: (oldData.data.participants_count || 0) + 1
+          }
+        }
+      })
+      
+      return { previousActivities, previousActivity }
+    },
     onSuccess: (response) => {
       toast.success('Participation enregistrée avec succès !')
       
-      // Invalider et refetch immédiatement
+      // Invalider pour synchronisation complète
       queryClient.invalidateQueries({ queryKey: ['activities'] })
-      queryClient.refetchQueries({ queryKey: ['activities'] })
       
       // Si une conversation a été créée, invalider et refetch les conversations
       if (response.data?.conversation_id) {
@@ -94,7 +139,15 @@ export default function Activities() {
       
       setSelectedPetId(null) // Réinitialiser la sélection
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // Restaurer les valeurs précédentes en cas d'erreur
+      if (context?.previousActivities) {
+        queryClient.setQueryData(['activities'], context.previousActivities)
+      }
+      if (context?.previousActivity) {
+        queryClient.setQueryData(['activity', variables.id], context.previousActivity)
+      }
+      
       const errorMessage = error.response?.data?.error || 'Erreur lors de la participation'
       toast.error(errorMessage)
       // Si l'erreur indique qu'on participe déjà, réinitialiser la sélection

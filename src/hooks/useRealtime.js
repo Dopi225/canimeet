@@ -135,6 +135,41 @@ export function useRealtime() {
           handleProfileUpdated(data)
         })
 
+        eventSource.addEventListener('activity_created', (event) => {
+          const data = JSON.parse(event.data)
+          handleActivityCreated(data)
+        })
+
+        eventSource.addEventListener('activity_updated', (event) => {
+          const data = JSON.parse(event.data)
+          handleActivityUpdated(data)
+        })
+
+        eventSource.addEventListener('activity_deleted', (event) => {
+          const data = JSON.parse(event.data)
+          handleActivityDeleted(data)
+        })
+
+        eventSource.addEventListener('activity_joined', (event) => {
+          const data = JSON.parse(event.data)
+          handleActivityJoined(data)
+        })
+
+        eventSource.addEventListener('activity_left', (event) => {
+          const data = JSON.parse(event.data)
+          handleActivityLeft(data)
+        })
+
+        eventSource.addEventListener('pet_created', (event) => {
+          const data = JSON.parse(event.data)
+          handlePetCreated(data)
+        })
+
+        eventSource.addEventListener('pet_deleted', (event) => {
+          const data = JSON.parse(event.data)
+          handlePetDeleted(data)
+        })
+
         eventSource.onerror = (error) => {
           console.error('[Realtime] Erreur de connexion:', error)
           isConnectedRef.current = false
@@ -190,6 +225,33 @@ export function useRealtime() {
             break
           case 'report_created':
             handleReportCreated(data)
+            break
+          case 'activity_created':
+            handleActivityCreated(data)
+            break
+          case 'activity_updated':
+            handleActivityUpdated(data)
+            break
+          case 'activity_deleted':
+            handleActivityDeleted(data)
+            break
+          case 'activity_joined':
+            handleActivityJoined(data)
+            break
+          case 'activity_left':
+            handleActivityLeft(data)
+            break
+          case 'pet_created':
+            handlePetCreated(data)
+            break
+          case 'pet_deleted':
+            handlePetDeleted(data)
+            break
+          case 'pet_updated':
+            handlePetUpdated(data)
+            break
+          case 'profile_updated':
+            handleProfileUpdated(data)
             break
         }
       }
@@ -270,6 +332,39 @@ export function useRealtime() {
     }
 
     const handleNotificationUpdated = (data) => {
+      // Mise à jour optimiste : si toutes les notifications sont marquées comme lues
+      if (data.all_read) {
+        queryClient.setQueryData(['notifications'], (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.map(n => ({ ...n, is_read: true }))
+          }
+        })
+        queryClient.setQueryData(['notifications-unread-count'], () => ({
+          data: { unread_count: 0 }
+        }))
+      } else if (data.notification_id) {
+        // Mise à jour optimiste pour une notification spécifique
+        queryClient.setQueryData(['notifications'], (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.map(n => 
+              n.id === data.notification_id ? { ...n, is_read: true } : n
+            )
+          }
+        })
+        // Mettre à jour le compteur
+        queryClient.setQueryData(['notifications-unread-count'], (oldData) => {
+          const currentCount = oldData?.data?.unread_count || 0
+          return {
+            data: { unread_count: Math.max(0, currentCount - 1) }
+          }
+        })
+      }
+      
+      // Invalider pour synchronisation complète
       queryClient.invalidateQueries({ queryKey: ['notifications'] })
       queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
     }
@@ -296,6 +391,25 @@ export function useRealtime() {
 
     const handlePetUpdated = (data) => {
       if (data.pet_id) {
+        // Mise à jour optimiste du pet dans le cache
+        if (data.pet) {
+          queryClient.setQueryData(['pet', data.pet_id], (oldData) => {
+            if (!oldData?.data) return oldData
+            return {
+              ...oldData,
+              data: { ...oldData.data, ...data.pet }
+            }
+          })
+          queryClient.setQueryData(['pets'], (oldData) => {
+            if (!oldData?.data) return oldData
+            return {
+              ...oldData,
+              data: oldData.data.map(p => 
+                p.id === data.pet_id ? { ...p, ...data.pet } : p
+              )
+            }
+          })
+        }
         queryClient.invalidateQueries({ queryKey: ['pet', data.pet_id] })
         queryClient.invalidateQueries({ queryKey: ['pets'] })
         queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
@@ -303,8 +417,160 @@ export function useRealtime() {
     }
 
     const handleProfileUpdated = (data) => {
+      // Mise à jour optimiste du profil
+      if (data.user) {
+        queryClient.setQueryData(['profile'], (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: { ...oldData.data, ...data.user }
+          }
+        })
+      }
       queryClient.invalidateQueries({ queryKey: ['user-profile'] })
       queryClient.invalidateQueries({ queryKey: ['user-settings'] })
+      queryClient.invalidateQueries({ queryKey: ['profile'] })
+    }
+
+    const handleActivityCreated = (data) => {
+      // Ajouter la nouvelle activité au cache
+      queryClient.setQueryData(['activities'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: [data.activity, ...oldData.data]
+        }
+      })
+      queryClient.invalidateQueries({ queryKey: ['activities'] })
+    }
+
+    const handleActivityUpdated = (data) => {
+      // Mettre à jour l'activité dans le cache
+      queryClient.setQueryData(['activities'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: oldData.data.map(a => 
+            a.id === data.activity_id ? { ...a, ...data.activity } : a
+          )
+        }
+      })
+      queryClient.setQueryData(['activity', data.activity_id], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: { ...oldData.data, ...data.activity }
+        }
+      })
+      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id] })
+    }
+
+    const handleActivityDeleted = (data) => {
+      // Retirer l'activité du cache
+      queryClient.setQueryData(['activities'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: oldData.data.filter(a => a.id !== data.activity_id)
+        }
+      })
+      queryClient.removeQueries({ queryKey: ['activity', data.activity_id] })
+      queryClient.invalidateQueries({ queryKey: ['activities'] })
+    }
+
+    const handleActivityJoined = (data) => {
+      // Mettre à jour le cache pour refléter le nouveau participant
+      queryClient.setQueryData(['activities'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: oldData.data.map(a => {
+            if (a.id === data.activity_id) {
+              return {
+                ...a,
+                participants_count: (a.participants_count || 0) + 1
+              }
+            }
+            return a
+          })
+        }
+      })
+      queryClient.setQueryData(['activity', data.activity_id], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: {
+            ...oldData.data,
+            participants_count: (oldData.data.participants_count || 0) + 1
+          }
+        }
+      })
+      // Si une conversation a été créée, invalider les conversations
+      if (data.conversation_id) {
+        queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      }
+      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id] })
+    }
+
+    const handleActivityLeft = (data) => {
+      // Mettre à jour le cache pour refléter le participant qui part
+      queryClient.setQueryData(['activities'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: oldData.data.map(a => {
+            if (a.id === data.activity_id) {
+              return {
+                ...a,
+                participants_count: Math.max(0, (a.participants_count || 0) - 1)
+              }
+            }
+            return a
+          })
+        }
+      })
+      queryClient.setQueryData(['activity', data.activity_id], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: {
+            ...oldData.data,
+            participants_count: Math.max(0, (oldData.data.participants_count || 0) - 1)
+          }
+        }
+      })
+      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id] })
+      queryClient.invalidateQueries({ queryKey: ['conversations'] })
+    }
+
+    const handlePetCreated = (data) => {
+      // Ajouter le nouveau pet au cache
+      queryClient.setQueryData(['pets'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: [data.pet, ...oldData.data]
+        }
+      })
+      queryClient.invalidateQueries({ queryKey: ['pets'] })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+    }
+
+    const handlePetDeleted = (data) => {
+      // Retirer le pet du cache
+      queryClient.setQueryData(['pets'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: oldData.data.filter(p => p.id !== data.pet_id)
+        }
+      })
+      queryClient.removeQueries({ queryKey: ['pet', data.pet_id] })
+      queryClient.invalidateQueries({ queryKey: ['pets'] })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
     }
 
     // Connecter au démarrage

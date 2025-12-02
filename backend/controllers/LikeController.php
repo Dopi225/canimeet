@@ -197,6 +197,7 @@ class LikeController {
                         $conversationId
                     ]
                 );
+                $notificationId1 = $this->db->lastInsertId();
                 
                 // Notification pour l'autre utilisateur
                 $this->db->query(
@@ -250,13 +251,20 @@ class LikeController {
         // Récupérer le prochain profil disponible (après avoir invalidé le cache)
         // IMPORTANT: On force le refresh pour éviter d'utiliser un cache obsolète
         // Cela garantit que les animaux swipés ne réapparaîtront pas
-        $nextProfiles = $this->matchingService->findPotentialMatches($fromPet['id'], 1, 0, null, true);
+        $nextProfilesResult = $this->matchingService->findPotentialMatches($fromPet['id'], 1, 0, null, null, true);
+        // Gérer la structure avec métadonnées : { pets: [...], metadata: {...} }
+        $nextProfiles = is_array($nextProfilesResult) && isset($nextProfilesResult['pets']) 
+            ? $nextProfilesResult['pets'] 
+            : (is_array($nextProfilesResult) ? $nextProfilesResult : []);
         $nextProfile = !empty($nextProfiles) ? $nextProfiles[0] : null;
         
         // Double vérification : s'assurer que le prochain profil n'est pas celui qu'on vient de swiper
         if ($nextProfile && $nextProfile['id'] == $toPetId) {
             // Si c'est le cas, récupérer le suivant
-            $nextProfiles = $this->matchingService->findPotentialMatches($fromPet['id'], 2, 0, null, true);
+            $nextProfilesResult = $this->matchingService->findPotentialMatches($fromPet['id'], 2, 0, null, null, true);
+            $nextProfiles = is_array($nextProfilesResult) && isset($nextProfilesResult['pets']) 
+                ? $nextProfilesResult['pets'] 
+                : (is_array($nextProfilesResult) ? $nextProfilesResult : []);
             $nextProfile = null;
             foreach ($nextProfiles as $profile) {
                 if ($profile['id'] != $toPetId) {

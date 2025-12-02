@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { activityApi, petApi, userApi } from '@/services/api'
+import { activityApi, petApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
 import { defaultMapOptions, tileLayerOptions, osmTileUrl, createCaniMeetIcon } from '@/lib/leafletConfig'
@@ -16,9 +16,16 @@ export default function ActivityDetail() {
   const queryClient = useQueryClient()
   const [selectedPetId, setSelectedPetId] = useState(null)
 
+  // Désactiver le polling si SSE est connecté
+  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
+  
   const { data: activityData, isLoading } = useQuery({
     queryKey: ['activity', id],
     queryFn: () => activityApi.getOne(id),
+    refetchInterval: !isRealtimeConnected ? 10000 : false, // Polling seulement si SSE non connecté
+    refetchOnWindowFocus: !isRealtimeConnected, // Rafraîchir au focus seulement si pas SSE
+    staleTime: 5000, // Considérer comme frais pendant 5s
+    cacheTime: 60000, // Garder en cache 60s
   })
 
   const { data: petsData } = useQuery({
@@ -38,14 +45,51 @@ export default function ActivityDetail() {
 
   const joinMutation = useMutation({
     mutationFn: ({ id, petId }) => activityApi.join(id, { pet_id: petId }),
+    onMutate: async ({ id: activityId }) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['activity', activityId] })
+      await queryClient.cancelQueries({ queryKey: ['activities'] })
+      
+      // Snapshot des valeurs précédentes
+      const previousActivity = queryClient.getQueryData(['activity', activityId])
+      const previousActivities = queryClient.getQueryData(['activities'])
+      
+      // Mise à jour optimiste : incrémenter le nombre de participants
+      queryClient.setQueryData(['activity', activityId], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: {
+            ...oldData.data,
+            participants_count: (oldData.data.participants_count || 0) + 1
+          }
+        }
+      })
+      
+      queryClient.setQueryData(['activities'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: oldData.data.map(a => {
+            if (a.id === activityId) {
+              return {
+                ...a,
+                participants_count: (a.participants_count || 0) + 1
+              }
+            }
+            return a
+          })
+        }
+      })
+      
+      return { previousActivity, previousActivities }
+    },
     onSuccess: (response) => {
       toast.success('Participation enregistrée avec succès !')
       
-      // Invalider et refetch immédiatement
+      // Invalider pour synchronisation complète
       queryClient.invalidateQueries({ queryKey: ['activity', id] })
       queryClient.invalidateQueries({ queryKey: ['activities'] })
-      queryClient.refetchQueries({ queryKey: ['activity', id] })
-      queryClient.refetchQueries({ queryKey: ['activities'] })
       
       // Si une conversation a été créée, invalider les conversations
       if (response.data?.conversation_id) {
@@ -64,7 +108,15 @@ export default function ActivityDetail() {
       
       setSelectedPetId(null)
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // Restaurer les valeurs précédentes en cas d'erreur
+      if (context?.previousActivity) {
+        queryClient.setQueryData(['activity', id], context.previousActivity)
+      }
+      if (context?.previousActivities) {
+        queryClient.setQueryData(['activities'], context.previousActivities)
+      }
+      
       const errorMessage = error.response?.data?.error || 'Erreur lors de la participation'
       toast.error(errorMessage)
     },
@@ -72,14 +124,71 @@ export default function ActivityDetail() {
 
   const leaveMutation = useMutation({
     mutationFn: ({ id, petId }) => activityApi.leave(id, { pet_id: petId }),
+    onMutate: async ({ id: activityId }) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['activity', activityId] })
+      await queryClient.cancelQueries({ queryKey: ['activities'] })
+      
+      // Snapshot des valeurs précédentes
+      const previousActivity = queryClient.getQueryData(['activity', activityId])
+      const previousActivities = queryClient.getQueryData(['activities'])
+      
+      // Mise à jour optimiste : décrémenter le nombre de participants et retirer l'utilisateur de la liste
+      queryClient.setQueryData(['activity', activityId], (oldData) => {
+        if (!oldData?.data) return oldData
+        const currentUserId = user?.id
+        return {
+          ...oldData,
+          data: {
+            ...oldData.data,
+            participants_count: Math.max(0, (oldData.data.participants_count || 0) - 1),
+            participants: (oldData.data.participants || []).filter(
+              p => !(p.user_id === currentUserId && p.status === 'accepted')
+            )
+          }
+        }
+      })
+      
+      queryClient.setQueryData(['activities'], (oldData) => {
+        if (!oldData?.data) return oldData
+        const currentUserId = user?.id
+        return {
+          ...oldData,
+          data: oldData.data.map(a => {
+            if (a.id === activityId) {
+              return {
+                ...a,
+                participants_count: Math.max(0, (a.participants_count || 0) - 1),
+                participants: (a.participants || []).filter(
+                  p => !(p.user_id === currentUserId && p.status === 'accepted')
+                )
+              }
+            }
+            return a
+          })
+        }
+      })
+      
+      return { previousActivity, previousActivities }
+    },
     onSuccess: () => {
       toast.success('Participation annulée')
+      // Invalider pour synchronisation complète avec le backend
       queryClient.invalidateQueries({ queryKey: ['activity', id] })
       queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      // Refetch immédiat pour mettre à jour l'interface
       queryClient.refetchQueries({ queryKey: ['activity', id] })
-      queryClient.refetchQueries({ queryKey: ['activities'] })
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // Restaurer les valeurs précédentes en cas d'erreur
+      if (context?.previousActivity) {
+        queryClient.setQueryData(['activity', id], context.previousActivity)
+      }
+      if (context?.previousActivities) {
+        queryClient.setQueryData(['activities'], context.previousActivities)
+      }
+      
       const errorMessage = error.response?.data?.error || 'Erreur lors de l\'annulation'
       toast.error(errorMessage)
     },
@@ -87,13 +196,42 @@ export default function ActivityDetail() {
 
   const deleteMutation = useMutation({
     mutationFn: (id) => activityApi.delete(id),
+    onMutate: async (activityId) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['activity', activityId] })
+      await queryClient.cancelQueries({ queryKey: ['activities'] })
+      
+      // Snapshot des valeurs précédentes
+      const previousActivity = queryClient.getQueryData(['activity', activityId])
+      const previousActivities = queryClient.getQueryData(['activities'])
+      
+      // Mise à jour optimiste : retirer l'activité du cache
+      queryClient.setQueryData(['activities'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: oldData.data.filter(a => a.id !== activityId)
+        }
+      })
+      
+      queryClient.removeQueries({ queryKey: ['activity', activityId] })
+      
+      return { previousActivity, previousActivities }
+    },
     onSuccess: () => {
       toast.success('Activité supprimée')
       queryClient.invalidateQueries({ queryKey: ['activities'] })
-      queryClient.refetchQueries({ queryKey: ['activities'] })
       navigate('/activities')
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // Restaurer les valeurs précédentes en cas d'erreur
+      if (context?.previousActivity) {
+        queryClient.setQueryData(['activity', id], context.previousActivity)
+      }
+      if (context?.previousActivities) {
+        queryClient.setQueryData(['activities'], context.previousActivities)
+      }
+      
       const errorMessage = error.response?.data?.error || 'Erreur lors de la suppression'
       toast.error(errorMessage)
     },

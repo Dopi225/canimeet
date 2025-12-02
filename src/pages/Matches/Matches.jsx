@@ -5,12 +5,16 @@ import { getImageUrl } from '@/lib/imageUtils'
 import './Matches.scss'
 
 export default function Matches() {
+  // Désactiver le polling si SSE est connecté
+  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
+  
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['matches'],
     queryFn: () => matchApi.getMatches(),
-    staleTime: 30000, // Considérer comme frais pendant 30s
-    cacheTime: 300000, // Garder en cache 5 minutes
-    refetchOnWindowFocus: true, // Rafraîchir au focus pour voir les nouveaux matchs
+    refetchInterval: !isRealtimeConnected ? 10000 : false, // Polling seulement si SSE non connecté
+    refetchOnWindowFocus: !isRealtimeConnected, // Rafraîchir au focus seulement si pas SSE
+    staleTime: 5000, // Considérer comme frais pendant 5s
+    cacheTime: 60000, // Garder en cache 1 minute
   })
 
   if (isLoading) {

@@ -34,11 +34,32 @@ export default function Profile() {
     mutationFn: async (data) => {
       return await userApi.updateProfile(data)
     },
+    onMutate: async (data) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['profile'] })
+      
+      // Snapshot de la valeur précédente
+      const previousProfile = queryClient.getQueryData(['profile'])
+      
+      // Mise à jour optimiste
+      queryClient.setQueryData(['profile'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: { ...oldData.data, ...data }
+        }
+      })
+      
+      // Mettre à jour aussi le store immédiatement
+      updateUser({ ...user, ...data })
+      
+      return { previousProfile }
+    },
     onSuccess: (response) => {
       if (response.success && response.data) {
         // Mettre à jour le store avec les nouvelles données
         updateUser(response.data)
-        // Invalider la query pour forcer le rechargement
+        // Invalider la query pour synchronisation complète
         queryClient.invalidateQueries({ queryKey: ['profile'] })
         toast.success('Profil mis à jour')
         setIsEditing(false)
@@ -46,7 +67,15 @@ export default function Profile() {
         toast.error('Réponse inattendue du serveur')
       }
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // Restaurer la valeur précédente en cas d'erreur
+      if (context?.previousProfile) {
+        queryClient.setQueryData(['profile'], context.previousProfile)
+      }
+      // Restaurer le store
+      if (user) {
+        updateUser(user)
+      }
       toast.error(error.response?.data?.error || error.message || 'Erreur lors de la mise à jour')
     },
   })
@@ -63,6 +92,30 @@ export default function Profile() {
       setIsUploadingPicture(false)
       return response
     },
+    onMutate: async (file) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['profile'] })
+      
+      // Snapshot de la valeur précédente
+      const previousProfile = queryClient.getQueryData(['profile'])
+      
+      // Créer une URL temporaire pour l'aperçu immédiat
+      const tempUrl = URL.createObjectURL(file)
+      
+      // Mise à jour optimiste avec l'URL temporaire
+      queryClient.setQueryData(['profile'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: { ...oldData.data, profile_picture_url: tempUrl }
+        }
+      })
+      
+      // Mettre à jour aussi le store immédiatement
+      updateUser({ ...user, profile_picture_url: tempUrl })
+      
+      return { previousProfile, tempUrl }
+    },
     onSuccess: (response) => {
       if (response.success && response.data) {
         updateUser(response.data)
@@ -72,8 +125,20 @@ export default function Profile() {
         toast.error('Réponse inattendue du serveur pour la photo de profil')
       }
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
       setIsUploadingPicture(false)
+      // Restaurer la valeur précédente en cas d'erreur
+      if (context?.previousProfile) {
+        queryClient.setQueryData(['profile'], context.previousProfile)
+      }
+      // Nettoyer l'URL temporaire
+      if (context?.tempUrl) {
+        URL.revokeObjectURL(context.tempUrl)
+      }
+      // Restaurer le store
+      if (user) {
+        updateUser(user)
+      }
       toast.error(error.response?.data?.error || error.message || 'Erreur lors du téléversement')
     },
   })

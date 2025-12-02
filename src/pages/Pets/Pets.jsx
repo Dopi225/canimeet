@@ -10,6 +10,9 @@ export default function Pets() {
   const { user } = useAuthStore()
   const queryClient = useQueryClient()
 
+  // Désactiver le polling si SSE est connecté
+  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
+  
   const { data, isLoading, error } = useQuery({
     queryKey: ['pets', { user_id: user?.id }],
     queryFn: async () => {
@@ -20,6 +23,10 @@ export default function Pets() {
       return response
     },
     enabled: !!user && !!user?.id,
+    refetchInterval: !isRealtimeConnected ? 15000 : false, // Polling seulement si SSE non connecté
+    refetchOnWindowFocus: !isRealtimeConnected, // Rafraîchir au focus seulement si pas SSE
+    staleTime: 10000, // Considérer comme frais pendant 10s
+    cacheTime: 120000, // Garder en cache 2 minutes
   })
 
   const setActiveMutation = useMutation({
