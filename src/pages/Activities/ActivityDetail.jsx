@@ -340,7 +340,18 @@ export default function ActivityDetail() {
             <div className="activity-participation-section">
               {isParticipating ? (
                 <div className="already-participating">
-                  <p>✅ Vous participez déjà à cette activité</p>
+                  <div className="participation-status">
+                    <div className="status-icon">✅</div>
+                    <div className="status-content">
+                      <h3>Vous participez à cette activité</h3>
+                      <p>Vous êtes inscrit avec {(() => {
+                        const myParticipant = participants.find(
+                          p => p.user_id === user?.id && p.status === 'accepted'
+                        )
+                        return myParticipant?.pet_name || 'votre animal'
+                      })()}</p>
+                    </div>
+                  </div>
                   <div className="participation-actions">
                     {activity?.conversation_id && (
                       <Link
@@ -352,7 +363,7 @@ export default function ActivityDetail() {
                     )}
                     <button
                       onClick={handleLeave}
-                      className="btn btn-ghost"
+                      className="btn btn-outline btn-danger"
                       disabled={isLeaving}
                     >
                       {isLeaving ? 'Annulation...' : 'Annuler ma participation'}
@@ -361,35 +372,55 @@ export default function ActivityDetail() {
                 </div>
               ) : (
                 <div className="join-section">
-                  <h3>Participer à cette activité</h3>
+                  <div className="join-header">
+                    <h3>Participer à cette activité</h3>
+                    <p className="join-subtitle">
+                      {acceptedParticipants.length >= activity.max_participants
+                        ? 'Cette activité est complète'
+                        : `Il reste ${activity.max_participants - acceptedParticipants.length} place${activity.max_participants - acceptedParticipants.length > 1 ? 's' : ''}`}
+                    </p>
+                  </div>
                   {myPets.length > 0 ? (
-                    <>
-                      <select
-                        value={selectedPetId || ''}
-                        onChange={(e) => setSelectedPetId(Number(e.target.value))}
-                        className="pet-select"
-                      >
-                        <option value="">Sélectionner un animal</option>
-                        {myPets.map((pet) => (
-                          <option key={pet.id} value={pet.id}>
-                            {pet.name}
-                          </option>
-                        ))}
-                      </select>
+                    <div className="join-form">
+                      <div className="form-group">
+                        <label htmlFor="pet-select">Sélectionner un animal</label>
+                        <select
+                          id="pet-select"
+                          value={selectedPetId || ''}
+                          onChange={(e) => setSelectedPetId(Number(e.target.value))}
+                          className="pet-select"
+                          disabled={acceptedParticipants.length >= activity.max_participants}
+                        >
+                          <option value="">Choisir un animal...</option>
+                          {myPets.map((pet) => (
+                            <option key={pet.id} value={pet.id}>
+                              {pet.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                       <button
                         onClick={handleJoin}
-                        className="btn btn-primary"
+                        className="btn btn-primary btn-large"
                         disabled={isJoining || !selectedPetId || acceptedParticipants.length >= activity.max_participants}
                       >
-                        {isJoining
-                          ? 'Participation...'
-                          : acceptedParticipants.length >= activity.max_participants
-                          ? 'Activité complète'
-                          : 'Je participe'}
+                        {isJoining ? (
+                          <>
+                            <span className="spinner"></span>
+                            Participation en cours...
+                          </>
+                        ) : acceptedParticipants.length >= activity.max_participants ? (
+                          'Activité complète'
+                        ) : (
+                          <>
+                            ✓ Je participe
+                          </>
+                        )}
                       </button>
-                    </>
+                    </div>
                   ) : (
                     <div className="no-pets-message">
+                      <div className="no-pets-icon">🐾</div>
                       <p>Vous devez avoir au moins un animal pour participer à une activité.</p>
                       <Link to="/pets/new" className="btn btn-primary">
                         Créer un animal

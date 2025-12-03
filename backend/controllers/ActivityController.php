@@ -519,6 +519,26 @@ class ActivityController {
             Response::error('pet_id is required', 400);
         }
 
+        // Vérifier que l'animal appartient à l'utilisateur
+        $pet = $this->db->fetchOne("SELECT user_id FROM pets WHERE id = ?", [$data['pet_id']]);
+        if (!$pet || $pet['user_id'] != $userId) {
+            Response::error('Pet not found or not owned by user', 403);
+        }
+
+        // Vérifier que l'activité existe
+        $activity = $this->db->fetchOne(
+            "SELECT user_id, activity_date FROM activities WHERE id = ? AND is_active = 1",
+            [$activityId]
+        );
+        if (!$activity) {
+            Response::error('Activity not found', 404);
+        }
+
+        // Ne pas permettre au créateur de quitter
+        if ($activity['user_id'] == $userId) {
+            Response::error('Creator cannot leave activity', 400);
+        }
+
         // Vérifier que l'utilisateur participe
         $participant = $this->db->fetchOne(
             "SELECT * FROM activity_participants 
@@ -530,26 +550,27 @@ class ActivityController {
             Response::error('Not participating', 404);
         }
 
-        // Ne pas permettre au créateur de quitter
-        $activity = $this->db->fetchOne("SELECT user_id FROM activities WHERE id = ?", [$activityId]);
-        if ($activity['user_id'] == $userId) {
-            Response::error('Creator cannot leave activity', 400);
+        // Vérifier que le statut est 'accepted' (on ne peut annuler que si on participe)
+        if ($participant['status'] !== 'accepted') {
+            Response::error('Participation already cancelled', 400);
         }
 
+        // Mettre à jour le statut à 'cancelled'
         $this->db->query(
             "UPDATE activity_participants SET status = 'cancelled' 
              WHERE activity_id = ? AND user_id = ? AND pet_id = ?",
             [$activityId, $userId, $data['pet_id']]
         );
-
-        // Supprimer automatiquement la conversation d'activité associée
-        // Récupérer l'ID du créateur de l'activité
+        
+        // Récupérer le créateur de l'activité
         $activityCreator = $this->db->fetchOne(
             "SELECT user_id FROM activities WHERE id = ?",
             [$activityId]
         );
-
-        if ($activityCreator) {
+        
+        // Supprimer automatiquement la conversation d'activité associée
+        $conversationId = null;
+        if ($activityCreator && $activityCreator['user_id'] != $userId) {
             // Supprimer la conversation d'activité (si elle existe)
             // On supprime la conversation où l'utilisateur qui quitte est participant
             $conversation = $this->db->fetchOne(
@@ -559,6 +580,8 @@ class ActivityController {
             );
 
             if ($conversation) {
+                $conversationId = $conversation['id'];
+                
                 // Supprimer d'abord tous les messages de la conversation
                 $this->db->query(
                     "DELETE FROM activity_messages WHERE activity_conversation_id = ?",
@@ -578,7 +601,7 @@ class ActivityController {
                 ]);
             }
         }
-        
+
         // Récupérer les informations du participant qui quitte pour l'événement
         $participantInfo = $this->db->fetchOne(
             "SELECT ap.*, 
@@ -603,21 +626,19 @@ class ActivityController {
         
         // Émettre un événement en temps réel pour tous les participants
         $realtimeService = RealtimeService::getInstance();
-        $eventData = [
+        $realtimeService->emitToUsers(array_unique($participantIds), 'activity_left', [
             'activity_id' => $activityId,
             'user_id' => $userId,
             'pet_id' => $data['pet_id'],
+            'conversation_id' => $conversationId,
             'participant' => $participantInfo
-        ];
-        
-        // Ajouter l'ID de la conversation supprimée si elle existe
-        if (isset($conversation) && $conversation) {
-            $eventData['conversation_id'] = $conversation['id'];
-        }
-        
-        $realtimeService->emitToUsers(array_unique($participantIds), 'activity_left', $eventData);
+        ]);
 
-        Response::success(null, 'Participation annulée');
+        // Retourner le conversation_id supprimé pour que le frontend puisse mettre à jour l'UI
+        Response::success([
+            'conversation_id' => $conversationId,
+            'activity_id' => $activityId
+        ], 'Participation annulée');
     }
 }
 

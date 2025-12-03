@@ -7,6 +7,7 @@ import { getImageUrl } from '@/lib/imageUtils'
 import LegalDisclaimer from '@/components/LegalDisclaimer/LegalDisclaimer'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import { usePassedPets } from '@/hooks/usePassedPets'
+import { useLikedPets } from '@/hooks/useLikedPets'
 import toast from 'react-hot-toast'
 import './Matching.scss'
 
@@ -16,6 +17,7 @@ export default function Matching() {
   const [currentIndex, setCurrentIndex] = useState(0)
   const queryClient = useQueryClient()
   const { addPassedPet, filterPassedPets } = usePassedPets()
+  const { addLikedPet, isLiked } = useLikedPets()
 
   const [cityFilter, setCityFilter] = useState(null)
   const [distanceFilter, setDistanceFilter] = useState(null)
@@ -142,7 +144,11 @@ export default function Matching() {
       })
       
       // CRITIQUE : Si c'est un like, ajouter immédiatement à "mes likes" pour affichage instantané
+      // ET à la session pour éviter de liker deux fois
       if (!isPass && currentPetId) {
+        // Ajouter à la session
+        addLikedPet(currentPetId)
+        
         const petData = queryClient.getQueryData(['potential-matches', cityFilter, distanceFilter])
         const petsList = petData?.data?.data || petData?.data || previousMatches?.data?.data || previousMatches?.data || []
         const likedPet = petsList.find(p => p.id === currentPetId)
@@ -228,7 +234,12 @@ export default function Matching() {
         }, 1000)
         
         // CRITIQUE : Refetch immédiat pour toutes les vues
+        // Toujours montrer les données actualisées, actuelles dans la base de données et réelles
+        queryClient.invalidateQueries({ queryKey: ['matches'] })
+        queryClient.invalidateQueries({ queryKey: ['sent-likes'] })
+        queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
         queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
+        queryClient.refetchQueries({ queryKey: ['sent-likes'], exact: false })
         queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
         
         // Navigation automatique vers la conversation si conversation_id disponible
@@ -249,9 +260,14 @@ export default function Matching() {
         // CRITIQUE : Si c'est un like (pas un pass), refetch immédiat des sent-likes pour synchroniser avec la base
         // (La mise à jour optimiste a déjà été faite dans onMutate)
         if (responseData.action === 'like' || variables.is_liked !== false) {
-          // Invalider et refetch une seule fois pour synchroniser avec la base de données
+          // CRITIQUE : Invalider et refetch une seule fois pour synchroniser avec la base de données
+          // Toujours montrer les données actualisées, actuelles dans la base de données et réelles
           queryClient.invalidateQueries({ queryKey: ['sent-likes'] })
+          queryClient.invalidateQueries({ queryKey: ['matches'] })
+          queryClient.invalidateQueries({ queryKey: ['conversations'] })
           queryClient.refetchQueries({ queryKey: ['sent-likes'], exact: false })
+          queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
+          queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
         }
       }
 

@@ -278,16 +278,34 @@ export function useRealtime() {
       }
     }
 
-    const handleMatchCreated = () => {
-      // Invalider et refetch immédiatement une seule fois
+    const handleMatchCreated = (data) => {
+      // CRITIQUE : Mettre à jour optimistement le cache si on a les données du match
+      if (data?.match) {
+        queryClient.setQueryData(['matches'], (oldData) => {
+          if (!oldData?.data) return oldData
+          // Vérifier si le match n'existe pas déjà
+          const exists = oldData.data.some(m => m.id === data.match.id)
+          if (exists) return oldData
+          return {
+            ...oldData,
+            data: [data.match, ...oldData.data]
+          }
+        })
+      }
+      
+      // CRITIQUE : Invalider et refetch immédiatement une seule fois
+      // Toujours montrer les données actualisées, actuelles dans la base de données et réelles
       queryClient.invalidateQueries({ queryKey: ['matches'] })
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+      queryClient.invalidateQueries({ queryKey: ['sent-likes'] })
+      queryClient.invalidateQueries({ queryKey: ['likes'] })
       
-      // Refetch immédiat une seule fois
+      // Refetch immédiat une seule fois pour synchroniser avec la base de données
       queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
       queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
       queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['sent-likes'], exact: false })
     }
 
     const handleMatchDeleted = (data) => {
@@ -542,25 +560,45 @@ export function useRealtime() {
     }
 
     const handleActivityJoined = (data) => {
-      // Fonction pour mettre à jour une activité dans le cache
+      // CRITIQUE : Gérer le cas où un participant existe déjà avec status 'cancelled' - on le réactive
       const updateActivity = (a) => {
         if (a.id === data.activity_id) {
           const participants = a.participants || []
-          // Vérifier si le participant n'existe pas déjà
-          const participantExists = participants.some(
-            p => p.user_id === data.user_id && p.pet_id === data.pet_id && p.status === 'accepted'
+          // Chercher si le participant existe déjà (peu importe le statut)
+          const existingParticipant = participants.find(
+            p => p.user_id === data.user_id && p.pet_id === data.pet_id
           )
+          
+          let updatedParticipants = [...participants]
+          
+          if (existingParticipant) {
+            // Si le participant existe déjà avec status 'accepted', ne rien faire
+            if (existingParticipant.status === 'accepted') {
+              return a
+            }
+            // Si le participant existe avec status 'cancelled', le réactiver
+            updatedParticipants = updatedParticipants.map(p => 
+              (p.user_id === data.user_id && p.pet_id === data.pet_id)
+                ? { ...data.participant, user_id: data.user_id, pet_id: data.pet_id, status: 'accepted' }
+                : p
+            )
+          } else {
+            // Ajouter un nouveau participant
+            updatedParticipants = [...updatedParticipants, {
+              ...data.participant,
+              user_id: data.user_id,
+              pet_id: data.pet_id,
+              status: 'accepted'
+            }]
+          }
+          
+          // Calculer le nombre de participants acceptés
+          const acceptedCount = updatedParticipants.filter(p => p.status === 'accepted').length
+          
           return {
             ...a,
-            participants_count: (a.participants_count || 0) + 1,
-            participants: participantExists 
-              ? participants 
-              : [...participants, {
-                  ...data.participant,
-                  user_id: data.user_id,
-                  pet_id: data.pet_id,
-                  status: 'accepted'
-                }]
+            participants_count: acceptedCount,
+            participants: updatedParticipants
           }
         }
         return a
@@ -582,52 +620,80 @@ export function useRealtime() {
       queryClient.setQueryData(['activity', data.activity_id], (oldData) => {
         if (!oldData?.data) return oldData
         const participants = oldData.data.participants || []
-        // Vérifier si le participant n'existe pas déjà
-        const participantExists = participants.some(
-          p => p.user_id === data.user_id && p.pet_id === data.pet_id && p.status === 'accepted'
+        
+        // Chercher si le participant existe déjà (peu importe le statut)
+        const existingParticipant = participants.find(
+          p => p.user_id === data.user_id && p.pet_id === data.pet_id
         )
+        
+        let updatedParticipants = [...participants]
+        
+        if (existingParticipant) {
+          // Si le participant existe déjà avec status 'accepted', ne rien faire
+          if (existingParticipant.status === 'accepted') {
+            return oldData
+          }
+          // Si le participant existe avec status 'cancelled', le réactiver
+          updatedParticipants = updatedParticipants.map(p => 
+            (p.user_id === data.user_id && p.pet_id === data.pet_id)
+              ? { ...data.participant, user_id: data.user_id, pet_id: data.pet_id, status: 'accepted' }
+              : p
+          )
+        } else {
+          // Ajouter un nouveau participant
+          updatedParticipants = [...updatedParticipants, {
+            ...data.participant,
+            user_id: data.user_id,
+            pet_id: data.pet_id,
+            status: 'accepted'
+          }]
+        }
+        
+        // Calculer le nombre de participants acceptés
+        const acceptedCount = updatedParticipants.filter(p => p.status === 'accepted').length
+        
         return {
           ...oldData,
           data: {
             ...oldData.data,
-            participants_count: (oldData.data.participants_count || 0) + 1,
-            participants: participantExists 
-              ? participants 
-              : [...participants, {
-                  ...data.participant,
-                  user_id: data.user_id,
-                  pet_id: data.pet_id,
-                  status: 'accepted'
-                }],
+            participants_count: acceptedCount,
+            participants: updatedParticipants,
             // CRITIQUE : Mettre à jour conversation_id si une conversation a été créée
             conversation_id: data.conversation_id || oldData.data.conversation_id
           }
         }
       })
-      // CRITIQUE : Si une conversation a été créée, forcer un refetch immédiat des conversations
-      if (data.conversation_id) {
-        queryClient.invalidateQueries({ queryKey: ['conversations'] })
-        queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
-      }
       // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
+      // Toujours montrer les données actualisées, actuelles dans la base de données et réelles
+      queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id] })
+      
       // Forcer le refetch pour temps réel - toutes les variantes de queryKey
+      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
       queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
       queryClient.refetchQueries({ queryKey: ['activity', data.activity_id] })
     }
 
     const handleActivityLeft = (data) => {
-      // Fonction pour mettre à jour une activité dans le cache
+      // CRITIQUE : Mettre à jour le statut du participant à 'cancelled' au lieu de simplement le retirer
+      // Cela garantit que les données sont cohérentes avec la base de données
       const updateActivity = (a) => {
         if (a.id === data.activity_id) {
-          const participants = (a.participants || []).filter(
-            p => !(p.user_id === data.user_id && p.pet_id === data.pet_id && p.status === 'accepted')
+          // Mettre à jour le statut du participant à 'cancelled'
+          const updatedParticipants = (a.participants || []).map(p => 
+            (p.user_id === data.user_id && p.pet_id === data.pet_id && p.status === 'accepted')
+              ? { ...p, status: 'cancelled' }
+              : p
           )
+          // Calculer le nombre de participants acceptés
+          const acceptedCount = updatedParticipants.filter(p => p.status === 'accepted').length
+          
           return {
             ...a,
-            participants_count: Math.max(0, (a.participants_count || 0) - 1),
-            participants
+            participants_count: Math.max(0, acceptedCount),
+            participants: updatedParticipants,
+            conversation_id: null
           }
         }
         return a
@@ -648,20 +714,34 @@ export function useRealtime() {
       // Mettre à jour l'activité spécifique
       queryClient.setQueryData(['activity', data.activity_id], (oldData) => {
         if (!oldData?.data) return oldData
-        const participants = (oldData.data.participants || []).filter(
-          p => !(p.user_id === data.user_id && p.pet_id === data.pet_id && p.status === 'accepted')
+        
+        // Mettre à jour le statut du participant à 'cancelled'
+        const updatedParticipants = (oldData.data.participants || []).map(p => 
+          (p.user_id === data.user_id && p.pet_id === data.pet_id && p.status === 'accepted')
+            ? { ...p, status: 'cancelled' }
+            : p
         )
+        
+        // Calculer le nombre de participants acceptés
+        const acceptedCount = updatedParticipants.filter(p => p.status === 'accepted').length
+        
         return {
           ...oldData,
           data: {
             ...oldData.data,
-            participants_count: Math.max(0, (oldData.data.participants_count || 0) - 1),
-            participants,
+            participants_count: Math.max(0, acceptedCount),
+            participants: updatedParticipants,
             // Retirer la conversation_id si elle existe
             conversation_id: null
           }
         }
       })
+      
+      // CRITIQUE : Invalider et refetch immédiatement pour synchroniser avec la base de données
+      queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id] })
+      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.refetchQueries({ queryKey: ['activity', data.activity_id] })
+      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
       
       // CRITIQUE : Supprimer immédiatement la conversation de la liste des conversations
       // Utiliser setQueriesData pour mettre à jour toutes les variantes de queryKey
@@ -741,10 +821,22 @@ export function useRealtime() {
       queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
     }
 
-    const handleLikeCreated = () => {
-      // Invalider et refetch immédiatement une seule fois
-      queryClient.invalidateQueries({ queryKey: ['likes'] })
-      queryClient.refetchQueries({ queryKey: ['likes'], exact: false })
+    const handleLikeCreated = (data) => {
+      // CRITIQUE : Mettre à jour immédiatement les likes reçus
+      // Si on a reçu un like, cela peut créer un match
+      if (data?.is_liked) {
+        // Invalider et refetch immédiatement pour synchroniser avec la base de données
+        queryClient.invalidateQueries({ queryKey: ['likes'] })
+        queryClient.invalidateQueries({ queryKey: ['matches'] })
+        queryClient.invalidateQueries({ queryKey: ['conversations'] })
+        queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+        
+        // Refetch immédiat pour toutes les variantes
+        queryClient.refetchQueries({ queryKey: ['likes'], exact: false })
+        queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
+        queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
+        queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
+      }
     }
 
     const handleLikeSent = (data) => {
@@ -776,12 +868,40 @@ export function useRealtime() {
         }
       )
       
-      // Invalider et refetch immédiatement une seule fois
+      // CRITIQUE : Si c'est un like (pas un pass), mettre à jour les sent-likes immédiatement
+      if (data?.is_liked !== false) {
+        queryClient.setQueryData(['sent-likes'], (oldData) => {
+          if (!oldData?.data) {
+            oldData = { data: [] }
+          }
+          
+          // Vérifier si le like n'existe pas déjà
+          const exists = oldData.data.some(like => like.pet_id === data.to_pet_id)
+          if (exists) return oldData
+          
+          // Ajouter le like temporairement (sera remplacé par les vraies données après refetch)
+          const newLike = {
+            id: data.like_id || Date.now(),
+            pet_id: data.to_pet_id,
+            created_at: new Date().toISOString()
+          }
+          return {
+            ...oldData,
+            data: [newLike, ...oldData.data]
+          }
+        })
+      }
+      
+      // CRITIQUE : Invalider et refetch immédiatement une seule fois pour synchroniser avec la base de données
       queryClient.invalidateQueries({ queryKey: ['sent-likes'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
+      queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+      
+      // Refetch immédiat pour toutes les variantes - synchronisation rapide avec la base de données
       queryClient.refetchQueries({ queryKey: ['sent-likes'], exact: false })
       queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
       queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
     }
 

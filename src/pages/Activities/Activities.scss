@@ -508,53 +508,194 @@
     }
 
     .activity-participation-section {
-      padding-top: $spacing-lg;
-      border-top: 1px solid $border-color;
+      padding: $spacing-xl;
+      margin-top: $spacing-lg;
+      border-top: 2px solid $border-color;
+      background: linear-gradient(135deg, rgba($primary-color, 0.05) 0%, rgba($primary-color, 0.02) 100%);
+      border-radius: $border-radius-lg;
+      transition: all 0.3s ease;
 
       .already-participating {
         display: flex;
         flex-direction: column;
-        gap: $spacing-md;
-        align-items: flex-start;
+        gap: $spacing-lg;
+        width: 100%;
 
-        p {
-          margin: 0;
-          color: $text-primary;
-          font-weight: 500;
+        .participation-status {
+          display: flex;
+          align-items: center;
+          gap: $spacing-md;
+          padding: $spacing-md;
+          background: linear-gradient(135deg, rgba(#4CAF50, 0.1) 0%, rgba(#4CAF50, 0.05) 100%);
+          border-radius: $border-radius;
+          border: 1px solid rgba(#4CAF50, 0.2);
+
+          .status-icon {
+            font-size: 2rem;
+            line-height: 1;
+          }
+
+          .status-content {
+            flex: 1;
+
+            h3 {
+              margin: 0 0 $spacing-xs 0;
+              color: $text-primary;
+              font-size: $font-size-lg;
+              font-weight: 600;
+            }
+
+            p {
+              margin: 0;
+              color: $text-secondary;
+              font-size: $font-size-base;
+            }
+          }
+        }
+
+        .participation-actions {
+          display: flex;
+          gap: $spacing-md;
+          width: 100%;
+          flex-wrap: wrap;
+
+          .btn {
+            flex: 1;
+            min-width: 200px;
+          }
+
+          .btn-danger {
+            background-color: transparent;
+            color: #dc3545;
+            border: 1px solid #dc3545;
+
+            &:hover:not(:disabled) {
+              background-color: #dc3545;
+              color: white;
+            }
+          }
         }
       }
 
       .join-section {
         display: flex;
         flex-direction: column;
-        gap: $spacing-md;
+        gap: $spacing-lg;
 
-        h3 {
-          margin: 0;
-          color: $text-primary;
+        .join-header {
+          h3 {
+            margin: 0 0 $spacing-xs 0;
+            color: $text-primary;
+            font-size: $font-size-xl;
+            font-weight: 600;
+          }
+
+          .join-subtitle {
+            margin: 0;
+            color: $text-secondary;
+            font-size: $font-size-base;
+          }
         }
 
-        .pet-select {
-          padding: $spacing-sm $spacing-md;
-          border: 1px solid $border-color;
-          border-radius: $border-radius;
-          background-color: $bg-secondary;
-          color: $text-primary;
-          font-size: $font-size-base;
+        .join-form {
+          display: flex;
+          flex-direction: column;
+          gap: $spacing-md;
 
-          &:focus {
-            outline: none;
-            border-color: $primary-color;
-            box-shadow: 0 0 0 2px rgba($primary-color, 0.1);
+          .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: $spacing-xs;
+
+            label {
+              font-weight: 500;
+              color: $text-primary;
+              font-size: $font-size-sm;
+            }
+
+            .pet-select {
+              padding: $spacing-md $spacing-lg;
+              border: 2px solid $border-color;
+              border-radius: $border-radius;
+              background-color: $bg-primary;
+              color: $text-primary;
+              font-size: $font-size-base;
+              transition: all 0.2s ease;
+              min-height: 48px;
+              cursor: pointer;
+
+              &:focus {
+                outline: none;
+                border-color: $primary-color;
+                box-shadow: 0 0 0 3px rgba($primary-color, 0.1);
+              }
+
+              &:disabled {
+                opacity: 0.6;
+                cursor: not-allowed;
+                background-color: $bg-secondary;
+              }
+            }
+          }
+
+          .btn-large {
+            padding: $spacing-md $spacing-xl;
+            font-size: $font-size-lg;
+            font-weight: 600;
+            min-height: 52px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: $spacing-sm;
+            transition: all 0.2s ease;
+
+            .spinner {
+              width: 16px;
+              height: 16px;
+              border: 2px solid rgba(255, 255, 255, 0.3);
+              border-top-color: white;
+              border-radius: 50%;
+              animation: spin 0.6s linear infinite;
+            }
+
+            &:hover:not(:disabled) {
+              transform: translateY(-2px);
+              box-shadow: 0 4px 12px rgba($primary-color, 0.3);
+            }
+
+            &:disabled {
+              opacity: 0.6;
+              cursor: not-allowed;
+              transform: none;
+            }
           }
         }
 
         .no-pets-message {
+          text-align: center;
+          padding: $spacing-xl;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: $spacing-md;
+
+          .no-pets-icon {
+            font-size: 3rem;
+          }
+
           p {
-            margin: 0 0 $spacing-md 0;
+            margin: 0;
             color: $text-secondary;
+            font-size: $font-size-base;
+            max-width: 400px;
           }
         }
+      }
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
       }
     }
   }
@@ -663,6 +804,55 @@
 
         .btn {
           width: 100%;
+        }
+      }
+    }
+
+    .activity-participation-section {
+      padding: $spacing-lg;
+      margin-top: $spacing-md;
+
+      .already-participating {
+        .participation-status {
+          flex-direction: column;
+          text-align: center;
+          padding: $spacing-lg;
+
+          .status-icon {
+            font-size: 2.5rem;
+          }
+
+          .status-content {
+            h3 {
+              font-size: $font-size-base;
+            }
+          }
+        }
+
+        .participation-actions {
+          flex-direction: column;
+
+          .btn {
+            width: 100%;
+            min-width: unset;
+          }
+        }
+      }
+
+      .join-section {
+        .join-form {
+          .form-group {
+            .pet-select {
+              padding: $spacing-md;
+              font-size: $font-size-base;
+            }
+          }
+
+          .btn-large {
+            width: 100%;
+            padding: $spacing-md;
+            font-size: $font-size-base;
+          }
         }
       }
     }

@@ -42,30 +42,48 @@ export function useActivityActions() {
             ...oldData,
             data: oldData.data.map(a => {
               if (a.id === activityId) {
-                // Vérifier si l'utilisateur n'est pas déjà dans la liste
-                const alreadyParticipating = (a.participants || []).some(
-                  p => p.user_id === currentUserId && p.status === 'accepted'
+                // CRITIQUE : Vérifier si l'utilisateur n'est pas déjà dans la liste avec status 'accepted'
+                // Mais aussi vérifier s'il y a un participant avec status 'cancelled' qu'on doit réactiver
+                const existingParticipant = (a.participants || []).find(
+                  p => p.user_id === currentUserId && p.pet_id === petId
                 )
                 
-                if (alreadyParticipating) return a
-                
-                // Créer un participant temporaire
-                const newParticipant = {
-                  id: `temp-${Date.now()}`,
-                  user_id: currentUserId,
-                  pet_id: petId,
-                  status: 'accepted',
-                  first_name: user?.first_name || '',
-                  last_name: user?.last_name || '',
-                  profile_picture_url: user?.profile_picture_url || null,
-                  pet_name: selectedPet?.name || '',
-                  pet_picture: selectedPet?.profile_picture_url || null
+                // Si déjà participant avec status 'accepted', ne rien faire
+                if (existingParticipant && existingParticipant.status === 'accepted') {
+                  return a
                 }
+                
+                // Si participant existe avec status 'cancelled', le mettre à jour à 'accepted'
+                let updatedParticipants = [...(a.participants || [])]
+                if (existingParticipant && existingParticipant.status === 'cancelled') {
+                  updatedParticipants = updatedParticipants.map(p => 
+                    (p.user_id === currentUserId && p.pet_id === petId)
+                      ? { ...p, status: 'accepted' }
+                      : p
+                  )
+                } else {
+                  // Créer un nouveau participant temporaire
+                  const newParticipant = {
+                    id: `temp-${Date.now()}`,
+                    user_id: currentUserId,
+                    pet_id: petId,
+                    status: 'accepted',
+                    first_name: user?.first_name || '',
+                    last_name: user?.last_name || '',
+                    profile_picture_url: user?.profile_picture_url || null,
+                    pet_name: selectedPet?.name || '',
+                    pet_picture: selectedPet?.profile_picture_url || null
+                  }
+                  updatedParticipants = [...updatedParticipants, newParticipant]
+                }
+                
+                // Calculer le nombre de participants acceptés
+                const acceptedCount = updatedParticipants.filter(p => p.status === 'accepted').length
                 
                 return {
                   ...a,
-                  participants_count: (a.participants_count || 0) + 1,
-                  participants: [...(a.participants || []), newParticipant]
+                  participants_count: acceptedCount,
+                  participants: updatedParticipants
                 }
               }
               return a
@@ -78,47 +96,74 @@ export function useActivityActions() {
       queryClient.setQueryData(['activity', activityId], (oldData) => {
         if (!oldData?.data) return oldData
         
-        // Vérifier si l'utilisateur n'est pas déjà dans la liste
-        const alreadyParticipating = (oldData.data.participants || []).some(
-          p => p.user_id === currentUserId && p.status === 'accepted'
+        // CRITIQUE : Vérifier si l'utilisateur n'est pas déjà dans la liste avec status 'accepted'
+        // Mais aussi vérifier s'il y a un participant avec status 'cancelled' qu'on doit réactiver
+        const existingParticipant = (oldData.data.participants || []).find(
+          p => p.user_id === currentUserId && p.pet_id === petId
         )
         
-        if (alreadyParticipating) return oldData
-        
-        // Créer un participant temporaire
-        const newParticipant = {
-          id: `temp-${Date.now()}`,
-          user_id: currentUserId,
-          pet_id: petId,
-          status: 'accepted',
-          first_name: user?.first_name || '',
-          last_name: user?.last_name || '',
-          profile_picture_url: user?.profile_picture_url || null,
-          pet_name: selectedPet?.name || '',
-          pet_picture: selectedPet?.profile_picture_url || null
+        // Si déjà participant avec status 'accepted', ne rien faire
+        if (existingParticipant && existingParticipant.status === 'accepted') {
+          return oldData
         }
+        
+        // Si participant existe avec status 'cancelled', le mettre à jour à 'accepted'
+        let updatedParticipants = [...(oldData.data.participants || [])]
+        if (existingParticipant && existingParticipant.status === 'cancelled') {
+          updatedParticipants = updatedParticipants.map(p => 
+            (p.user_id === currentUserId && p.pet_id === petId)
+              ? { ...p, status: 'accepted' }
+              : p
+          )
+        } else {
+          // Créer un nouveau participant temporaire
+          const newParticipant = {
+            id: `temp-${Date.now()}`,
+            user_id: currentUserId,
+            pet_id: petId,
+            status: 'accepted',
+            first_name: user?.first_name || '',
+            last_name: user?.last_name || '',
+            profile_picture_url: user?.profile_picture_url || null,
+            pet_name: selectedPet?.name || '',
+            pet_picture: selectedPet?.profile_picture_url || null
+          }
+          updatedParticipants = [...updatedParticipants, newParticipant]
+        }
+        
+        // Calculer le nombre de participants acceptés
+        const acceptedCount = updatedParticipants.filter(p => p.status === 'accepted').length
         
         return {
           ...oldData,
           data: {
             ...oldData.data,
-            participants_count: (oldData.data.participants_count || 0) + 1,
-            participants: [...(oldData.data.participants || []), newParticipant]
+            participants_count: acceptedCount,
+            participants: updatedParticipants
           }
         }
       })
       
       return { previousActivities, previousActivity }
     },
-    onSuccess: (response, variables) => {
+    onSuccess: async (response, variables) => {
       toast.success('Participation enregistrée avec succès !')
       
-      // CRITIQUE : Si une conversation a été créée, forcer un refetch immédiat des conversations
+      // CRITIQUE : Invalider immédiatement toutes les queries concernées
+      queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.invalidateQueries({ queryKey: ['activity', variables.activityId] })
+      
+      // CRITIQUE : Forcer un refetch immédiat pour synchroniser avec la base de données
+      // Toujours montrer les données actualisées, actuelles dans la base de données et réelles
+      await Promise.all([
+        queryClient.refetchQueries({ queryKey: ['conversations'], exact: false }),
+        queryClient.refetchQueries({ queryKey: ['activities'], exact: false }),
+        queryClient.refetchQueries({ queryKey: ['activity', variables.activityId] })
+      ])
+      
+      // CRITIQUE : Si une conversation a été créée, proposer d'ouvrir la conversation
       if (response.data?.conversation_id) {
-        queryClient.invalidateQueries({ queryKey: ['conversations'] })
-        queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
-        
-        // Proposer d'ouvrir la conversation
         toast.success('Une conversation a été créée !', {
           duration: 3000,
           action: {
@@ -126,16 +171,14 @@ export function useActivityActions() {
             onClick: () => navigate(`/chat/${response.data.conversation_id}?type=activity`)
           }
         })
-      } else {
-        queryClient.invalidateQueries({ queryKey: ['conversations'] })
-        queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
       }
       
-      // CRITIQUE : Invalider et refetch l'activité pour s'assurer que conversation_id est à jour partout
-      queryClient.invalidateQueries({ queryKey: ['activities'] })
-      queryClient.invalidateQueries({ queryKey: ['activity', variables.activityId] })
-      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['activity', variables.activityId] })
+      // CRITIQUE : Forcer un deuxième refetch après un court délai pour s'assurer que les données sont bien synchronisées
+      // Cela garantit que même si on reste sur la page, les données sont à jour
+      setTimeout(async () => {
+        await queryClient.refetchQueries({ queryKey: ['activity', variables.activityId] })
+        await queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
+      }, 300)
     },
     onError: (error, variables, context) => {
       // Restaurer les valeurs précédentes en cas d'erreur
@@ -145,6 +188,12 @@ export function useActivityActions() {
       if (context?.previousActivity) {
         queryClient.setQueryData(['activity', variables.activityId], context.previousActivity)
       }
+      
+      // CRITIQUE : Invalider les queries pour forcer un refetch et avoir les vraies données
+      queryClient.invalidateQueries({ queryKey: ['activity', variables.activityId] })
+      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.refetchQueries({ queryKey: ['activity', variables.activityId] })
+      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
       
       const errorMessage = error.response?.data?.error || 'Erreur lors de la participation'
       toast.error(errorMessage)
@@ -171,15 +220,26 @@ export function useActivityActions() {
       const conversationId = activityData?.data?.conversation_id || null
       
       // Mise à jour optimiste : décrémenter le nombre de participants et retirer l'utilisateur
+      // CRITIQUE : Retirer le participant avec status 'accepted' et mettre à jour le count
       const updateActivity = (a) => {
         if (a.id === activityId) {
-          const filteredParticipants = (a.participants || []).filter(
+          // Filtrer les participants acceptés (retirer celui qui annule)
+          const filteredAcceptedParticipants = (a.participants || []).filter(
             p => !(p.user_id === currentUserId && p.pet_id === petId && p.status === 'accepted')
           )
+          // Mettre à jour le statut du participant à 'cancelled' dans la liste complète
+          const updatedParticipants = (a.participants || []).map(p => 
+            (p.user_id === currentUserId && p.pet_id === petId && p.status === 'accepted')
+              ? { ...p, status: 'cancelled' }
+              : p
+          )
+          // Calculer le nombre de participants acceptés
+          const acceptedCount = filteredAcceptedParticipants.filter(p => p.status === 'accepted').length
+          
           return {
             ...a,
-            participants_count: Math.max(0, filteredParticipants.length),
-            participants: filteredParticipants,
+            participants_count: Math.max(0, acceptedCount),
+            participants: updatedParticipants,
             conversation_id: null
           }
         }
@@ -199,17 +259,26 @@ export function useActivityActions() {
       )
       
       // Mettre à jour l'activité spécifique
+      // CRITIQUE : Mettre à jour le statut du participant à 'cancelled' et recalculer le count
       queryClient.setQueryData(['activity', activityId], (oldData) => {
         if (!oldData?.data) return oldData
-        const filteredParticipants = (oldData.data.participants || []).filter(
-          p => !(p.user_id === currentUserId && p.pet_id === petId && p.status === 'accepted')
+        
+        // Mettre à jour le statut du participant à 'cancelled'
+        const updatedParticipants = (oldData.data.participants || []).map(p => 
+          (p.user_id === currentUserId && p.pet_id === petId && p.status === 'accepted')
+            ? { ...p, status: 'cancelled' }
+            : p
         )
+        
+        // Calculer le nombre de participants acceptés (sans celui qui vient d'annuler)
+        const acceptedCount = updatedParticipants.filter(p => p.status === 'accepted').length
+        
         return {
           ...oldData,
           data: {
             ...oldData.data,
-            participants_count: Math.max(0, filteredParticipants.length),
-            participants: filteredParticipants,
+            participants_count: Math.max(0, acceptedCount),
+            participants: updatedParticipants,
             conversation_id: null
           }
         }
@@ -255,16 +324,28 @@ export function useActivityActions() {
       
       return { previousActivity, previousActivities, previousConversations }
     },
-    onSuccess: (response, variables) => {
+    onSuccess: async (response, variables) => {
       toast.success('Participation annulée')
       
-      // Invalider et refetch immédiatement une seule fois
-      queryClient.invalidateQueries({ queryKey: ['activity', variables.activityId] })
-      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      // CRITIQUE : Invalider immédiatement toutes les queries concernées
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      queryClient.refetchQueries({ queryKey: ['activity', variables.activityId] })
-      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
+      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.invalidateQueries({ queryKey: ['activity', variables.activityId] })
+      
+      // CRITIQUE : Forcer un refetch immédiat pour synchroniser avec la base de données
+      // Toujours montrer les données actualisées, actuelles dans la base de données et réelles
+      await Promise.all([
+        queryClient.refetchQueries({ queryKey: ['conversations'], exact: false }),
+        queryClient.refetchQueries({ queryKey: ['activities'], exact: false }),
+        queryClient.refetchQueries({ queryKey: ['activity', variables.activityId] })
+      ])
+      
+      // CRITIQUE : Forcer un deuxième refetch après un court délai pour s'assurer que les données sont bien synchronisées
+      // Cela garantit que même si on revient rapidement sur la page, les données sont à jour
+      setTimeout(async () => {
+        await queryClient.refetchQueries({ queryKey: ['activity', variables.activityId] })
+        await queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
+      }, 300)
     },
     onError: (error, variables, context) => {
       // Restaurer les valeurs précédentes en cas d'erreur
