@@ -83,7 +83,7 @@ class FileUpload {
 
         $filepath = $folder . $filename;
         
-        // Compresser et redimensionner l'image avant de la sauvegarder
+        // OPTIMISATION : Compresser et convertir en WebP si possible
         // Cela réduit l'espace disque et améliore les performances
         $compressed = $this->compressImage($file['tmp_name'], $filepath, $mimeType);
         
@@ -97,6 +97,11 @@ class FileUpload {
         
         // Supprimer les métadonnées EXIF (GPS, etc.) pour la vie privée
         $this->stripExifData($filepath, $mimeType);
+
+        // OPTIMISATION : Générer un thumbnail pour les images de profil/pets
+        if (in_array($subfolder, ['pets/', 'profiles/'])) {
+            $this->generateThumbnail($filepath, $mimeType);
+        }
 
         // Retourner le chemin relatif pour l'URL
         return '/uploads/' . $subfolder . $filename;
@@ -206,28 +211,36 @@ class FileUpload {
                 $originalWidth, $originalHeight // Dimensions source
             );
 
-            // Sauvegarder l'image compressée selon son type
+            // OPTIMISATION : Convertir en WebP si supporté (meilleure compression)
+            // Sinon, sauvegarder dans le format original
             $saved = false;
-            switch ($mimeType) {
-                case 'image/jpeg':
-                    // JPEG : qualité 0-100 (85 = bon compromis qualité/taille)
-                    $saved = imagejpeg($newImage, $destinationPath, $this->quality);
-                    break;
-                case 'image/png':
-                    // PNG : compression 0-9 (0 = aucune, 9 = maximum)
-                    // Niveau 6 = bon compromis entre taille et temps de compression
-                    $saved = imagepng($newImage, $destinationPath, 6);
-                    break;
-                case 'image/gif':
-                    // GIF : pas de paramètre de qualité
-                    $saved = imagegif($newImage, $destinationPath);
-                    break;
-                case 'image/webp':
-                    // WebP : qualité 0-100 (si supporté par GD)
-                    if (function_exists('imagewebp')) {
-                        $saved = imagewebp($newImage, $destinationPath, $this->quality);
-                    }
-                    break;
+            if (function_exists('imagewebp')) {
+                // WebP offre une meilleure compression (30-50% plus petit que JPEG)
+                $webpPath = preg_replace('/\.(jpg|jpeg|png|gif)$/i', '.webp', $destinationPath);
+                $saved = imagewebp($newImage, $webpPath, $this->quality);
+                if ($saved) {
+                    // Si WebP réussi, utiliser le chemin WebP
+                    $destinationPath = $webpPath;
+                }
+            }
+            
+            // Fallback : sauvegarder dans le format original si WebP échoue
+            if (!$saved) {
+                switch ($mimeType) {
+                    case 'image/jpeg':
+                        // JPEG : qualité 0-100 (85 = bon compromis qualité/taille)
+                        $saved = imagejpeg($newImage, $destinationPath, $this->quality);
+                        break;
+                    case 'image/png':
+                        // PNG : compression 0-9 (0 = aucune, 9 = maximum)
+                        // Niveau 6 = bon compromis entre taille et temps de compression
+                        $saved = imagepng($newImage, $destinationPath, 6);
+                        break;
+                    case 'image/gif':
+                        // GIF : pas de paramètre de qualité
+                        $saved = imagegif($newImage, $destinationPath);
+                        break;
+                }
             }
 
             // Libérer la mémoire utilisée par les images
@@ -335,10 +348,107 @@ class FileUpload {
     }
     
     /**
-     * Supprime un fichier uploadé
+     * Génère un thumbnail pour une image
+     * 
+     * Crée une version réduite de l'image (300x300 max) pour les listes et aperçus.
+     * Le thumbnail est sauvegardé avec le suffixe '_thumb' avant l'extension.
+     * 
+     * @param string $filepath Chemin complet du fichier image
+     * @param string $mimeType Type MIME de l'image
+     * @return bool true si le thumbnail est généré, false sinon
+     */
+    private function generateThumbnail($filepath, $mimeType) {
+        if (!extension_loaded('gd')) {
+            return false;
+        }
+
+        try {
+            $thumbWidth = 300;
+            $thumbHeight = 300;
+            
+            // Charger l'image source
+            $sourceImage = null;
+            switch ($mimeType) {
+                case 'image/jpeg':
+                    $sourceImage = imagecreatefromjpeg($filepath);
+                    break;
+                case 'image/png':
+                    $sourceImage = imagecreatefrompng($filepath);
+                    break;
+                case 'image/gif':
+                    $sourceImage = imagecreatefromgif($filepath);
+                    break;
+                case 'image/webp':
+                    if (function_exists('imagecreatefromwebp')) {
+                        $sourceImage = imagecreatefromwebp($filepath);
+                    }
+                    break;
+                default:
+                    return false;
+            }
+
+            if (!$sourceImage) {
+                return false;
+            }
+
+            $originalWidth = imagesx($sourceImage);
+            $originalHeight = imagesy($sourceImage);
+
+            // Calculer les dimensions du thumbnail en conservant le ratio
+            $ratio = min($thumbWidth / $originalWidth, $thumbHeight / $originalHeight);
+            $newWidth = (int)($originalWidth * $ratio);
+            $newHeight = (int)($originalHeight * $ratio);
+
+            // Créer le thumbnail
+            $thumbImage = imagecreatetruecolor($newWidth, $newHeight);
+            
+            // Préserver la transparence pour PNG
+            if ($mimeType === 'image/png') {
+                imagealphablending($thumbImage, false);
+                imagesavealpha($thumbImage, true);
+                $transparent = imagecolorallocatealpha($thumbImage, 255, 255, 255, 127);
+                imagefilledrectangle($thumbImage, 0, 0, $newWidth, $newHeight, $transparent);
+            }
+
+            // Redimensionner
+            imagecopyresampled(
+                $thumbImage, $sourceImage,
+                0, 0, 0, 0,
+                $newWidth, $newHeight,
+                $originalWidth, $originalHeight
+            );
+
+            // Générer le chemin du thumbnail
+            $thumbPath = preg_replace('/\.(jpg|jpeg|png|gif|webp)$/i', '_thumb.webp', $filepath);
+            
+            // Sauvegarder en WebP si possible, sinon format original
+            $saved = false;
+            if (function_exists('imagewebp')) {
+                $saved = imagewebp($thumbImage, $thumbPath, 80);
+            }
+            
+            if (!$saved) {
+                // Fallback : sauvegarder dans le format original
+                $thumbPath = preg_replace('/\.(jpg|jpeg|png|gif|webp)$/i', '_thumb.jpg', $filepath);
+                $saved = imagejpeg($thumbImage, $thumbPath, 85);
+            }
+
+            imagedestroy($sourceImage);
+            imagedestroy($thumbImage);
+
+            return $saved;
+        } catch (Exception $e) {
+            Logger::warning('Failed to generate thumbnail', ['file' => $filepath, 'error' => $e->getMessage()]);
+            return false;
+        }
+    }
+
+    /**
+     * Supprime un fichier uploadé (et son thumbnail si existe)
      * 
      * Convertit le chemin relatif (ex: '/uploads/pets/abc123.jpg')
      * en chemin absolu et supprime le fichier s'il existe.
+     * Supprime aussi le thumbnail associé.
      * 
      * @param string $filepath Chemin relatif du fichier (ex: '/uploads/pets/abc123.jpg')
      * @return void
@@ -349,6 +459,20 @@ class FileUpload {
         $fullPath = $this->config['path'] . str_replace('/uploads/', '', $filepath);
         if (file_exists($fullPath)) {
             unlink($fullPath);
+        }
+        
+        // OPTIMISATION : Supprimer aussi le thumbnail et la version WebP si existent
+        $thumbPath = preg_replace('/\.(jpg|jpeg|png|gif|webp)$/i', '_thumb.webp', $fullPath);
+        if (file_exists($thumbPath)) {
+            unlink($thumbPath);
+        }
+        $thumbPathJpg = preg_replace('/\.(jpg|jpeg|png|gif|webp)$/i', '_thumb.jpg', $fullPath);
+        if (file_exists($thumbPathJpg)) {
+            unlink($thumbPathJpg);
+        }
+        $webpPath = preg_replace('/\.(jpg|jpeg|png|gif)$/i', '.webp', $fullPath);
+        if (file_exists($webpPath) && $webpPath !== $fullPath) {
+            unlink($webpPath);
         }
     }
 }
