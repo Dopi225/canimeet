@@ -36,8 +36,9 @@ export default function ChatConversation() {
     queryFn: () => chatApi.getMessages(Number(id), { type: conversationType }),
     refetchInterval: messagesInterval,
     refetchOnWindowFocus: true, // Rafraîchir quand on revient sur la fenêtre
-    staleTime: 3000, // Considérer les données comme fraîches pendant 3s
-    cacheTime: 60000, // Garder en cache 60s
+    refetchOnMount: 'always', // Toujours refetch pour temps réel
+    staleTime: 0, // Données immédiatement périmées pour permettre temps réel
+    gcTime: 60000, // Garder en cache 60s
   })
 
   const sendMutation = useMutation({
@@ -70,27 +71,75 @@ export default function ChatConversation() {
         throw error
       }
     },
-    onSuccess: (response) => {
+    onMutate: async (data) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['messages', id, conversationType] })
+      await queryClient.cancelQueries({ queryKey: ['conversations'] })
+      
+      // Snapshot des valeurs précédentes
+      const previousMessages = queryClient.getQueryData(['messages', id, conversationType])
+      const previousConversations = queryClient.getQueryData(['conversations'])
+      
+      // MISE À JOUR OPTIMISTE IMMÉDIATE : Créer un message temporaire
+      const tempMessage = {
+        id: `temp-${Date.now()}`,
+        conversation_id: Number(id),
+        sender_user_id: user?.id,
+        message_text: data.message_text,
+        image_url: null,
+        created_at: new Date().toISOString(),
+        is_read: false,
+        is_temp: true
+      }
+      
+      // Ajouter le message temporaire immédiatement
+      queryClient.setQueryData(['messages', id, conversationType], (oldData) => {
+        if (!oldData) return { data: [tempMessage] }
+        
+        // Vérifier si le message n'existe pas déjà
+        const exists = oldData.data?.some(msg => 
+          msg.id === tempMessage.id || 
+          (msg.message_text === tempMessage.message_text && msg.sender_user_id === tempMessage.sender_user_id)
+        )
+        if (exists) return oldData
+        
+        return {
+          ...oldData,
+          data: [...(oldData.data || []), tempMessage]
+        }
+      })
+      
+      // Scroll vers le bas immédiatement
+      setTimeout(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+      }, 50)
+      
+      return { previousMessages, previousConversations, tempMessage }
+    },
+    onSuccess: (response, variables, context) => {
       setMessage('')
       
-      // MISE À JOUR OPTIMISTE : Ajouter le message immédiatement au state local
+      // Remplacer le message temporaire par le vrai message
       if (response.success && response.data) {
         const newMessage = response.data
         
-        // Mettre à jour optimistement la liste des messages
         queryClient.setQueryData(['messages', id, conversationType], (oldData) => {
           if (!oldData) return { data: [newMessage] }
           
-          // Vérifier si le message n'existe pas déjà (éviter les doublons)
-          const exists = oldData.data?.some(msg => msg.id === newMessage.id)
+          // Remplacer le message temporaire par le vrai message
+          const filteredData = oldData.data?.filter(msg => 
+            !msg.is_temp || msg.id !== context?.tempMessage?.id
+          ) || []
+          
+          // Vérifier si le message n'existe pas déjà
+          const exists = filteredData.some(msg => msg.id === newMessage.id)
           if (exists) {
             return oldData
           }
           
-          // Ajouter le nouveau message à la fin
           return {
             ...oldData,
-            data: [...(oldData.data || []), newMessage]
+            data: [...filteredData, newMessage]
           }
         })
         
@@ -100,15 +149,32 @@ export default function ChatConversation() {
         }, 100)
       }
       
-      // Invalider et rafraîchir pour synchronisation complète
+      // CRITIQUE : Invalider et refetch immédiat avec plusieurs tentatives
       queryClient.invalidateQueries({ queryKey: ['messages', id, conversationType] })
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       
-      // Forcer le refetch immédiat pour être sûr
-      queryClient.refetchQueries({ queryKey: ['messages', id, conversationType] })
-      queryClient.refetchQueries({ queryKey: ['conversations'] })
+      const refetchAll = async () => {
+        try {
+          await queryClient.refetchQueries({ queryKey: ['messages', id, conversationType] })
+          await queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
+        } catch (error) {
+          console.error('Erreur lors du refetch:', error)
+        }
+      }
+      
+      refetchAll()
+      setTimeout(() => refetchAll(), 200)
+      setTimeout(() => refetchAll(), 500)
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // Restaurer les valeurs précédentes en cas d'erreur
+      if (context?.previousMessages) {
+        queryClient.setQueryData(['messages', id, conversationType], context.previousMessages)
+      }
+      if (context?.previousConversations) {
+        queryClient.setQueryData(['conversations'], context.previousConversations)
+      }
+      
       if (error.isOffline) {
         toast.success('Message mis en queue. Il sera envoyé dès que la connexion reviendra.', {
           icon: '📤',
@@ -129,6 +195,18 @@ export default function ChatConversation() {
   const reminderToastIdRef = useRef(null)
   
   useEffect(() => {
+    // Ne pas afficher si tous les rappels sont désactivés
+    if (moderationReminders.areAllRemindersDisabled()) {
+      return
+    }
+    
+    const reminder = moderationReminders.chatMessage()
+    
+    // Ne pas afficher si ce rappel spécifique est désactivé
+    if (moderationReminders.isReminderDisabled(reminder.key)) {
+      return
+    }
+    
     // Vérifier si l'utilisateur a déjà fermé le rappel dans cette session
     const hasSeenReminder = sessionStorage.getItem('chatModerationReminder')
     const hasDismissedReminder = sessionStorage.getItem('chatModerationReminderDismissed')
@@ -139,8 +217,6 @@ export default function ChatConversation() {
     }
     
     if (!hasSeenReminder && !reminderDismissed) {
-      const reminder = moderationReminders.chatMessage()
-      
       // Créer un message avec bouton de fermeture
       const message = reminder.link 
         ? `${reminder.message}\n\n👉 ${reminder.linkText}`
@@ -155,6 +231,8 @@ export default function ChatConversation() {
           onClick: () => {
             setReminderDismissed(true)
             sessionStorage.setItem('chatModerationReminderDismissed', 'true')
+            // Désactiver ce rappel spécifique
+            moderationReminders.disableReminder(reminder.key)
           }
         },
         onClick: reminder.link ? () => {

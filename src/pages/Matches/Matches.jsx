@@ -13,8 +13,9 @@ export default function Matches() {
     queryFn: () => matchApi.getMatches(),
     refetchInterval: !isRealtimeConnected ? 10000 : false, // Polling seulement si SSE non connecté
     refetchOnWindowFocus: !isRealtimeConnected, // Rafraîchir au focus seulement si pas SSE
-    staleTime: 5000, // Considérer comme frais pendant 5s
-    cacheTime: 60000, // Garder en cache 1 minute
+    refetchOnMount: 'always', // Toujours refetch pour temps réel
+    staleTime: 0, // Données immédiatement périmées pour permettre temps réel
+    gcTime: 60 * 1000, // Garder en cache 1 minute
   })
 
   if (isLoading) {

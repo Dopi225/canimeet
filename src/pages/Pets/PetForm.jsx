@@ -196,8 +196,13 @@ export default function PetForm() {
     // Afficher le rappel de modération pour la modification de profil animal
     if (isEdit) {
       const hasSeenReminder = sessionStorage.getItem('petUpdateModerationReminder')
-      if (!hasSeenReminder) {
-        moderationReminders.showReminder(moderationReminders.updatePetProfile(), toast)
+      const reminder = moderationReminders.updatePetProfile()
+      
+      // Ne pas afficher si tous les rappels sont désactivés ou si ce rappel spécifique est désactivé
+      if (!moderationReminders.areAllRemindersDisabled() && 
+          !moderationReminders.isReminderDisabled(reminder.key) &&
+          !hasSeenReminder) {
+        moderationReminders.showReminder(reminder, toast)
         sessionStorage.setItem('petUpdateModerationReminder', 'true')
       }
     }

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef, startTransition } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { userApi, authApi } from '@/services/api'
@@ -9,7 +9,8 @@ import './Settings.scss'
 export default function Settings() {
   const queryClient = useQueryClient()
   const { logout } = useAuthStore()
-  const [formData, setFormData] = useState({
+  
+  const defaultFormData = useMemo(() => ({
     notifications_enabled: true,
     location_services_enabled: true,
     dark_mode_enabled: false,
@@ -17,18 +18,38 @@ export default function Settings() {
     max_distance: 50,
     age_range_min: 0,
     age_range_max: 20,
-  })
+  }), [])
 
   const { data: settingsData } = useQuery({
     queryKey: ['settings'],
     queryFn: () => userApi.getSettings(),
   })
 
+  // Calculer les données du formulaire à partir des données du serveur
+  const serverFormData = useMemo(() => {
+    return settingsData?.data ? { ...defaultFormData, ...settingsData.data } : defaultFormData
+  }, [settingsData, defaultFormData])
+
+  // Utiliser une fonction d'initialisation lazy pour l'état
+  const [formData, setFormData] = useState(() => serverFormData)
+  const previousServerDataRef = useRef(settingsData?.data)
+
+  // Synchroniser l'état local avec les données du serveur uniquement si elles ont changé
+  // Utiliser startTransition pour éviter les rendus en cascade
   useEffect(() => {
-    if (settingsData?.data) {
-      setFormData(settingsData.data)
+    if (settingsData?.data && previousServerDataRef.current !== settingsData.data) {
+      previousServerDataRef.current = settingsData.data
+      startTransition(() => {
+        setFormData(prevData => {
+          // Vérifier si les données ont vraiment changé
+          const hasChanged = Object.keys(serverFormData).some(
+            key => prevData[key] !== serverFormData[key]
+          )
+          return hasChanged ? serverFormData : prevData
+        })
+      })
     }
-  }, [settingsData])
+  }, [settingsData?.data, serverFormData])
 
   const updateMutation = useMutation({
     mutationFn: userApi.updateSettings,

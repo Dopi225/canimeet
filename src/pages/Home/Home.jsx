@@ -11,10 +11,10 @@ export default function Home() {
   const { user } = useAuthStore()
   const navigate = useNavigate()
 
-  const { data: petsData, error } = useQuery({
+  const { data: petsData } = useQuery({
     queryKey: ['pets', { user_id: user?.id }],
     queryFn: async () => {
-      if (!user?.id) {
+      if (!user?.id) { 
         throw new Error('User ID not available')
       }
       return await petApi.getAll({ user_id: user.id })

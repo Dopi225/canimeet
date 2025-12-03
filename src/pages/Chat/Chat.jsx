@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { chatApi, blockApi, reportApi } from '@/services/api'
 import { getImageUrl } from '@/lib/imageUtils'
@@ -17,11 +17,10 @@ function ConversationItem({
   onReport,
   isDeleting,
   isBlocking,
-  isReporting 
+  isReporting  
 }) {
   const [swipeOffset, setSwipeOffset] = useState(0)
   const [isSwiping, setIsSwiping] = useState(false)
-  const [showDeleteButton, setShowDeleteButton] = useState(false)
   const [showReportModal, setShowReportModal] = useState(false)
   const [swipeAction, setSwipeAction] = useState(null) // 'delete', 'block', 'report'
   const itemRef = useRef(null)
@@ -63,7 +62,6 @@ function ConversationItem({
     if (window.confirm('Êtes-vous sûr de vouloir supprimer définitivement cette conversation ?\n\nCette action supprimera également le match associé et ne pourra pas être annulée.')) {
       onDelete(conversation.id)
       setSwipeOffset(0)
-      setShowDeleteButton(false)
     }
   }
 
@@ -147,7 +145,6 @@ function ConversationItem({
     const handleClickOutside = (e) => {
       if (itemRef.current && !itemRef.current.contains(e.target) && swipeOffset > 0) {
         setSwipeOffset(0)
-        setShowDeleteButton(false)
         setSwipeAction(null)
       }
     }
@@ -175,7 +172,6 @@ function ConversationItem({
           if (swipeOffset > 0 || e.target.closest('.conversation-actions-buttons') || e.target.closest('.conversation-action-zone')) {
             e.preventDefault()
             setSwipeOffset(0)
-            setShowDeleteButton(false)
             setSwipeAction(null)
           }
         }}
@@ -312,7 +308,6 @@ function ConversationItem({
 }
 
 export default function Chat() {
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
   
   // Désactiver le polling si SSE est connecté
@@ -323,8 +318,9 @@ export default function Chat() {
     queryFn: () => chatApi.getConversations(),
     refetchInterval: !isRealtimeConnected ? 5000 : false, // Polling seulement si SSE non connecté
     refetchOnWindowFocus: !isRealtimeConnected, // Rafraîchir au focus seulement si pas SSE
-    staleTime: 3000, // Considérer comme frais pendant 3s
-    cacheTime: 60000, // Garder en cache 60s
+    refetchOnMount: 'always', // Toujours refetch pour temps réel
+    staleTime: 0, // Données immédiatement périmées pour permettre temps réel
+    gcTime: 60000, // Garder en cache 60s
   })
 
   const deleteMutation = useMutation({
@@ -358,10 +354,23 @@ export default function Chat() {
     },
     onSuccess: () => {
       toast.success('Conversation supprimée')
-      // Forcer un refetch immédiat pour s'assurer que la liste est à jour
+      
+      // CRITIQUE : Invalider et refetch immédiat avec plusieurs tentatives
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
-      queryClient.refetchQueries({ queryKey: ['conversations'] })
+      
+      const refetchAll = async () => {
+        try {
+          await queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
+          await queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
+        } catch (error) {
+          console.error('Erreur lors du refetch:', error)
+        }
+      }
+      
+      refetchAll()
+      setTimeout(() => refetchAll(), 200)
+      setTimeout(() => refetchAll(), 500)
     },
     onError: (error, variables, context) => {
       // Restaurer la valeur précédente en cas d'erreur
@@ -435,10 +444,27 @@ export default function Chat() {
     },
     onSuccess: () => {
       toast.success('Utilisateur bloqué. La conversation a été supprimée.')
+      
+      // CRITIQUE : Invalider et refetch immédiat avec plusieurs tentatives
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['blocks'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
-      queryClient.refetchQueries({ queryKey: ['conversations'] })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+      
+      const refetchAll = async () => {
+        try {
+          await queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
+          await queryClient.refetchQueries({ queryKey: ['blocks'], exact: false })
+          await queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
+          await queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
+        } catch (error) {
+          console.error('Erreur lors du refetch:', error)
+        }
+      }
+      
+      refetchAll()
+      setTimeout(() => refetchAll(), 200)
+      setTimeout(() => refetchAll(), 500)
     },
     onError: (error, variables, context) => {
       // Restaurer les valeurs précédentes en cas d'erreur

@@ -17,11 +17,15 @@ export function useRealtime() {
   
   // Exposer l'état de connexion pour désactiver le polling
   useEffect(() => {
-    window.__realtimeConnected = isConnectedRef.current
+    // Mettre à jour la variable globale quand la connexion change
+    const updateConnectionStatus = () => {
+      window.__realtimeConnected = isConnectedRef.current
+    }
+    updateConnectionStatus()
     return () => {
       window.__realtimeConnected = false
     }
-  }, [isConnectedRef.current])
+  }, [])
 
   useEffect(() => {
     if (!isAuthenticated || !token) {
@@ -51,11 +55,12 @@ export function useRealtime() {
 
         // Créer la connexion EventSource avec authentification via query string
         // Note: EventSource ne supporte pas les headers personnalisés, donc on passe le token en query
+        console.log('[Realtime] Connexion à:', url.replace(/token=[^&]+/, 'token=***'))
         const eventSource = new EventSource(url)
         eventSourceRef.current = eventSource
 
         eventSource.onopen = () => {
-          console.log('[Realtime] Connexion établie')
+          console.log('[Realtime] Connexion établie avec succès')
           reconnectAttemptsRef.current = 0
           isConnectedRef.current = true
           window.__realtimeConnected = true
@@ -170,6 +175,16 @@ export function useRealtime() {
           handlePetDeleted(data)
         })
 
+        eventSource.addEventListener('like_created', (event) => {
+          const data = JSON.parse(event.data)
+          handleLikeCreated(data)
+        })
+
+        eventSource.addEventListener('like_sent', (event) => {
+          const data = JSON.parse(event.data)
+          handleLikeSent(data)
+        })
+
         eventSource.onerror = (error) => {
           console.error('[Realtime] Erreur de connexion:', error)
           isConnectedRef.current = false
@@ -253,32 +268,52 @@ export function useRealtime() {
           case 'profile_updated':
             handleProfileUpdated(data)
             break
+          case 'like_created':
+            handleLikeCreated(data)
+            break
+          case 'like_sent':
+            handleLikeSent(data)
+            break
         }
       }
     }
 
-    const handleMatchCreated = (data) => {
-      // Invalider les queries de matches et conversations
+    const handleMatchCreated = () => {
+      // Invalider et refetch immédiatement une seule fois
       queryClient.invalidateQueries({ queryKey: ['matches'] })
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+      
+      // Refetch immédiat une seule fois
+      queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
     }
 
     const handleMatchDeleted = (data) => {
-      // Supprimer le match du cache
-      queryClient.setQueryData(['matches'], (oldData) => {
-        if (!oldData?.data) return oldData
-        return {
-          ...oldData,
-          data: oldData.data.filter(m => m.id !== data.match_id)
+      // Supprimer le match du cache immédiatement
+      queryClient.setQueriesData(
+        { queryKey: ['matches'], exact: false },
+        (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.filter(m => m.id !== data.match_id)
+          }
         }
-      })
+      )
+      
+      // Invalider et refetch immédiatement une seule fois
       queryClient.invalidateQueries({ queryKey: ['matches'] })
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
     }
 
-    const handleConversationCreated = (data) => {
+    const handleConversationCreated = () => {
+      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
     }
 
     const handleConversationDeleted = (data) => {
@@ -364,25 +399,41 @@ export function useRealtime() {
         })
       }
       
-      // Invalider pour synchronisation complète
+      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
       queryClient.invalidateQueries({ queryKey: ['notifications'] })
       queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
+      queryClient.refetchQueries({ queryKey: ['notifications'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['notifications-unread-count'], exact: false })
     }
 
-    const handleUserBlocked = (data) => {
-      // Invalider toutes les queries liées
+    const handleUserBlocked = () => {
+      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
       queryClient.invalidateQueries({ queryKey: ['blocks'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['pets'] })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+      // Refetch immédiat pour toutes les variantes
+      queryClient.refetchQueries({ queryKey: ['blocks'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
     }
 
-    const handleUserUnblocked = (data) => {
+    const handleUserUnblocked = () => {
+      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
       queryClient.invalidateQueries({ queryKey: ['blocks'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
+      queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+      // Refetch immédiat pour toutes les variantes
+      queryClient.refetchQueries({ queryKey: ['blocks'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
     }
 
-    const handleReportCreated = (data) => {
+    const handleReportCreated = () => {
       // Invalider les queries car un signalement peut affecter matches/conversations
       queryClient.invalidateQueries({ queryKey: ['matches'] })
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
@@ -433,7 +484,7 @@ export function useRealtime() {
     }
 
     const handleActivityCreated = (data) => {
-      // Ajouter la nouvelle activité au cache
+      // Ajouter la nouvelle activité au cache immédiatement
       queryClient.setQueryData(['activities'], (oldData) => {
         if (!oldData?.data) return oldData
         return {
@@ -441,11 +492,13 @@ export function useRealtime() {
           data: [data.activity, ...oldData.data]
         }
       })
+      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
       queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
     }
 
     const handleActivityUpdated = (data) => {
-      // Mettre à jour l'activité dans le cache
+      // Mettre à jour l'activité dans le cache immédiatement
       queryClient.setQueryData(['activities'], (oldData) => {
         if (!oldData?.data) return oldData
         return {
@@ -462,12 +515,16 @@ export function useRealtime() {
           data: { ...oldData.data, ...data.activity }
         }
       })
+      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id] })
+      // Forcer le refetch pour temps réel - toutes les variantes de queryKey
+      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['activity', data.activity_id] })
     }
 
     const handleActivityDeleted = (data) => {
-      // Retirer l'activité du cache
+      // Retirer l'activité du cache immédiatement
       queryClient.setQueryData(['activities'], (oldData) => {
         if (!oldData?.data) return oldData
         return {
@@ -476,74 +533,185 @@ export function useRealtime() {
         }
       })
       queryClient.removeQueries({ queryKey: ['activity', data.activity_id] })
+      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
       queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      // Forcer le refetch pour temps réel - toutes les variantes de queryKey
+      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
     }
 
     const handleActivityJoined = (data) => {
-      // Mettre à jour le cache pour refléter le nouveau participant
-      queryClient.setQueryData(['activities'], (oldData) => {
-        if (!oldData?.data) return oldData
-        return {
-          ...oldData,
-          data: oldData.data.map(a => {
-            if (a.id === data.activity_id) {
-              return {
-                ...a,
-                participants_count: (a.participants_count || 0) + 1
-              }
-            }
-            return a
-          })
+      // Fonction pour mettre à jour une activité dans le cache
+      const updateActivity = (a) => {
+        if (a.id === data.activity_id) {
+          const participants = a.participants || []
+          // Vérifier si le participant n'existe pas déjà
+          const participantExists = participants.some(
+            p => p.user_id === data.user_id && p.pet_id === data.pet_id && p.status === 'accepted'
+          )
+          return {
+            ...a,
+            participants_count: (a.participants_count || 0) + 1,
+            participants: participantExists 
+              ? participants 
+              : [...participants, {
+                  ...data.participant,
+                  user_id: data.user_id,
+                  pet_id: data.pet_id,
+                  status: 'accepted'
+                }]
+          }
         }
-      })
+        return a
+      }
+      
+      // Mettre à jour toutes les variantes de queryKey pour les activités
+      queryClient.setQueriesData(
+        { queryKey: ['activities'], exact: false },
+        (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.map(updateActivity)
+          }
+        }
+      )
+      
+      // Mettre à jour l'activité spécifique
       queryClient.setQueryData(['activity', data.activity_id], (oldData) => {
         if (!oldData?.data) return oldData
+        const participants = oldData.data.participants || []
+        // Vérifier si le participant n'existe pas déjà
+        const participantExists = participants.some(
+          p => p.user_id === data.user_id && p.pet_id === data.pet_id && p.status === 'accepted'
+        )
         return {
           ...oldData,
           data: {
             ...oldData.data,
-            participants_count: (oldData.data.participants_count || 0) + 1
+            participants_count: (oldData.data.participants_count || 0) + 1,
+            participants: participantExists 
+              ? participants 
+              : [...participants, {
+                  ...data.participant,
+                  user_id: data.user_id,
+                  pet_id: data.pet_id,
+                  status: 'accepted'
+                }],
+            // CRITIQUE : Mettre à jour conversation_id si une conversation a été créée
+            conversation_id: data.conversation_id || oldData.data.conversation_id
           }
         }
       })
-      // Si une conversation a été créée, invalider les conversations
+      // CRITIQUE : Si une conversation a été créée, forcer un refetch immédiat des conversations
       if (data.conversation_id) {
         queryClient.invalidateQueries({ queryKey: ['conversations'] })
+        queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
       }
+      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id] })
+      // Forcer le refetch pour temps réel - toutes les variantes de queryKey
+      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['activity', data.activity_id] })
     }
 
     const handleActivityLeft = (data) => {
-      // Mettre à jour le cache pour refléter le participant qui part
-      queryClient.setQueryData(['activities'], (oldData) => {
-        if (!oldData?.data) return oldData
-        return {
-          ...oldData,
-          data: oldData.data.map(a => {
-            if (a.id === data.activity_id) {
-              return {
-                ...a,
-                participants_count: Math.max(0, (a.participants_count || 0) - 1)
-              }
-            }
-            return a
-          })
+      // Fonction pour mettre à jour une activité dans le cache
+      const updateActivity = (a) => {
+        if (a.id === data.activity_id) {
+          const participants = (a.participants || []).filter(
+            p => !(p.user_id === data.user_id && p.pet_id === data.pet_id && p.status === 'accepted')
+          )
+          return {
+            ...a,
+            participants_count: Math.max(0, (a.participants_count || 0) - 1),
+            participants
+          }
         }
-      })
+        return a
+      }
+      
+      // Mettre à jour toutes les variantes de queryKey pour les activités
+      queryClient.setQueriesData(
+        { queryKey: ['activities'], exact: false },
+        (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.map(updateActivity)
+          }
+        }
+      )
+      
+      // Mettre à jour l'activité spécifique
       queryClient.setQueryData(['activity', data.activity_id], (oldData) => {
         if (!oldData?.data) return oldData
+        const participants = (oldData.data.participants || []).filter(
+          p => !(p.user_id === data.user_id && p.pet_id === data.pet_id && p.status === 'accepted')
+        )
         return {
           ...oldData,
           data: {
             ...oldData.data,
-            participants_count: Math.max(0, (oldData.data.participants_count || 0) - 1)
+            participants_count: Math.max(0, (oldData.data.participants_count || 0) - 1),
+            participants,
+            // Retirer la conversation_id si elle existe
+            conversation_id: null
           }
         }
       })
+      
+      // CRITIQUE : Supprimer immédiatement la conversation de la liste des conversations
+      // Utiliser setQueriesData pour mettre à jour toutes les variantes de queryKey
+      queryClient.setQueriesData(
+        { queryKey: ['conversations'], exact: false },
+        (oldData) => {
+          if (!oldData) return oldData
+          
+          const filterConversation = (c) => {
+            // Retirer les conversations d'activité où l'utilisateur est participant et l'activité correspond
+            if (c.conversation_type === 'activity' && c.activity_id === data.activity_id) {
+              // Si l'utilisateur qui quitte est le participant, retirer la conversation
+              if (c.participant_user_id === data.user_id) {
+                return false
+              }
+            }
+            // Aussi retirer par conversation_id si disponible
+            if (data.conversation_id && c.id === data.conversation_id) {
+              return false
+            }
+            return true
+          }
+          
+          if (Array.isArray(oldData)) {
+            return oldData.filter(filterConversation)
+          }
+          if (oldData?.data) {
+            return {
+              ...oldData,
+              data: Array.isArray(oldData.data)
+                ? oldData.data.filter(filterConversation)
+                : oldData.data
+            }
+          }
+          return oldData
+        }
+      )
+      
+      // Supprimer aussi les messages de cette conversation si on connaît l'ID
+      if (data.conversation_id) {
+        queryClient.removeQueries({ queryKey: ['messages', data.conversation_id] })
+      }
+      
+      // Invalider et refetch immédiatement une seule fois
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id] })
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['activity', data.activity_id] })
+      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
     }
 
     const handlePetCreated = (data) => {
@@ -571,6 +739,50 @@ export function useRealtime() {
       queryClient.removeQueries({ queryKey: ['pet', data.pet_id] })
       queryClient.invalidateQueries({ queryKey: ['pets'] })
       queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+    }
+
+    const handleLikeCreated = () => {
+      // Invalider et refetch immédiatement une seule fois
+      queryClient.invalidateQueries({ queryKey: ['likes'] })
+      queryClient.refetchQueries({ queryKey: ['likes'], exact: false })
+    }
+
+    const handleLikeSent = (data) => {
+      // CRITIQUE : Mettre à jour optimistement les matches potentiels
+      // Le profil liké/passé ne devrait plus apparaître dans les suggestions
+      queryClient.setQueriesData(
+        { queryKey: ['potential-matches'], exact: false },
+        (oldData) => {
+          if (!oldData) return oldData
+          const petsList = oldData.data?.data || oldData.data || []
+          // CRITIQUE : Retirer le profil qui vient d'être liké/passé (double vérification)
+          const filteredPets = petsList.filter(pet => pet.id !== data.to_pet_id)
+          
+          if (oldData.data?.data) {
+            return {
+              ...oldData,
+              data: {
+                data: filteredPets,
+                metadata: oldData.data.metadata || { total_found: filteredPets.length }
+              }
+            }
+          } else {
+            return {
+              ...oldData,
+              data: filteredPets,
+              metadata: oldData.metadata || { total_found: filteredPets.length }
+            }
+          }
+        }
+      )
+      
+      // Invalider et refetch immédiatement une seule fois
+      queryClient.invalidateQueries({ queryKey: ['sent-likes'] })
+      queryClient.invalidateQueries({ queryKey: ['matches'] })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+      queryClient.refetchQueries({ queryKey: ['sent-likes'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
     }
 
     // Connecter au démarrage

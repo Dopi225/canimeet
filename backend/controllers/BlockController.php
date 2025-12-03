@@ -73,22 +73,68 @@ class BlockController {
             $blockId = $this->db->lastInsertId();
 
             // Désactiver les matches existants entre les deux utilisateurs
-            $this->db->query(
-                "UPDATE matches 
-                 SET is_active = 0 
-                 WHERE (user1_id = ? AND user2_id = ?) 
-                    OR (user1_id = ? AND user2_id = ?)",
-                [$userId, $blockedUserId, $blockedUserId, $userId]
-            );
+            try {
+                $this->db->query(
+                    "UPDATE matches 
+                     SET is_active = 0 
+                     WHERE (user1_id = ? AND user2_id = ?) 
+                        OR (user1_id = ? AND user2_id = ?)",
+                    [$userId, $blockedUserId, $blockedUserId, $userId]
+                );
+            } catch (Exception $e) {
+                // Logger mais continuer
+                Logger::warning("Failed to deactivate matches during block", [
+                    'error' => $e->getMessage(),
+                    'user_id' => $userId,
+                    'blocked_user_id' => $blockedUserId
+                ]);
+            }
 
             // Supprimer les conversations associées aux matches désactivés
-            $this->db->query(
-                "DELETE c FROM conversations c
-                 INNER JOIN matches m ON c.match_id = m.id
-                 WHERE (m.user1_id = ? AND m.user2_id = ?) 
-                    OR (m.user1_id = ? AND m.user2_id = ?)",
-                [$userId, $blockedUserId, $blockedUserId, $userId]
-            );
+            try {
+                // D'abord récupérer les IDs des conversations à supprimer
+                $conversationsToDelete = $this->db->fetchAll(
+                    "SELECT c.id 
+                     FROM conversations c
+                     INNER JOIN matches m ON c.match_id = m.id
+                     WHERE ((m.user1_id = ? AND m.user2_id = ?) 
+                        OR (m.user1_id = ? AND m.user2_id = ?))
+                     AND m.is_active = 0",
+                    [$userId, $blockedUserId, $blockedUserId, $userId]
+                );
+                
+                // Supprimer les messages d'abord (pour éviter les contraintes de clé étrangère)
+                foreach ($conversationsToDelete as $conv) {
+                    try {
+                        $this->db->query(
+                            "DELETE FROM messages WHERE conversation_id = ?",
+                            [$conv['id']]
+                        );
+                    } catch (Exception $e) {
+                        Logger::warning("Failed to delete messages for conversation during block", [
+                            'error' => $e->getMessage(),
+                            'conversation_id' => $conv['id']
+                        ]);
+                    }
+                }
+                
+                // Puis supprimer les conversations
+                if (!empty($conversationsToDelete)) {
+                    $conversationIds = array_column($conversationsToDelete, 'id');
+                    $placeholders = implode(',', array_fill(0, count($conversationIds), '?'));
+                    $this->db->query(
+                        "DELETE FROM conversations WHERE id IN ($placeholders)",
+                        $conversationIds
+                    );
+                }
+            } catch (Exception $e) {
+                // Logger mais continuer
+                Logger::warning("Failed to delete conversations during block", [
+                    'error' => $e->getMessage(),
+                    'user_id' => $userId,
+                    'blocked_user_id' => $blockedUserId
+                ]);
+            }
 
             // Supprimer les messages après blocage (conformité RGPD)
             try {

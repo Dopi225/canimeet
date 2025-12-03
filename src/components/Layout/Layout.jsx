@@ -213,9 +213,11 @@ export default function Layout() {
       return { previousNotifications, previousUnreadCount }
     },
     onSuccess: () => {
-      // Invalider pour synchronisation complète
+      // CRITIQUE : Invalider et refetch immédiat pour synchronisation complète
       queryClient.invalidateQueries({ queryKey: ['notifications'] })
       queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
+      queryClient.refetchQueries({ queryKey: ['notifications'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['notifications-unread-count'], exact: false })
     },
     onError: (error, variables, context) => {
       // Restaurer les valeurs précédentes en cas d'erreur
@@ -232,8 +234,11 @@ export default function Layout() {
   const deleteNotificationMutation = useMutation({
     mutationFn: (id) => notificationApi.delete(id),
     onSuccess: () => {
+      // CRITIQUE : Invalider et refetch immédiat pour synchronisation complète
       queryClient.invalidateQueries({ queryKey: ['notifications'] })
       queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
+      queryClient.refetchQueries({ queryKey: ['notifications'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['notifications-unread-count'], exact: false })
     },
   })
 
@@ -264,9 +269,11 @@ export default function Layout() {
       return { previousNotifications, previousUnreadCount }
     },
     onSuccess: () => {
-      // Invalider pour synchronisation complète
+      // CRITIQUE : Invalider et refetch immédiat pour synchronisation complète
       queryClient.invalidateQueries({ queryKey: ['notifications'] })
       queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
+      queryClient.refetchQueries({ queryKey: ['notifications'], exact: false })
+      queryClient.refetchQueries({ queryKey: ['notifications-unread-count'], exact: false })
     },
     onError: (error, variables, context) => {
       // Restaurer les valeurs précédentes en cas d'erreur

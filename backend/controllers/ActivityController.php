@@ -467,6 +467,18 @@ class ActivityController {
             }
         }
 
+        // Récupérer les informations du participant pour l'événement
+        $participantInfo = $this->db->fetchOne(
+            "SELECT ap.*, 
+                    u.first_name, u.last_name, u.profile_picture_url,
+                    p.name as pet_name, p.profile_picture_url as pet_picture
+             FROM activity_participants ap
+             JOIN users u ON ap.user_id = u.id
+             JOIN pets p ON ap.pet_id = p.id
+             WHERE ap.activity_id = ? AND ap.user_id = ? AND ap.pet_id = ?",
+            [$activityId, $userId, $data['pet_id']]
+        );
+        
         // Récupérer tous les participants pour leur envoyer l'événement
         $allParticipants = $this->db->fetchAll(
             "SELECT DISTINCT user_id FROM activity_participants WHERE activity_id = ? AND status = 'accepted'",
@@ -483,7 +495,8 @@ class ActivityController {
             'activity_id' => $activityId,
             'user_id' => $userId,
             'pet_id' => $data['pet_id'],
-            'conversation_id' => $conversationId
+            'conversation_id' => $conversationId,
+            'participant' => $participantInfo
         ]);
 
         // Retourner le conversation_id pour que le frontend puisse naviguer vers la conversation
@@ -566,6 +579,18 @@ class ActivityController {
             }
         }
         
+        // Récupérer les informations du participant qui quitte pour l'événement
+        $participantInfo = $this->db->fetchOne(
+            "SELECT ap.*, 
+                    u.first_name, u.last_name, u.profile_picture_url,
+                    p.name as pet_name, p.profile_picture_url as pet_picture
+             FROM activity_participants ap
+             JOIN users u ON ap.user_id = u.id
+             JOIN pets p ON ap.pet_id = p.id
+             WHERE ap.activity_id = ? AND ap.user_id = ? AND ap.pet_id = ?",
+            [$activityId, $userId, $data['pet_id']]
+        );
+        
         // Récupérer tous les participants pour leur envoyer l'événement
         $allParticipants = $this->db->fetchAll(
             "SELECT DISTINCT user_id FROM activity_participants WHERE activity_id = ? AND status = 'accepted'",
@@ -578,11 +603,19 @@ class ActivityController {
         
         // Émettre un événement en temps réel pour tous les participants
         $realtimeService = RealtimeService::getInstance();
-        $realtimeService->emitToUsers(array_unique($participantIds), 'activity_left', [
+        $eventData = [
             'activity_id' => $activityId,
             'user_id' => $userId,
-            'pet_id' => $data['pet_id']
-        ]);
+            'pet_id' => $data['pet_id'],
+            'participant' => $participantInfo
+        ];
+        
+        // Ajouter l'ID de la conversation supprimée si elle existe
+        if (isset($conversation) && $conversation) {
+            $eventData['conversation_id'] = $conversation['id'];
+        }
+        
+        $realtimeService->emitToUsers(array_unique($participantIds), 'activity_left', $eventData);
 
         Response::success(null, 'Participation annulée');
     }

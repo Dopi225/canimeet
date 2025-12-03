@@ -5,14 +5,25 @@ import { useEffect, useRef, useState } from 'react'
  * Ralentit le polling quand l'utilisateur n'est pas actif
  */
 export function useAdaptivePolling(isActive = true, baseInterval = 10000) {
-  const [interval, setInterval] = useState(baseInterval)
-  const lastActivityRef = useRef(Date.now())
+  // Initialiser l'intervalle avec la valeur adaptée selon isActive
+  const [interval, setInterval] = useState(isActive ? baseInterval : baseInterval * 3)
+  const lastActivityRef = useRef(0)
   const timeoutRef = useRef(null)
+  const isInitializedRef = useRef(false)
 
   useEffect(() => {
+    // Initialiser lastActivityRef une seule fois
+    if (!isInitializedRef.current) {
+      lastActivityRef.current = Date.now()
+      isInitializedRef.current = true
+    }
+
     if (!isActive) {
-      setInterval(baseInterval * 3) // Ralentir de 3x si inactif
-      return
+      // Utiliser setTimeout pour éviter l'appel synchrone de setState
+      const timeoutId = setTimeout(() => {
+        setInterval(baseInterval * 3) // Ralentir de 3x si inactif
+      }, 0)
+      return () => clearTimeout(timeoutId)
     }
 
     // Détecter l'activité de l'utilisateur

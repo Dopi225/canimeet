@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import './Onboarding.scss'
+import './Onboarding.scss' 
 
 const STEPS = [
   {
@@ -336,7 +336,10 @@ export default function Onboarding() {
       checkScroll() // Vérifier immédiatement
       return () => container.removeEventListener('scroll', checkScroll)
     } else {
-      setHasScrolled(true) // Pas besoin de scroll
+      // Utiliser setTimeout pour éviter setState synchrone dans l'effet
+      setTimeout(() => {
+        setHasScrolled(true) // Pas besoin de scroll
+      }, 0)
     }
   }, [stepIndex, requiresScroll])
 

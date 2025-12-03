@@ -62,10 +62,17 @@ export default function BlockButton({ userId, isBlocked, onBlockChange }) {
     },
     onSuccess: () => {
       toast.success('Utilisateur bloqué');
+      // CRITIQUE : Invalider et refetch immédiat pour toutes les vues
       queryClient.invalidateQueries({ queryKey: ['blocks'] });
       queryClient.invalidateQueries({ queryKey: ['pets'] });
       queryClient.invalidateQueries({ queryKey: ['matches'] });
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'] });
+      // Refetch immédiat pour toutes les variantes
+      queryClient.refetchQueries({ queryKey: ['blocks'], exact: false });
+      queryClient.refetchQueries({ queryKey: ['matches'], exact: false });
+      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false });
+      queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false });
       setConfirming(false);
     },
     onError: (error, variables, context) => {
@@ -109,10 +116,17 @@ export default function BlockButton({ userId, isBlocked, onBlockChange }) {
     },
     onSuccess: () => {
       toast.success('Utilisateur débloqué');
+      // CRITIQUE : Invalider et refetch immédiat pour toutes les vues
       queryClient.invalidateQueries({ queryKey: ['blocks'] });
       queryClient.invalidateQueries({ queryKey: ['pets'] });
       queryClient.invalidateQueries({ queryKey: ['matches'] });
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'] });
+      // Refetch immédiat pour toutes les variantes
+      queryClient.refetchQueries({ queryKey: ['blocks'], exact: false });
+      queryClient.refetchQueries({ queryKey: ['matches'], exact: false });
+      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false });
+      queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false });
     },
     onError: (error, variables, context) => {
       // Restaurer la valeur précédente en cas d'erreur

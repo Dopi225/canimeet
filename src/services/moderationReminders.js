@@ -5,6 +5,41 @@
 
 export const moderationReminders = {
   /**
+   * Vérifie si l'utilisateur a désactivé tous les rappels de modération
+   */
+  areAllRemindersDisabled: () => {
+    return localStorage.getItem('moderationRemindersDisabled') === 'true'
+  },
+
+  /**
+   * Désactive tous les rappels de modération
+   */
+  disableAllReminders: () => {
+    localStorage.setItem('moderationRemindersDisabled', 'true')
+  },
+
+  /**
+   * Réactive tous les rappels de modération
+   */
+  enableAllReminders: () => {
+    localStorage.removeItem('moderationRemindersDisabled')
+  },
+
+  /**
+   * Vérifie si un rappel spécifique a été désactivé
+   */
+  isReminderDisabled: (reminderKey) => {
+    return localStorage.getItem(`moderationReminder_${reminderKey}_disabled`) === 'true'
+  },
+
+  /**
+   * Désactive un rappel spécifique
+   */
+  disableReminder: (reminderKey) => {
+    localStorage.setItem(`moderationReminder_${reminderKey}_disabled`, 'true')
+  },
+
+  /**
    * Rappel pour les messages privés
    */
   chatMessage: () => {
@@ -12,7 +47,8 @@ export const moderationReminders = {
       type: 'info',
       message: '💬 Rappel : Respectez les autres utilisateurs dans vos conversations. Les messages inappropriés sont automatiquement détectés et peuvent entraîner des sanctions.',
       link: '/legal/moderation',
-      linkText: 'Voir les règles'
+      linkText: 'Voir les règles',
+      key: 'chatMessage'
     }
   },
 
@@ -24,7 +60,8 @@ export const moderationReminders = {
       type: 'warning',
       message: '⚠️ Important : Les rencontres entre animaux doivent être supervisées par un adulte responsable. Assurez-vous que tous les participants sont à jour de leurs vaccinations.',
       link: '/legal/animal-rules',
-      linkText: 'Consulter les règles animales'
+      linkText: 'Consulter les règles animales',
+      key: 'createActivity'
     }
   },
 
@@ -36,7 +73,8 @@ export const moderationReminders = {
       type: 'warning',
       message: '🐾 Rappel : Pour toute saillie, consultez un vétérinaire, vérifiez l\'état de santé des animaux et établissez un accord écrit avec le propriétaire.',
       link: '/legal/animal-rules',
-      linkText: 'Voir les règles de reproduction'
+      linkText: 'Voir les règles de reproduction',
+      key: 'createBreedingAnnouncement'
     }
   },
 
@@ -48,15 +86,26 @@ export const moderationReminders = {
       type: 'info',
       message: '📋 Assurez-vous que toutes les informations sont exactes, notamment l\'état de santé et les vaccinations. Les faux profils peuvent entraîner des sanctions.',
       link: '/legal/animal-rules',
-      linkText: 'Règles animales'
+      linkText: 'Règles animales',
+      key: 'updatePetProfile'
     }
   },
 
   /**
-   * Affiche un rappel via toast
+   * Affiche un rappel via toast avec possibilité de fermeture
    */
   showReminder: (reminder, toast) => {
     if (!reminder || !toast) return
+
+    // Ne pas afficher si tous les rappels sont désactivés
+    if (moderationReminders.areAllRemindersDisabled()) {
+      return
+    }
+
+    // Ne pas afficher si ce rappel spécifique est désactivé
+    if (reminder.key && moderationReminders.isReminderDisabled(reminder.key)) {
+      return
+    }
 
     const toastOptions = {
       duration: 8000,
@@ -64,11 +113,20 @@ export const moderationReminders = {
       icon: reminder.type === 'warning' ? '⚠️' : 'ℹ️',
     }
 
-    // Afficher le message avec un lien dans le texte
+    // Afficher le message avec un lien dans le texte et un bouton de fermeture
     if (reminder.link) {
-      const fullMessage = `${reminder.message}\n\n👉 Cliquez pour voir : ${reminder.linkText}`
+      const fullMessage = `${reminder.message}\n\n👉 ${reminder.linkText}`
       const toastId = toast(fullMessage, {
         ...toastOptions,
+        action: {
+          label: 'Ne plus afficher',
+          onClick: () => {
+            if (reminder.key) {
+              moderationReminders.disableReminder(reminder.key)
+            }
+            toast.dismiss(toastId)
+          }
+        },
         onClick: () => {
           window.location.href = reminder.link
           toast.dismiss(toastId)
@@ -78,7 +136,18 @@ export const moderationReminders = {
         }
       })
     } else {
-      toast(reminder.message, toastOptions)
+      const toastId = toast(reminder.message, {
+        ...toastOptions,
+        action: {
+          label: 'Ne plus afficher',
+          onClick: () => {
+            if (reminder.key) {
+              moderationReminders.disableReminder(reminder.key)
+            }
+            toast.dismiss(toastId)
+          }
+        }
+      })
     }
   }
 }

@@ -18,7 +18,7 @@ export default function ActivityForm() {
   const { data: petsData } = useQuery({
     queryKey: ['pets', 'my'],
     queryFn: () => petApi.getAll({ user_id: user?.id }),
-    enabled: !!user,
+    enabled: !!user, 
   })
 
   const { data: locationData } = useQuery({
@@ -122,10 +122,24 @@ export default function ActivityForm() {
       
       return { previousActivities }
     },
-    onSuccess: (response) => {
+    onSuccess: () => {
       toast.success('Activité créée')
-      // Invalider pour synchronisation complète avec les vraies données
+      
+      // CRITIQUE : Invalider et refetch immédiat avec plusieurs tentatives
       queryClient.invalidateQueries({ queryKey: ['activities'] })
+      
+      const refetchActivities = async () => {
+        try {
+          await queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
+        } catch (error) {
+          console.error('Erreur lors du refetch:', error)
+        }
+      }
+      
+      refetchActivities()
+      setTimeout(() => refetchActivities(), 200)
+      setTimeout(() => refetchActivities(), 500)
+      
       navigate('/activities')
     },
     onError: (error, variables, context) => {
@@ -171,9 +185,24 @@ export default function ActivityForm() {
     },
     onSuccess: () => {
       toast.success('Activité modifiée')
-      // Invalider pour synchronisation complète
+      
+      // CRITIQUE : Invalider et refetch immédiat avec plusieurs tentatives
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['activity', id] })
+      
+      const refetchAll = async () => {
+        try {
+          await queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
+          await queryClient.refetchQueries({ queryKey: ['activity', id] })
+        } catch (error) {
+          console.error('Erreur lors du refetch:', error)
+        }
+      }
+      
+      refetchAll()
+      setTimeout(() => refetchAll(), 200)
+      setTimeout(() => refetchAll(), 500)
+      
       navigate(`/activities/${id}`)
     },
     onError: (error, variables, context) => {
@@ -202,8 +231,13 @@ export default function ActivityForm() {
     // Afficher le rappel de modération pour la création d'activité
     if (!isEditMode) {
       const hasSeenReminder = sessionStorage.getItem('activityModerationReminder')
-      if (!hasSeenReminder) {
-        moderationReminders.showReminder(moderationReminders.createActivity(), toast)
+      const reminder = moderationReminders.createActivity()
+      
+      // Ne pas afficher si tous les rappels sont désactivés ou si ce rappel spécifique est désactivé
+      if (!moderationReminders.areAllRemindersDisabled() && 
+          !moderationReminders.isReminderDisabled(reminder.key) &&
+          !hasSeenReminder) {
+        moderationReminders.showReminder(reminder, toast)
         sessionStorage.setItem('activityModerationReminder', 'true')
       }
     }
@@ -427,23 +461,13 @@ export default function ActivityForm() {
 
             <div className="form-group">
               <label>Adresse du lieu</label>
-              {formData.location_address ? (
-                <input
-                  type="text"
-                  value={formData.location_address}
-                  readOnly
-                  className="readonly-input"
-                  placeholder="Adresse détectée automatiquement"
-                />
-              ) : (
-                <input
-                  type="text"
-                  value={formData.location_address}
-                  onChange={(e) => setFormData({ ...formData, location_address: e.target.value })}
-                  placeholder="Ex: 123 Rue de la République, Paris"
-                />
-              )}
-              <small>L'adresse sera détectée automatiquement si vous utilisez votre position</small>
+              <input
+                type="text"
+                value={formData.location_address}
+                onChange={(e) => setFormData({ ...formData, location_address: e.target.value })}
+                placeholder="Ex: 123 Rue de la République, Paris"
+              />
+              <small>L'adresse sera détectée automatiquement si vous utilisez votre position, mais vous pouvez la modifier librement</small>
             </div>
 
             <div className="form-group">

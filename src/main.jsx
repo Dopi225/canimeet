@@ -33,13 +33,13 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       refetchOnWindowFocus: false,
-      refetchOnMount: false, // Ne pas refetch si les données sont en cache
+      refetchOnMount: 'always', // Toujours refetch si les données sont invalidées (pour temps réel)
       refetchOnReconnect: true,
       retry: 1,
-      staleTime: 5 * 60 * 1000, // Les données sont considérées comme fraîches pendant 5 minutes
-      gcTime: 10 * 60 * 1000, // Cache conservé 10 minutes (anciennement cacheTime)
+      staleTime: 0, // Les données sont immédiatement considérées comme périmées (pour temps réel)
+      gcTime: 5 * 60 * 1000, // Cache conservé 5 minutes (réduit pour temps réel)
       // Préchargement intelligent : préfetch les données probables
-      refetchInterval: false, // Pas de polling automatique
+      refetchInterval: false, // Pas de polling automatique (on utilise SSE)
     },
     mutations: {
       retry: 0,

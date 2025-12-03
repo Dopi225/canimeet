@@ -13,7 +13,7 @@ export default function PetPreferences() {
   const { data: petData } = useQuery({
     queryKey: ['pet', id],
     queryFn: () => petApi.getOne(Number(id)),
-  })
+  }) 
 
   const [formData, setFormData] = useState({
     preferred_size: 'any',
@@ -28,23 +28,26 @@ export default function PetPreferences() {
   useEffect(() => {
     if (petData?.data?.preferences) {
       const prefs = petData.data.preferences
-      setFormData({
-        preferred_size: prefs.preferred_size || 'any',
-        preferred_type: prefs.preferred_type || 'any',
-        preferred_gender: prefs.preferred_gender || 'any',
-        preferred_age_min: prefs.preferred_age_min || 0,
-        preferred_age_max: prefs.preferred_age_max || 20,
-        preferred_breeds: prefs.preferred_breeds 
-          ? (typeof prefs.preferred_breeds === 'string' 
-            ? JSON.parse(prefs.preferred_breeds) 
-            : prefs.preferred_breeds)
-          : [],
-        preferred_activities: prefs.preferred_activities
-          ? (typeof prefs.preferred_activities === 'string'
-            ? JSON.parse(prefs.preferred_activities)
-            : prefs.preferred_activities)
-          : [],
-      })
+      // Utiliser setTimeout pour éviter setState synchrone dans l'effet
+      setTimeout(() => {
+        setFormData({
+          preferred_size: prefs.preferred_size || 'any',
+          preferred_type: prefs.preferred_type || 'any',
+          preferred_gender: prefs.preferred_gender || 'any',
+          preferred_age_min: prefs.preferred_age_min || 0,
+          preferred_age_max: prefs.preferred_age_max || 20,
+          preferred_breeds: prefs.preferred_breeds 
+            ? (typeof prefs.preferred_breeds === 'string' 
+              ? JSON.parse(prefs.preferred_breeds) 
+              : prefs.preferred_breeds)
+            : [],
+          preferred_activities: prefs.preferred_activities
+            ? (typeof prefs.preferred_activities === 'string'
+              ? JSON.parse(prefs.preferred_activities)
+              : prefs.preferred_activities)
+            : [],
+        })
+      }, 0)
     }
   }, [petData])
 

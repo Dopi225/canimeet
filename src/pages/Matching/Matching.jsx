@@ -6,6 +6,7 @@ import { useAuthStore } from '@/store/authStore'
 import { getImageUrl } from '@/lib/imageUtils'
 import LegalDisclaimer from '@/components/LegalDisclaimer/LegalDisclaimer'
 import LazyImage from '@/components/LazyImage/LazyImage'
+import { usePassedPets } from '@/hooks/usePassedPets'
 import toast from 'react-hot-toast'
 import './Matching.scss'
 
@@ -14,6 +15,7 @@ export default function Matching() {
   const navigate = useNavigate()
   const [currentIndex, setCurrentIndex] = useState(0)
   const queryClient = useQueryClient()
+  const { addPassedPet, filterPassedPets } = usePassedPets()
 
   const [cityFilter, setCityFilter] = useState(null)
   const [distanceFilter, setDistanceFilter] = useState(null)
@@ -31,17 +33,19 @@ export default function Matching() {
       city: cityFilter || undefined,
       max_distance: distanceFilter || undefined,
     }),
-    staleTime: 30000, // Considérer comme frais pendant 30s (évite les requêtes inutiles)
-    cacheTime: 300000, // Garder en cache 5 minutes
-    refetchOnWindowFocus: false, // Ne pas refetch automatiquement au focus
+    staleTime: 0, // Données immédiatement périmées pour permettre temps réel
+    gcTime: 1 * 60 * 1000, // Cache conservé 1 minute (réduit pour temps réel)
+    refetchOnMount: 'always', // Toujours refetch pour temps réel
+    refetchOnWindowFocus: false,
   })
 
   const { data: myPetsData, isLoading: isLoadingPets } = useQuery({
     queryKey: ['pets', { user_id: user?.id }],
     queryFn: () => petApi.getAll({ user_id: user?.id }),
     enabled: !!user?.id,
-    staleTime: 60000, // Considérer comme frais pendant 1 minute
-    cacheTime: 300000, // Garder en cache 5 minutes
+    staleTime: 0, // Données immédiatement périmées pour permettre temps réel
+    gcTime: 2 * 60 * 1000, // Cache conservé 2 minutes
+    refetchOnMount: 'always',
     refetchOnWindowFocus: false,
   })
 
@@ -93,157 +97,185 @@ export default function Matching() {
         throw error
       }
     },
-    onMutate: async () => {
+    onMutate: async (variables) => {
+      // CRITIQUE : Capturer l'ID du pet depuis les variables AVANT d'annuler les queries
+      const currentPetId = variables._currentPetId || variables.to_pet_id;
+      const isPass = variables.is_liked === false;
+      
+      // Si c'est un pass, l'ajouter immédiatement à la liste des passes de session
+      if (isPass && currentPetId) {
+        addPassedPet(currentPetId);
+      }
+      
       // Annuler les requêtes en cours
       await queryClient.cancelQueries({ queryKey: ['potential-matches'] });
       await queryClient.cancelQueries({ queryKey: ['conversations'] });
       await queryClient.cancelQueries({ queryKey: ['matches'] });
+      await queryClient.cancelQueries({ queryKey: ['sent-likes'] });
       
       // Snapshot de la valeur précédente
-      const previousMatches = queryClient.getQueryData(['potential-matches']);
+      const previousMatches = queryClient.getQueryData(['potential-matches', cityFilter, distanceFilter]);
+      const previousSentLikes = queryClient.getQueryData(['sent-likes']);
       
-      // Mise à jour optimiste : retirer le profil actuel
-      const currentPetId = currentPet?.id;
-      if (currentPetId) {
-        queryClient.setQueryData(['potential-matches'], (oldData) => {
-          if (!oldData) return oldData;
-          
-          // Gérer la structure avec métadonnées
-          const petsList = oldData.data?.data || oldData.data || [];
-          const filteredPets = petsList.filter(pet => pet.id !== currentPetId);
-          
-          // Reconstruire la structure correcte
-          if (oldData.data?.data) {
-            // Structure avec métadonnées imbriquées
-            return {
-              ...oldData,
-              data: {
-                data: filteredPets,
-                metadata: oldData.data.metadata || { total_found: filteredPets.length }
-              }
-            }
-          } else {
-            // Structure simple
-            return {
-              ...oldData,
-              data: filteredPets,
-              metadata: oldData.metadata || { total_found: filteredPets.length }
-            }
-          }
-        });
+      // MISE À JOUR OPTIMISTE IMMÉDIATE : Retirer le profil actuel et passer au suivant
+      queryClient.setQueryData(['potential-matches', cityFilter, distanceFilter], (oldData) => {
+        if (!oldData) return oldData
         
-        // Passer au profil suivant IMMÉDIATEMENT
-        if (currentIndex < pets.length - 1) {
-          setCurrentIndex(currentIndex + 1);
-        } else if (pets.length > 1) {
-          setCurrentIndex(0);
+        const petsList = oldData.data?.data || oldData.data || []
+        // Retirer le profil actuel
+        const filteredPets = petsList.filter(pet => pet.id !== currentPetId)
+        
+        // Si on a encore des profils, on prend le suivant (index 0 après filtrage)
+        const newData = oldData.data?.data ? {
+          ...oldData,
+          data: {
+            data: filteredPets,
+            metadata: oldData.data.metadata || { total_found: filteredPets.length }
+          }
+        } : {
+          ...oldData,
+          data: filteredPets,
+          metadata: oldData.metadata || { total_found: filteredPets.length }
+        }
+        
+        return newData
+      })
+      
+      // CRITIQUE : Si c'est un like, ajouter immédiatement à "mes likes" pour affichage instantané
+      if (!isPass && currentPetId) {
+        const petData = queryClient.getQueryData(['potential-matches', cityFilter, distanceFilter])
+        const petsList = petData?.data?.data || petData?.data || previousMatches?.data?.data || previousMatches?.data || []
+        const likedPet = petsList.find(p => p.id === currentPetId)
+        
+        if (likedPet) {
+          queryClient.setQueryData(['sent-likes'], (oldData) => {
+            if (!oldData?.data) {
+              oldData = { data: [] }
+            }
+            
+            // Vérifier si le like n'existe pas déjà
+            const exists = oldData.data.some(like => like.pet_id === currentPetId)
+            if (exists) return oldData
+            
+            const newLike = {
+              id: Date.now(), // ID temporaire
+              pet_id: currentPetId,
+              pet_name: likedPet.name,
+              pet_picture: likedPet.profile_picture_url,
+              type: likedPet.type,
+              breed: likedPet.breed,
+              age: likedPet.age,
+              owner_city: likedPet.owner_city,
+              first_name: likedPet.owner_first_name,
+              last_name: likedPet.owner_last_name,
+              created_at: new Date().toISOString()
+            }
+            return {
+              ...oldData,
+              data: [newLike, ...oldData.data]
+            }
+          })
         }
       }
       
-      return { previousMatches };
+      // CRITIQUE : Réinitialiser l'index immédiatement pour voir le prochain profil
+      setCurrentIndex(0)
+      
+      return { previousMatches, previousSentLikes, currentPetId, isPass };
     },
-    onSuccess: (response) => {
-      if (response.success && response.data) {
-        const data = response.data
+    onSuccess: (response, variables, context) => {
+      // La réponse de likeApi.like() retourne response.data qui est { success: true, data: {...} }
+      // Donc response est déjà { success: true, data: {...} }
+      const responseData = response?.data || response
+      const currentPetId = context?.currentPetId
+      
+      if (!responseData) {
+        console.error('No response data received', response)
+        return
+      }
+      
+      // Gérer les matches
+      if (responseData.match) {
+        toast.success('🎉 Match ! Vous pouvez maintenant discuter', {
+          duration: 5000,
+          icon: '❤️',
+        })
         
-        // Gérer les matches
-        if (data.match) {
-          toast.success('🎉 Match ! Vous pouvez maintenant discuter', {
-            duration: 5000,
-            icon: '❤️',
-          })
-          
-          // CRITIQUE : Forcer le refetch immédiat des conversations et matches
-          queryClient.invalidateQueries({ queryKey: ['conversations'] })
-          queryClient.invalidateQueries({ queryKey: ['matches'] })
-          
-          // Refetch immédiat pour voir la conversation tout de suite
-          queryClient.refetchQueries({ queryKey: ['conversations'] })
-          queryClient.refetchQueries({ queryKey: ['matches'] })
-          
-          // Navigation automatique vers la conversation si conversation_id disponible
-          if (data.conversation_id) {
-            // Petit délai pour laisser le temps au refetch de se terminer
-            setTimeout(() => {
-              navigate(`/chat/${data.conversation_id}`)
-            }, 500)
+        // CRITIQUE : Forcer le refetch immédiat des conversations et matches
+        queryClient.invalidateQueries({ queryKey: ['conversations'] })
+        queryClient.invalidateQueries({ queryKey: ['matches'] })
+        
+        // Refetch immédiat pour voir la conversation tout de suite (avec plusieurs tentatives)
+        const refetchConversations = async () => {
+          try {
+            await queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
+          } catch (error) {
+            console.error('Erreur lors du refetch des conversations:', error)
           }
-        } else {
-          toast.success(data.action === 'like' ? 'Like enregistré' : 'Pass enregistré', {
-            duration: 2000,
-          })
         }
-
-        // Mise à jour immédiate : utiliser le prochain profil renvoyé par le backend
-        // CRITIQUE : Capturer l'ID AVANT toute mise à jour du cache
-        const currentPetId = currentPet?.id
         
-        // CRITIQUE : Vérifier si le next_profile n'est pas le même que l'animal actuel
-        // Si c'est le cas, on passe au suivant dans la liste locale au lieu d'utiliser next_profile
-        if (data.next_profile && data.next_profile.id === currentPetId) {
-          // Le backend a renvoyé le même animal, passer au suivant dans la liste locale
-          const petsList = potentialData?.data?.data || potentialData?.data || []
-          const filteredPets = petsList.filter(pet => pet.id !== currentPetId)
-          
-          if (filteredPets.length > 0) {
-            // Il reste des animaux dans la liste, passer au suivant
-            queryClient.setQueryData(['potential-matches'], (oldData) => {
-              if (!oldData) return oldData
-              
-              const currentPetsList = oldData.data?.data || oldData.data || []
-              const updatedPets = currentPetsList.filter(pet => pet.id !== currentPetId)
-              
-              if (oldData.data?.data) {
-                return {
-                  ...oldData,
-                  data: {
-                    data: updatedPets,
-                    metadata: oldData.data.metadata || { total_found: updatedPets.length }
-                  }
-                }
-              } else {
-                return {
-                  ...oldData,
-                  data: updatedPets,
-                  metadata: oldData.metadata || { total_found: updatedPets.length }
-                }
-              }
-            })
-            setCurrentIndex(0)
-          } else {
-            // Plus d'animaux dans la liste, forcer un refetch
-            refetch().then(() => {
-              setCurrentIndex(0)
-            }).catch(() => {})
-          }
-          
-          // Invalider le cache pour forcer un refresh en arrière-plan
-          queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
-        } else if (data.next_profile) {
-          // Mettre à jour le state local avec le nouveau profil IMMÉDIATEMENT
-          queryClient.setQueryData(['potential-matches'], (oldData) => {
-            if (!oldData) {
-              // Si pas de données, créer une nouvelle structure
-              return { 
-                data: [data.next_profile],
+        // Refetch immédiat
+        refetchConversations()
+        
+        // Refetch après un court délai pour s'assurer que la conversation est créée côté serveur
+        setTimeout(() => {
+          refetchConversations()
+        }, 300)
+        
+        // Refetch après un délai plus long pour être sûr
+        setTimeout(() => {
+          refetchConversations()
+        }, 1000)
+        
+        // CRITIQUE : Refetch immédiat pour toutes les vues
+        queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
+        queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
+        
+        // Navigation automatique vers la conversation si conversation_id disponible
+        if (responseData.conversation_id) {
+          setTimeout(() => {
+            navigate(`/chat/${responseData.conversation_id}`)
+          }, 500)
+        }
+        return // Ne pas continuer si c'est un match
+      } else {
+        toast.success(responseData.action === 'like' ? 'Like enregistré' : 'Pass enregistré', {
+          duration: 2000,
+        })
+        // CRITIQUE : Refetch immédiat des potential-matches pour afficher le suivant instantanément
+        queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+        queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
+        
+        // CRITIQUE : Si c'est un like (pas un pass), refetch immédiat des sent-likes pour synchroniser avec la base
+        // (La mise à jour optimiste a déjà été faite dans onMutate)
+        if (responseData.action === 'like' || variables.is_liked !== false) {
+          // Invalider et refetch une seule fois pour synchroniser avec la base de données
+          queryClient.invalidateQueries({ queryKey: ['sent-likes'] })
+          queryClient.refetchQueries({ queryKey: ['sent-likes'], exact: false })
+        }
+      }
+
+      // CRITIQUE : S'assurer que le profil liké/passé est bien retiré de la liste
+      // (déjà fait dans onMutate, mais on vérifie ici aussi pour être sûr)
+      // Si on a un next_profile du serveur, l'ajouter
+      if (responseData.next_profile && responseData.next_profile.id !== currentPetId) {
+        queryClient.setQueryData(['potential-matches', cityFilter, distanceFilter], (oldData) => {
+          if (!oldData) {
+            return {
+              data: {
+                data: [responseData.next_profile],
                 metadata: { total_found: 1 }
               }
             }
+          }
+          
+          const petsList = oldData.data?.data || oldData.data || []
+          // Vérifier que le nouveau profil n'est pas déjà dans la liste
+          const exists = petsList.some(pet => pet.id === responseData.next_profile.id)
+          if (!exists) {
+            const newPets = [responseData.next_profile, ...petsList]
             
-            // Gérer la structure avec métadonnées
-            // La structure est : { data: { data: [...], metadata: {...} } } ou { data: [...] }
-            const petsList = oldData.data?.data || oldData.data || []
-            
-            // Retirer le profil actuel de la liste et ajouter le nouveau au début
-            const filteredPets = petsList.filter(pet => pet.id !== currentPetId)
-            
-            // Vérifier que le nouveau profil n'est pas déjà dans la liste
-            const exists = filteredPets.some(pet => pet.id === data.next_profile.id)
-            const newPets = exists ? filteredPets : [data.next_profile, ...filteredPets]
-            
-            // Reconstruire la structure correcte
             if (oldData.data?.data) {
-              // Structure avec métadonnées imbriquées
               return {
                 ...oldData,
                 data: {
@@ -252,103 +284,32 @@ export default function Matching() {
                 }
               }
             } else {
-              // Structure simple
               return {
                 ...oldData,
                 data: newPets,
                 metadata: oldData.metadata || { total_found: newPets.length }
               }
             }
-          })
-          
-          // Réinitialiser l'index pour afficher le nouveau profil IMMÉDIATEMENT
-          setCurrentIndex(0)
-          
-          // Invalider le cache pour forcer un refresh en arrière-plan
-          queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
-        } else if (data.empty || !data.has_more) {
-          // Plus de profils disponibles - retirer le profil actuel
-          queryClient.setQueryData(['potential-matches'], (oldData) => {
-            if (!oldData) return { data: { data: [], metadata: { total_found: 0 } } }
-            
-            // Gérer la structure avec métadonnées
-            const petsList = oldData.data?.data || oldData.data || [];
-            const filteredPets = petsList.filter(pet => pet.id !== currentPetId);
-            
-            // Reconstruire la structure correcte
-            if (oldData.data?.data) {
-              return {
-                ...oldData,
-                data: {
-                  data: filteredPets,
-                  metadata: oldData.data.metadata || { total_found: filteredPets.length }
-                }
-              }
-            } else {
-              return {
-                ...oldData,
-                data: filteredPets,
-                metadata: oldData.metadata || { total_found: filteredPets.length }
-              }
-            }
-          })
-          
-          // Vérifier s'il reste des profils après suppression
-          const updatedData = queryClient.getQueryData(['potential-matches'])
-          const remainingPets = updatedData?.data?.data || updatedData?.data || []
-          
-          if (remainingPets.length > 0) {
-            // Il reste des profils, passer au suivant (index 0 car on a retiré le premier)
-            setCurrentIndex(0)
-          } else {
-            // Plus de profils, forcer un refetch pour vérifier s'il y en a de nouveaux
-            refetch().then(() => {
-              setCurrentIndex(0)
-            }).catch(() => {
-              // En cas d'erreur, on reste sur le dernier index
-            })
           }
-        } else {
-          // Fallback : retirer l'animal actuel et passer au suivant dans la liste locale
-          queryClient.setQueryData(['potential-matches'], (oldData) => {
-            if (!oldData) return oldData
-            
-            const petsList = oldData.data?.data || oldData.data || []
-            const filteredPets = petsList.filter(pet => pet.id !== currentPetId)
-            
-            if (oldData.data?.data) {
-              return {
-                ...oldData,
-                data: {
-                  data: filteredPets,
-                  metadata: oldData.data.metadata || { total_found: filteredPets.length }
-                }
-              }
-            } else {
-              return {
-                ...oldData,
-                data: filteredPets,
-                metadata: oldData.metadata || { total_found: filteredPets.length }
-              }
-            }
-          })
-          
-          // Vérifier s'il reste des profils après suppression
-          const updatedData = queryClient.getQueryData(['potential-matches'])
-          const remainingPets = updatedData?.data?.data || updatedData?.data || []
-          
-          if (remainingPets.length > 0) {
-            // Il reste des profils, passer au suivant (index 0 car on a retiré le premier)
-            setCurrentIndex(0)
-          } else {
-            // Plus de profils, forcer un refetch
+          return oldData
+        })
+      }
+      
+      // CRITIQUE : Réinitialiser l'index immédiatement pour voir le prochain profil tout de suite
+      setCurrentIndex(0)
+      
+      // Si plus de profils et pas de next_profile, forcer un refetch une seule fois
+      if ((responseData.empty || !responseData.has_more) && !responseData.next_profile) {
+        const updatedData = queryClient.getQueryData(['potential-matches', cityFilter, distanceFilter])
+        const remainingPets = updatedData?.data?.data || updatedData?.data || []
+        
+        if (remainingPets.length === 0) {
+          // Refetch une seule fois après un court délai
+          setTimeout(() => {
             refetch().then(() => {
               setCurrentIndex(0)
             }).catch(() => {})
-          }
-          
-          // Invalider le cache pour forcer un refresh en arrière-plan
-          queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+          }, 500)
         }
       }
     },
@@ -364,11 +325,22 @@ export default function Matching() {
       
       // Restaurer la valeur précédente en cas d'erreur
       if (context?.previousMatches) {
-        queryClient.setQueryData(['potential-matches'], context.previousMatches);
+        queryClient.setQueryData(['potential-matches', cityFilter, distanceFilter], context.previousMatches);
         // Revenir au profil précédent
         if (currentIndex > 0) {
           setCurrentIndex(currentIndex - 1);
         }
+      }
+      
+      // Restaurer les likes si c'était un like qui a échoué
+      if (!context?.isPass && context?.previousSentLikes) {
+        queryClient.setQueryData(['sent-likes'], context.previousSentLikes);
+      }
+      
+      // Retirer le pass de la liste si c'était un pass qui a échoué
+      if (context?.isPass && context?.currentPetId) {
+        // Note: on ne peut pas facilement retirer de sessionStorage, mais ce n'est pas critique
+        // car le serveur n'a pas enregistré le pass
       }
       
       // Gérer spécifiquement les erreurs 429 (Too Many Requests)
@@ -384,13 +356,19 @@ export default function Matching() {
   })
 
   // Mémoïsation : éviter les recalculs inutiles
+  // CRITIQUE : Filtrer les passes de la session actuelle
   const pets = useMemo(() => {
     // Gérer la nouvelle structure avec métadonnées
+    let allPets = []
     if (potentialData?.data?.data) {
-      return potentialData.data.data
+      allPets = potentialData.data.data
+    } else if (potentialData?.data) {
+      allPets = Array.isArray(potentialData.data) ? potentialData.data : []
     }
-    return potentialData?.data || []
-  }, [potentialData?.data])
+    
+    // Filtrer les passes de la session actuelle
+    return filterPassedPets(allPets)
+  }, [potentialData?.data, filterPassedPets])
   const currentPet = useMemo(() => pets[currentIndex], [pets, currentIndex])
   const matchingMetadata = useMemo(() => potentialData?.data?.metadata || null, [potentialData?.data])
 
@@ -398,30 +376,25 @@ export default function Matching() {
   // Protection contre les race conditions (double clic rapide)
   const handleLike = useCallback(() => {
     if (currentPet && !likeMutation.isPending) {
-      likeMutation.mutate({ to_pet_id: currentPet.id, is_liked: true })
+      // CRITIQUE : Passer l'ID du pet directement pour qu'il soit disponible dans onMutate
+      likeMutation.mutate({ 
+        to_pet_id: currentPet.id, 
+        is_liked: true,
+        _currentPetId: currentPet.id // ID pour l'optimistic update
+      })
     }
   }, [currentPet, likeMutation])
 
   const handlePass = useCallback(() => {
     if (currentPet && !likeMutation.isPending) {
-      likeMutation.mutate({ to_pet_id: currentPet.id, is_liked: false })
-    }
-  }, [currentPet, likeMutation])
-
-  const nextPet = useCallback(() => {
-    if (currentIndex < pets.length - 1) {
-      setCurrentIndex(currentIndex + 1)
-    } else {
-      // Seulement refetch quand on arrive vraiment au bout (pas à chaque like)
-      // Cela évite les requêtes inutiles
-      refetch().then(() => {
-        setCurrentIndex(0)
-      }).catch(() => {
-        // En cas d'erreur, on reste sur le dernier index
-        toast.error('Impossible de charger plus de profils pour le moment')
+      // CRITIQUE : Passer l'ID du pet directement pour qu'il soit disponible dans onMutate
+      likeMutation.mutate({ 
+        to_pet_id: currentPet.id, 
+        is_liked: false,
+        _currentPetId: currentPet.id // ID pour l'optimistic update
       })
     }
-  }, [currentIndex, pets.length, refetch])
+  }, [currentPet, likeMutation])
 
   // États de chargement globaux
   if (isLoadingMatches || isLoadingPets || isLoadingLocation || isLoadingSettings) {

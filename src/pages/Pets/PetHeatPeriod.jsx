@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { petApi } from '@/services/api'
@@ -10,38 +10,47 @@ export default function PetHeatPeriod() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
-  const { data: petData, isLoading } = useQuery({
+  const { data: petData } = useQuery({
     queryKey: ['pet', id],
     queryFn: () => petApi.getOne(Number(id)),
   })
 
-  const [formData, setFormData] = useState({
-    is_tracking: false,
-    last_heat_period: '',
-    next_heat_period: '',
-    cycle_length: 21,
-  })
-
-  useEffect(() => {
+  // Calculer les valeurs initiales avec useMemo pour éviter les rendus en cascade
+  const initialFormData = useMemo(() => {
     const pet = petData?.data
-
-    // Sécurité UX : si l'animal n'est pas une femelle, on ne permet pas l'accès à cet écran
-    if (pet && pet.gender !== 'female') {
-      toast.error("Le suivi des périodes de chaleurs n'est disponible que pour les femelles")
-      navigate(`/pets/${id}`)
-      return
-    }
-
     if (pet?.heat_period) {
-      const heat = petData.data.heat_period
-      setFormData({
+      const heat = pet.heat_period
+      return {
         is_tracking: heat.is_tracking ?? false,
         last_heat_period: heat.last_heat_period || '',
         next_heat_period: heat.next_heat_period || '',
         cycle_length: heat.cycle_length || 21,
-      })
+      }
     }
-  }, [petData])
+    return {
+      is_tracking: false,
+      last_heat_period: '',
+      next_heat_period: '',
+      cycle_length: 21,
+    }
+  }, [petData]) 
+
+  const [formData, setFormData] = useState(initialFormData)
+
+  // Mettre à jour l'état uniquement si les données initiales changent
+  useEffect(() => {
+    setFormData(initialFormData)
+  }, [initialFormData])
+
+  // Vérification du genre dans un effet séparé
+  useEffect(() => {
+    const pet = petData?.data
+    // Sécurité UX : si l'animal n'est pas une femelle, on ne permet pas l'accès à cet écran
+    if (pet && pet.gender !== 'female') {
+      toast.error("Le suivi des périodes de chaleurs n'est disponible que pour les femelles")
+      navigate(`/pets/${id}`)
+    }
+  }, [petData, navigate, id])
 
   const updateMutation = useMutation({
     mutationFn: (data) => petApi.updateHeatPeriod(Number(id), data),

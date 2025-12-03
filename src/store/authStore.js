@@ -22,7 +22,7 @@ const getTokenFromStorage = () => {
   }
 };
 
-export const useAuthStore = create((set, get) => ({
+export const useAuthStore = create((set) => ({
   user: getUserFromStorage(),
   token: getTokenFromStorage(),
   isAuthenticated: !!getTokenFromStorage(),
@@ -47,3 +47,4 @@ export const useAuthStore = create((set, get) => ({
     set({ user });
   },
 }));
+ 

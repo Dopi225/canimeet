@@ -5,6 +5,7 @@ import { activityApi, petApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
 import { defaultMapOptions, tileLayerOptions, osmTileUrl, createCaniMeetIcon } from '@/lib/leafletConfig'
+import { useActivityActions } from '@/hooks/useActivityActions'
 import toast from 'react-hot-toast'
 import { getImageUrl } from '@/lib/imageUtils'
 import './Activities.scss'
@@ -15,6 +16,7 @@ export default function ActivityDetail() {
   const { user } = useAuthStore()
   const queryClient = useQueryClient()
   const [selectedPetId, setSelectedPetId] = useState(null)
+  const { joinActivity, leaveActivity, isJoining, isLeaving } = useActivityActions()
 
   // Désactiver le polling si SSE est connecté
   const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
@@ -24,8 +26,9 @@ export default function ActivityDetail() {
     queryFn: () => activityApi.getOne(id),
     refetchInterval: !isRealtimeConnected ? 10000 : false, // Polling seulement si SSE non connecté
     refetchOnWindowFocus: !isRealtimeConnected, // Rafraîchir au focus seulement si pas SSE
-    staleTime: 5000, // Considérer comme frais pendant 5s
-    cacheTime: 60000, // Garder en cache 60s
+    refetchOnMount: 'always', // Toujours refetch pour temps réel
+    staleTime: 0, // Données immédiatement périmées pour permettre temps réel
+    gcTime: 60000, // Garder en cache 60s
   })
 
   const { data: petsData } = useQuery({
@@ -42,157 +45,6 @@ export default function ActivityDetail() {
   const isParticipating = participants.some(
     p => p.user_id === user?.id && p.status === 'accepted'
   )
-
-  const joinMutation = useMutation({
-    mutationFn: ({ id, petId }) => activityApi.join(id, { pet_id: petId }),
-    onMutate: async ({ id: activityId }) => {
-      // Annuler les requêtes en cours
-      await queryClient.cancelQueries({ queryKey: ['activity', activityId] })
-      await queryClient.cancelQueries({ queryKey: ['activities'] })
-      
-      // Snapshot des valeurs précédentes
-      const previousActivity = queryClient.getQueryData(['activity', activityId])
-      const previousActivities = queryClient.getQueryData(['activities'])
-      
-      // Mise à jour optimiste : incrémenter le nombre de participants
-      queryClient.setQueryData(['activity', activityId], (oldData) => {
-        if (!oldData?.data) return oldData
-        return {
-          ...oldData,
-          data: {
-            ...oldData.data,
-            participants_count: (oldData.data.participants_count || 0) + 1
-          }
-        }
-      })
-      
-      queryClient.setQueryData(['activities'], (oldData) => {
-        if (!oldData?.data) return oldData
-        return {
-          ...oldData,
-          data: oldData.data.map(a => {
-            if (a.id === activityId) {
-              return {
-                ...a,
-                participants_count: (a.participants_count || 0) + 1
-              }
-            }
-            return a
-          })
-        }
-      })
-      
-      return { previousActivity, previousActivities }
-    },
-    onSuccess: (response) => {
-      toast.success('Participation enregistrée avec succès !')
-      
-      // Invalider pour synchronisation complète
-      queryClient.invalidateQueries({ queryKey: ['activity', id] })
-      queryClient.invalidateQueries({ queryKey: ['activities'] })
-      
-      // Si une conversation a été créée, invalider les conversations
-      if (response.data?.conversation_id) {
-        queryClient.invalidateQueries({ queryKey: ['conversations'] })
-        queryClient.refetchQueries({ queryKey: ['conversations'] })
-        
-        // Proposer d'ouvrir la conversation
-        toast.success('Une conversation a été créée !', {
-          duration: 3000,
-          action: {
-            label: 'Ouvrir',
-            onClick: () => navigate(`/chat/${response.data.conversation_id}?type=activity`)
-          }
-        })
-      }
-      
-      setSelectedPetId(null)
-    },
-    onError: (error, variables, context) => {
-      // Restaurer les valeurs précédentes en cas d'erreur
-      if (context?.previousActivity) {
-        queryClient.setQueryData(['activity', id], context.previousActivity)
-      }
-      if (context?.previousActivities) {
-        queryClient.setQueryData(['activities'], context.previousActivities)
-      }
-      
-      const errorMessage = error.response?.data?.error || 'Erreur lors de la participation'
-      toast.error(errorMessage)
-    },
-  })
-
-  const leaveMutation = useMutation({
-    mutationFn: ({ id, petId }) => activityApi.leave(id, { pet_id: petId }),
-    onMutate: async ({ id: activityId }) => {
-      // Annuler les requêtes en cours
-      await queryClient.cancelQueries({ queryKey: ['activity', activityId] })
-      await queryClient.cancelQueries({ queryKey: ['activities'] })
-      
-      // Snapshot des valeurs précédentes
-      const previousActivity = queryClient.getQueryData(['activity', activityId])
-      const previousActivities = queryClient.getQueryData(['activities'])
-      
-      // Mise à jour optimiste : décrémenter le nombre de participants et retirer l'utilisateur de la liste
-      queryClient.setQueryData(['activity', activityId], (oldData) => {
-        if (!oldData?.data) return oldData
-        const currentUserId = user?.id
-        return {
-          ...oldData,
-          data: {
-            ...oldData.data,
-            participants_count: Math.max(0, (oldData.data.participants_count || 0) - 1),
-            participants: (oldData.data.participants || []).filter(
-              p => !(p.user_id === currentUserId && p.status === 'accepted')
-            )
-          }
-        }
-      })
-      
-      queryClient.setQueryData(['activities'], (oldData) => {
-        if (!oldData?.data) return oldData
-        const currentUserId = user?.id
-        return {
-          ...oldData,
-          data: oldData.data.map(a => {
-            if (a.id === activityId) {
-              return {
-                ...a,
-                participants_count: Math.max(0, (a.participants_count || 0) - 1),
-                participants: (a.participants || []).filter(
-                  p => !(p.user_id === currentUserId && p.status === 'accepted')
-                )
-              }
-            }
-            return a
-          })
-        }
-      })
-      
-      return { previousActivity, previousActivities }
-    },
-    onSuccess: () => {
-      toast.success('Participation annulée')
-      // Invalider pour synchronisation complète avec le backend
-      queryClient.invalidateQueries({ queryKey: ['activity', id] })
-      queryClient.invalidateQueries({ queryKey: ['activities'] })
-      queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      // Refetch immédiat pour mettre à jour l'interface
-      queryClient.refetchQueries({ queryKey: ['activity', id] })
-    },
-    onError: (error, variables, context) => {
-      // Restaurer les valeurs précédentes en cas d'erreur
-      if (context?.previousActivity) {
-        queryClient.setQueryData(['activity', id], context.previousActivity)
-      }
-      if (context?.previousActivities) {
-        queryClient.setQueryData(['activities'], context.previousActivities)
-      }
-      
-      const errorMessage = error.response?.data?.error || 'Erreur lors de l\'annulation'
-      toast.error(errorMessage)
-    },
-  })
 
   const deleteMutation = useMutation({
     mutationFn: (id) => activityApi.delete(id),
@@ -220,7 +72,9 @@ export default function ActivityDetail() {
     },
     onSuccess: () => {
       toast.success('Activité supprimée')
+      // CRITIQUE : Forcer un refetch immédiat pour s'assurer que l'UI est à jour partout
       queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
       navigate('/activities')
     },
     onError: (error, variables, context) => {
@@ -248,7 +102,7 @@ export default function ActivityDetail() {
       return
     }
     
-    joinMutation.mutate({ id, petId: selectedPetId })
+    joinActivity({ activityId: id, petId: selectedPetId })
   }
 
   const handleLeave = () => {
@@ -258,7 +112,7 @@ export default function ActivityDetail() {
       return
     }
     
-    leaveMutation.mutate({ id, petId: participant.pet_id })
+    leaveActivity({ activityId: id, petId: participant.pet_id })
   }
 
   const handleDelete = () => {
@@ -499,9 +353,9 @@ export default function ActivityDetail() {
                     <button
                       onClick={handleLeave}
                       className="btn btn-ghost"
-                      disabled={leaveMutation.isPending}
+                      disabled={isLeaving}
                     >
-                      {leaveMutation.isPending ? 'Annulation...' : 'Annuler ma participation'}
+                      {isLeaving ? 'Annulation...' : 'Annuler ma participation'}
                     </button>
                   </div>
                 </div>
@@ -525,9 +379,9 @@ export default function ActivityDetail() {
                       <button
                         onClick={handleJoin}
                         className="btn btn-primary"
-                        disabled={joinMutation.isPending || !selectedPetId || acceptedParticipants.length >= activity.max_participants}
+                        disabled={isJoining || !selectedPetId || acceptedParticipants.length >= activity.max_participants}
                       >
-                        {joinMutation.isPending
+                        {isJoining
                           ? 'Participation...'
                           : acceptedParticipants.length >= activity.max_participants
                           ? 'Activité complète'

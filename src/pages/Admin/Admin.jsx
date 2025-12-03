@@ -30,18 +30,6 @@ const Admin = () => {
   const [updatingStatusId, setUpdatingStatusId] = useState(null);
   const [selectedFeedback, setSelectedFeedback] = useState(null);
 
-  // Vérifier que l'utilisateur est admin
-  if (!user || user.role !== 'admin') {
-    return (
-      <div className="admin-container">
-        <div className="admin-error">
-          <h2>Accès refusé</h2>
-          <p>Vous devez être administrateur pour accéder à cette page.</p>
-        </div>
-      </div>
-    );
-  }
-
   // Query pour les signalements
   const {
     data: reportsResponse,
@@ -50,8 +38,8 @@ const Admin = () => {
   } = useQuery({
     queryKey: ['admin-reports', reportFilters],
     queryFn: () => adminApi.getReports(reportFilters),
-    enabled: activeTab === 'reports',
-  });
+    enabled: activeTab === 'reports' && user && user.role === 'admin',
+  }); 
 
   const reportsData = reportsResponse?.data || [];
   const reportsPagination = reportsResponse?.pagination || { total: 0, page: 1, limit: 20 };
@@ -64,7 +52,7 @@ const Admin = () => {
   } = useQuery({
     queryKey: ['admin-audit-logs', auditFilters],
     queryFn: () => adminApi.getAuditLogs(auditFilters),
-    enabled: activeTab === 'audit',
+    enabled: activeTab === 'audit' && user && user.role === 'admin',
   });
 
   const auditData = auditResponse?.data || [];
@@ -78,7 +66,7 @@ const Admin = () => {
   } = useQuery({
     queryKey: ['admin-feedback', feedbackFilters],
     queryFn: () => feedbackApi.getAll(feedbackFilters),
-    enabled: activeTab === 'feedback',
+    enabled: activeTab === 'feedback' && user && user.role === 'admin',
   });
 
   const feedbackData = feedbackResponse?.data || [];
@@ -226,6 +214,18 @@ const Admin = () => {
   const handleFeedbackUpdate = (feedbackId, updates) => {
     feedbackUpdateMutation.mutate({ id: feedbackId, data: updates });
   };
+
+  // Vérifier que l'utilisateur est admin
+  if (!user || user.role !== 'admin') {
+    return (
+      <div className="admin-container">
+        <div className="admin-error">
+          <h2>Accès refusé</h2>
+          <p>Vous devez être administrateur pour accéder à cette page.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="admin-container">

@@ -13,8 +13,9 @@ export default function Likes() {
     queryFn: () => likeApi.getSentLikes(),
     refetchInterval: !isRealtimeConnected ? 15000 : false, // Polling seulement si SSE non connecté
     refetchOnWindowFocus: !isRealtimeConnected, // Rafraîchir au focus seulement si pas SSE
-    staleTime: 10000, // Considérer comme frais pendant 10s
-    cacheTime: 120000, // Garder en cache 2 minutes
+    refetchOnMount: 'always', // Toujours refetch pour temps réel
+    staleTime: 0, // Données immédiatement périmées pour permettre temps réel
+    gcTime: 60 * 1000, // Garder en cache 1 minute
   })
 
   if (isLoading) {

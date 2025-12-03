@@ -31,12 +31,56 @@ export default function Pets() {
 
   const setActiveMutation = useMutation({
     mutationFn: ({ petId, isActive }) => petApi.patch(petId, { is_matching_active: isActive }),
+    onMutate: async ({ petId, isActive }) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['pets'] })
+      await queryClient.cancelQueries({ queryKey: ['potential-matches'] })
+      
+      // Snapshot des valeurs précédentes
+      const previousPets = queryClient.getQueryData(['pets', { user_id: user?.id }])
+      
+      // MISE À JOUR OPTIMISTE IMMÉDIATE : Mettre à jour le statut actif du pet
+      queryClient.setQueriesData(
+        { queryKey: ['pets'], exact: false },
+        (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.map(pet => 
+              pet.id === petId ? { ...pet, is_matching_active: isActive } : pet
+            )
+          }
+        }
+      )
+      
+      return { previousPets }
+    },
     onSuccess: () => {
       toast.success('Animal actif pour le matching mis à jour')
+      
+      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
       queryClient.invalidateQueries({ queryKey: ['pets'] })
       queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+      
+      // Refetch immédiat avec plusieurs tentatives pour garantir la mise à jour
+      const refetchAll = async () => {
+        try {
+          await queryClient.refetchQueries({ queryKey: ['pets'], exact: false })
+          await queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
+        } catch (error) {
+          console.error('Erreur lors du refetch:', error)
+        }
+      }
+      
+      refetchAll()
+      setTimeout(() => refetchAll(), 200)
+      setTimeout(() => refetchAll(), 500)
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // Restaurer la valeur précédente en cas d'erreur
+      if (context?.previousPets) {
+        queryClient.setQueryData(['pets', { user_id: user?.id }], context.previousPets)
+      }
       toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour')
     },
   })

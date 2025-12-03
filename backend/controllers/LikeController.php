@@ -80,12 +80,14 @@ class LikeController {
             [$fromPet['id'], $toPetId]
         );
 
+        $likeId = null;
         if ($existingLike) {
             // Mettre à jour le like
             $this->db->query(
                 "UPDATE likes SET is_liked = ? WHERE id = ?",
                 [$data['is_liked'] ?? true, $existingLike['id']]
             );
+            $likeId = $existingLike['id'];
         } else {
             // Créer le like
             $this->db->query(
@@ -93,7 +95,29 @@ class LikeController {
                  VALUES (?, ?, ?, ?, ?)",
                 [$fromPet['id'], $toPetId, $userId, $toPet['user_id'], $data['is_liked'] ?? true]
             );
+            $likeId = $this->db->lastInsertId();
         }
+        
+        // Émettre un événement en temps réel pour l'utilisateur qui a reçu le like
+        $realtimeService = RealtimeService::getInstance();
+        $realtimeService->emit($toPet['user_id'], 'like_created', [
+            'like_id' => $likeId,
+            'from_user_id' => $userId,
+            'from_pet_id' => $fromPet['id'],
+            'to_user_id' => $toPet['user_id'],
+            'to_pet_id' => $toPetId,
+            'is_liked' => $data['is_liked'] ?? true
+        ]);
+        
+        // Émettre aussi pour l'utilisateur qui a liké (pour mettre à jour sa liste de likes envoyés)
+        $realtimeService->emit($userId, 'like_sent', [
+            'like_id' => $likeId,
+            'from_user_id' => $userId,
+            'from_pet_id' => $fromPet['id'],
+            'to_user_id' => $toPet['user_id'],
+            'to_pet_id' => $toPetId,
+            'is_liked' => $data['is_liked'] ?? true
+        ]);
 
         // Vérifier si c'est un match (like mutuel)
         $mutualLike = $this->db->fetchOne(

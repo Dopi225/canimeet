@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { activityApi, petApi, locationApi } from '@/services/api'
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
 import { defaultMapOptions, tileLayerOptions, osmTileUrl, createCaniMeetIcon, createUserIcon } from '@/lib/leafletConfig'
 import { useAuthStore } from '@/store/authStore'
+import { useActivityActions } from '@/hooks/useActivityActions'
 import toast from 'react-hot-toast'
 import './Activities.scss'
 
@@ -40,13 +41,12 @@ function MapBounds({ activities, userLocation }) {
 
 export default function Activities() {
   const { user } = useAuthStore()
-  const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const [filter, setFilter] = useState('all') // all, walk, breeding, meetup
   const [selectedPetId, setSelectedPetId] = useState(null)
   const [viewMode, setViewMode] = useState('list') // list | map
   const [radiusKm, setRadiusKm] = useState(50)
   const [cityFilter, setCityFilter] = useState(null)
+  const { joinActivity, leaveActivity, isJoining, isLeaving } = useActivityActions()
 
   // Désactiver le polling si SSE est connecté
   const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
@@ -60,8 +60,9 @@ export default function Activities() {
     }),
     refetchInterval: !isRealtimeConnected ? 10000 : false, // Polling seulement si SSE non connecté
     refetchOnWindowFocus: !isRealtimeConnected, // Rafraîchir au focus seulement si pas SSE
-    staleTime: 5000, // Considérer comme frais pendant 5s
-    cacheTime: 60000, // Garder en cache 60s
+    refetchOnMount: 'always', // Toujours refetch pour temps réel
+    staleTime: 0, // Données immédiatement périmées pour permettre temps réel
+    gcTime: 60000, // Garder en cache 60s
   })
 
   const { data: locationData } = useQuery({
@@ -75,88 +76,6 @@ export default function Activities() {
     enabled: !!user,
   })
 
-  const joinMutation = useMutation({
-    mutationFn: ({ id, petId }) => activityApi.join(id, { pet_id: petId }),
-    onMutate: async ({ id: activityId }) => {
-      // Annuler les requêtes en cours
-      await queryClient.cancelQueries({ queryKey: ['activities'] })
-      await queryClient.cancelQueries({ queryKey: ['activity', activityId] })
-      
-      // Snapshot des valeurs précédentes
-      const previousActivities = queryClient.getQueryData(['activities'])
-      const previousActivity = queryClient.getQueryData(['activity', activityId])
-      
-      // Mise à jour optimiste : incrémenter le nombre de participants
-      queryClient.setQueryData(['activities'], (oldData) => {
-        if (!oldData?.data) return oldData
-        return {
-          ...oldData,
-          data: oldData.data.map(a => {
-            if (a.id === activityId) {
-              return {
-                ...a,
-                participants_count: (a.participants_count || 0) + 1
-              }
-            }
-            return a
-          })
-        }
-      })
-      
-      queryClient.setQueryData(['activity', activityId], (oldData) => {
-        if (!oldData?.data) return oldData
-        return {
-          ...oldData,
-          data: {
-            ...oldData.data,
-            participants_count: (oldData.data.participants_count || 0) + 1
-          }
-        }
-      })
-      
-      return { previousActivities, previousActivity }
-    },
-    onSuccess: (response) => {
-      toast.success('Participation enregistrée avec succès !')
-      
-      // Invalider pour synchronisation complète
-      queryClient.invalidateQueries({ queryKey: ['activities'] })
-      
-      // Si une conversation a été créée, invalider et refetch les conversations
-      if (response.data?.conversation_id) {
-        queryClient.invalidateQueries({ queryKey: ['conversations'] })
-        queryClient.refetchQueries({ queryKey: ['conversations'] })
-        
-        // Optionnel : proposer d'ouvrir la conversation
-        toast.success('Une conversation a été créée !', {
-          duration: 3000,
-          action: {
-            label: 'Ouvrir',
-            onClick: () => navigate(`/chat/${response.data.conversation_id}?type=activity`)
-          }
-        })
-      }
-      
-      setSelectedPetId(null) // Réinitialiser la sélection
-    },
-    onError: (error, variables, context) => {
-      // Restaurer les valeurs précédentes en cas d'erreur
-      if (context?.previousActivities) {
-        queryClient.setQueryData(['activities'], context.previousActivities)
-      }
-      if (context?.previousActivity) {
-        queryClient.setQueryData(['activity', variables.id], context.previousActivity)
-      }
-      
-      const errorMessage = error.response?.data?.error || 'Erreur lors de la participation'
-      toast.error(errorMessage)
-      // Si l'erreur indique qu'on participe déjà, réinitialiser la sélection
-      if (errorMessage.includes('Already participating') || errorMessage.includes('déjà')) {
-        setSelectedPetId(null)
-      }
-    },
-  })
-
   const handleJoin = (activityId) => {
     if (!selectedPetId) {
       toast.error('Veuillez sélectionner un animal')
@@ -164,16 +83,38 @@ export default function Activities() {
     }
     
     // Vérifier si l'activité est déjà pleine
+    const activities = data?.data ?? []
     const activity = activities.find(a => a.id === activityId)
     if (activity && activity.participants_count >= activity.max_participants) {
       toast.error('Cette activité est déjà complète')
       return
     }
     
-    joinMutation.mutate({ id: activityId, petId: selectedPetId })
+    joinActivity({ activityId, petId: selectedPetId })
+    setSelectedPetId(null) // Réinitialiser la sélection après l'action
   }
 
-  const activities = data?.data || []
+  const handleLeave = (activityId, petId) => {
+    if (!petId) {
+      // Essayer de trouver le pet depuis les participants
+      const activities = data?.data ?? []
+      const activity = activities.find(a => a.id === activityId)
+      if (activity) {
+        const participant = activity.participants?.find(
+          p => p.user_id === user?.id && p.status === 'accepted'
+        )
+        if (participant) {
+          leaveActivity({ activityId, petId: participant.pet_id })
+          return
+        }
+      }
+      toast.error('Impossible de trouver votre participation')
+      return
+    }
+    
+    leaveActivity({ activityId, petId })
+  }
+
   const userLocation = locationData?.data
   const myPets = petsData?.data || []
 
@@ -190,23 +131,26 @@ export default function Activities() {
     return R * c
   }
 
-  const activitiesWithDistance = activities.map((activity) => {
-    let distance_km = null
-    if (
-      userLocation?.latitude &&
-      userLocation?.longitude &&
-      activity.location_latitude &&
-      activity.location_longitude
-    ) {
-      distance_km = haversineKm(
-        Number(userLocation.latitude),
-        Number(userLocation.longitude),
-        Number(activity.location_latitude),
-        Number(activity.location_longitude)
-      )
-    }
-    return { ...activity, distance_km }
-  })
+  const activitiesWithDistance = useMemo(() => {
+    const activities = data?.data ?? []
+    return activities.map((activity) => {
+      let distance_km = null
+      if (
+        userLocation?.latitude &&
+        userLocation?.longitude &&
+        activity.location_latitude &&
+        activity.location_longitude
+      ) {
+        distance_km = haversineKm(
+          Number(userLocation.latitude),
+          Number(userLocation.longitude),
+          Number(activity.location_latitude),
+          Number(activity.location_longitude)
+        )
+      }
+      return { ...activity, distance_km }
+    })
+  }, [data, userLocation])
 
   // Filtrer les activités selon les critères
   const filteredActivities = useMemo(() => {
@@ -518,31 +462,54 @@ export default function Activities() {
                   <Link to={`/activities/${activity.id}`} className="btn btn-outline">
                     Voir détails
                   </Link>
-                  {activity.user_id !== user?.id && (
-                    <div className="join-section">
-                      {petsData?.data && petsData.data.length > 0 && (
-                        <select
-                          value={selectedPetId || ''}
-                          onChange={(e) => setSelectedPetId(Number(e.target.value))}
-                          className="pet-select"
+                  {activity.user_id !== user?.id && (() => {
+                    const isParticipating = activity.participants?.some(
+                      p => p.user_id === user?.id && p.status === 'accepted'
+                    )
+                    
+                    if (isParticipating) {
+                      // Afficher le bouton pour annuler la participation
+                      const participant = activity.participants?.find(
+                        p => p.user_id === user?.id && p.status === 'accepted'
+                      )
+                      return (
+                        <button
+                          className="btn btn-ghost"
+                          onClick={() => handleLeave(activity.id, participant?.pet_id)}
+                          disabled={isLeaving}
                         >
-                          <option value="">Sélectionner un animal</option>
-                          {petsData.data.map((pet) => (
-                            <option key={pet.id} value={pet.id}>
-                              {pet.name}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      <button
-                        className="btn btn-primary"
-                        onClick={() => handleJoin(activity.id)}
-                        disabled={joinMutation.isPending || !selectedPetId}
-                      >
-                        Participer
-                      </button>
-                    </div>
-                  )}
+                          {isLeaving ? 'Annulation...' : 'Annuler participation'}
+                        </button>
+                      )
+                    } else {
+                      // Afficher le formulaire pour participer
+                      return (
+                        <div className="join-section">
+                          {petsData?.data && petsData.data.length > 0 && (
+                            <select
+                              value={selectedPetId || ''}
+                              onChange={(e) => setSelectedPetId(Number(e.target.value))}
+                              className="pet-select"
+                            >
+                              <option value="">Sélectionner un animal</option>
+                              {petsData.data.map((pet) => (
+                                <option key={pet.id} value={pet.id}>
+                                  {pet.name}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <button
+                            className="btn btn-primary"
+                            onClick={() => handleJoin(activity.id)}
+                            disabled={isJoining || !selectedPetId || activity.participants_count >= activity.max_participants}
+                          >
+                            {isJoining ? 'Participation...' : activity.participants_count >= activity.max_participants ? 'Complet' : 'Participer'}
+                          </button>
+                        </div>
+                      )
+                    }
+                  })()}
                 </div>
               </div>
             ))}
