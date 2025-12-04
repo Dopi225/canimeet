@@ -350,7 +350,9 @@ const Admin = () => {
                             <button
                               className="btn-action btn-view"
                               onClick={() => {
-                                toast.info(`Détails du signalement #${report.id}`);
+                                toast(`Détails du signalement #${report.id}`, {
+                                  icon: 'ℹ️',
+                                });
                               }}
                             >
                               Voir

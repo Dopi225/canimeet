@@ -1,18 +1,20 @@
 import { Link } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo } from 'react'
 import { petApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
+import { useActivePetStore } from '@/store/activePetStore'
+import { useSetActiveDog } from '@/hooks/useSetActiveDog'
 import { getImageUrl } from '@/lib/imageUtils'
-import toast from 'react-hot-toast'
+import LazyImage from '@/components/LazyImage/LazyImage'
+import logger from '@/lib/logger.js'
 import './Pets.scss'
 
 export default function Pets() {
   const { user } = useAuthStore()
-  const queryClient = useQueryClient()
+  const { setActivePet, clearActivePet, activePetId } = useActivePetStore()
+  const setActiveMutation = useSetActiveDog()
 
-  // Désactiver le polling si SSE est connecté
-  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
-  
   const { data, isLoading, error } = useQuery({
     queryKey: ['pets', { user_id: user?.id }],
     queryFn: async () => {
@@ -23,71 +25,33 @@ export default function Pets() {
       return response
     },
     enabled: !!user && !!user?.id,
-    refetchInterval: !isRealtimeConnected ? 15000 : false, // Polling seulement si SSE non connecté
-    refetchOnWindowFocus: !isRealtimeConnected, // Rafraîchir au focus seulement si pas SSE
-    staleTime: 10000, // Considérer comme frais pendant 10s
-    cacheTime: 120000, // Garder en cache 2 minutes
-  })
-
-  const setActiveMutation = useMutation({
-    mutationFn: ({ petId, isActive }) => petApi.patch(petId, { is_matching_active: isActive }),
-    onMutate: async ({ petId, isActive }) => {
-      // Annuler les requêtes en cours
-      await queryClient.cancelQueries({ queryKey: ['pets'] })
-      await queryClient.cancelQueries({ queryKey: ['potential-matches'] })
-      
-      // Snapshot des valeurs précédentes
-      const previousPets = queryClient.getQueryData(['pets', { user_id: user?.id }])
-      
-      // MISE À JOUR OPTIMISTE IMMÉDIATE : Mettre à jour le statut actif du pet
-      queryClient.setQueriesData(
-        { queryKey: ['pets'], exact: false },
-        (oldData) => {
-          if (!oldData?.data) return oldData
-          return {
-            ...oldData,
-            data: oldData.data.map(pet => 
-              pet.id === petId ? { ...pet, is_matching_active: isActive } : pet
-            )
-          }
-        }
-      )
-      
-      return { previousPets }
-    },
-    onSuccess: () => {
-      toast.success('Animal actif pour le matching mis à jour')
-      
-      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
-      queryClient.invalidateQueries({ queryKey: ['pets'] })
-      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
-      
-      // Refetch immédiat avec plusieurs tentatives pour garantir la mise à jour
-      const refetchAll = async () => {
-        try {
-          await queryClient.refetchQueries({ queryKey: ['pets'], exact: false })
-          await queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
-        } catch (error) {
-          console.error('Erreur lors du refetch:', error)
-        }
-      }
-      
-      refetchAll()
-      setTimeout(() => refetchAll(), 200)
-      setTimeout(() => refetchAll(), 500)
-    },
-    onError: (error, variables, context) => {
-      // Restaurer la valeur précédente en cas d'erreur
-      if (context?.previousPets) {
-        queryClient.setQueryData(['pets', { user_id: user?.id }], context.previousPets)
-      }
-      toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour')
-    },
+    staleTime: 10 * 1000, // 10 secondes - pets changent peu
+    refetchOnWindowFocus: false, // Géré par realtime
+    refetchOnReconnect: true,
+    refetchOnMount: false, // Utiliser le cache si disponible
+    retry: 1,
+    refetchInterval: false,
+    gcTime: 2 * 60 * 1000,
   })
 
   const handleSetActive = (petId, isActive) => {
+    // Protection contre les double-clicks
+    if (setActiveMutation.isPending) return
     setActiveMutation.mutate({ petId, isActive })
   }
+
+  // Synchroniser le store avec les données React Query au chargement
+  useEffect(() => {
+    if (data?.data && data.data.length > 0) {
+      const activePet = data.data.find(pet => pet.is_matching_active === true)
+      if (activePet) {
+        setActivePet(activePet.id, activePet)
+      } else if (activePetId && !data.data.find(p => p.id === activePetId)) {
+        // Si le chien actif du store n'existe plus dans les données, le réinitialiser
+        clearActivePet()
+      }
+    }
+  }, [data, setActivePet, clearActivePet, activePetId])
 
   if (isLoading) {
     return (
@@ -100,10 +64,27 @@ export default function Pets() {
   }
 
   if (error) {
-    console.error('Erreur lors du chargement des animaux:', error)
+    logger.error('Erreur lors du chargement des animaux:', error)
   }
 
-  const pets = data?.data || []
+  // 🔥 OPTIMISATION : Utiliser le store pour l'affichage instantané du chien actif
+  // Le cache React Query est mis à jour optimistement, mais on utilise aussi le store
+  // pour garantir un affichage instantané même si le cache n'est pas encore à jour
+  const pets = useMemo(() => {
+    const petsData = data?.data || []
+    // Si on a un chien actif dans le store, mettre à jour is_matching_active instantanément
+    if (activePetId && petsData.length > 0) {
+      return petsData.map(pet => {
+        // Si c'est le chien actif du store, forcer is_matching_active à true
+        if (pet.id === activePetId) {
+          return { ...pet, is_matching_active: true }
+        }
+        // Sinon, s'assurer que les autres ne sont pas actifs
+        return { ...pet, is_matching_active: false }
+      })
+    }
+    return petsData
+  }, [data?.data, activePetId])
 
   return (
     <div className="pets-page">
@@ -131,7 +112,7 @@ export default function Pets() {
                 <Link to={`/pets/${pet.id}`} className="pet-card-link">
                   <div className="pet-image">
                     {getImageUrl(pet.profile_picture_url) ? (
-                      <img src={getImageUrl(pet.profile_picture_url)} alt={pet.name} />
+                      <LazyImage src={getImageUrl(pet.profile_picture_url)} alt={pet.name} placeholder="🐾" />
                     ) : (
                       <div className="pet-placeholder">🐾</div>
                     )}
@@ -154,7 +135,14 @@ export default function Pets() {
                     disabled={setActiveMutation.isPending}
                     title={pet.is_matching_active ? 'Désactiver pour le matching' : 'Activer pour le matching'}
                   >
-                    {pet.is_matching_active ? '⭐ Actif' : 'Activer pour matching'}
+                    {setActiveMutation.isPending ? (
+                      <>
+                        <span className="spinner-small"></span>
+                        <span>Chargement...</span>
+                      </>
+                    ) : (
+                      pet.is_matching_active ? '⭐ Actif' : 'Activer pour matching'
+                    )}
                   </button>
                 </div>
               </div>

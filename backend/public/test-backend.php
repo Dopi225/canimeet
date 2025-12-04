@@ -4,6 +4,35 @@
  * Accès: https://votre-domaine.com/api/test-backend.php
  */
 
+// Gestionnaire d'erreurs pour éviter les 500 silencieux
+register_shutdown_function(function() {
+    $error = error_get_last();
+    if ($error && in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR])) {
+        http_response_code(500);
+        header('Content-Type: application/json');
+        echo json_encode([
+            'success' => false,
+            'error' => 'Fatal error: ' . $error['message'],
+            'file' => $error['file'],
+            'line' => $error['line']
+        ]);
+        exit;
+    }
+});
+
+set_exception_handler(function($exception) {
+    http_response_code(500);
+    header('Content-Type: application/json');
+    echo json_encode([
+        'success' => false,
+        'error' => $exception->getMessage(),
+        'file' => $exception->getFile(),
+        'line' => $exception->getLine(),
+        'trace' => $exception->getTraceAsString()
+    ]);
+    exit;
+});
+
 header('Content-Type: application/json');
 
 $response = [
@@ -24,12 +53,23 @@ $response = [
 
 // Test de connexion à la base de données
 try {
+    // Charger load_env.php d'abord
+    if (file_exists(__DIR__ . '/../config/load_env.php')) {
+        require_once __DIR__ . '/../config/load_env.php';
+    }
+    
     $config = require __DIR__ . '/../config/config.php';
     $db = $config['database'];
     
-    $dsn = "mysql:host={$db['host']};dbname={$db['dbname']};charset={$db['charset']}";
+    if (empty($db['host']) || empty($db['dbname']) || empty($db['username'])) {
+        throw new Exception('Database configuration incomplete');
+    }
+    
+    $port = $db['port'] ?? 3306;
+    $dsn = "mysql:host={$db['host']};port={$port};dbname={$db['dbname']};charset={$db['charset']}";
     $pdo = new PDO($dsn, $db['username'], $db['password'], [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_TIMEOUT => 5
     ]);
     
     $response['database'] = [
@@ -37,10 +77,17 @@ try {
         'host' => $db['host'],
         'dbname' => $db['dbname']
     ];
+} catch (PDOException $e) {
+    $response['database'] = [
+        'status' => 'error',
+        'message' => $e->getMessage(),
+        'code' => $e->getCode()
+    ];
 } catch (Exception $e) {
     $response['database'] = [
         'status' => 'error',
-        'message' => $e->getMessage()
+        'message' => $e->getMessage(),
+        'type' => get_class($e)
     ];
 }
 

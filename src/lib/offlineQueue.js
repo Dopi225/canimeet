@@ -3,6 +3,8 @@
  * Synchronise automatiquement quand la connexion revient
  */
 
+import logger from './logger.js'
+
 const QUEUE_KEY = 'offline_queue'
 const MAX_QUEUE_SIZE = 100
 
@@ -15,7 +17,7 @@ export function queueOfflineAction(action) {
     
     // Limiter la taille de la queue
     if (queue.length >= MAX_QUEUE_SIZE) {
-      console.warn('[OfflineQueue] Queue pleine, suppression des plus anciennes actions')
+      logger.warn('[OfflineQueue] Queue pleine, suppression des plus anciennes actions')
       queue.shift()
     }
     
@@ -36,7 +38,7 @@ export function queueOfflineAction(action) {
     
     return true
   } catch (error) {
-    console.error('[OfflineQueue] Erreur lors de la mise en queue:', error)
+    logger.error('[OfflineQueue] Erreur lors de la mise en queue:', error)
     return false
   }
 }
@@ -49,7 +51,7 @@ export function getOfflineQueue() {
     const stored = localStorage.getItem(QUEUE_KEY)
     return stored ? JSON.parse(stored) : []
   } catch (error) {
-    console.error('[OfflineQueue] Erreur lors de la récupération:', error)
+    logger.error('[OfflineQueue] Erreur lors de la récupération:', error)
     return []
   }
 }
@@ -61,7 +63,7 @@ export function saveOfflineQueue(queue) {
   try {
     localStorage.setItem(QUEUE_KEY, JSON.stringify(queue))
   } catch (error) {
-    console.error('[OfflineQueue] Erreur lors de la sauvegarde:', error)
+    logger.error('[OfflineQueue] Erreur lors de la sauvegarde:', error)
   }
 }
 
@@ -130,7 +132,7 @@ export async function syncOfflineQueue() {
         failed.push(action)
       }
     } catch (error) {
-      console.error('[OfflineQueue] Erreur lors de la synchronisation:', error)
+      logger.error('[OfflineQueue] Erreur lors de la synchronisation:', error)
       failed.push(action)
     }
   }
@@ -138,20 +140,32 @@ export async function syncOfflineQueue() {
   return { successful: successful.length, failed: failed.length }
 }
 
+// Référence pour pouvoir nettoyer les event listeners
+let onlineHandler = null
+let messageHandler = null
+
 /**
  * Écoute les changements de connexion et synchronise
  */
 export function setupOfflineSync() {
   if (typeof window === 'undefined') return
 
+  // Nettoyer les listeners précédents s'ils existent
+  if (onlineHandler) {
+    window.removeEventListener('online', onlineHandler)
+  }
+  if (messageHandler && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.removeEventListener('message', messageHandler)
+  }
+
   // Écouter les événements online/offline
-  window.addEventListener('online', async () => {
-    console.log('[OfflineQueue] Connexion rétablie, synchronisation...')
+  onlineHandler = async () => {
+    logger.log('[OfflineQueue] Connexion rétablie, synchronisation...')
     
     // Attendre un peu pour être sûr que la connexion est stable
     setTimeout(async () => {
       const result = await syncOfflineQueue()
-      console.log(`[OfflineQueue] ${result.successful} actions synchronisées, ${result.failed} échouées`)
+      logger.log(`[OfflineQueue] ${result.successful} actions synchronisées, ${result.failed} échouées`)
 
       // Notifier le Service Worker aussi
       if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
@@ -160,14 +174,16 @@ export function setupOfflineSync() {
         })
       }
     }, 1000)
-  })
+  }
+  
+  window.addEventListener('online', onlineHandler)
 
   // Écouter les messages du Service Worker
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.addEventListener('message', (event) => {
+    messageHandler = (event) => {
       if (event.data && event.data.type === 'OFFLINE_QUEUE_SYNCED') {
         const { successful, failed } = event.data
-        console.log(`[OfflineQueue] ${successful} actions synchronisées, ${failed} échouées`)
+        logger.log(`[OfflineQueue] ${successful} actions synchronisées, ${failed} échouées`)
         
         // Optionnel: afficher une notification à l'utilisateur
         if (successful > 0 && 'Notification' in window && Notification.permission === 'granted') {
@@ -178,7 +194,21 @@ export function setupOfflineSync() {
           })
         }
       }
-    })
+    }
+    
+    navigator.serviceWorker.addEventListener('message', messageHandler)
+  }
+
+  // Fonction de nettoyage (exportée pour pouvoir nettoyer si nécessaire)
+  return () => {
+    if (onlineHandler) {
+      window.removeEventListener('online', onlineHandler)
+      onlineHandler = null
+    }
+    if (messageHandler && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.removeEventListener('message', messageHandler)
+      messageHandler = null
+    }
   }
 }
 

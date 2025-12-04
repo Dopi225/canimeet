@@ -1,11 +1,13 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { activityApi, petApi, locationApi } from '@/services/api'
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
 import { defaultMapOptions, tileLayerOptions, osmTileUrl, createCaniMeetIcon, createUserIcon } from '@/lib/leafletConfig'
 import { useAuthStore } from '@/store/authStore'
+import { useActivityParticipationStore } from '@/store/activityParticipationStore'
 import { useActivityActions } from '@/hooks/useActivityActions'
+import { debounce } from '@/lib/utils.js'
 import toast from 'react-hot-toast'
 import './Activities.scss'
 
@@ -46,34 +48,63 @@ export default function Activities() {
   const [viewMode, setViewMode] = useState('list') // list | map
   const [radiusKm, setRadiusKm] = useState(50)
   const [cityFilter, setCityFilter] = useState(null)
+  const [cityFilterInput, setCityFilterInput] = useState('') // État local pour l'input
   const { joinActivity, leaveActivity, isJoining, isLeaving } = useActivityActions()
-
-  // Désactiver le polling si SSE est connecté
-  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
+  
+  // Debounce pour la recherche de ville (500ms)
+  const debouncedSetCityFilter = useRef(
+    debounce((value) => {
+      setCityFilter(value)
+    }, 500)
+  ).current
+  
+  // Handler pour l'input avec debounce
+  const handleCityFilterChange = useCallback((e) => {
+    const value = e.target.value.trim() || null
+    setCityFilterInput(e.target.value) // Mise à jour immédiate de l'input
+    debouncedSetCityFilter(value) // Mise à jour du filtre avec debounce
+  }, [debouncedSetCityFilter])
+  const { isParticipating: storeIsParticipating } = useActivityParticipationStore()
   
   const { data, isLoading } = useQuery({
     queryKey: ['activities', filter, cityFilter],
-    queryFn: () => activityApi.getAll({ 
+    queryFn: () => activityApi.getAll({
       type: filter !== 'all' ? filter : undefined,
       upcoming: 'true',
-      city: cityFilter || undefined
+      city: cityFilter || undefined,
     }),
-    refetchInterval: !isRealtimeConnected ? 10000 : false, // Polling seulement si SSE non connecté
-    refetchOnWindowFocus: !isRealtimeConnected, // Rafraîchir au focus seulement si pas SSE
-    refetchOnMount: 'always', // Toujours refetch pour temps réel
-    staleTime: 0, // Données immédiatement périmées pour permettre temps réel
-    gcTime: 60000, // Garder en cache 60s
+    staleTime: 5 * 1000, // 5 secondes - activités changent fréquemment
+    refetchOnWindowFocus: false, // Géré par realtime SSE
+    refetchOnReconnect: true,
+    refetchOnMount: false, // Utiliser le cache si disponible (plus rapide)
+    retry: 1,
+    refetchInterval: false,
+    gcTime: 2 * 60 * 1000,
   })
 
   const { data: locationData } = useQuery({
     queryKey: ['location'],
     queryFn: () => locationApi.getLocation(),
+    staleTime: 30 * 1000, // 30 secondes - localisation change rarement
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: true,
+    refetchOnMount: false, // Utiliser le cache si disponible
+    retry: 1,
+    refetchInterval: false,
+    gcTime: 2 * 60 * 1000,
   })
 
   const { data: petsData } = useQuery({
     queryKey: ['pets', 'my'],
     queryFn: () => petApi.getAll({ user_id: user?.id }),
     enabled: !!user,
+    staleTime: 10 * 1000, // 10 secondes - pets changent peu
+    refetchOnWindowFocus: false, // Géré par realtime
+    refetchOnReconnect: true,
+    refetchOnMount: false, // Utiliser le cache si disponible
+    retry: 1,
+    refetchInterval: false,
+    gcTime: 2 * 60 * 1000,
   })
 
   const handleJoin = (activityId) => {
@@ -90,21 +121,35 @@ export default function Activities() {
       return
     }
     
+    // Vérifier si l'utilisateur participe déjà
+    const isAlreadyParticipating = activity?.participants?.some(
+      p => p.user_id === user?.id && p.status === 'accepted'
+    )
+    if (isAlreadyParticipating) {
+      toast.error('Vous participez déjà à cette activité')
+      return
+    }
+    
     joinActivity({ activityId, petId: selectedPetId })
-    setSelectedPetId(null) // Réinitialiser la sélection après l'action
+    // Le store Zustand déclenche automatiquement le re-render
+    // Ne pas réinitialiser immédiatement pour permettre le feedback visuel
+    setTimeout(() => {
+      setSelectedPetId(null)
+    }, 500)
   }
 
   const handleLeave = (activityId, petId) => {
     if (!petId) {
       // Essayer de trouver le pet depuis les participants
       const activities = data?.data ?? []
-      const activity = activities.find(a => a.id === activityId)
+          const activity = activities.find(a => a.id === activityId)
       if (activity) {
         const participant = activity.participants?.find(
           p => p.user_id === user?.id && p.status === 'accepted'
         )
         if (participant) {
           leaveActivity({ activityId, petId: participant.pet_id })
+          // Le store Zustand déclenche automatiquement le re-render
           return
         }
       }
@@ -113,6 +158,7 @@ export default function Activities() {
     }
     
     leaveActivity({ activityId, petId })
+    // Le store Zustand déclenche automatiquement le re-render
   }
 
   const userLocation = locationData?.data
@@ -263,18 +309,18 @@ export default function Activities() {
                 <input
                   type="text"
                   className="city-filter-input"
-                  value={cityFilter || ''}
-                  onChange={(e) => {
-                    const value = e.target.value.trim() || null
-                    setCityFilter(value)
-                  }}
+                  value={cityFilterInput}
+                  onChange={handleCityFilterChange}
                   placeholder={userLocation?.city || "Entrez une ville"}
                 />
-                {cityFilter && (
+                {cityFilterInput && (
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm city-filter-clear"
-                    onClick={() => setCityFilter(null)}
+                    onClick={() => {
+                      setCityFilterInput('')
+                      setCityFilter(null)
+                    }}
                     title="Effacer le filtre"
                   >
                     ×
@@ -381,7 +427,26 @@ export default function Activities() {
         )}
 
         {isLoading ? (
-          <div className="loading-state">Chargement...</div>
+          <div className="activities-skeleton">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="activity-card-skeleton">
+                <div className="skeleton-header">
+                  <div className="skeleton-title"></div>
+                  <div className="skeleton-badge"></div>
+                </div>
+                <div className="skeleton-description"></div>
+                <div className="skeleton-info">
+                  <div className="skeleton-info-item"></div>
+                  <div className="skeleton-info-item"></div>
+                  <div className="skeleton-info-item"></div>
+                </div>
+                <div className="skeleton-actions">
+                  <div className="skeleton-button"></div>
+                  <div className="skeleton-button"></div>
+                </div>
+              </div>
+            ))}
+          </div>
         ) : !myPets.length ? (
           <div className="empty-state">
             <div className="empty-icon">🐾</div>
@@ -459,53 +524,127 @@ export default function Activities() {
                 </div>
 
                 <div className="activity-actions">
-                  <Link to={`/activities/${activity.id}`} className="btn btn-outline">
-                    Voir détails
+                  <Link to={`/activities/${activity.id}`} className="btn btn-outline btn-details">
+                    <span className="btn-icon">👁️</span>
+                    <span>Voir détails</span>
                   </Link>
                   {activity.user_id !== user?.id && (() => {
-                    const isParticipating = activity.participants?.some(
+                    // Utiliser le store pour une mise à jour instantanée
+                    const storeParticipation = storeIsParticipating(activity.id)
+                    const queryParticipation = activity.participants?.some(
                       p => p.user_id === user?.id && p.status === 'accepted'
                     )
+                    // Priorité au store (mise à jour instantanée), puis aux données React Query
+                    const isParticipating = storeParticipation || queryParticipation
                     
                     if (isParticipating) {
-                      // Afficher le bouton pour annuler la participation
+                      // Afficher le statut de participation avec option d'annulation
                       const participant = activity.participants?.find(
                         p => p.user_id === user?.id && p.status === 'accepted'
                       )
+                      // Note: isLeaving est global, donc on l'utilise tel quel
                       return (
-                        <button
-                          className="btn btn-ghost"
-                          onClick={() => handleLeave(activity.id, participant?.pet_id)}
-                          disabled={isLeaving}
-                        >
-                          {isLeaving ? 'Annulation...' : 'Annuler participation'}
-                        </button>
+                        <div className="participation-status-card">
+                          <div className="participation-badge">
+                            <span className="badge-icon">✅</span>
+                            <span className="badge-text">Vous participez</span>
+                            {participant?.pet_name && (
+                              <span className="badge-pet-name">avec {participant.pet_name}</span>
+                            )}
+                          </div>
+                          {activity?.conversation_id && (
+                            <Link
+                              to={`/chat/${activity.conversation_id}?type=activity`}
+                              className="btn btn-primary btn-sm btn-chat"
+                            >
+                              <span className="btn-icon">💬</span>
+                              <span>Discuter</span>
+                            </Link>
+                          )}
+                          <button
+                            className="btn btn-ghost btn-cancel"
+                            onClick={() => handleLeave(activity.id, participant?.pet_id)}
+                            disabled={isLeaving}
+                          >
+                            {isLeaving ? (
+                              <>
+                                <span className="spinner-small"></span>
+                                <span>Annulation...</span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="btn-icon">❌</span>
+                                <span>Annuler</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                       )
                     } else {
                       // Afficher le formulaire pour participer
+                      const isFull = activity.participants_count >= activity.max_participants
+                      const remainingSpots = activity.max_participants - (activity.participants_count || 0)
+                      // Note: isJoining est global, donc on l'utilise tel quel
                       return (
-                        <div className="join-section">
-                          {petsData?.data && petsData.data.length > 0 && (
-                            <select
-                              value={selectedPetId || ''}
-                              onChange={(e) => setSelectedPetId(Number(e.target.value))}
-                              className="pet-select"
-                            >
-                              <option value="">Sélectionner un animal</option>
-                              {petsData.data.map((pet) => (
-                                <option key={pet.id} value={pet.id}>
-                                  {pet.name}
-                                </option>
-                              ))}
-                            </select>
+                        <div className="join-section-modern">
+                          {!isFull && remainingSpots > 0 && (
+                            <div className="spots-remaining">
+                              <span className="spots-icon">📍</span>
+                              <span className="spots-text">
+                                {remainingSpots} place{remainingSpots > 1 ? 's' : ''} disponible{remainingSpots > 1 ? 's' : ''}
+                              </span>
+                            </div>
                           )}
-                          <button
-                            className="btn btn-primary"
-                            onClick={() => handleJoin(activity.id)}
-                            disabled={isJoining || !selectedPetId || activity.participants_count >= activity.max_participants}
-                          >
-                            {isJoining ? 'Participation...' : activity.participants_count >= activity.max_participants ? 'Complet' : 'Participer'}
-                          </button>
+                          {petsData?.data && petsData.data.length > 0 ? (
+                            <>
+                              <div className="join-form-wrapper">
+                                <label className="join-label">
+                                  <span className="label-icon">🐾</span>
+                                  <span>Sélectionner votre animal</span>
+                                </label>
+                                <select
+                                  value={selectedPetId || ''}
+                                  onChange={(e) => setSelectedPetId(Number(e.target.value))}
+                                  className="pet-select-modern"
+                                  disabled={isFull || isJoining}
+                                >
+                                  <option value="">Choisir un animal...</option>
+                                  {petsData.data.map((pet) => (
+                                    <option key={pet.id} value={pet.id}>
+                                      {pet.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <button
+                                className={`btn btn-primary btn-join ${isFull ? 'btn-disabled' : ''} ${isJoining ? 'processing' : ''}`}
+                                onClick={() => handleJoin(activity.id)}
+                                disabled={isJoining || !selectedPetId || isFull}
+                              >
+                                {isJoining ? (
+                                  <>
+                                    <span className="spinner-small"></span>
+                                    <span>Participation...</span>
+                                  </>
+                                ) : isFull ? (
+                                  <>
+                                    <span className="btn-icon">🔒</span>
+                                    <span>Activité complète</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <span className="btn-icon">✓</span>
+                                    <span>Je participe</span>
+                                  </>
+                                )}
+                              </button>
+                            </>
+                          ) : (
+                            <div className="no-pets-notice">
+                              <span className="notice-icon">🐾</span>
+                              <p>Créez un animal pour participer</p>
+                            </div>
+                          )}
                         </div>
                       )
                     }

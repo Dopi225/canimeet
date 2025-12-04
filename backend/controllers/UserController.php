@@ -8,128 +8,168 @@ class UserController {
     }
 
     public function getProfile($params = []) {
-        $currentUserId = $GLOBALS['current_user_id'] ?? null;
-        $requestedUserId = $params['id'] ?? $currentUserId;
-        
-        // Si on demande un autre utilisateur, vérifier qu'il n'est pas bloqué
-        if ($currentUserId && $requestedUserId != $currentUserId) {
-            if (BlockController::isBlocked($currentUserId, $requestedUserId)) {
+        $currentUserId = null;
+        $requestedUserId = null;
+        try {
+            $currentUserId = $GLOBALS['current_user_id'] ?? null;
+            $requestedUserId = $params['id'] ?? $currentUserId;
+            
+            if (empty($requestedUserId) || !is_numeric($requestedUserId)) {
+                Response::error('Invalid user ID', 400);
+            }
+            
+            // Si on demande un autre utilisateur, vérifier qu'il n'est pas bloqué
+            if ($currentUserId && $requestedUserId != $currentUserId) {
+                if (BlockController::isBlocked($currentUserId, $requestedUserId)) {
+                    Response::error('User not found', 404);
+                }
+            }
+            
+            $user = $this->db->fetchOne(
+                "SELECT id, email, first_name, last_name, phone_number, city, profile_picture_url, 
+                        user_type, is_verified, created_at, is_active 
+                 FROM users WHERE id = ?",
+                [$requestedUserId]
+            );
+
+            if (!$user) {
                 Response::error('User not found', 404);
             }
+
+            // Récupérer les animaux actifs de l'utilisateur
+            $pets = $this->db->fetchAll(
+                "SELECT id, user_id, name, type, gender, breed, age, weight, height, color, description, 
+                        is_sterilized, has_vaccines, is_dominant, is_active, is_pedigree, 
+                        is_matching_active, profile_picture_url, created_at, updated_at 
+                 FROM pets WHERE user_id = ? AND is_active = 1",
+                [$requestedUserId]
+            );
+            
+            // Convertir les booléens pour chaque animal
+            foreach ($pets as &$pet) {
+                $pet['is_sterilized'] = (bool)$pet['is_sterilized'];
+                $pet['has_vaccines'] = (bool)$pet['has_vaccines'];
+                $pet['is_dominant'] = (bool)$pet['is_dominant'];
+                $pet['is_active'] = (bool)$pet['is_active'];
+            }
+
+            $user['pets'] = $pets;
+
+            Response::success($user);
+        } catch (PDOException $e) {
+            Logger::error('UserController::getProfile - Database error', [
+                'error' => $e->getMessage(),
+                'requested_user_id' => $requestedUserId ?? null
+            ]);
+            Response::error('Erreur lors de la récupération du profil', 500);
+        } catch (Exception $e) {
+            Logger::error('UserController::getProfile - Exception', [
+                'error' => $e->getMessage(),
+                'requested_user_id' => $requestedUserId ?? null
+            ]);
+            Response::exception($e, 500);
         }
-        
-        $user = $this->db->fetchOne(
-            "SELECT id, email, first_name, last_name, phone_number, city, profile_picture_url, 
-                    user_type, is_verified, created_at, is_active 
-             FROM users WHERE id = ?",
-            [$requestedUserId]
-        );
-
-        if (!$user) {
-            Response::error('User not found', 404);
-        }
-
-        // Récupérer les animaux actifs de l'utilisateur
-        $pets = $this->db->fetchAll(
-            "SELECT * FROM pets WHERE user_id = ? AND is_active = 1",
-            [$requestedUserId]
-        );
-        
-        // Convertir les booléens pour chaque animal
-        foreach ($pets as &$pet) {
-            $pet['is_sterilized'] = (bool)$pet['is_sterilized'];
-            $pet['has_vaccines'] = (bool)$pet['has_vaccines'];
-            $pet['is_dominant'] = (bool)$pet['is_dominant'];
-            $pet['is_active'] = (bool)$pet['is_active'];
-        }
-
-        $user['pets'] = $pets;
-
-        Response::success($user);
     }
 
     public function updateProfile($params = []) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
-
-        $rawInput = file_get_contents('php://input');
-        $data = json_decode($rawInput, true);
-        
-        if (!$data || !is_array($data)) {
-            Logger::error('UserController::updateProfile - Invalid request data', [
-                'raw_input' => $rawInput,
-                'decoded' => $data
-            ]);
-            Response::error('Invalid request data', 400);
-        }
-        
-        // Sanitization des données
-        $data = Validator::sanitizeInput($data);
-        
-        $validator = new Validator();
-        $validationRules = [];
-        if (isset($data['first_name'])) $validationRules['first_name'] = 'max:100';
-        if (isset($data['last_name'])) $validationRules['last_name'] = 'max:100';
-        if (isset($data['phone_number'])) $validationRules['phone_number'] = 'max:20';
-        if (isset($data['city'])) $validationRules['city'] = 'max:100';
-        
-        if (!empty($validationRules) && !$validator->validate($data, $validationRules)) {
-            Response::error('Validation failed', 400, $validator->getErrors());
-        }
-        
-        $allowedFields = ['first_name', 'last_name', 'phone_number', 'city'];
-        $updateFields = [];
-        $updateValues = [];
-
-        foreach ($allowedFields as $field) {
-            // Permettre la mise à jour même si la valeur est vide (pour permettre de vider un champ)
-            if (array_key_exists($field, $data)) {
-                $updateFields[] = "$field = ?";
-                $value = $data[$field];
-                $updateValues[] = is_string($value) ? trim($value) : ($value === null ? null : $value);
+        $userId = null;
+        try {
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if (!$userId) {
+                Response::error('Unauthorized', 401);
             }
-        }
 
-        if (empty($updateFields)) {
-            Logger::error('UserController::updateProfile - No fields to update', [
-                'data' => $data,
-                'allowedFields' => $allowedFields
+            $rawInput = file_get_contents('php://input');
+            $data = json_decode($rawInput, true);
+            
+            if (!$data || !is_array($data)) {
+                Logger::error('UserController::updateProfile - Invalid request data', [
+                    'raw_input' => $rawInput,
+                    'decoded' => $data
+                ]);
+                Response::error('Invalid request data', 400);
+            }
+            
+            // Sanitization des données
+            $data = Validator::sanitizeInput($data);
+            
+            $validator = new Validator();
+            $validationRules = [];
+            if (isset($data['first_name'])) $validationRules['first_name'] = 'max:100';
+            if (isset($data['last_name'])) $validationRules['last_name'] = 'max:100';
+            if (isset($data['phone_number'])) $validationRules['phone_number'] = 'max:20';
+            if (isset($data['city'])) $validationRules['city'] = 'max:100';
+            
+            if (!empty($validationRules) && !$validator->validate($data, $validationRules)) {
+                Response::error('Validation failed', 400, $validator->getErrors());
+            }
+            
+            $allowedFields = ['first_name', 'last_name', 'phone_number', 'city'];
+            $updateFields = [];
+            $updateValues = [];
+
+            foreach ($allowedFields as $field) {
+                // Permettre la mise à jour même si la valeur est vide (pour permettre de vider un champ)
+                if (array_key_exists($field, $data)) {
+                    $updateFields[] = "$field = ?";
+                    $value = $data[$field];
+                    $updateValues[] = is_string($value) ? trim($value) : ($value === null ? null : $value);
+                }
+            }
+
+            if (empty($updateFields)) {
+                Logger::error('UserController::updateProfile - No fields to update', [
+                    'data' => $data,
+                    'allowedFields' => $allowedFields
+                ]);
+                Response::error('No fields to update', 400);
+            }
+
+            $updateValues[] = $userId;
+            $sql = "UPDATE users SET " . implode(', ', $updateFields) . " WHERE id = ?";
+            $this->db->query($sql, $updateValues);
+
+            $user = $this->db->fetchOne(
+                "SELECT id, email, first_name, last_name, phone_number, city, profile_picture_url, user_type 
+                 FROM users WHERE id = ?",
+                [$userId]
+            );
+
+            Response::success($user, 'Profil mis à jour');
+        } catch (PDOException $e) {
+            Logger::error('UserController::updateProfile - Database error', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
             ]);
-            Response::error('No fields to update', 400);
+            Response::error('Erreur lors de la mise à jour du profil', 500);
+        } catch (Exception $e) {
+            Logger::error('UserController::updateProfile - Exception', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::exception($e, 500);
         }
-
-        $updateValues[] = $userId;
-        $sql = "UPDATE users SET " . implode(', ', $updateFields) . " WHERE id = ?";
-        $this->db->query($sql, $updateValues);
-
-        $user = $this->db->fetchOne(
-            "SELECT id, email, first_name, last_name, phone_number, city, profile_picture_url, user_type 
-             FROM users WHERE id = ?",
-            [$userId]
-        );
-
-        Response::success($user, 'Profil mis à jour');
     }
 
     public function updateProfilePicture($params = []) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
+        $userId = null;
+        try {
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if (!$userId) {
+                Response::error('Unauthorized', 401);
+            }
 
-        if (!isset($_FILES['profile_picture'])) {
-            Response::error('No file uploaded', 400);
-        }
+            if (!isset($_FILES['profile_picture'])) {
+                Response::error('No file uploaded', 400);
+            }
 
-        $fileUpload = new FileUpload();
-        $filepath = $fileUpload->upload($_FILES['profile_picture'], 'profiles/');
+            $fileUpload = new FileUpload();
+            $filepath = $fileUpload->upload($_FILES['profile_picture'], 'profiles/');
 
-        // Supprimer l'ancienne image si elle existe
-        $oldUser = $this->db->fetchOne("SELECT profile_picture_url FROM users WHERE id = ?", [$userId]);
-        if ($oldUser && $oldUser['profile_picture_url']) {
-            $fileUpload->delete($oldUser['profile_picture_url']);
+            // Supprimer l'ancienne image si elle existe
+            $oldUser = $this->db->fetchOne("SELECT profile_picture_url FROM users WHERE id = ?", [$userId]);
+            if ($oldUser && $oldUser['profile_picture_url']) {
+                $fileUpload->delete($oldUser['profile_picture_url']);
         }
 
         $this->db->query("UPDATE users SET profile_picture_url = ? WHERE id = ?", [$filepath, $userId]);
@@ -147,7 +187,20 @@ class UserController {
             'user' => $user
         ]);
 
-        Response::success(['profile_picture_url' => $filepath], 'Photo de profil mise à jour');
+            Response::success(['profile_picture_url' => $filepath], 'Photo de profil mise à jour');
+        } catch (PDOException $e) {
+            Logger::error('UserController::updateProfilePicture - Database error', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::error('Erreur lors de la mise à jour de la photo de profil', 500);
+        } catch (Exception $e) {
+            Logger::error('UserController::updateProfilePicture - Exception', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::exception($e, 500);
+        }
     }
 
     public function getSettings() {
@@ -157,14 +210,23 @@ class UserController {
         }
 
         $settings = $this->db->fetchOne(
-            "SELECT * FROM user_settings WHERE user_id = ?",
+            "SELECT id, user_id, notifications_enabled, location_services_enabled, 
+                    dark_mode_enabled, auto_match_enabled, max_distance, 
+                    age_range_min, age_range_max, created_at, updated_at 
+             FROM user_settings WHERE user_id = ?",
             [$userId]
         );
 
         if (!$settings) {
             // Créer les paramètres par défaut
             $this->db->query("INSERT INTO user_settings (user_id) VALUES (?)", [$userId]);
-            $settings = $this->db->fetchOne("SELECT * FROM user_settings WHERE user_id = ?", [$userId]);
+            $settings = $this->db->fetchOne(
+                "SELECT id, user_id, notifications_enabled, location_services_enabled, 
+                        dark_mode_enabled, auto_match_enabled, max_distance, 
+                        age_range_min, age_range_max, created_at, updated_at 
+                 FROM user_settings WHERE user_id = ?", 
+                [$userId]
+            );
         }
         
         // Convertir les booléens MySQL (0/1) en booléens PHP
@@ -236,7 +298,13 @@ class UserController {
         $sql = "UPDATE user_settings SET " . implode(', ', $updateFields) . " WHERE user_id = ?";
         $this->db->query($sql, $updateValues);
 
-        $settings = $this->db->fetchOne("SELECT * FROM user_settings WHERE user_id = ?", [$userId]);
+        $settings = $this->db->fetchOne(
+            "SELECT id, user_id, notifications_enabled, location_services_enabled, 
+                    dark_mode_enabled, auto_match_enabled, max_distance, 
+                    age_range_min, age_range_max, created_at, updated_at 
+             FROM user_settings WHERE user_id = ?", 
+            [$userId]
+        );
         
         // Convertir les booléens MySQL (0/1) en booléens PHP
         if ($settings) {

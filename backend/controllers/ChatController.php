@@ -12,118 +12,140 @@ class ChatController {
     }
 
     public function getConversations() {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
+        $userId = null;
+        try {
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if (!$userId) {
+                Response::error('Unauthorized', 401);
+            }
 
-        // Exclure les conversations avec les utilisateurs bloqués
-        $blockedUserIds = BlockController::getBlockedUserIds($userId);
-        $whereClause = "(m.user1_id = ? OR m.user2_id = ?) AND m.is_active = 1";
-        $params = [$userId, $userId];
-        
-        if (!empty($blockedUserIds)) {
-            $placeholders = implode(',', array_fill(0, count($blockedUserIds), '?'));
-            $whereClause .= " AND m.user1_id NOT IN ($placeholders) AND m.user2_id NOT IN ($placeholders)";
-            $params = array_merge($params, $blockedUserIds, $blockedUserIds);
-        }
-        
-        // Récupérer les conversations de match
-        $matchConversations = $this->db->fetchAll(
-            "SELECT c.*, m.id as match_id, m.pet1_id, m.pet2_id, m.user1_id, m.user2_id,
-                    'match' as conversation_type,
-                    CASE 
-                        WHEN m.user1_id = ? THEN u2.first_name
-                        ELSE u1.first_name
-                    END as other_user_first_name,
-                    CASE 
-                        WHEN m.user1_id = ? THEN u2.last_name
-                        ELSE u1.last_name
-                    END as other_user_last_name,
-                    CASE 
-                        WHEN m.user1_id = ? THEN p2.profile_picture_url
-                        ELSE p1.profile_picture_url
-                    END as other_pet_picture,
-                    (SELECT message_text FROM messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message,
-                    (SELECT COUNT(*) FROM messages WHERE conversation_id = c.id AND sender_user_id != ? AND is_read = 0) as unread_count
-             FROM conversations c
-             JOIN matches m ON c.match_id = m.id
-             JOIN users u1 ON m.user1_id = u1.id
-             JOIN users u2 ON m.user2_id = u2.id
-             JOIN pets p1 ON m.pet1_id = p1.id
-             JOIN pets p2 ON m.pet2_id = p2.id
-             WHERE $whereClause
-             ORDER BY c.last_message_at DESC",
-            array_merge([$userId, $userId, $userId, $userId], $params)
-        );
+            // Exclure les conversations avec les utilisateurs bloqués
+            $blockedUserIds = BlockController::getBlockedUserIds($userId);
+            $whereClause = "(m.user1_id = ? OR m.user2_id = ?) AND m.is_active = 1";
+            $params = [$userId, $userId];
+            
+            if (!empty($blockedUserIds)) {
+                $placeholders = implode(',', array_fill(0, count($blockedUserIds), '?'));
+                $whereClause .= " AND m.user1_id NOT IN ($placeholders) AND m.user2_id NOT IN ($placeholders)";
+                $params = array_merge($params, $blockedUserIds, $blockedUserIds);
+            }
+            
+            // Récupérer les conversations de match
+            $matchConversations = $this->db->fetchAll(
+                "SELECT c.*, m.id as match_id, m.pet1_id, m.pet2_id, m.user1_id, m.user2_id,
+                        'match' as conversation_type,
+                        CASE 
+                            WHEN m.user1_id = ? THEN u2.first_name
+                            ELSE u1.first_name
+                        END as other_user_first_name,
+                        CASE 
+                            WHEN m.user1_id = ? THEN u2.last_name
+                            ELSE u1.last_name
+                        END as other_user_last_name,
+                        CASE 
+                            WHEN m.user1_id = ? THEN p2.profile_picture_url
+                            ELSE p1.profile_picture_url
+                        END as other_pet_picture,
+                        (SELECT message_text FROM messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message,
+                        (SELECT COUNT(*) FROM messages WHERE conversation_id = c.id AND sender_user_id != ? AND is_read = 0) as unread_count
+                 FROM conversations c
+                 JOIN matches m ON c.match_id = m.id
+                 JOIN users u1 ON m.user1_id = u1.id
+                 JOIN users u2 ON m.user2_id = u2.id
+                 JOIN pets p1 ON m.pet1_id = p1.id
+                 JOIN pets p2 ON m.pet2_id = p2.id
+                 WHERE $whereClause
+                 ORDER BY c.last_message_at DESC",
+                array_merge([$userId, $userId, $userId, $userId], $params)
+            );
 
-        // Récupérer les conversations d'activités
-        $activityConversations = $this->db->fetchAll(
-            "SELECT ac.id, ac.activity_id, ac.creator_user_id, ac.participant_user_id, 
-                    ac.created_at, ac.last_message_at,
-                    'activity' as conversation_type,
-                    a.title as activity_title,
-                    CASE 
-                        WHEN ac.creator_user_id = ? THEN u2.first_name
-                        ELSE u1.first_name
-                    END as other_user_first_name,
-                    CASE 
-                        WHEN ac.creator_user_id = ? THEN u2.last_name
-                        ELSE u1.last_name
-                    END as other_user_last_name,
-                    (SELECT message_text FROM activity_messages WHERE activity_conversation_id = ac.id ORDER BY created_at DESC LIMIT 1) as last_message,
-                    (SELECT COUNT(*) FROM activity_messages WHERE activity_conversation_id = ac.id AND sender_user_id != ? AND is_read = 0) as unread_count
-             FROM activity_conversations ac
-             JOIN activities a ON ac.activity_id = a.id
-             JOIN users u1 ON ac.creator_user_id = u1.id
-             JOIN users u2 ON ac.participant_user_id = u2.id
-             WHERE (ac.creator_user_id = ? OR ac.participant_user_id = ?) AND a.is_active = 1
-             ORDER BY ac.last_message_at DESC",
-            [$userId, $userId, $userId, $userId, $userId]
-        );
+            // Récupérer les conversations d'activités
+            $activityConversations = $this->db->fetchAll(
+                "SELECT ac.id, ac.activity_id, ac.creator_user_id, ac.participant_user_id, 
+                        ac.created_at, ac.last_message_at,
+                        'activity' as conversation_type,
+                        a.title as activity_title,
+                        CASE 
+                            WHEN ac.creator_user_id = ? THEN u2.first_name
+                            ELSE u1.first_name
+                        END as other_user_first_name,
+                        CASE 
+                            WHEN ac.creator_user_id = ? THEN u2.last_name
+                            ELSE u1.last_name
+                        END as other_user_last_name,
+                        (SELECT message_text FROM activity_messages WHERE activity_conversation_id = ac.id ORDER BY created_at DESC LIMIT 1) as last_message,
+                        (SELECT COUNT(*) FROM activity_messages WHERE activity_conversation_id = ac.id AND sender_user_id != ? AND is_read = 0) as unread_count
+                 FROM activity_conversations ac
+                 JOIN activities a ON ac.activity_id = a.id
+                 JOIN users u1 ON ac.creator_user_id = u1.id
+                 JOIN users u2 ON ac.participant_user_id = u2.id
+                 WHERE (ac.creator_user_id = ? OR ac.participant_user_id = ?) AND a.is_active = 1
+                 ORDER BY ac.last_message_at DESC",
+                [$userId, $userId, $userId, $userId, $userId]
+            );
 
-        // Fusionner les deux types de conversations
-        $allConversations = array_merge($matchConversations, $activityConversations);
+            // Fusionner les deux types de conversations
+            $allConversations = array_merge($matchConversations, $activityConversations);
 
-        // Déchiffrer les derniers messages dans la liste des conversations
-        foreach ($allConversations as &$conversation) {
-            if (!empty($conversation['last_message'])) {
-                // Seulement déchiffrer les messages de match (les activity_messages ne sont pas chiffrés pour l'instant)
-                if ($conversation['conversation_type'] === 'match') {
-                    $decrypted = SecurityService::decrypt($conversation['last_message']);
-                    if ($decrypted !== false) {
-                        $conversation['last_message'] = $decrypted;
-                    } else {
-                        // Log pour débugging
-                        Logger::warning('Failed to decrypt last message in conversation list', [
-                            'conversation_id' => $conversation['id'] ?? null,
-                            'conversation_type' => $conversation['conversation_type'] ?? null
-                        ]);
-                        $conversation['last_message'] = '[Message]';
+            // Déchiffrer les derniers messages dans la liste des conversations
+            foreach ($allConversations as &$conversation) {
+                if (!empty($conversation['last_message'])) {
+                    // Seulement déchiffrer les messages de match (les activity_messages ne sont pas chiffrés pour l'instant)
+                    if ($conversation['conversation_type'] === 'match') {
+                        $decrypted = SecurityService::decrypt($conversation['last_message']);
+                        if ($decrypted !== false) {
+                            $conversation['last_message'] = $decrypted;
+                        } else {
+                            // Log pour débugging
+                            Logger::warning('Failed to decrypt last message in conversation list', [
+                                'conversation_id' => $conversation['id'] ?? null,
+                                'conversation_type' => $conversation['conversation_type'] ?? null
+                            ]);
+                            $conversation['last_message'] = '[Message]';
+                        }
                     }
                 }
             }
+            unset($conversation);
+
+            // Trier par last_message_at (le plus récent en premier)
+            usort($allConversations, function($a, $b) {
+                $dateA = $a['last_message_at'] ?? $a['created_at'] ?? '1970-01-01';
+                $dateB = $b['last_message_at'] ?? $b['created_at'] ?? '1970-01-01';
+                return strtotime($dateB) - strtotime($dateA);
+            });
+
+            Response::success($allConversations);
+        } catch (PDOException $e) {
+            Logger::error('ChatController::getConversations - Database error', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::error('Erreur lors de la récupération des conversations', 500);
+        } catch (Exception $e) {
+            Logger::error('ChatController::getConversations - Exception', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::exception($e, 500);
         }
-        unset($conversation);
-
-        // Trier par last_message_at (le plus récent en premier)
-        usort($allConversations, function($a, $b) {
-            $dateA = $a['last_message_at'] ?? $a['created_at'] ?? '1970-01-01';
-            $dateB = $b['last_message_at'] ?? $b['created_at'] ?? '1970-01-01';
-            return strtotime($dateB) - strtotime($dateA);
-        });
-
-        Response::success($allConversations);
     }
 
     public function getMessages($params) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
+        $userId = null;
+        $conversationId = null;
+        try {
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if (!$userId) {
+                Response::error('Unauthorized', 401);
+            }
 
-        $conversationId = $params['id'];
-        $conversationType = $_GET['type'] ?? null; // 'match' ou 'activity'
+            if (empty($params['id']) || !is_numeric($params['id'])) {
+                Response::error('Invalid conversation ID', 400);
+            }
+
+            $conversationId = $params['id'];
+            $conversationType = $_GET['type'] ?? null; // 'match' ou 'activity'
 
         // Déterminer le type de conversation si non spécifié
         if (!$conversationType) {
@@ -310,20 +332,42 @@ class ChatController {
             ]
         ];
         
-        http_response_code(200);
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        exit;
+            http_response_code(200);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            exit;
+        } catch (PDOException $e) {
+            Logger::error('ChatController::getMessages - Database error', [
+                'error' => $e->getMessage(),
+                'conversation_id' => $conversationId ?? null,
+                'user_id' => $userId ?? null
+            ]);
+            Response::error('Erreur lors de la récupération des messages', 500);
+        } catch (Exception $e) {
+            Logger::error('ChatController::getMessages - Exception', [
+                'error' => $e->getMessage(),
+                'conversation_id' => $conversationId ?? null,
+                'user_id' => $userId ?? null
+            ]);
+            Response::exception($e, 500);
+        }
     }
 
     public function sendMessage($params) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
+        $userId = null;
+        $conversationId = null;
+        try {
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if (!$userId) {
+                Response::error('Unauthorized', 401);
+            }
 
-        $conversationId = $params['id'];
-        $conversationType = $_GET['type'] ?? null; // 'match' ou 'activity'
+            if (empty($params['id']) || !is_numeric($params['id'])) {
+                Response::error('Invalid conversation ID', 400);
+            }
+
+            $conversationId = $params['id'];
+            $conversationType = $_GET['type'] ?? null; // 'match' ou 'activity'
 
         // Déterminer le type de conversation si non spécifié
         if (!$conversationType) {
@@ -558,7 +602,22 @@ class ChatController {
             );
         }
 
-        Response::success($message, 'Message envoyé', 201);
+            Response::success($message, 'Message envoyé', 201);
+        } catch (PDOException $e) {
+            Logger::error('ChatController::sendMessage - Database error', [
+                'error' => $e->getMessage(),
+                'conversation_id' => $conversationId ?? null,
+                'user_id' => $userId ?? null
+            ]);
+            Response::error('Erreur lors de l\'envoi du message', 500);
+        } catch (Exception $e) {
+            Logger::error('ChatController::sendMessage - Exception', [
+                'error' => $e->getMessage(),
+                'conversation_id' => $conversationId ?? null,
+                'user_id' => $userId ?? null
+            ]);
+            Response::exception($e, 500);
+        }
     }
 
     /**
@@ -566,64 +625,81 @@ class ChatController {
      * DELETE /api/conversations/{id}
      */
     public function deleteConversation($params) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
-
-        $conversationId = $params['id'] ?? null;
-        if (!$conversationId) {
-            Response::error('Conversation ID is required', 400);
-        }
-
-        // Vérifier que l'utilisateur fait partie de la conversation
-        $conversation = $this->db->fetchOne(
-            "SELECT c.*, m.user1_id, m.user2_id FROM conversations c
-             JOIN matches m ON c.match_id = m.id
-             WHERE c.id = ? AND (m.user1_id = ? OR m.user2_id = ?)",
-            [$conversationId, $userId, $userId]
-        );
-
-        if (!$conversation) {
-            Response::error('Conversation not found', 404);
-        }
-
-        // Supprimer la conversation et le match associé
+        $userId = null;
+        $conversationId = null;
         try {
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if (!$userId) {
+                Response::error('Unauthorized', 401);
+            }
+
+            if (empty($params['id']) || !is_numeric($params['id'])) {
+                Response::error('Invalid conversation ID', 400);
+            }
+
+            $conversationId = $params['id'];
+
+            // Vérifier que l'utilisateur fait partie de la conversation
+            $conversation = $this->db->fetchOne(
+                "SELECT c.*, m.user1_id, m.user2_id FROM conversations c
+                 JOIN matches m ON c.match_id = m.id
+                 WHERE c.id = ? AND (m.user1_id = ? OR m.user2_id = ?)",
+                [$conversationId, $userId, $userId]
+            );
+
+            if (!$conversation) {
+                Response::error('Conversation not found', 404);
+            }
+
+            // Supprimer la conversation et le match associé
             $this->db->getConnection()->beginTransaction();
             
-            // Récupérer le match_id avant suppression
-            $matchId = $conversation['match_id'] ?? null;
-            
-            // Supprimer la conversation (les messages seront supprimés via la contrainte FK)
-            $this->db->query("DELETE FROM conversations WHERE id = ?", [$conversationId]);
-            
-            // Supprimer également le match associé
-            if ($matchId) {
-                $this->db->query("UPDATE matches SET is_active = 0 WHERE id = ?", [$matchId]);
+            try {
+                // Récupérer le match_id avant suppression
+                $matchId = $conversation['match_id'] ?? null;
+                
+                // Supprimer la conversation (les messages seront supprimés via la contrainte FK)
+                $this->db->query("DELETE FROM conversations WHERE id = ?", [$conversationId]);
+                
+                // Supprimer également le match associé
+                if ($matchId) {
+                    $this->db->query("UPDATE matches SET is_active = 0 WHERE id = ?", [$matchId]);
+                }
+                
+                $this->db->getConnection()->commit();
+                
+                // Émettre un événement en temps réel pour les deux utilisateurs
+                $realtimeService = RealtimeService::getInstance();
+                $realtimeService->emitToUsers(
+                    [$userId, $conversation['user1_id'] === $userId ? $conversation['user2_id'] : $conversation['user1_id']],
+                    'conversation_deleted',
+                    [
+                        'conversation_id' => $conversationId,
+                        'match_id' => $matchId
+                    ]
+                );
+                
+                Response::success(null, 'Conversation et match supprimés');
+            } catch (Exception $e) {
+                if ($this->db->getConnection()->inTransaction()) {
+                    $this->db->getConnection()->rollBack();
+                }
+                throw $e; // Re-throw pour être capturé par le catch externe
             }
-            
-            $this->db->getConnection()->commit();
-            
-            // Émettre un événement en temps réel pour les deux utilisateurs
-            $realtimeService = RealtimeService::getInstance();
-            $realtimeService->emitToUsers(
-                [$userId, $conversation['user1_id'] === $userId ? $conversation['user2_id'] : $conversation['user1_id']],
-                'conversation_deleted',
-                [
-                    'conversation_id' => $conversationId,
-                    'match_id' => $matchId
-                ]
-            );
-            
-            Response::success(null, 'Conversation et match supprimés');
-        } catch (Exception $e) {
-            $this->db->getConnection()->rollBack();
-            Logger::error("Failed to delete conversation", [
+        } catch (PDOException $e) {
+            Logger::error("ChatController::deleteConversation - Database error", [
                 'error' => $e->getMessage(),
-                'conversation_id' => $conversationId
+                'conversation_id' => $conversationId ?? null,
+                'user_id' => $userId ?? null
             ]);
             Response::error('Erreur lors de la suppression', 500);
+        } catch (Exception $e) {
+            Logger::error("ChatController::deleteConversation - Exception", [
+                'error' => $e->getMessage(),
+                'conversation_id' => $conversationId ?? null,
+                'user_id' => $userId ?? null
+            ]);
+            Response::exception($e, 500);
         }
     }
 }

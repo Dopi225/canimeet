@@ -3,6 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { petApi } from '@/services/api'
 import { moderationReminders } from '@/services/moderationReminders'
+import { validateUploadedFiles } from '@/lib/utils.js'
+import logger from '@/lib/logger.js'
 import LegalDisclaimer from '@/components/LegalDisclaimer/LegalDisclaimer'
 import toast from 'react-hot-toast'
 import './PetForm.scss'
@@ -70,7 +72,7 @@ export default function PetForm() {
   }, [isEdit, petData])
 
   const createMutation = useMutation({
-    onMutate: async ({ data, images, preferences }) => {
+    onMutate: async () => {
       // Annuler les requêtes en cours
       await queryClient.cancelQueries({ queryKey: ['pets'] })
       
@@ -107,7 +109,7 @@ export default function PetForm() {
         try {
           await petApi.updatePreferences(petId, preferences)
         } catch (error) {
-          console.error('Erreur lors de la création des préférences:', error)
+          logger.error('Erreur lors de la création des préférences:', error)
           // Ne pas bloquer la création si les préférences échouent
         }
       }
@@ -118,7 +120,8 @@ export default function PetForm() {
       toast.success('Animal, photos et préférences créés avec succès')
       // Invalider toutes les queries liées aux pets pour forcer le rechargement
       queryClient.invalidateQueries({ queryKey: ['pets'] })
-      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+      queryClient.invalidateQueries({ queryKey: ['matching'] })
+      queryClient.invalidateQueries({ refetchType: 'active' })
       // Attendre un peu pour s'assurer que la navigation se fait après l'invalidation
       setTimeout(() => {
         navigate('/pets')
@@ -171,7 +174,8 @@ export default function PetForm() {
         // Invalider pour synchronisation complète
         queryClient.invalidateQueries({ queryKey: ['pet', id] })
         queryClient.invalidateQueries({ queryKey: ['pets'] })
-        queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+        queryClient.invalidateQueries({ queryKey: ['matching'] })
+      queryClient.invalidateQueries({ refetchType: 'active' })
         // Attendre un peu pour s'assurer que la navigation se fait après l'invalidation
         setTimeout(() => {
           navigate(`/pets/${id}`)
@@ -194,16 +198,16 @@ export default function PetForm() {
     e.preventDefault()
     
     // Afficher le rappel de modération pour la modification de profil animal
+    // Note: Le rappel est géré par le service moderationReminders qui utilise localStorage
+    // pour persister les préférences même après reload
     if (isEdit) {
-      const hasSeenReminder = sessionStorage.getItem('petUpdateModerationReminder')
       const reminder = moderationReminders.updatePetProfile()
       
       // Ne pas afficher si tous les rappels sont désactivés ou si ce rappel spécifique est désactivé
+      // Le service vérifie déjà localStorage pour la persistance
       if (!moderationReminders.areAllRemindersDisabled() && 
-          !moderationReminders.isReminderDisabled(reminder.key) &&
-          !hasSeenReminder) {
-        moderationReminders.showReminder(reminder, toast)
-        sessionStorage.setItem('petUpdateModerationReminder', 'true')
+          !moderationReminders.isReminderDisabled(reminder.key)) {
+        moderationReminders.showReminder(reminder, toast, navigate)
       }
     }
     
@@ -250,22 +254,20 @@ export default function PetForm() {
     const files = Array.from(e.target.files || [])
     if (!files.length) return
 
-    const validFiles = []
-    files.forEach((file) => {
-      if (!file.type.startsWith('image/')) {
-        toast.error(`"${file.name}" n'est pas une image valide`)
-        return
-      }
-      if (file.size > 5 * 1024 * 1024) {
-        toast.error(`L'image ${file.name} est trop volumineuse (max 5 Mo)`)
-        return
-      }
-      validFiles.push(file)
+    // Utiliser la validation stricte
+    const { validFiles, errors } = validateUploadedFiles(files, {
+      maxSize: 5 * 1024 * 1024, // 5MB
+      allowedTypes: ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'],
     })
 
-    if (!validFiles.length) return
+    // Afficher les erreurs
+    if (errors.length > 0) {
+      errors.forEach(error => toast.error(error))
+    }
 
-    setSelectedImages(validFiles)
+    if (validFiles.length > 0) {
+      setSelectedImages(validFiles)
+    }
   }
 
   return (

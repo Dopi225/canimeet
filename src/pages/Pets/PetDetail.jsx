@@ -4,6 +4,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { petApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { getImageUrl } from '@/lib/imageUtils'
+import LazyImage from '@/components/LazyImage/LazyImage'
+import { validateUploadedFiles } from '@/lib/utils.js'
+import logger from '@/lib/logger.js'
 import toast from 'react-hot-toast'
 import './PetDetail.scss'
 
@@ -28,24 +31,152 @@ export default function PetDetail() {
 
   const uploadMutation = useMutation({
     mutationFn: ({ file, isPrimary }) => petApi.uploadImage(Number(id), file, isPrimary),
-    onSuccess: (_, variables) => {
+    onMutate: async ({ file, isPrimary }) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['pet', id] })
+      await queryClient.cancelQueries({ queryKey: ['pets'] })
+      
+      // Snapshot des valeurs précédentes
+      const previousPet = queryClient.getQueryData(['pet', id])
+      
+      // Créer une URL temporaire pour l'image
+      const tempUrl = URL.createObjectURL(file)
+      const tempImage = {
+        id: `temp-${Date.now()}`,
+        pet_id: Number(id),
+        image_url: tempUrl,
+        is_primary: isPrimary,
+        created_at: new Date().toISOString(),
+        _isOptimistic: true
+      }
+      
+      // Mise à jour optimiste : ajouter l'image immédiatement
+      queryClient.setQueryData(['pet', id], (oldData) => {
+        if (!oldData?.data) return oldData
+        const currentImages = oldData.data.images || []
+        // Si c'est la photo principale, désactiver les autres
+        const updatedImages = isPrimary 
+          ? currentImages.map(img => ({ ...img, is_primary: false }))
+          : currentImages
+        return {
+          ...oldData,
+          data: {
+            ...oldData.data,
+            images: [...updatedImages, tempImage],
+            profile_picture_url: isPrimary ? tempUrl : oldData.data.profile_picture_url
+          }
+        }
+      })
+      
+      // Mise à jour optimiste dans la liste des pets
+      queryClient.setQueriesData(
+        { queryKey: ['pets'], exact: false },
+        (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.map(pet => {
+              if (pet.id === Number(id)) {
+                const currentImages = pet.images || []
+                const updatedImages = isPrimary 
+                  ? currentImages.map(img => ({ ...img, is_primary: false }))
+                  : currentImages
+                return {
+                  ...pet,
+                  images: [...updatedImages, tempImage],
+                  profile_picture_url: isPrimary ? tempUrl : pet.profile_picture_url
+                }
+              }
+              return pet
+            })
+          }
+        }
+      )
+      
+      return { previousPet, tempUrl, tempImage }
+    },
+    onSuccess: (response, variables, context) => {
       const fileName = variables.file.name
       setUploadProgress(prev => ({ ...prev, [fileName]: 100 }))
-      setTimeout(() => {
-        setUploadProgress(prev => {
-          const newProgress = { ...prev }
-          delete newProgress[fileName]
-          return newProgress
+      
+      // Remplacer l'image optimiste par la vraie image du serveur avec versioning
+      if (response.success && response.data) {
+        const imageData = {
+          ...response.data,
+          image_url: response.data.image_url 
+            ? `${response.data.image_url}?v=${Date.now()}`
+            : response.data.image_url
+        }
+        
+        queryClient.setQueryData(['pet', id], (oldData) => {
+          if (!oldData?.data) return oldData
+          const images = oldData.data.images || []
+          const updatedImages = images.map(img => 
+            img._isOptimistic && img.id === context.tempImage.id
+              ? { ...imageData, _isOptimistic: false }
+              : img
+          )
+          return {
+            ...oldData,
+            data: {
+              ...oldData.data,
+              images: updatedImages,
+              profile_picture_url: imageData.is_primary 
+                ? imageData.image_url 
+                : oldData.data.profile_picture_url
+            }
+          }
         })
-        setPreviewImages(prev => prev.filter(img => img.name !== fileName))
-        toast.success('Image ajoutée avec succès')
-        // Invalider toutes les queries liées aux pets pour forcer le rechargement
-        queryClient.invalidateQueries({ queryKey: ['pet', id] })
-        queryClient.invalidateQueries({ queryKey: ['pets'] })
-        setUploading(false)
-      }, 500)
+        
+        // Mettre à jour aussi dans la liste des pets
+        queryClient.setQueriesData(
+          { queryKey: ['pets'], exact: false },
+          (oldData) => {
+            if (!oldData?.data) return oldData
+            return {
+              ...oldData,
+              data: oldData.data.map(pet => {
+                if (pet.id === Number(id)) {
+                  const images = pet.images || []
+                  const updatedImages = images.map(img => 
+                    img._isOptimistic && img.id === context.tempImage.id
+                      ? { ...imageData, _isOptimistic: false }
+                      : img
+                  )
+                  return {
+                    ...pet,
+                    images: updatedImages,
+                    profile_picture_url: imageData.is_primary 
+                      ? imageData.image_url 
+                      : pet.profile_picture_url
+                  }
+                }
+                return pet
+              })
+            }
+          }
+        )
+      }
+      
+      setUploadProgress(prev => {
+        const newProgress = { ...prev }
+        delete newProgress[fileName]
+        return newProgress
+      })
+      setPreviewImages(prev => prev.filter(img => img.name !== fileName))
+      toast.success('Image ajoutée avec succès')
+      
+      // Invalider en arrière-plan pour synchroniser (sans bloquer l'UI)
+      queryClient.invalidateQueries({ queryKey: ['pet', id] })
+      queryClient.invalidateQueries({ queryKey: ['pets'] })
+      setUploading(false)
+      
+      // Libérer l'URL temporaire
+      if (context?.tempUrl) {
+        URL.revokeObjectURL(context.tempUrl)
+      }
     },
-    onError: (error, variables) => {
+    onError: (error, variables, context) => {
       const fileName = variables.file.name
       setUploadProgress(prev => {
         const newProgress = { ...prev }
@@ -53,6 +184,17 @@ export default function PetDetail() {
         return newProgress
       })
       setPreviewImages(prev => prev.filter(img => img.name !== fileName))
+      
+      // Rollback : restaurer les données précédentes
+      if (context?.previousPet) {
+        queryClient.setQueryData(['pet', id], context.previousPet)
+      }
+      
+      // Libérer l'URL temporaire
+      if (context?.tempUrl) {
+        URL.revokeObjectURL(context.tempUrl)
+      }
+      
       toast.error(error.response?.data?.error || 'Erreur lors de l\'upload')
       setUploading(false)
     },
@@ -60,13 +202,85 @@ export default function PetDetail() {
 
   const deleteImageMutation = useMutation({
     mutationFn: (imageId) => petApi.deleteImage(Number(id), imageId),
+    onMutate: async (imageId) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['pet', id] })
+      await queryClient.cancelQueries({ queryKey: ['pets'] })
+      
+      // Snapshot des valeurs précédentes
+      const previousPet = queryClient.getQueryData(['pet', id])
+      
+      // Récupérer l'image à supprimer pour le rollback
+      const petData = previousPet?.data
+      const imageToDelete = petData?.images?.find(img => img.id === imageId)
+      const wasPrimary = imageToDelete?.is_primary
+      
+      // Mise à jour optimiste : retirer l'image immédiatement
+      queryClient.setQueryData(['pet', id], (oldData) => {
+        if (!oldData?.data) return oldData
+        const images = (oldData.data.images || []).filter(img => img.id !== imageId)
+        // Si on supprime l'image principale, prendre la première image restante comme principale
+        let profilePictureUrl = oldData.data.profile_picture_url
+        if (wasPrimary && images.length > 0) {
+          const newPrimary = images[0]
+          profilePictureUrl = newPrimary.image_url
+          images[0] = { ...newPrimary, is_primary: true }
+        } else if (wasPrimary && images.length === 0) {
+          profilePictureUrl = null
+        }
+        return {
+          ...oldData,
+          data: {
+            ...oldData.data,
+            images,
+            profile_picture_url: profilePictureUrl
+          }
+        }
+      })
+      
+      // Mise à jour optimiste dans la liste des pets
+      queryClient.setQueriesData(
+        { queryKey: ['pets'], exact: false },
+        (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.map(pet => {
+              if (pet.id === Number(id)) {
+                const images = (pet.images || []).filter(img => img.id !== imageId)
+                let profilePictureUrl = pet.profile_picture_url
+                if (wasPrimary && images.length > 0) {
+                  const newPrimary = images[0]
+                  profilePictureUrl = newPrimary.image_url
+                  images[0] = { ...newPrimary, is_primary: true }
+                } else if (wasPrimary && images.length === 0) {
+                  profilePictureUrl = null
+                }
+                return {
+                  ...pet,
+                  images,
+                  profile_picture_url: profilePictureUrl
+                }
+              }
+              return pet
+            })
+          }
+        }
+      )
+      
+      return { previousPet, imageToDelete }
+    },
     onSuccess: () => {
       toast.success('Image supprimée')
-      // Invalider toutes les queries liées aux pets pour forcer le rechargement
+      // Invalider en arrière-plan pour synchroniser (sans bloquer l'UI)
       queryClient.invalidateQueries({ queryKey: ['pet', id] })
       queryClient.invalidateQueries({ queryKey: ['pets'] })
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // Rollback : restaurer les données précédentes
+      if (context?.previousPet) {
+        queryClient.setQueryData(['pet', id], context.previousPet)
+      }
       toast.error(error.response?.data?.error || 'Erreur lors de la suppression')
     },
   })
@@ -74,18 +288,22 @@ export default function PetDetail() {
   const handleImageSelect = (e) => {
     const files = Array.from(e.target.files || [])
     if (files.length === 0) return
-
-    // Vérifier la taille de chaque fichier (max 5MB)
-    const validFiles = []
-    files.forEach(file => {
-      if (file.size > 5 * 1024 * 1024) {
-        toast.error(`L'image ${file.name} est trop volumineuse (max 5MB)`)
-      } else {
-        validFiles.push(file)
-      }
+ 
+    // Utiliser la validation stricte
+    const { validFiles, errors } = validateUploadedFiles(files, {
+      maxSize: 5 * 1024 * 1024, // 5MB
+      allowedTypes: ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'],
     })
 
-    if (validFiles.length === 0) return
+    // Afficher les erreurs
+    if (errors.length > 0) {
+      errors.forEach(error => toast.error(error))
+    }
+
+    if (validFiles.length === 0) {
+      if (e.target) e.target.value = '' // Réinitialiser l'input
+      return
+    }
 
     // Créer des prévisualisations
     const newPreviews = validFiles.map(file => ({
@@ -148,7 +366,7 @@ export default function PetDetail() {
   }
 
   if (error) {
-    console.error('Erreur lors du chargement de l\'animal:', error)
+    logger.error('Erreur lors du chargement de l\'animal:', error)
     return (
       <div className="pet-detail-page">
         <div className="container">
@@ -191,26 +409,36 @@ export default function PetDetail() {
           <div className="pet-images">
             {pet.images && pet.images.length > 0 ? (
               <div className="image-gallery">
-                {pet.images.map((img) => (
-                  <div key={img.id} className="image-item">
-                    <img 
-                      src={getImageUrl(img.image_url)} 
-                      alt={pet.name}
-                      onClick={() => setLightboxImage(getImageUrl(img.image_url))}
-                      style={{ cursor: 'pointer' }}
-                    />
-                    {img.is_primary && <span className="primary-badge">Principale</span>}
-                    {isOwner && (
-                      <button
-                        className="delete-image-btn"
-                        onClick={() => handleDeleteImage(img.id)}
-                        disabled={deleteImageMutation.isPending}
-                      >
-                        ×
-                      </button>
-                    )}
-                  </div>
-                ))}
+                {pet.images.map((img) => {
+                  // Utiliser l'URL telle quelle depuis la base de données (déjà au bon format)
+                  const imageUrl = img.image_url 
+                    ? (img.image_url.startsWith('/uploads') ? `/api${img.image_url}` : 
+                       img.image_url.startsWith('/api') ? img.image_url : 
+                       img.image_url.startsWith('http') ? img.image_url : `/api/uploads/${img.image_url}`)
+                    : null
+                  
+                  return (
+                    <div key={img.id} className="image-item">
+                      <LazyImage
+                        src={imageUrl} 
+                        alt={pet.name}
+                        className="pet-image-gallery"
+                        onClick={() => setLightboxImage(imageUrl)}
+                        style={{ cursor: 'pointer' }}
+                      />
+                      {img.is_primary && <span className="primary-badge">Principale</span>}
+                      {isOwner && (
+                        <button
+                          className="delete-image-btn"
+                          onClick={() => handleDeleteImage(img.id)}
+                          disabled={deleteImageMutation.isPending}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
             ) : (
               <div className="no-image">🐾 Aucune image</div>
@@ -291,7 +519,11 @@ export default function PetDetail() {
               <div className="pet-owner-content">
                 <div className="owner-avatar">
                   {getImageUrl(pet.owner_profile_picture_url) ? (
-                    <img src={getImageUrl(pet.owner_profile_picture_url)} alt={pet.owner_first_name} />
+                    <LazyImage 
+                      src={getImageUrl(pet.owner_profile_picture_url)} 
+                      alt={pet.owner_first_name}
+                      placeholder={`${pet.owner_first_name?.[0] || ''}${pet.owner_last_name?.[0] || ''}`}
+                    />
                   ) : (
                     <div className="avatar-placeholder">
                       {pet.owner_first_name?.[0]}
@@ -466,7 +698,7 @@ export default function PetDetail() {
             >
               ×
             </button>
-            <img src={lightboxImage} alt={pet.name} className="lightbox-image" />
+            <LazyImage src={lightboxImage} alt={pet.name} className="lightbox-image" />
           </div>
         </div>
       )}

@@ -4,8 +4,10 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/authStore'
 import { chatApi, notificationApi } from '@/services/api'
 import { getImageUrl } from '@/lib/imageUtils'
+import LazyImage from '@/components/LazyImage/LazyImage'
 import { useAdaptivePolling } from '@/hooks/useAdaptivePolling'
 import { useRealtime } from '@/hooks/useRealtime'
+import { useSyncStoreWithQuery } from '@/hooks/useSyncStoreWithQuery'
 import FeedbackModal from '@/components/FeedbackModal/FeedbackModal'
 import NotificationItem from '@/components/NotificationItem/NotificationItem'
 import './Layout.scss'
@@ -31,6 +33,53 @@ export default function Layout() {
   
   // Activer les mises à jour en temps réel
   useRealtime()
+  
+  // Synchroniser les stores Zustand avec React Query cache
+  useSyncStoreWithQuery()
+  
+  // Prefetching stratégique des pages probables
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      // Prefetch des données probables en arrière-plan
+      const prefetchPromises = []
+      
+      // Prefetch matching si on n'est pas déjà sur cette page
+      if (!location.pathname.includes('/matching')) {
+        prefetchPromises.push(
+          queryClient.prefetchQuery({
+            queryKey: ['matching'],
+            queryFn: () => import('@/services/api').then(m => m.matchApi.getPotentialMatches({ limit: 20, page: 1 })),
+            staleTime: 10 * 1000, // 10 secondes
+          }).catch(() => {}) // Ignorer les erreurs de prefetch
+        )
+      }
+      
+      // Prefetch chat si on n'est pas déjà sur cette page
+      if (!location.pathname.includes('/chat')) {
+        prefetchPromises.push(
+          queryClient.prefetchQuery({
+            queryKey: ['conversations'],
+            queryFn: () => import('@/services/api').then(m => m.chatApi.getConversations()),
+            staleTime: 5 * 1000, // 5 secondes
+          }).catch(() => {})
+        )
+      }
+      
+      // Prefetch matches si on n'est pas déjà sur cette page
+      if (!location.pathname.includes('/matches')) {
+        prefetchPromises.push(
+          queryClient.prefetchQuery({
+            queryKey: ['matches'],
+            queryFn: () => import('@/services/api').then(m => m.matchApi.getMatches()),
+            staleTime: 10 * 1000, // 10 secondes
+          }).catch(() => {})
+        )
+      }
+      
+      // Exécuter tous les prefetchs en parallèle (non bloquant)
+      Promise.all(prefetchPromises).catch(() => {})
+    }
+  }, [isAuthenticated, user, location.pathname, queryClient])
   
   // Synchroniser le token du store avec sessionStorage si nécessaire
   useEffect(() => {
@@ -76,9 +125,9 @@ export default function Layout() {
     queryFn: () => chatApi.getConversations(),
     enabled: isAuthenticated && hasToken && location.pathname !== '/login' && location.pathname !== '/register',
     refetchInterval: conversationsInterval,
-    refetchOnWindowFocus: true, // Rafraîchir quand on revient sur la fenêtre
-    staleTime: 5000, // Considérer les données comme fraîches pendant 5s
-    cacheTime: 60000, // Garder en cache 60s
+    refetchOnWindowFocus: false, // Désactivé pour éviter refetch inutiles
+    staleTime: 5000, // 5s - données considérées fraîches
+    gcTime: 60000, // Garder en cache 60s (correction: cacheTime → gcTime)
   })
 
   const unreadCount = conversationsData?.data?.reduce((total, conv) => {
@@ -91,9 +140,9 @@ export default function Layout() {
     queryFn: () => notificationApi.getAll({ limit: 50 }),
     enabled: isAuthenticated && hasToken && location.pathname !== '/login' && location.pathname !== '/register' && !shouldDisableQueries,
     refetchInterval: shouldDisableQueries ? false : notificationsInterval,
-    refetchOnWindowFocus: !shouldDisableQueries, // Désactiver si trop d'erreurs
-    staleTime: 8000, // Considérer les données comme fraîches pendant 8s
-    cacheTime: 60000, // Garder en cache 60s
+    refetchOnWindowFocus: false, // Désactivé pour éviter refetch inutiles
+    staleTime: 8000, // 8s - données considérées fraîches
+    gcTime: 60000, // Garder en cache 60s (correction: cacheTime → gcTime)
     retry: (failureCount, error) => {
       // Ne pas retry si erreur 401 ou 429 (évite les boucles)
       if (error?.response?.status === 401 || error?.response?.status === 429) {
@@ -136,9 +185,9 @@ export default function Layout() {
       }
       return unreadCountInterval;
     },
-    refetchOnWindowFocus: !shouldDisableQueries && authErrorsCount < 3, // Désactiver si trop d'erreurs
-    staleTime: 5000, // Considérer les données comme fraîches pendant 5s
-    cacheTime: 60000, // Garder en cache 60s
+    refetchOnWindowFocus: false, // Désactivé pour éviter refetch inutiles
+    staleTime: 5000, // 5s - données considérées fraîches
+    gcTime: 60000, // Garder en cache 60s (correction: cacheTime → gcTime)
     retry: (failureCount, error) => {
       // Ne pas retry si erreur 401 ou 429 (évite les boucles)
       if (error?.response?.status === 401 || error?.response?.status === 429) {
@@ -213,11 +262,9 @@ export default function Layout() {
       return { previousNotifications, previousUnreadCount }
     },
     onSuccess: () => {
-      // CRITIQUE : Invalider et refetch immédiat pour synchronisation complète
+      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['notifications'] })
       queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
-      queryClient.refetchQueries({ queryKey: ['notifications'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['notifications-unread-count'], exact: false })
     },
     onError: (error, variables, context) => {
       // Restaurer les valeurs précédentes en cas d'erreur
@@ -234,11 +281,9 @@ export default function Layout() {
   const deleteNotificationMutation = useMutation({
     mutationFn: (id) => notificationApi.delete(id),
     onSuccess: () => {
-      // CRITIQUE : Invalider et refetch immédiat pour synchronisation complète
+      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['notifications'] })
       queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
-      queryClient.refetchQueries({ queryKey: ['notifications'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['notifications-unread-count'], exact: false })
     },
   })
 
@@ -269,11 +314,9 @@ export default function Layout() {
       return { previousNotifications, previousUnreadCount }
     },
     onSuccess: () => {
-      // CRITIQUE : Invalider et refetch immédiat pour synchronisation complète
+      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['notifications'] })
       queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
-      queryClient.refetchQueries({ queryKey: ['notifications'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['notifications-unread-count'], exact: false })
     },
     onError: (error, variables, context) => {
       // Restaurer les valeurs précédentes en cas d'erreur
@@ -408,6 +451,10 @@ export default function Layout() {
             <span className="icon">⚙️</span>
             <span className="label">Paramètres</span>
           </NavLink>
+          <NavLink to="/feedback" className="sidebar-link" title="Mes feedbacks">
+            <span className="icon">📝</span>
+            <span className="label">Mes feedbacks</span>
+          </NavLink>
           <button onClick={handleLogout} className="sidebar-link sidebar-logout" title="Déconnexion">
             <span className="icon">↩</span>
             <span className="label">Déconnexion</span>
@@ -468,9 +515,10 @@ export default function Layout() {
               <div className="topbar-user-menu">
                 <div className="user-avatar">
                   {user?.profile_picture_url ? (
-                    <img 
+                    <LazyImage 
                       src={getImageUrl(user.profile_picture_url)} 
                       alt={`${user.first_name} ${user.last_name}`}
+                      placeholder={`${user?.first_name?.[0]?.toUpperCase() || ''}${user?.last_name?.[0]?.toUpperCase() || ''}`}
                     />
                   ) : (
                     <span className="avatar-placeholder">
@@ -607,6 +655,10 @@ export default function Layout() {
                 <NavLink to="/settings" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
                   <span className="icon">⚙️</span>
                   <span className="label">Paramètres</span>
+                </NavLink>
+                <NavLink to="/feedback" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">📝</span>
+                  <span className="label">Mes feedbacks</span>
                 </NavLink>
                 <button 
                   onClick={() => {

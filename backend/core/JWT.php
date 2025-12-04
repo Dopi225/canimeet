@@ -7,12 +7,30 @@ class JWT {
     private $refreshExpiration;
 
     public function __construct() {
-        $config = require __DIR__ . '/../config/config.php';
-        $jwtConfig = $config['jwt'];
-        $this->secret = $jwtConfig['secret'];
-        $this->algorithm = $jwtConfig['algorithm'];
+        try {
+            $config = require __DIR__ . '/../config/config.php';
+        } catch (Exception $e) {
+            // Si config.php échoue, utiliser les valeurs depuis $_ENV directement
+            $config = [
+                'jwt' => [
+                    'secret' => $_ENV['JWT_SECRET'] ?? '',
+                    'algorithm' => 'HS256',
+                    'expiration' => 900,
+                    'refresh_expiration' => 604800
+                ]
+            ];
+        }
+        
+        $jwtConfig = $config['jwt'] ?? [];
+        $this->secret = $jwtConfig['secret'] ?? $_ENV['JWT_SECRET'] ?? '';
+        $this->algorithm = $jwtConfig['algorithm'] ?? 'HS256';
         $this->expiration = $jwtConfig['expiration'] ?? 900; // 15 minutes par défaut (expiration courte)
         $this->refreshExpiration = $jwtConfig['refresh_expiration'] ?? 604800; // 7 jours par défaut (peut être étendu à 30 jours)
+        
+        // Vérifier que le secret n'est pas vide
+        if (empty($this->secret)) {
+            throw new Exception('JWT secret is required but not configured');
+        }
     }
 
     /**
@@ -39,8 +57,17 @@ class JWT {
      * Décode et vérifie un JWT (méthode statique pour compatibilité)
      */
     public static function decode($token) {
-        $instance = new self();
-        return $instance->decodeInstance($token);
+        try {
+            $instance = new self();
+            return $instance->decodeInstance($token);
+        } catch (Exception $e) {
+            // Si JWT_SECRET est manquant ou autre erreur de configuration
+            Logger::error('JWT::decode - Failed to create JWT instance', [
+                'error' => $e->getMessage()
+            ]);
+            // Retourner null au lieu de lancer l'exception pour éviter 500
+            return null;
+        }
     }
 
     /**

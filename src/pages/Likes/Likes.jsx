@@ -1,22 +1,41 @@
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { likeApi } from '@/services/api'
 import { getImageUrl } from '@/lib/imageUtils'
+import LazyImage from '@/components/LazyImage/LazyImage'
+import { useActivePetStore } from '@/store/activePetStore'
+import { useEffect } from 'react'
 import './Likes.scss'
 
 export default function Likes() {
+  const queryClient = useQueryClient()
   // Désactiver le polling si SSE est connecté
   const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
   
+  // 🔥 CRITIQUE : Utiliser le chien actif du store pour la queryKey
+  // Cela garantit que la query se met à jour instantanément quand le chien actif change
+  const { activePetId } = useActivePetStore()
+  
   const { data, isLoading } = useQuery({
-    queryKey: ['sent-likes'],
+    queryKey: ['likedPets', activePetId], // Inclure activePetId dans la queryKey
     queryFn: () => likeApi.getSentLikes(),
-    refetchInterval: !isRealtimeConnected ? 15000 : false, // Polling seulement si SSE non connecté
-    refetchOnWindowFocus: !isRealtimeConnected, // Rafraîchir au focus seulement si pas SSE
-    refetchOnMount: 'always', // Toujours refetch pour temps réel
-    staleTime: 0, // Données immédiatement périmées pour permettre temps réel
-    gcTime: 60 * 1000, // Garder en cache 1 minute
+    enabled: !!activePetId, // Attendre qu'un chien actif soit défini
+    staleTime: 5 * 1000, // 5 secondes - likes changent fréquemment
+    refetchOnWindowFocus: false, // Géré par realtime SSE
+    refetchOnReconnect: true,
+    refetchOnMount: false, // Utiliser le cache si disponible (plus rapide)
+    retry: 1,
+    gcTime: 2 * 60 * 1000,
   })
+  
+  // 🔥 OPTIMISATION : Invalider instantanément quand le chien actif change
+  // Cela force un refetch immédiat avec le nouveau chien actif
+  useEffect(() => {
+    if (activePetId) {
+      // Invalider la query pour forcer le refetch avec le nouveau chien actif
+      queryClient.invalidateQueries({ queryKey: ['likedPets', activePetId], refetchType: 'active' })
+    }
+  }, [activePetId, queryClient])
 
   if (isLoading) {
     return (
@@ -52,7 +71,7 @@ export default function Likes() {
                 <Link to={`/pets/${like.pet_id}`} className="like-card-link">
                   <div className="like-image">
                     {getImageUrl(like.pet_picture) ? (
-                      <img src={getImageUrl(like.pet_picture)} alt={like.pet_name} />
+                      <LazyImage src={getImageUrl(like.pet_picture)} alt={like.pet_name} placeholder="🐾" />
                     ) : (
                       <div className="like-placeholder">🐾</div>
                     )}

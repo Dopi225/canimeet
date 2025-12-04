@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { chatApi, blockApi, reportApi } from '@/services/api'
 import { getImageUrl } from '@/lib/imageUtils'
+import LazyImage from '@/components/LazyImage/LazyImage'
 import { useAuthStore } from '@/store/authStore'
 import BlockButton from '@/components/BlockButton/BlockButton'
 import ReportModal from '@/components/ReportModal/ReportModal'
@@ -180,7 +181,7 @@ function ConversationItem({
           {conversation.conversation_type === 'activity' ? (
             <div className="avatar-placeholder">📅</div>
           ) : getImageUrl(conversation.other_pet_picture) ? (
-            <img src={getImageUrl(conversation.other_pet_picture)} alt="Pet" />
+            <LazyImage src={getImageUrl(conversation.other_pet_picture)} alt="Pet" placeholder="🐾" />
           ) : (
             <div className="avatar-placeholder">🐾</div>
           )}
@@ -316,11 +317,12 @@ export default function Chat() {
   const { data, isLoading, error } = useQuery({
     queryKey: ['conversations'],
     queryFn: () => chatApi.getConversations(),
-    refetchInterval: !isRealtimeConnected ? 5000 : false, // Polling seulement si SSE non connecté
-    refetchOnWindowFocus: !isRealtimeConnected, // Rafraîchir au focus seulement si pas SSE
-    refetchOnMount: 'always', // Toujours refetch pour temps réel
-    staleTime: 0, // Données immédiatement périmées pour permettre temps réel
-    gcTime: 60000, // Garder en cache 60s
+    staleTime: 5 * 1000, // 5 secondes - conversations changent fréquemment
+    refetchOnWindowFocus: false, // Géré par realtime SSE
+    refetchOnReconnect: true,
+    refetchOnMount: false, // Utiliser le cache si disponible (plus rapide)
+    retry: 1,
+    gcTime: 2 * 60 * 1000,
   })
 
   const deleteMutation = useMutation({
@@ -354,23 +356,9 @@ export default function Chat() {
     },
     onSuccess: () => {
       toast.success('Conversation supprimée')
-      
-      // CRITIQUE : Invalider et refetch immédiat avec plusieurs tentatives
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
-      
-      const refetchAll = async () => {
-        try {
-          await queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
-          await queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
-        } catch (error) {
-          console.error('Erreur lors du refetch:', error)
-        }
-      }
-      
-      refetchAll()
-      setTimeout(() => refetchAll(), 200)
-      setTimeout(() => refetchAll(), 500)
+      queryClient.invalidateQueries({ refetchType: 'active' })
     },
     onError: (error, variables, context) => {
       // Restaurer la valeur précédente en cas d'erreur
@@ -444,27 +432,11 @@ export default function Chat() {
     },
     onSuccess: () => {
       toast.success('Utilisateur bloqué. La conversation a été supprimée.')
-      
-      // CRITIQUE : Invalider et refetch immédiat avec plusieurs tentatives
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['blocks'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
-      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
-      
-      const refetchAll = async () => {
-        try {
-          await queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
-          await queryClient.refetchQueries({ queryKey: ['blocks'], exact: false })
-          await queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
-          await queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
-        } catch (error) {
-          console.error('Erreur lors du refetch:', error)
-        }
-      }
-      
-      refetchAll()
-      setTimeout(() => refetchAll(), 200)
-      setTimeout(() => refetchAll(), 500)
+      queryClient.invalidateQueries({ queryKey: ['matching'] })
+      queryClient.invalidateQueries({ refetchType: 'active' })
     },
     onError: (error, variables, context) => {
       // Restaurer les valeurs précédentes en cas d'erreur
@@ -527,11 +499,10 @@ export default function Chat() {
     },
     onSuccess: () => {
       toast.success('Signalement envoyé. La conversation a été supprimée.')
-      // Forcer un refetch immédiat pour s'assurer que la liste est à jour
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
       queryClient.invalidateQueries({ queryKey: ['blocks'] })
-      queryClient.refetchQueries({ queryKey: ['conversations'] })
+      queryClient.invalidateQueries({ refetchType: 'active' })
     },
     onError: (error, variables, context) => {
       // Restaurer la valeur précédente en cas d'erreur

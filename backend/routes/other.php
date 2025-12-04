@@ -11,7 +11,7 @@ $router->get('/captcha/check', 'CaptchaController@check');
 $router->get('/csrf/token', 'CsrfController@getToken');
 
 // Routes temps réel (SSE)
-// Note: Pas de middleware auth car EventSource ne supporte pas les headers personnalisés
-// L'authentification est gérée directement dans RealtimeController via query string
+// SÉCURITÉ : Le token est maintenant dans un cookie HTTP-only au lieu de l'URL
+$router->post('/realtime/setup', 'RealtimeController@setup', ['Middleware::auth']);
 $router->get('/realtime/events', 'RealtimeController@streamEvents');
 

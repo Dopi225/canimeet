@@ -240,11 +240,15 @@ class LikeController {
                 // Émettre des événements en temps réel pour les notifications
                 $realtimeService = RealtimeService::getInstance();
                 $notification1 = $this->db->fetchOne(
-                    "SELECT *, is_read = 0 as is_read FROM notifications WHERE id = ?", 
+                    "SELECT id, user_id, type, title, message, related_match_id, 
+                            related_conversation_id, related_activity_id, is_read, created_at 
+                     FROM notifications WHERE id = ?", 
                     [$notificationId1]
                 );
                 $notification2 = $this->db->fetchOne(
-                    "SELECT *, is_read = 0 as is_read FROM notifications WHERE id = ?", 
+                    "SELECT id, user_id, type, title, message, related_match_id, 
+                            related_conversation_id, related_activity_id, is_read, created_at 
+                     FROM notifications WHERE id = ?", 
                     [$notificationId2]
                 );
                 

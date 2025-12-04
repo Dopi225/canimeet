@@ -517,8 +517,17 @@ class MatchingService {
 
         // Exclure les animaux déjà swipés (likés OU dislikés)
         // Un animal swipé ne doit PLUS JAMAIS réapparaître dans le flux
+        // IMPORTANT :
+        // - Les likes positifs (is_liked = 1) doivent exclure définitivement un profil
+        //   des suggestions (déjà vu et apprécié).
+        // - Les "pass" (is_liked = 0) NE doivent PAS exclure définitivement un profil :
+        //   l'utilisateur doit pouvoir les revoir plus tard (ex: à une prochaine session
+        //   ou quand il n'y a plus de nouveaux profils).
+        //
+        // On ne filtre donc ici QUE les likes positifs. Les passes sont gérés côté frontend
+        // (usePassedPets) pour la session courante uniquement.
         $swipedPets = $this->db->fetchAll(
-            "SELECT to_pet_id FROM likes WHERE from_pet_id = ?",
+            "SELECT to_pet_id FROM likes WHERE from_pet_id = ? AND is_liked = 1",
             [$petId]
         );
         $swipedIds = array_column($swipedPets, 'to_pet_id');

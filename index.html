@@ -45,12 +45,27 @@
     <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)" href="/icon-512.png" />
     <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" href="/icon-512.png" />
     <title>CaniMeet - Rencontre pour animaux</title>
+    <!-- Prefetch DNS pour domaines externes (réduit la latence) -->
+    <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
+    <link rel="dns-prefetch" href="https://fonts.gstatic.com" />
+    
     <!-- Préchargement des ressources critiques -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Preconnect vers l'API backend pour réduire la latence -->
+    <link rel="preconnect" href="/api" crossorigin />
+    
     <!-- Préchargement des polices CaniMeet -->
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&family=Nunito:wght@300;400;500;600;700&display=swap" />
     <link rel="preload" as="style" href="/src/styles/main.css" />
+    
+    <!-- Prefetch des routes fréquentes (chargement anticipé) -->
+    <link rel="prefetch" href="/matching" />
+    <link rel="prefetch" href="/chat" />
+    <link rel="prefetch" href="/matches" />
+    
+    <!-- Preload des chunks critiques (sera injecté par Vite en production) -->
+    <!-- Les chunks seront préchargés automatiquement par Vite lors du build -->
   </head>
   <body>
     <div id="root"></div>

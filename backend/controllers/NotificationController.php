@@ -30,7 +30,9 @@ class NotificationController {
         }
 
         $notifications = $this->db->fetchAll(
-            "SELECT * FROM notifications 
+            "SELECT id, user_id, type, title, message, related_match_id, 
+                    related_conversation_id, related_activity_id, is_read, created_at 
+             FROM notifications 
              WHERE $where 
              ORDER BY created_at DESC 
              LIMIT ? OFFSET ?",

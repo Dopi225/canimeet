@@ -17,7 +17,7 @@ class RealtimeService {
         }
         return self::$instance;
     }
-    
+     
     /**
      * Émet un événement pour un utilisateur spécifique
      */

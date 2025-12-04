@@ -87,6 +87,28 @@ class FileUpload {
         // Cela réduit l'espace disque et améliore les performances
         $compressed = $this->compressImage($file['tmp_name'], $filepath, $mimeType);
         
+        // Déterminer l'extension finale à utiliser dans la base de données
+        $finalExtension = $extension; // Par défaut, garder l'extension originale
+        $finalFilename = $filename;
+        
+        if ($compressed) {
+            // Vérifier si un fichier WebP a été créé
+            $webpPath = preg_replace('/\.(jpg|jpeg|png|gif)$/i', '.webp', $filepath);
+            if (file_exists($webpPath) && function_exists('imagewebp')) {
+                // WebP créé avec succès, utiliser .webp comme extension finale
+                $finalExtension = 'webp';
+                $finalFilename = preg_replace('/\.(jpg|jpeg|png|gif)$/i', '.webp', $filename);
+                
+                // Supprimer le fichier original si WebP existe (on garde seulement WebP)
+                if (file_exists($filepath) && $filepath !== $webpPath) {
+                    @unlink($filepath);
+                }
+                
+                // Utiliser le chemin WebP pour les opérations suivantes
+                $filepath = $webpPath;
+            }
+        }
+        
         if (!$compressed) {
             // Si la compression échoue (GD non disponible, erreur, etc.)
             // Sauvegarder l'original comme fallback
@@ -103,8 +125,8 @@ class FileUpload {
             $this->generateThumbnail($filepath, $mimeType);
         }
 
-        // Retourner le chemin relatif pour l'URL
-        return '/uploads/' . $subfolder . $filename;
+        // Retourner le chemin relatif avec la bonne extension (WebP si créé, sinon original)
+        return '/uploads/' . $subfolder . $finalFilename;
     }
 
     /**
@@ -212,20 +234,22 @@ class FileUpload {
             );
 
             // OPTIMISATION : Convertir en WebP si supporté (meilleure compression)
-            // Sinon, sauvegarder dans le format original
+            // PRIORITÉ : Créer WebP en premier, c'est le format préféré
             $saved = false;
+            $webpCreated = false;
             if (function_exists('imagewebp')) {
                 // WebP offre une meilleure compression (30-50% plus petit que JPEG)
                 $webpPath = preg_replace('/\.(jpg|jpeg|png|gif)$/i', '.webp', $destinationPath);
-                $saved = imagewebp($newImage, $webpPath, $this->quality);
-                if ($saved) {
-                    // Si WebP réussi, utiliser le chemin WebP
-                    $destinationPath = $webpPath;
+                $webpCreated = imagewebp($newImage, $webpPath, $this->quality);
+                if ($webpCreated) {
+                    // WebP créé avec succès - c'est le format principal qu'on utilisera
+                    $saved = true;
                 }
             }
             
-            // Fallback : sauvegarder dans le format original si WebP échoue
-            if (!$saved) {
+            // Sauvegarder dans le format original seulement si WebP n'a pas été créé
+            // Si WebP existe, on ne garde que WebP pour éviter la duplication
+            if (!$webpCreated) {
                 switch ($mimeType) {
                     case 'image/jpeg':
                         // JPEG : qualité 0-100 (85 = bon compromis qualité/taille)
@@ -239,6 +263,10 @@ class FileUpload {
                     case 'image/gif':
                         // GIF : pas de paramètre de qualité
                         $saved = imagegif($newImage, $destinationPath);
+                        break;
+                    case 'image/webp':
+                        // Si l'original est déjà WebP, le sauvegarder directement
+                        $saved = imagewebp($newImage, $destinationPath, $this->quality);
                         break;
                 }
             }

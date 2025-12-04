@@ -1,7 +1,9 @@
 /**
  * Géocodage inverse : convertir des coordonnées GPS en adresse
  * Utilise OpenStreetMap Nominatim (gratuit, sans clé API)
- */
+ */ 
+
+import logger from './logger.js'
 
 /**
  * Convertit des coordonnées GPS en adresse complète
@@ -58,7 +60,7 @@ export async function reverseGeocode(latitude, longitude) {
       country: address.country || '',
     }
   } catch (error) {
-    console.error('Erreur de géocodage inverse:', error)
+    logger.error('Erreur de géocodage inverse:', error)
     throw error
   }
 }
@@ -80,36 +82,67 @@ export function getCurrentLocationWithAddress() {
           const lat = position.coords.latitude
           const lng = position.coords.longitude
           
-          // Convertir en adresse
-          const geocodeResult = await reverseGeocode(lat, lng)
+          // Vérifier que les coordonnées sont valides
+          if (isNaN(lat) || isNaN(lng) || lat === 0 || lng === 0) {
+            throw new Error('Coordonnées GPS invalides')
+          }
           
-          resolve({
-            latitude: lat,
-            longitude: lng,
-            address: geocodeResult.address,
-            city: geocodeResult.city,
-            fullAddress: geocodeResult.fullAddress,
-            postalCode: geocodeResult.postalCode,
-            country: geocodeResult.country,
-          })
+          // Convertir en adresse avec géocodage inverse
+          try {
+            const geocodeResult = await reverseGeocode(lat, lng)
+            
+            resolve({
+              latitude: lat,
+              longitude: lng,
+              address: geocodeResult.address,
+              city: geocodeResult.city,
+              fullAddress: geocodeResult.fullAddress,
+              postalCode: geocodeResult.postalCode,
+              country: geocodeResult.country,
+            })
+          } catch (geocodeError) {
+            // Si le géocodage échoue, retourner quand même les coordonnées
+            // L'utilisateur pourra saisir manuellement la ville
+            logger.warn('Géocodage inverse échoué, coordonnées GPS retournées:', geocodeError)
+            resolve({
+              latitude: lat,
+              longitude: lng,
+              address: '',
+              city: '',
+              fullAddress: '',
+              postalCode: '',
+              country: '',
+            })
+          }
         } catch (error) {
-          // Si le géocodage échoue, retourner quand même les coordonnées
-          resolve({
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-            address: '',
-            city: '',
-            fullAddress: '',
-          })
+          // Erreur lors du traitement de la position
+          reject(error)
         }
       },
       (error) => {
-        reject(error)
+        // Gérer les erreurs de géolocalisation avec des messages clairs
+        let errorMessage = 'Impossible de récupérer votre position'
+        
+        switch (error.code) {
+          case error.PERMISSION_DENIED:
+            errorMessage = 'Permission de géolocalisation refusée. Veuillez l\'activer dans les paramètres de votre navigateur.'
+            break
+          case error.POSITION_UNAVAILABLE:
+            errorMessage = 'Position indisponible. Vérifiez que votre GPS est activé et que vous avez une connexion réseau.'
+            break
+          case error.TIMEOUT:
+            errorMessage = 'Délai d\'attente dépassé lors de la récupération de la position. Réessayez.'
+            break
+          default:
+            errorMessage = error.message || errorMessage
+        }
+        
+        reject(new Error(errorMessage))
       },
       {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 0,
+        enableHighAccuracy: true, // Utiliser la précision maximale
+        timeout: 15000, // Augmenter le timeout à 15 secondes
+        maximumAge: 60000, // Accepter une position mise en cache de moins d'1 minute
       }
     )
   })

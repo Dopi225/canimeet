@@ -212,7 +212,8 @@ class BlockController {
 
         // Vérifier que le blocage existe
         $block = $this->db->fetchOne(
-            "SELECT * FROM blocks WHERE blocker_user_id = ? AND blocked_user_id = ?",
+            "SELECT id, blocker_user_id, blocked_user_id, created_at 
+             FROM blocks WHERE blocker_user_id = ? AND blocked_user_id = ?",
             [$userId, $blockedUserId]
         );
 

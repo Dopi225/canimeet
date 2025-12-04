@@ -18,93 +18,107 @@ class AuthController {
     }
 
     public function register($params = []) {
-        $data = json_decode(file_get_contents('php://input'), true);
-        
-        if (!$data || !is_array($data)) {
-            Response::error('Invalid request data', 400);
+        try {
+            $data = json_decode(file_get_contents('php://input'), true);
+            
+            if (!$data || !is_array($data)) {
+                Response::error('Invalid request data', 400);
+            }
+            
+            // Sanitization des données
+            $data = Validator::sanitizeInput($data);
+            
+            $validator = new Validator();
+
+            if (!$validator->validate($data, [
+                'email' => 'required|email|max:255',
+                'password' => 'required|min:6|max:255',
+                'first_name' => 'required|max:100',
+                'last_name' => 'required|max:100',
+                'phone_number' => 'max:20',
+                'city' => 'max:100',
+                'user_type' => 'in:owner,breeder,veterinarian'
+            ])) {
+                Response::error('Validation failed', 400, $validator->getErrors());
+            }
+
+            // Vérifier les consentements obligatoires
+            if (empty($data['consents']) || !is_array($data['consents'])) {
+                Response::error('Les consentements sont obligatoires', 400);
+            }
+
+            $consents = $data['consents'];
+            if (empty($consents['cgu']) || empty($consents['privacy'])) {
+                Response::error('Vous devez accepter les CGU et la Politique de Confidentialité', 400);
+            }
+
+            // Vérifier si l'email existe déjà
+            $existing = $this->db->fetchOne(
+                "SELECT id FROM users WHERE email = ?",
+                [strtolower(trim($data['email']))]
+            );
+
+            if ($existing) {
+                Response::error('Cet email est déjà utilisé', 409);
+            }
+
+            // Créer l'utilisateur
+            $passwordHash = password_hash($data['password'], PASSWORD_DEFAULT);
+            $this->db->query(
+                "INSERT INTO users (email, password_hash, first_name, last_name, phone_number, city, user_type, last_activity_at) 
+                 VALUES (?, ?, ?, ?, ?, ?, ?, NOW())",
+                [
+                    strtolower(trim($data['email'])),
+                    $passwordHash,
+                    trim($data['first_name']),
+                    trim($data['last_name']),
+                    !empty($data['phone_number']) ? trim($data['phone_number']) : null,
+                    !empty($data['city']) ? trim($data['city']) : null,
+                    in_array($data['user_type'] ?? 'owner', ['owner', 'breeder', 'veterinarian']) ? ($data['user_type'] ?? 'owner') : 'owner'
+                ]
+            );
+
+            $userId = $this->db->lastInsertId();
+
+            // Créer les paramètres par défaut
+            $this->db->query(
+                "INSERT INTO user_settings (user_id) VALUES (?)",
+                [$userId]
+            );
+
+            // Enregistrer les consentements RGPD
+            $consentService = new ConsentService();
+            $ipAddress = $_SERVER['REMOTE_ADDR'] ?? null;
+            $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? null;
+            
+            if (!$consentService->recordConsents($userId, $consents, $ipAddress, $userAgent)) {
+                Logger::warning('Failed to record consents during registration', ['user_id' => $userId]);
+                // Ne pas bloquer l'inscription mais logger l'erreur
+            }
+
+            // Générer le token
+            $token = $this->jwt->encode(['user_id' => $userId, 'email' => $data['email']]);
+
+            // Récupérer l'utilisateur créé
+            $user = $this->db->fetchOne("SELECT id, email, first_name, last_name, city, profile_picture_url, user_type, role FROM users WHERE id = ?", [$userId]);
+
+            Response::success([
+                'user' => $user,
+                'token' => $token
+            ], 'Inscription réussie', 201);
+        } catch (PDOException $e) {
+            Logger::error('AuthController::register - Database error', [
+                'error' => $e->getMessage(),
+                'code' => $e->getCode()
+            ]);
+            Response::error('Erreur lors de l\'inscription', 500);
+        } catch (Exception $e) {
+            Logger::error('AuthController::register - Exception', [
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+            ]);
+            Response::exception($e, 500);
         }
-        
-        // Sanitization des données
-        $data = Validator::sanitizeInput($data);
-        
-        $validator = new Validator();
-
-        if (!$validator->validate($data, [
-            'email' => 'required|email|max:255',
-            'password' => 'required|min:6|max:255',
-            'first_name' => 'required|max:100',
-            'last_name' => 'required|max:100',
-            'phone_number' => 'max:20',
-            'city' => 'max:100',
-            'user_type' => 'in:owner,breeder,veterinarian'
-        ])) {
-            Response::error('Validation failed', 400, $validator->getErrors());
-        }
-
-        // Vérifier les consentements obligatoires
-        if (empty($data['consents']) || !is_array($data['consents'])) {
-            Response::error('Les consentements sont obligatoires', 400);
-        }
-
-        $consents = $data['consents'];
-        if (empty($consents['cgu']) || empty($consents['privacy'])) {
-            Response::error('Vous devez accepter les CGU et la Politique de Confidentialité', 400);
-        }
-
-        // Vérifier si l'email existe déjà
-        $existing = $this->db->fetchOne(
-            "SELECT id FROM users WHERE email = ?",
-            [strtolower(trim($data['email']))]
-        );
-
-        if ($existing) {
-            Response::error('Cet email est déjà utilisé', 409);
-        }
-
-        // Créer l'utilisateur
-        $passwordHash = password_hash($data['password'], PASSWORD_DEFAULT);
-        $this->db->query(
-            "INSERT INTO users (email, password_hash, first_name, last_name, phone_number, city, user_type, last_activity_at) 
-             VALUES (?, ?, ?, ?, ?, ?, ?, NOW())",
-            [
-                strtolower(trim($data['email'])),
-                $passwordHash,
-                trim($data['first_name']),
-                trim($data['last_name']),
-                !empty($data['phone_number']) ? trim($data['phone_number']) : null,
-                !empty($data['city']) ? trim($data['city']) : null,
-                in_array($data['user_type'] ?? 'owner', ['owner', 'breeder', 'veterinarian']) ? ($data['user_type'] ?? 'owner') : 'owner'
-            ]
-        );
-
-        $userId = $this->db->lastInsertId();
-
-        // Créer les paramètres par défaut
-        $this->db->query(
-            "INSERT INTO user_settings (user_id) VALUES (?)",
-            [$userId]
-        );
-
-        // Enregistrer les consentements RGPD
-        $consentService = new ConsentService();
-        $ipAddress = $_SERVER['REMOTE_ADDR'] ?? null;
-        $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? null;
-        
-        if (!$consentService->recordConsents($userId, $consents, $ipAddress, $userAgent)) {
-            Logger::warning('Failed to record consents during registration', ['user_id' => $userId]);
-            // Ne pas bloquer l'inscription mais logger l'erreur
-        }
-
-        // Générer le token
-        $token = $this->jwt->encode(['user_id' => $userId, 'email' => $data['email']]);
-
-        // Récupérer l'utilisateur créé
-        $user = $this->db->fetchOne("SELECT id, email, first_name, last_name, city, profile_picture_url, user_type, role FROM users WHERE id = ?", [$userId]);
-
-        Response::success([
-            'user' => $user,
-            'token' => $token
-        ], 'Inscription réussie', 201);
     }
 
     public function login($params = []) {
@@ -588,23 +602,37 @@ class AuthController {
     }
 
     public function me($params = []) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
+        try {
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if (!$userId) {
+                Response::error('Unauthorized', 401);
+            }
+
+            $user = $this->db->fetchOne(
+                "SELECT id, email, first_name, last_name, phone_number, city, profile_picture_url, 
+                        user_type, is_verified, created_at, last_login_at 
+                 FROM users WHERE id = ?",
+                [$userId]
+            );
+
+            if (!$user) {
+                Response::error('User not found', 404);
+            }
+
+            Response::success($user);
+        } catch (PDOException $e) {
+            Logger::error('AuthController::me - Database error', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::error('Erreur lors de la récupération du profil', 500);
+        } catch (Exception $e) {
+            Logger::error('AuthController::me - Exception', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::exception($e, 500);
         }
-
-        $user = $this->db->fetchOne(
-            "SELECT id, email, first_name, last_name, phone_number, city, profile_picture_url, 
-                    user_type, is_verified, created_at, last_login_at 
-             FROM users WHERE id = ?",
-            [$userId]
-        );
-
-        if (!$user) {
-            Response::error('User not found', 404);
-        }
-
-        Response::success($user);
     }
 
     /**
@@ -612,69 +640,83 @@ class AuthController {
      * POST /api/auth/forgot-password
      */
     public function forgotPassword($params = []) {
-        $data = json_decode(file_get_contents('php://input'), true);
-        
-        if (!$data || !isset($data['email'])) {
-            Response::error('Email requis', 400);
-        }
-
-        $email = strtolower(trim($data['email']));
-        
-        // Vérifier si l'utilisateur existe
-        $user = $this->db->fetchOne(
-            "SELECT id, email, first_name, last_name FROM users WHERE email = ?",
-            [$email]
-        );
-
-        // Ne pas révéler si l'email existe ou non (sécurité)
-        // Toujours retourner un succès même si l'email n'existe pas
-        if ($user) {
-            // Générer un token sécurisé
-            $token = bin2hex(random_bytes(32));
-            $expiresAt = date('Y-m-d H:i:s', time() + 3600); // 1 heure
-
-            // Supprimer les anciens tokens non utilisés pour cet utilisateur
-            $this->db->query(
-                "DELETE FROM password_reset_tokens 
-                 WHERE user_id = ? AND (used_at IS NULL OR expires_at < NOW())",
-                [$user['id']]
-            );
-
-            // Créer le nouveau token
-            $this->db->query(
-                "INSERT INTO password_reset_tokens (user_id, token, expires_at) 
-                 VALUES (?, ?, ?)",
-                [$user['id'], password_hash($token, PASSWORD_DEFAULT), $expiresAt]
-            );
-
-            // Construire l'URL de réinitialisation
-            $config = require __DIR__ . '/../config/config.php';
-            $frontendUrl = $config['frontend_url'] ?? 'https://canimeet.com';
-            $resetUrl = $frontendUrl . '/reset-password?token=' . urlencode($token) . '&email=' . urlencode($email);
-
-            // Envoyer l'email
-            try {
-                require_once __DIR__ . '/../core/EmailService.php';
-                $emailService = new EmailService();
-                $userName = trim($user['first_name'] . ' ' . $user['last_name']);
-                $emailSent = $emailService->sendPasswordResetEmail($user['email'], $userName, $token, $resetUrl);
-
-                if (!$emailSent) {
-                    Logger::warning('Failed to send password reset email', ['user_id' => $user['id']]);
-                    // Ne pas révéler l'erreur à l'utilisateur pour la sécurité
-                }
-            } catch (Exception $e) {
-                Logger::error('Error sending password reset email', [
-                    'user_id' => $user['id'],
-                    'error' => $e->getMessage()
-                ]);
+        try {
+            $data = json_decode(file_get_contents('php://input'), true);
+            
+            if (!$data || !isset($data['email'])) {
+                Response::error('Email requis', 400);
             }
 
-            Logger::info('Password reset requested', ['user_id' => $user['id']]);
-        }
+            $email = strtolower(trim($data['email']));
+            
+            // Vérifier si l'utilisateur existe
+            $user = $this->db->fetchOne(
+                "SELECT id, email, first_name, last_name FROM users WHERE email = ?",
+                [$email]
+            );
 
-        // Toujours retourner un succès pour ne pas révéler si l'email existe
-        Response::success(null, 'Si cet email existe, vous recevrez un lien de réinitialisation.');
+            // Ne pas révéler si l'email existe ou non (sécurité)
+            // Toujours retourner un succès même si l'email n'existe pas
+            if ($user) {
+                // Générer un token sécurisé
+                $token = bin2hex(random_bytes(32));
+                $expiresAt = date('Y-m-d H:i:s', time() + 3600); // 1 heure
+
+                // Supprimer les anciens tokens non utilisés pour cet utilisateur
+                $this->db->query(
+                    "DELETE FROM password_reset_tokens 
+                     WHERE user_id = ? AND (used_at IS NULL OR expires_at < NOW())",
+                    [$user['id']]
+                );
+
+                // Créer le nouveau token
+                $this->db->query(
+                    "INSERT INTO password_reset_tokens (user_id, token, expires_at) 
+                     VALUES (?, ?, ?)",
+                    [$user['id'], password_hash($token, PASSWORD_DEFAULT), $expiresAt]
+                );
+
+                // Construire l'URL de réinitialisation
+                $config = require __DIR__ . '/../config/config.php';
+                $frontendUrl = $config['frontend_url'] ?? 'https://canimeet.com';
+                $resetUrl = $frontendUrl . '/reset-password?token=' . urlencode($token) . '&email=' . urlencode($email);
+
+                // Envoyer l'email
+                try {
+                    require_once __DIR__ . '/../core/EmailService.php';
+                    $emailService = new EmailService();
+                    $userName = trim($user['first_name'] . ' ' . $user['last_name']);
+                    $emailSent = $emailService->sendPasswordResetEmail($user['email'], $userName, $token, $resetUrl);
+
+                    if (!$emailSent) {
+                        Logger::warning('Failed to send password reset email', ['user_id' => $user['id']]);
+                        // Ne pas révéler l'erreur à l'utilisateur pour la sécurité
+                    }
+                } catch (Exception $e) {
+                    Logger::error('Error sending password reset email', [
+                        'user_id' => $user['id'],
+                        'error' => $e->getMessage()
+                    ]);
+                }
+
+                Logger::info('Password reset requested', ['user_id' => $user['id']]);
+            }
+
+            // Toujours retourner un succès pour ne pas révéler si l'email existe
+            Response::success(null, 'Si cet email existe, vous recevrez un lien de réinitialisation.');
+        } catch (PDOException $e) {
+            Logger::error('AuthController::forgotPassword - Database error', [
+                'error' => $e->getMessage()
+            ]);
+            // Toujours retourner un succès pour ne pas révéler si l'email existe
+            Response::success(null, 'Si cet email existe, vous recevrez un lien de réinitialisation.');
+        } catch (Exception $e) {
+            Logger::error('AuthController::forgotPassword - Exception', [
+                'error' => $e->getMessage()
+            ]);
+            // Toujours retourner un succès pour ne pas révéler si l'email existe
+            Response::success(null, 'Si cet email existe, vous recevrez un lien de réinitialisation.');
+        }
     }
 
     /**
@@ -682,74 +724,86 @@ class AuthController {
      * POST /api/auth/reset-password
      */
     public function resetPassword($params = []) {
-        $data = json_decode(file_get_contents('php://input'), true);
-        
-        if (!$data || !isset($data['token']) || !isset($data['email']) || !isset($data['password'])) {
-            Response::error('Token, email et nouveau mot de passe requis', 400);
-        }
-
-        $token = trim($data['token']);
-        $email = strtolower(trim($data['email']));
-        $password = $data['password'];
-
-        // Valider le mot de passe
-        if (strlen($password) < 6) {
-            Response::error('Le mot de passe doit contenir au moins 6 caractères', 400);
-        }
-
-        // Récupérer l'utilisateur
-        $user = $this->db->fetchOne(
-            "SELECT id FROM users WHERE email = ?",
-            [$email]
-        );
-
-        if (!$user) {
-            Response::error('Token invalide ou expiré', 400);
-        }
-
-        // Récupérer tous les tokens non expirés pour cet utilisateur
-        $tokens = $this->db->fetchAll(
-            "SELECT id, token, expires_at, used_at 
-             FROM password_reset_tokens 
-             WHERE user_id = ? AND expires_at > NOW() AND used_at IS NULL
-             ORDER BY created_at DESC",
-            [$user['id']]
-        );
-
-        $validToken = null;
-        foreach ($tokens as $storedToken) {
-            if (password_verify($token, $storedToken['token'])) {
-                $validToken = $storedToken;
-                break;
+        try {
+            $data = json_decode(file_get_contents('php://input'), true);
+            
+            if (!$data || !isset($data['token']) || !isset($data['email']) || !isset($data['password'])) {
+                Response::error('Token, email et nouveau mot de passe requis', 400);
             }
+
+            $token = trim($data['token']);
+            $email = strtolower(trim($data['email']));
+            $password = $data['password'];
+
+            // Valider le mot de passe
+            if (strlen($password) < 6) {
+                Response::error('Le mot de passe doit contenir au moins 6 caractères', 400);
+            }
+
+            // Récupérer l'utilisateur
+            $user = $this->db->fetchOne(
+                "SELECT id FROM users WHERE email = ?",
+                [$email]
+            );
+
+            if (!$user) {
+                Response::error('Token invalide ou expiré', 400);
+            }
+
+            // Récupérer tous les tokens non expirés pour cet utilisateur
+            $tokens = $this->db->fetchAll(
+                "SELECT id, token, expires_at, used_at 
+                 FROM password_reset_tokens 
+                 WHERE user_id = ? AND expires_at > NOW() AND used_at IS NULL
+                 ORDER BY created_at DESC",
+                [$user['id']]
+            );
+
+            $validToken = null;
+            foreach ($tokens as $storedToken) {
+                if (password_verify($token, $storedToken['token'])) {
+                    $validToken = $storedToken;
+                    break;
+                }
+            }
+
+            if (!$validToken) {
+                Response::error('Token invalide ou expiré', 400);
+            }
+
+            // Mettre à jour le mot de passe
+            $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+            $this->db->query(
+                "UPDATE users SET password_hash = ? WHERE id = ?",
+                [$passwordHash, $user['id']]
+            );
+
+            // Marquer le token comme utilisé
+            $this->db->query(
+                "UPDATE password_reset_tokens SET used_at = NOW() WHERE id = ?",
+                [$validToken['id']]
+            );
+
+            // Supprimer tous les autres tokens de cet utilisateur
+            $this->db->query(
+                "DELETE FROM password_reset_tokens WHERE user_id = ? AND id != ?",
+                [$user['id'], $validToken['id']]
+            );
+
+            Logger::info('Password reset successful', ['user_id' => $user['id']]);
+
+            Response::success(null, 'Mot de passe réinitialisé avec succès');
+        } catch (PDOException $e) {
+            Logger::error('AuthController::resetPassword - Database error', [
+                'error' => $e->getMessage()
+            ]);
+            Response::error('Erreur lors de la réinitialisation du mot de passe', 500);
+        } catch (Exception $e) {
+            Logger::error('AuthController::resetPassword - Exception', [
+                'error' => $e->getMessage()
+            ]);
+            Response::exception($e, 500);
         }
-
-        if (!$validToken) {
-            Response::error('Token invalide ou expiré', 400);
-        }
-
-        // Mettre à jour le mot de passe
-        $passwordHash = password_hash($password, PASSWORD_DEFAULT);
-        $this->db->query(
-            "UPDATE users SET password_hash = ? WHERE id = ?",
-            [$passwordHash, $user['id']]
-        );
-
-        // Marquer le token comme utilisé
-        $this->db->query(
-            "UPDATE password_reset_tokens SET used_at = NOW() WHERE id = ?",
-            [$validToken['id']]
-        );
-
-        // Supprimer tous les autres tokens de cet utilisateur
-        $this->db->query(
-            "DELETE FROM password_reset_tokens WHERE user_id = ? AND id != ?",
-            [$user['id'], $validToken['id']]
-        );
-
-        Logger::info('Password reset successful', ['user_id' => $user['id']]);
-
-        Response::success(null, 'Mot de passe réinitialisé avec succès');
     }
 
     /**
@@ -757,54 +811,68 @@ class AuthController {
      * POST /api/auth/change-password
      */
     public function changePassword($params = []) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
+        try {
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if (!$userId) {
+                Response::error('Unauthorized', 401);
+            }
+
+            $data = json_decode(file_get_contents('php://input'), true);
+            
+            if (!$data || !isset($data['current_password']) || !isset($data['new_password'])) {
+                Response::error('Mot de passe actuel et nouveau mot de passe requis', 400);
+            }
+
+            $currentPassword = $data['current_password'];
+            $newPassword = $data['new_password'];
+
+            // Valider le nouveau mot de passe
+            if (strlen($newPassword) < 6) {
+                Response::error('Le nouveau mot de passe doit contenir au moins 6 caractères', 400);
+            }
+
+            // Récupérer l'utilisateur avec son mot de passe
+            $user = $this->db->fetchOne(
+                "SELECT id, password_hash FROM users WHERE id = ?",
+                [$userId]
+            );
+
+            if (!$user) {
+                Response::error('Utilisateur non trouvé', 404);
+            }
+
+            // Vérifier le mot de passe actuel
+            if (!password_verify($currentPassword, $user['password_hash'])) {
+                Response::error('Mot de passe actuel incorrect', 401);
+            }
+
+            // Vérifier que le nouveau mot de passe est différent
+            if (password_verify($newPassword, $user['password_hash'])) {
+                Response::error('Le nouveau mot de passe doit être différent de l\'ancien', 400);
+            }
+
+            // Mettre à jour le mot de passe
+            $newPasswordHash = password_hash($newPassword, PASSWORD_DEFAULT);
+            $this->db->query(
+                "UPDATE users SET password_hash = ? WHERE id = ?",
+                [$newPasswordHash, $userId]
+            );
+
+            Logger::info('Password changed', ['user_id' => $userId]);
+
+            Response::success(null, 'Mot de passe modifié avec succès');
+        } catch (PDOException $e) {
+            Logger::error('AuthController::changePassword - Database error', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::error('Erreur lors de la modification du mot de passe', 500);
+        } catch (Exception $e) {
+            Logger::error('AuthController::changePassword - Exception', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::exception($e, 500);
         }
-
-        $data = json_decode(file_get_contents('php://input'), true);
-        
-        if (!$data || !isset($data['current_password']) || !isset($data['new_password'])) {
-            Response::error('Mot de passe actuel et nouveau mot de passe requis', 400);
-        }
-
-        $currentPassword = $data['current_password'];
-        $newPassword = $data['new_password'];
-
-        // Valider le nouveau mot de passe
-        if (strlen($newPassword) < 6) {
-            Response::error('Le nouveau mot de passe doit contenir au moins 6 caractères', 400);
-        }
-
-        // Récupérer l'utilisateur avec son mot de passe
-        $user = $this->db->fetchOne(
-            "SELECT id, password_hash FROM users WHERE id = ?",
-            [$userId]
-        );
-
-        if (!$user) {
-            Response::error('Utilisateur non trouvé', 404);
-        }
-
-        // Vérifier le mot de passe actuel
-        if (!password_verify($currentPassword, $user['password_hash'])) {
-            Response::error('Mot de passe actuel incorrect', 401);
-        }
-
-        // Vérifier que le nouveau mot de passe est différent
-        if (password_verify($newPassword, $user['password_hash'])) {
-            Response::error('Le nouveau mot de passe doit être différent de l\'ancien', 400);
-        }
-
-        // Mettre à jour le mot de passe
-        $newPasswordHash = password_hash($newPassword, PASSWORD_DEFAULT);
-        $this->db->query(
-            "UPDATE users SET password_hash = ? WHERE id = ?",
-            [$newPasswordHash, $userId]
-        );
-
-        Logger::info('Password changed', ['user_id' => $userId]);
-
-        Response::success(null, 'Mot de passe modifié avec succès');
     }
 }

@@ -2,20 +2,98 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { matchApi } from '@/services/api'
 import { getImageUrl } from '@/lib/imageUtils'
+import LazyImage from '@/components/LazyImage/LazyImage'
+import React from 'react'
 import './Matches.scss'
 
-export default function Matches() {
-  // Désactiver le polling si SSE est connecté
-  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
-  
+// Composant MatchCard mémorisé pour éviter les re-renders inutiles
+const MatchCard = React.memo(({ match }) => (
+  <Link
+    to={`/chat/${match.id}`}
+    className="match-card"
+    state={{ matchId: match.id }}
+  > 
+    <div className="match-pets">
+      <div className="pet-avatar">
+        {getImageUrl(match.pet1_picture) ? (
+          <LazyImage
+            src={getImageUrl(match.pet1_picture)}
+            alt={match.pet1_name}
+            srcSet={`
+              ${getImageUrl(match.pet1_picture)}?w=200 200w,
+              ${getImageUrl(match.pet1_picture)}?w=400 400w,
+              ${getImageUrl(match.pet1_picture)}?w=800 800w
+            `}
+            sizes="(max-width: 400px) 200px, (max-width: 800px) 400px, 800px"
+            aspectRatio="1/1"
+            placeholder="🐾"
+          />
+        ) : (
+          <div className="avatar-placeholder">🐾</div>
+        )}
+      </div>
+      <div className="match-heart">❤️</div>
+      <div className="pet-avatar">
+        {getImageUrl(match.pet2_picture) ? (
+          <LazyImage
+            src={getImageUrl(match.pet2_picture)}
+            alt={match.pet2_name}
+            srcSet={`
+              ${getImageUrl(match.pet2_picture)}?w=200 200w,
+              ${getImageUrl(match.pet2_picture)}?w=400 400w,
+              ${getImageUrl(match.pet2_picture)}?w=800 800w
+            `}
+            sizes="(max-width: 400px) 200px, (max-width: 800px) 400px, 800px"
+            aspectRatio="1/1"
+            placeholder="🐾"
+          />
+        ) : (
+          <div className="avatar-placeholder">🐾</div>
+        )}
+      </div>
+    </div>
+    <div className="match-info">
+      <h3>{match.pet1_name} & {match.pet2_name}</h3>
+      <p className="match-users">
+        {match.user1_first_name} {match.user1_last_name} & {match.user2_first_name} {match.user2_last_name}
+      </p>
+      {match.compatibility_score && (
+        <div className="compatibility-score">
+          {match.compatibility_score}% de compatibilité
+        </div>
+      )}
+    </div>
+  </Link>
+), (prevProps, nextProps) => {
+  // Comparaison complète pour détecter tous les changements
+  const prev = prevProps.match
+  const next = nextProps.match
+  return (
+    prev.id === next.id &&
+    prev.pet1_name === next.pet1_name &&
+    prev.pet2_name === next.pet2_name &&
+    prev.pet1_picture === next.pet1_picture &&
+    prev.pet2_picture === next.pet2_picture &&
+    prev.user1_first_name === next.user1_first_name &&
+    prev.user1_last_name === next.user1_last_name &&
+    prev.user2_first_name === next.user2_first_name &&
+    prev.user2_last_name === next.user2_last_name &&
+    prev.compatibility_score === next.compatibility_score
+  )
+})
+
+MatchCard.displayName = 'MatchCard'
+
+function Matches() {
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['matches'],
     queryFn: () => matchApi.getMatches(),
-    refetchInterval: !isRealtimeConnected ? 10000 : false, // Polling seulement si SSE non connecté
-    refetchOnWindowFocus: !isRealtimeConnected, // Rafraîchir au focus seulement si pas SSE
-    refetchOnMount: 'always', // Toujours refetch pour temps réel
-    staleTime: 0, // Données immédiatement périmées pour permettre temps réel
-    gcTime: 60 * 1000, // Garder en cache 1 minute
+    staleTime: 30 * 1000, // 30 secondes - utiliser la config globale pour éviter les refetch inutiles
+    refetchOnWindowFocus: false, // Désactivé car géré par realtime SSE
+    refetchOnReconnect: true, // Refetch à la reconnexion (important)
+    refetchOnMount: false, // Utiliser le cache si disponible (plus rapide)
+    retry: 1,
+    gcTime: 5 * 60 * 1000, // 5 minutes - augmenté pour meilleure performance
   })
 
   if (isLoading) {
@@ -65,41 +143,7 @@ export default function Matches() {
         ) : (
           <div className="matches-grid">
             {matches.map((match) => (
-              <Link
-                key={match.id}
-                to={`/chat/${match.id}`}
-                className="match-card"
-                state={{ matchId: match.id }}
-              >
-                <div className="match-pets">
-                  <div className="pet-avatar">
-                    {getImageUrl(match.pet1_picture) ? (
-                      <img src={getImageUrl(match.pet1_picture)} alt={match.pet1_name} />
-                    ) : (
-                      <div className="avatar-placeholder">🐾</div>
-                    )}
-                  </div>
-                  <div className="match-heart">❤️</div>
-                  <div className="pet-avatar">
-                    {getImageUrl(match.pet2_picture) ? (
-                      <img src={getImageUrl(match.pet2_picture)} alt={match.pet2_name} />
-                    ) : (
-                      <div className="avatar-placeholder">🐾</div>
-                    )}
-                  </div>
-                </div>
-                <div className="match-info">
-                  <h3>{match.pet1_name} & {match.pet2_name}</h3>
-                  <p className="match-users">
-                    {match.user1_first_name} {match.user1_last_name} & {match.user2_first_name} {match.user2_last_name}
-                  </p>
-                  {match.compatibility_score && (
-                    <div className="compatibility-score">
-                      {match.compatibility_score}% de compatibilité
-                    </div>
-                  )}
-                </div>
-              </Link>
+              <MatchCard key={match.id} match={match} />
             ))}
           </div>
         )}
@@ -107,4 +151,6 @@ export default function Matches() {
     </div>
   )
 }
+
+export default React.memo(Matches)
 

@@ -105,10 +105,26 @@ class LocationController {
         
         // Déchiffrer pour la réponse
         if ($location) {
+            // Vérifier si les valeurs sont chiffrées (commencent par base64 valide) ou sont des nombres bruts
             $decryptedLat = SecurityService::decrypt($location['latitude']);
             $decryptedLng = SecurityService::decrypt($location['longitude']);
-            if ($decryptedLat !== false) $location['latitude'] = (float)$decryptedLat;
-            if ($decryptedLng !== false) $location['longitude'] = (float)$decryptedLng;
+            
+            // Si le déchiffrement échoue, essayer de traiter comme valeur numérique brute (anciennes données)
+            if ($decryptedLat === false && is_numeric($location['latitude'])) {
+                $location['latitude'] = (float)$location['latitude'];
+            } elseif ($decryptedLat !== false) {
+                $location['latitude'] = (float)$decryptedLat;
+            } else {
+                $location['latitude'] = null;
+            }
+            
+            if ($decryptedLng === false && is_numeric($location['longitude'])) {
+                $location['longitude'] = (float)$location['longitude'];
+            } elseif ($decryptedLng !== false) {
+                $location['longitude'] = (float)$decryptedLng;
+            } else {
+                $location['longitude'] = null;
+            }
         }
         
         Response::success($location, 'Localisation mise à jour');
@@ -124,10 +140,27 @@ class LocationController {
         
         // Déchiffrer les coordonnées GPS
         if ($location) {
+            // Vérifier si les valeurs sont chiffrées (commencent par base64 valide) ou sont des nombres bruts
             $decryptedLat = SecurityService::decrypt($location['latitude']);
             $decryptedLng = SecurityService::decrypt($location['longitude']);
-            if ($decryptedLat !== false) $location['latitude'] = (float)$decryptedLat;
-            if ($decryptedLng !== false) $location['longitude'] = (float)$decryptedLng;
+            
+            // Si le déchiffrement échoue, essayer de traiter comme valeur numérique brute (anciennes données)
+            if ($decryptedLat === false && is_numeric($location['latitude'])) {
+                $location['latitude'] = (float)$location['latitude'];
+            } elseif ($decryptedLat !== false) {
+                $location['latitude'] = (float)$decryptedLat;
+            } else {
+                $location['latitude'] = null;
+            }
+            
+            if ($decryptedLng === false && is_numeric($location['longitude'])) {
+                $location['longitude'] = (float)$location['longitude'];
+            } elseif ($decryptedLng !== false) {
+                $location['longitude'] = (float)$decryptedLng;
+            } else {
+                $location['longitude'] = null;
+            }
+            
             // Convertir address_validated en booléen pour le frontend
             $location['address_validated'] = (bool)($location['address_validated'] ?? 0);
         }

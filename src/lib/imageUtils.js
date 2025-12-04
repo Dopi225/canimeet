@@ -5,24 +5,41 @@
 
 /**
  * Convertit une URL d'image relative en URL complète via le proxy
+ * CRITIQUE : Si l'URL est en jpeg/png/etc, essaie automatiquement WebP en premier
+ * pour éviter les erreurs 404
  * @param {string|null|undefined} imageUrl - URL relative de l'image (ex: /uploads/pets/abc123.jpg)
+ * @param {boolean} preferWebP - Si true, préfère WebP pour les images jpeg/png (défaut: true)
  * @returns {string|null} URL complète ou null si aucune image
  */
-export function getImageUrl(imageUrl) {
+export function getImageUrl(imageUrl, preferWebP = true) {
   if (!imageUrl) return null
   
-  // Si l'URL commence déjà par /api, la retourner telle quelle
-  if (imageUrl.startsWith('/api')) {
-    return imageUrl
-  }
+  let processedUrl = imageUrl
   
   // Si l'URL commence par /uploads, ajouter /api devant
   if (imageUrl.startsWith('/uploads')) {
-    return `/api${imageUrl}`
+    processedUrl = `/api${imageUrl}`
   }
   
-  // Sinon, supposer que c'est déjà une URL complète
-  return imageUrl
+  // Si l'URL commence déjà par /api, la retourner telle quelle (mais traiter l'extension)
+  if (imageUrl.startsWith('/api')) {
+    processedUrl = imageUrl
+  }
+  
+  // CRITIQUE : Gérer les paramètres de query (ex: ?v=timestamp)
+  // Séparer l'URL de base et les paramètres de query
+  const [baseUrl, queryParams] = processedUrl.split('?')
+  const queryString = queryParams ? `?${queryParams}` : ''
+  
+  // CRITIQUE : Si l'URL est en jpeg/png/etc et qu'on préfère WebP, essayer WebP en premier
+  // Cela évite les erreurs 404 car le backend convertit souvent en WebP
+  if (preferWebP && baseUrl.match(/\.(jpg|jpeg|png|gif)$/i)) {
+    // Retourner la version WebP en premier (le composant essaiera l'original si WebP échoue)
+    // Conserver les paramètres de query s'ils existent
+    return baseUrl.replace(/\.(jpg|jpeg|png|gif)$/i, '.webp') + queryString
+  }
+  
+  return processedUrl
 }
 
 /**

@@ -4,6 +4,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { chatApi, blockApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { getImageUrl } from '@/lib/imageUtils'
+import LazyImage from '@/components/LazyImage/LazyImage'
+import { validateUploadedFile } from '@/lib/utils.js'
 import { moderationReminders } from '@/services/moderationReminders'
 import LegalDisclaimer from '@/components/LegalDisclaimer/LegalDisclaimer'
 import BlockButton from '@/components/BlockButton/BlockButton'
@@ -34,11 +36,13 @@ export default function ChatConversation() {
   const { data, isLoading } = useQuery({
     queryKey: ['messages', id, conversationType],
     queryFn: () => chatApi.getMessages(Number(id), { type: conversationType }),
-    refetchInterval: messagesInterval,
-    refetchOnWindowFocus: true, // Rafraîchir quand on revient sur la fenêtre
-    refetchOnMount: 'always', // Toujours refetch pour temps réel
-    staleTime: 0, // Données immédiatement périmées pour permettre temps réel
-    gcTime: 60000, // Garder en cache 60s
+    staleTime: 5 * 1000, // 5 secondes - messages changent fréquemment mais pas besoin de refetch constant
+    refetchOnWindowFocus: false, // Géré par realtime SSE
+    refetchOnReconnect: true,
+    refetchOnMount: false, // Utiliser le cache si disponible (plus rapide)
+    retry: 1,
+    refetchInterval: messagesInterval, // Utiliser l'intervalle adaptatif ou false si SSE connecté
+    gcTime: 2 * 60 * 1000,
   })
 
   const sendMutation = useMutation({
@@ -149,22 +153,10 @@ export default function ChatConversation() {
         }, 100)
       }
       
-      // CRITIQUE : Invalider et refetch immédiat avec plusieurs tentatives
-      queryClient.invalidateQueries({ queryKey: ['messages', id, conversationType] })
+      // Invalider selon les règles : conversations et conversation
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      
-      const refetchAll = async () => {
-        try {
-          await queryClient.refetchQueries({ queryKey: ['messages', id, conversationType] })
-          await queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
-        } catch (error) {
-          console.error('Erreur lors du refetch:', error)
-        }
-      }
-      
-      refetchAll()
-      setTimeout(() => refetchAll(), 200)
-      setTimeout(() => refetchAll(), 500)
+      queryClient.invalidateQueries({ queryKey: ['messages', id, conversationType] })
+      queryClient.invalidateQueries({ refetchType: 'active' })
     },
     onError: (error, variables, context) => {
       // Restaurer les valeurs précédentes en cas d'erreur
@@ -203,20 +195,13 @@ export default function ChatConversation() {
     const reminder = moderationReminders.chatMessage()
     
     // Ne pas afficher si ce rappel spécifique est désactivé
+    // Le service utilise localStorage pour persister même après reload
     if (moderationReminders.isReminderDisabled(reminder.key)) {
       return
     }
     
-    // Vérifier si l'utilisateur a déjà fermé le rappel dans cette session
-    const hasSeenReminder = sessionStorage.getItem('chatModerationReminder')
-    const hasDismissedReminder = sessionStorage.getItem('chatModerationReminderDismissed')
-    
-    // Ne pas afficher si déjà vu ET fermé dans cette session
-    if (hasSeenReminder && hasDismissedReminder) {
-      return
-    }
-    
-    if (!hasSeenReminder && !reminderDismissed) {
+    // Ne pas afficher si déjà fermé dans cette session (évite les doublons)
+    if (!reminderDismissed) {
       // Créer un message avec bouton de fermeture
       const message = reminder.link 
         ? `${reminder.message}\n\n👉 ${reminder.linkText}`
@@ -230,8 +215,7 @@ export default function ChatConversation() {
           label: 'Ne plus afficher',
           onClick: () => {
             setReminderDismissed(true)
-            sessionStorage.setItem('chatModerationReminderDismissed', 'true')
-            // Désactiver ce rappel spécifique
+            // Désactiver ce rappel spécifique (utilise localStorage pour persister)
             moderationReminders.disableReminder(reminder.key)
           }
         },
@@ -241,7 +225,6 @@ export default function ChatConversation() {
       })
       
       reminderToastIdRef.current = toastId
-      sessionStorage.setItem('chatModerationReminder', 'true')
     }
   }, [reminderDismissed])
 
@@ -294,14 +277,21 @@ export default function ChatConversation() {
 
   const handleImageSelect = (e) => {
     const file = e.target.files?.[0]
-    if (file) {
-      // Vérifier la taille (max 5MB)
-      if (file.size > 5 * 1024 * 1024) {
-        toast.error('L\'image est trop volumineuse (max 5MB)')
-        return
-      }
-      setSelectedImage(file)
+    if (!file) return
+
+    // Utiliser la validation stricte
+    const validation = validateUploadedFile(file, {
+      maxSize: 5 * 1024 * 1024, // 5MB
+      allowedTypes: ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'],
+    })
+
+    if (!validation.valid) {
+      toast.error(validation.error)
+      if (e.target) e.target.value = '' // Réinitialiser l'input
+      return
     }
+
+    setSelectedImage(file)
   }
 
   // Extraire les messages et les infos de conversation
@@ -318,6 +308,12 @@ export default function ChatConversation() {
     queryKey: ['blocks'],
     queryFn: () => blockApi.getAll(),
     enabled: !!otherUserId,
+    staleTime: 10 * 1000, // 10 secondes - blocks changent peu
+    refetchOnWindowFocus: false, // Géré par realtime
+    refetchOnReconnect: true,
+    refetchOnMount: false, // Utiliser le cache si disponible
+    retry: 1,
+    gcTime: 2 * 60 * 1000,
   })
 
   useEffect(() => {
@@ -357,6 +353,7 @@ export default function ChatConversation() {
       toast.success('Conversation supprimée')
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
+      queryClient.invalidateQueries({ refetchType: 'active' })
       navigate('/chat')
     },
     onError: (error, variables, context) => {
@@ -430,7 +427,7 @@ export default function ChatConversation() {
                   className={`message ${msg.sender_user_id === user?.id ? 'message-sent' : 'message-received'}`}
                 >
                   {msg.message_type === 'image' && msg.media_url && (
-                    <img 
+                    <LazyImage 
                       src={getImageUrl(msg.media_url)} 
                       alt="Message" 
                       className="message-image"
@@ -530,7 +527,7 @@ export default function ChatConversation() {
             >
               ×
             </button>
-            <img src={lightboxImage} alt="Message agrandi" className="lightbox-image" />
+            <LazyImage src={lightboxImage} alt="Message agrandi" className="lightbox-image" />
           </div>
         </div>
       )}

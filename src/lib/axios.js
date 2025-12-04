@@ -1,5 +1,7 @@
 import axios from 'axios';
 import { getCaptchaChallenge, requiresCaptcha } from './captcha.js';
+import logger from './logger.js';
+import { retryWithBackoff } from './utils.js';
 
 const api = axios.create({
   baseURL: '/api',
@@ -7,8 +9,9 @@ const api = axios.create({
     'Content-Type': 'application/json',
   },
   withCredentials: true, // Important pour envoyer les cookies HTTP-only
+  timeout: 10000, // 10 secondes de timeout pour éviter les requêtes qui pendent
 });
-
+ 
 // Routes sensibles à masquer dans la console
 const SENSITIVE_ROUTES = [
   '/auth/login',
@@ -81,7 +84,7 @@ api.interceptors.request.use(
         if (token) {
           sessionStorage.setItem('token', token);
         }
-      } catch (e) {
+      } catch {
         // Ignorer si le store n'est pas disponible
       }
     }
@@ -116,17 +119,7 @@ api.interceptors.request.use(
 
     // Masquer les requêtes sensibles dans la console
     if (isSensitiveRoute(config.url)) {
-      // En production, masquer complètement les logs
-      if (process.env.NODE_ENV === 'production') {
-        // Override console.log pour cette requête
-        const originalLog = console.log;
-        console.log = () => {}; // Désactiver temporairement
-        
-        // Restaurer après un délai
-        setTimeout(() => {
-          console.log = originalLog;
-        }, 100);
-      }
+      // Les logs sont déjà gérés par logger.js (désactivés en production)
       
       config.metadata = {
         originalUrl: config.url,
@@ -174,7 +167,7 @@ const logout = async (message = null) => {
     const { useAuthStore } = await import('@/store/authStore');
     useAuthStore.getState().logout();
   } catch (e) {
-    console.error('Erreur lors de la déconnexion:', e);
+    logger.error('Erreur lors de la déconnexion:', e);
   }
   
   // Afficher un message si fourni
@@ -202,18 +195,18 @@ api.interceptors.response.use(
     
     // Si réponse depuis le cache, indiquer dans les headers
     if (response.headers.get('X-Served-From-Cache') === 'true') {
-      console.log('[API] Réponse servie depuis le cache')
+      logger.debug('[API] Réponse servie depuis le cache')
     }
     
     // Gérer les headers de rate limiting
     const rateLimitRemaining = response.headers['x-ratelimit-remaining']
-    const rateLimitReset = response.headers['x-ratelimit-reset']
+    // const rateLimitReset = response.headers['x-ratelimit-reset'] // Réservé pour usage futur
     
     if (rateLimitRemaining !== undefined) {
       const remaining = parseInt(rateLimitRemaining, 10)
       // Avertir si on approche de la limite (moins de 20% restant)
       if (remaining < 20 && remaining > 0) {
-        console.warn(`Rate limit: ${remaining} requêtes restantes`)
+        logger.warn(`Rate limit: ${remaining} requêtes restantes`)
       }
     }
     
@@ -227,7 +220,7 @@ api.interceptors.response.use(
       const retryAfter = error.response.headers['retry-after'] || 60
       const errorData = error.response.data
       
-      console.warn('Rate limit atteint:', errorData)
+      logger.warn('Rate limit atteint:', errorData)
       
       // Si c'est une erreur de refresh token, déconnecter immédiatement
       if (originalRequest.url?.includes('/auth/refresh')) {
@@ -251,7 +244,7 @@ api.interceptors.response.use(
     // Si erreur 401
     if (error.response?.status === 401 && !originalRequest._retry) {
       const errorCode = error.response?.data?.error_code;
-      const errorMessage = error.response?.data?.error || 'Unauthorized';
+      // const errorMessage = error.response?.data?.error || 'Unauthorized'; // Réservé pour usage futur
       
       // Ignorer les requêtes de refresh elles-mêmes
       if (originalRequest.url?.includes('/auth/refresh')) {
@@ -264,7 +257,7 @@ api.interceptors.response.use(
       // GESTION DEVICE_SESSION_INVALIDATED
       // ============================================
       if (errorCode === 'DEVICE_SESSION_INVALIDATED') {
-        console.warn('Session invalidée - Connexion depuis un autre appareil détectée');
+        logger.warn('Session invalidée - Connexion depuis un autre appareil détectée');
         await logout('Vous avez été connecté depuis un autre appareil. Veuillez vous reconnecter.');
         return Promise.reject(error);
       }
@@ -273,7 +266,7 @@ api.interceptors.response.use(
       // Cela évite les boucles infinies sur les tokens invalides
       if (errorCode && errorCode !== 'EXPIRED_TOKEN') {
         // Token invalide ou manquant, déconnecter directement
-        console.warn('Token invalide ou manquant, déconnexion...', errorCode);
+        logger.warn('Token invalide ou manquant, déconnexion...', errorCode);
         await logout();
         return Promise.reject(error);
       }
@@ -290,7 +283,7 @@ api.interceptors.response.use(
       // Vérifier si on a trop d'échecs consécutifs
       consecutive401Errors++;
       if (consecutive401Errors >= MAX_CONSECUTIVE_401) {
-        console.warn('Trop d\'erreurs 401 consécutives, déconnexion...');
+        logger.warn('Trop d\'erreurs 401 consécutives, déconnexion...');
         await logout();
         return Promise.reject(error);
       }
@@ -384,7 +377,7 @@ api.interceptors.response.use(
             store.isAuthenticated = true;
           }
         } catch (e) {
-          console.error('Erreur lors de la mise à jour du store:', e);
+          logger.error('Erreur lors de la mise à jour du store:', e);
         }
 
         // Traiter la file d'attente avec le nouveau token
@@ -413,11 +406,11 @@ api.interceptors.response.use(
         // Vérifier si c'est une erreur DEVICE_SESSION_INVALIDATED
         const refreshErrorCode = refreshError.response?.data?.error_code;
         if (refreshErrorCode === 'DEVICE_SESSION_INVALIDATED') {
-          console.warn('Session invalidée lors du refresh - Connexion depuis un autre appareil');
+          logger.warn('Session invalidée lors du refresh - Connexion depuis un autre appareil');
           await logout('Vous avez été connecté depuis un autre appareil. Veuillez vous reconnecter.');
         } else {
           // Le refresh a échoué, déconnecter
-          console.warn('Échec du refresh token, déconnexion...', refreshError.response?.data);
+          logger.warn('Échec du refresh token, déconnexion...', refreshError.response?.data);
           await logout();
         }
         return Promise.reject(refreshError);
@@ -425,6 +418,34 @@ api.interceptors.response.use(
         // Réinitialiser les flags
         isRefreshing = false;
         refreshTokenPromise = null;
+      }
+    }
+
+    // Gestion des erreurs réseau lentes (timeout, réseau lent)
+    if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+      logger.warn('[API] Timeout ou réseau lent détecté')
+      // Retry automatique avec backoff exponentiel pour les timeouts
+      if (!originalRequest._retryTimeout && originalRequest.method?.toUpperCase() === 'GET') {
+        originalRequest._retryTimeout = true
+        return retryWithBackoff(
+          () => api(originalRequest),
+          3, // 3 tentatives max
+          1000 // Délai initial 1s
+        ).catch(() => Promise.reject(error))
+      }
+    }
+
+    // Gestion des erreurs réseau (pas de connexion)
+    if (!error.response && error.request) {
+      logger.warn('[API] Erreur réseau détectée (pas de réponse du serveur)')
+      // Retry automatique avec backoff pour les erreurs réseau
+      if (!originalRequest._retryNetwork && originalRequest.method?.toUpperCase() === 'GET') {
+        originalRequest._retryNetwork = true
+        return retryWithBackoff(
+          () => api(originalRequest),
+          2, // 2 tentatives max pour erreurs réseau
+          2000 // Délai initial 2s
+        ).catch(() => Promise.reject(error))
       }
     }
 

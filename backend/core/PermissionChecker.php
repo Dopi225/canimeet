@@ -47,7 +47,7 @@ class PermissionChecker {
      */
     public function checkActivityOwnership($userId, $activityId) {
         $activity = $this->db->fetchOne(
-            "SELECT organizer_user_id FROM activities WHERE id = ?",
+            "SELECT user_id FROM activities WHERE id = ?",
             [(int)$activityId]
         );
 
@@ -55,7 +55,7 @@ class PermissionChecker {
             return false;
         }
 
-        return (int)$activity['organizer_user_id'] === (int)$userId;
+        return (int)$activity['user_id'] === (int)$userId;
     }
 
     /**

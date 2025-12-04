@@ -15,9 +15,19 @@ class CaptchaService {
         try {
             $this->db = Database::getInstance();
         } catch (Exception $e) {
-            Logger::error('CaptchaService::__construct - Database connection failed', [
-                'error' => $e->getMessage()
-            ]);
+            if (class_exists('Logger')) {
+                Logger::error('CaptchaService::__construct - Database connection failed', [
+                    'error' => $e->getMessage()
+                ]);
+            }
+            // En mode dégradé, on continue sans DB (fallback)
+            $this->db = null;
+        } catch (Error $e) {
+            if (class_exists('Logger')) {
+                Logger::error('CaptchaService::__construct - Fatal error', [
+                    'error' => $e->getMessage()
+                ]);
+            }
             // En mode dégradé, on continue sans DB (fallback)
             $this->db = null;
         }
@@ -30,22 +40,49 @@ class CaptchaService {
         try {
             // Utiliser circuit breaker si disponible
             if (self::$circuitBreakerEnabled && class_exists('CircuitBreaker')) {
-                return CircuitBreaker::execute(
-                    'captcha',
-                    function() use ($userId, $ipAddress) {
-                        return $this->doGenerateChallenge($userId, $ipAddress);
-                    },
-                    bin2hex(random_bytes(16)), // Fallback : challenge simple
-                    ['failureThreshold' => 3, 'timeout' => 30]
-                );
+                try {
+                    return CircuitBreaker::execute(
+                        'captcha',
+                        function() use ($userId, $ipAddress) {
+                            return $this->doGenerateChallenge($userId, $ipAddress);
+                        },
+                        bin2hex(random_bytes(16)), // Fallback : challenge simple
+                        ['failureThreshold' => 3, 'timeout' => 30]
+                    );
+                } catch (Exception $e) {
+                    if (class_exists('Logger')) {
+                        Logger::warning('CaptchaService::generateChallenge - CircuitBreaker error, using direct call', [
+                            'error' => $e->getMessage()
+                        ]);
+                    }
+                    // Continuer sans circuit breaker
+                } catch (Error $e) {
+                    if (class_exists('Logger')) {
+                        Logger::warning('CaptchaService::generateChallenge - CircuitBreaker fatal error, using direct call', [
+                            'error' => $e->getMessage()
+                        ]);
+                    }
+                    // Continuer sans circuit breaker
+                }
             }
             
             return $this->doGenerateChallenge($userId, $ipAddress);
         } catch (Exception $e) {
-            Logger::error('CaptchaService::generateChallenge - Unexpected error', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
+            if (class_exists('Logger')) {
+                Logger::error('CaptchaService::generateChallenge - Unexpected error', [
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString()
+                ]);
+            }
+            // Retourner quand même un challenge pour ne pas bloquer l'application
+            return bin2hex(random_bytes(16));
+        } catch (Error $e) {
+            if (class_exists('Logger')) {
+                Logger::error('CaptchaService::generateChallenge - Fatal error', [
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString()
+                ]);
+            }
             // Retourner quand même un challenge pour ne pas bloquer l'application
             return bin2hex(random_bytes(16));
         }
@@ -64,12 +101,21 @@ class CaptchaService {
                     [$challenge, $userId, $ipAddress, $expiresAt]
                 );
             } catch (PDOException $e) {
-                Logger::warning('CaptchaService::generateChallenge - Database error (fallback mode)', [
-                    'error' => $e->getMessage(),
-                    'hint' => 'La table captcha_challenges n\'existe peut-être pas. Mode dégradé activé.'
-                ]);
+                if (class_exists('Logger')) {
+                    Logger::warning('CaptchaService::generateChallenge - Database error (fallback mode)', [
+                        'error' => $e->getMessage(),
+                        'hint' => 'La table captcha_challenges n\'existe peut-être pas. Mode dégradé activé.'
+                    ]);
+                }
+                // Ne pas propager l'erreur, continuer en mode dégradé sans DB
+                // Le challenge sera quand même retourné mais ne sera pas vérifiable
+            } catch (Exception $e) {
+                if (class_exists('Logger')) {
+                    Logger::warning('CaptchaService::generateChallenge - Unexpected database error (fallback mode)', [
+                        'error' => $e->getMessage()
+                    ]);
+                }
                 // Continuer en mode dégradé
-                throw $e; // Propager pour circuit breaker
             }
         }
         
@@ -83,7 +129,9 @@ class CaptchaService {
         try {
             // Si DB non disponible, accepter le challenge (mode dégradé)
             if (!$this->db) {
-                Logger::warning('CaptchaService::verifyChallenge - Database unavailable, accepting challenge (degraded mode)');
+                if (class_exists('Logger')) {
+                    Logger::warning('CaptchaService::verifyChallenge - Database unavailable, accepting challenge (degraded mode)');
+                }
                 return true;
             }
             
@@ -108,9 +156,11 @@ class CaptchaService {
             
             return true;
         } catch (Exception $e) {
-            Logger::error('CaptchaService::verifyChallenge - Error', [
-                'error' => $e->getMessage()
-            ]);
+            if (class_exists('Logger')) {
+                Logger::error('CaptchaService::verifyChallenge - Error', [
+                    'error' => $e->getMessage()
+                ]);
+            }
             // En cas d'erreur, refuser le challenge par sécurité
             return false;
         }
@@ -124,7 +174,9 @@ class CaptchaService {
         try {
             // Si DB non disponible, mode dégradé : pas de captcha requis
             if (!$this->db) {
-                Logger::warning('CaptchaService::requiresCaptcha - Database unavailable, skipping captcha (degraded mode)');
+                if (class_exists('Logger')) {
+                    Logger::warning('CaptchaService::requiresCaptcha - Database unavailable, skipping captcha (degraded mode)');
+                }
                 return false;
             }
             
@@ -140,9 +192,11 @@ class CaptchaService {
                         return false; // Utilisateur fiable, pas besoin de captcha
                     }
                 } catch (PDOException $e) {
-                    Logger::warning('CaptchaService::requiresCaptcha - Error checking user trust score', [
-                        'error' => $e->getMessage()
-                    ]);
+                    if (class_exists('Logger')) {
+                        Logger::warning('CaptchaService::requiresCaptcha - Error checking user trust score', [
+                            'error' => $e->getMessage()
+                        ]);
+                    }
                     // Continuer avec les autres vérifications
                 }
             }
@@ -176,22 +230,28 @@ class CaptchaService {
                 }
             } catch (Exception $e) {
                 // Si BehaviorDetectionService échoue, ignorer
-                Logger::warning('CaptchaService::requiresCaptcha - BehaviorDetectionService error', [
-                    'error' => $e->getMessage()
-                ]);
+                if (class_exists('Logger')) {
+                    Logger::warning('CaptchaService::requiresCaptcha - BehaviorDetectionService error', [
+                        'error' => $e->getMessage()
+                    ]);
+                }
             } catch (Error $e) {
                 // Si la classe n'existe pas, ignorer
-                Logger::warning('CaptchaService::requiresCaptcha - BehaviorDetectionService class not found', [
-                    'error' => $e->getMessage()
-                ]);
+                if (class_exists('Logger')) {
+                    Logger::warning('CaptchaService::requiresCaptcha - BehaviorDetectionService class not found', [
+                        'error' => $e->getMessage()
+                    ]);
+                }
             }
             
             return false;
         } catch (Exception $e) {
-            Logger::error('CaptchaService::requiresCaptcha - Unexpected error', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
+            if (class_exists('Logger')) {
+                Logger::error('CaptchaService::requiresCaptcha - Unexpected error', [
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString()
+                ]);
+            }
             // En cas d'erreur, ne pas bloquer - retourner false (pas de captcha requis)
             return false;
         }
@@ -207,9 +267,11 @@ class CaptchaService {
             }
             $this->db->query("DELETE FROM captcha_challenges WHERE expires_at < NOW()");
         } catch (Exception $e) {
-            Logger::warning('CaptchaService::cleanupExpiredChallenges - Error', [
-                'error' => $e->getMessage()
-            ]);
+            if (class_exists('Logger')) {
+                Logger::warning('CaptchaService::cleanupExpiredChallenges - Error', [
+                    'error' => $e->getMessage()
+                ]);
+            }
         }
     }
 }

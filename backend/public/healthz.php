@@ -5,15 +5,100 @@
  * Vérifie: DB, cache, storage, services externes
  */
 
+// Gestionnaire d'erreurs pour capturer les erreurs fatales (AVANT tout chargement)
+register_shutdown_function(function() {
+    $error = error_get_last();
+    if ($error && in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR])) {
+        http_response_code(500);
+        header('Content-Type: application/json');
+        // Pour healthz, toujours afficher les détails pour le debug
+        echo json_encode([
+            'success' => false,
+            'error' => $error['message'],
+            'file' => $error['file'],
+            'line' => $error['line'],
+            'type' => $error['type']
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+});
+
+// Gestionnaire d'exceptions non capturées
+set_exception_handler(function($exception) {
+    http_response_code(500);
+    header('Content-Type: application/json');
+    // Pour healthz, toujours afficher les détails pour le debug
+    echo json_encode([
+        'success' => false,
+        'error' => $exception->getMessage(),
+        'file' => $exception->getFile(),
+        'line' => $exception->getLine(),
+        'trace' => explode("\n", $exception->getTraceAsString())
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    exit;
+});
+
+// Gestionnaire d'erreurs pour capturer les warnings/notices qui peuvent causer des problèmes
+set_error_handler(function($errno, $errstr, $errfile, $errline) {
+    // Ne pas capturer les warnings/notices, seulement les erreurs fatales
+    if (in_array($errno, [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR])) {
+        http_response_code(500);
+        header('Content-Type: application/json');
+        echo json_encode([
+            'success' => false,
+            'error' => $errstr,
+            'file' => $errfile,
+            'line' => $errline,
+            'type' => $errno
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    return false; // Laisser PHP gérer les autres erreurs
+});
+
+// IMPORTANT: Charger load_env.php EN PREMIER pour que les variables d'environnement soient disponibles
+// Utiliser @ pour éviter les erreurs fatales si le fichier n'existe pas
+@require_once __DIR__ . '/../config/load_env.php';
+
 header('Content-Type: application/json');
 
-// Charger les dépendances nécessaires
-require_once __DIR__ . '/../core/Database.php';
-require_once __DIR__ . '/../core/Logger.php';
-require_once __DIR__ . '/../core/Cache.php';
-require_once __DIR__ . '/../core/CaptchaService.php';
-
-Logger::init();
+// Charger les dépendances nécessaires avec gestion d'erreurs
+try {
+    require_once __DIR__ . '/../core/Database.php';
+    require_once __DIR__ . '/../core/Logger.php';
+    require_once __DIR__ . '/../core/Cache.php';
+    
+    // Logger::init() peut échouer si le répertoire logs n'est pas accessible
+    if (class_exists('Logger')) {
+        try {
+            Logger::init();
+        } catch (Exception $e) {
+            // Logger l'erreur mais continuer
+            error_log('HealthCheck: Logger::init() failed: ' . $e->getMessage());
+        }
+    }
+    
+    // CaptchaService est optionnel, ne pas bloquer si absent
+    @require_once __DIR__ . '/../core/CaptchaService.php';
+} catch (Exception $e) {
+    http_response_code(500);
+    echo json_encode([
+        'success' => false,
+        'error' => 'Failed to load core files: ' . $e->getMessage(),
+        'file' => $e->getFile(),
+        'line' => $e->getLine()
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    exit;
+} catch (Error $e) {
+    http_response_code(500);
+    echo json_encode([
+        'success' => false,
+        'error' => 'Fatal error loading core files: ' . $e->getMessage(),
+        'file' => $e->getFile(),
+        'line' => $e->getLine()
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 $health = [
     'status' => 'healthy',
@@ -27,31 +112,44 @@ $criticalHealthy = true; // Services critiques (DB)
 
 // Check database (CRITIQUE)
 try {
+    $startTime = microtime(true);
     $db = Database::getInstance();
     $db->query("SELECT 1");
+    $responseTime = round((microtime(true) - $startTime) * 1000, 2);
     $health['services']['database'] = [
         'status' => 'healthy',
-        'response_time_ms' => 0
+        'response_time_ms' => $responseTime
     ];
-} catch (Exception $e) {
+} catch (PDOException $e) {
     $health['services']['database'] = [
         'status' => 'unhealthy',
-        'error' => 'Database connection failed'
+        'error' => 'Database connection failed',
+        'error_code' => $e->getCode()
     ];
     $allHealthy = false;
     $criticalHealthy = false;
     Logger::error('HealthCheck: Database unhealthy', [
+        'error' => $e->getMessage(),
+        'code' => $e->getCode()
+    ]);
+} catch (Exception $e) {
+    $health['services']['database'] = [
+        'status' => 'unhealthy',
+        'error' => 'Database initialization failed'
+    ];
+    $allHealthy = false;
+    $criticalHealthy = false;
+    Logger::error('HealthCheck: Database initialization failed', [
         'error' => $e->getMessage()
     ]);
 }
 
 // Check cache
 try {
-    $cache = Cache::getInstance();
     $testKey = 'healthcheck_' . time();
-    $cache->set($testKey, 'test', 10);
-    $value = $cache->get($testKey);
-    $cache->delete($testKey);
+    Cache::set($testKey, 'test', 10);
+    $value = Cache::get($testKey);
+    Cache::delete($testKey);
     
     if ($value === 'test') {
         $health['services']['cache'] = [
@@ -107,18 +205,38 @@ if (is_dir($logsPath) && is_writable($logsPath)) {
 
 // Check CaptchaService (non critique)
 try {
-    $captchaService = new CaptchaService();
-    $health['services']['captcha'] = [
-        'status' => 'healthy'
-    ];
+    // Essayer de charger CaptchaService, mais ne pas bloquer si ça échoue
+    if (class_exists('CaptchaService')) {
+        $captchaService = new CaptchaService();
+        $health['services']['captcha'] = [
+            'status' => 'healthy'
+        ];
+    } else {
+        $health['services']['captcha'] = [
+            'status' => 'degraded',
+            'error' => 'CaptchaService class not found'
+        ];
+    }
 } catch (Exception $e) {
     $health['services']['captcha'] = [
         'status' => 'degraded',
-        'error' => 'CaptchaService unavailable (degraded mode)'
+        'error' => 'CaptchaService unavailable (degraded mode)',
+        'error_message' => $e->getMessage()
     ];
-    Logger::warning('HealthCheck: CaptchaService degraded', [
-        'error' => $e->getMessage()
-    ]);
+    // Logger seulement si Logger est disponible
+    if (class_exists('Logger')) {
+        Logger::warning('HealthCheck: CaptchaService degraded', [
+            'error' => $e->getMessage()
+        ]);
+    }
+} catch (Error $e) {
+    $health['services']['captcha'] = [
+        'status' => 'degraded',
+        'error' => 'CaptchaService fatal error',
+        'error_message' => $e->getMessage(),
+        'error_file' => $e->getFile(),
+        'error_line' => $e->getLine()
+    ];
 }
 
 // Vérifier les extensions PHP critiques

@@ -6,15 +6,46 @@ class Database {
     private $config;
 
     private function __construct() {
+        try {
         $this->config = require __DIR__ . '/../config/config.php';
+        } catch (Exception $e) {
+            // Si config.php lance une exception, logger et continuer avec des valeurs par défaut
+            if (class_exists('Logger')) {
+                Logger::error('Database::__construct - Config loading failed', [
+                    'error' => $e->getMessage()
+                ]);
+            }
+            // Utiliser des valeurs par défaut pour éviter un crash complet
+            $this->config = [
+                'database' => [
+                    'host' => $_ENV['DB_HOST'] ?? 'localhost',
+                    'port' => $_ENV['DB_PORT'] ?? '3306',
+                    'dbname' => $_ENV['DB_NAME'] ?? '',
+                    'username' => $_ENV['DB_USER'] ?? '',
+                    'password' => $_ENV['DB_PASS'] ?? '',
+                    'charset' => 'utf8mb4'
+                ],
+                'environment' => $_ENV['APP_ENV'] ?? 'production'
+            ];
+        }
+        
         $db = $this->config['database'];
         
         try {
-            $dsn = "mysql:host={$db['host']};dbname={$db['dbname']};charset={$db['charset']}";
+            // Vérifier que les credentials sont présents
+            if (empty($db['host']) || empty($db['dbname']) || empty($db['username'])) {
+                throw new PDOException('Database configuration incomplete');
+            }
+            
+            // Construire le DSN avec support du port
+            $port = isset($db['port']) && !empty($db['port']) ? $db['port'] : 3306;
+            $dsn = "mysql:host={$db['host']};port={$port};dbname={$db['dbname']};charset={$db['charset']}";
             $this->connection = new PDO($dsn, $db['username'], $db['password'], [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                PDO::ATTR_EMULATE_PREPARES => false
+                PDO::ATTR_EMULATE_PREPARES => false,
+                PDO::ATTR_TIMEOUT => 5, // Timeout de 5 secondes
+                PDO::ATTR_PERSISTENT => false // Pas de connexion persistante pour éviter les problèmes
             ]);
             
             // Forcer UTF-8 sur la connexion
@@ -22,8 +53,27 @@ class Database {
             $this->connection->exec("SET CHARACTER SET utf8mb4");
             $this->connection->exec("SET character_set_connection=utf8mb4");
         } catch (PDOException $e) {
-            http_response_code(500);
-            echo json_encode(['error' => 'Database connection failed']);
+            // Logger l'erreur avant de répondre
+            if (class_exists('Logger')) {
+                Logger::error('Database::__construct - Connection failed', [
+                    'error' => $e->getMessage(),
+                    'host' => $db['host'] ?? 'unknown',
+                    'dbname' => $db['dbname'] ?? 'unknown'
+                ]);
+            }
+            
+            // Utiliser Response si disponible, sinon fallback
+            if (class_exists('Response')) {
+                Response::error('Database connection failed', 503);
+            } else {
+                http_response_code(503);
+                header('Content-Type: application/json');
+                $isProduction = ($this->config['environment'] ?? 'production') === 'production';
+                echo json_encode([
+                    'success' => false,
+                    'error' => $isProduction ? 'Service temporairement indisponible' : 'Database connection failed'
+                ]);
+            }
             exit;
         }
     }
@@ -41,11 +91,31 @@ class Database {
 
     public function query($sql, $params = []) {
         try {
+            // Vérifier que la connexion est active
+            if ($this->connection === null) {
+                throw new PDOException('Database connection not initialized');
+            }
+            
             $stmt = $this->connection->prepare($sql);
             $stmt->execute($params);
             return $stmt;
         } catch (PDOException $e) {
-            Logger::error("Database error: " . $e->getMessage(), ['sql' => $sql, 'params' => $params]);
+            // Logger avec contexte mais sans exposer les paramètres sensibles
+            $safeParams = $params;
+            // Masquer les valeurs sensibles dans les logs
+            if (isset($safeParams[0]) && is_string($safeParams[0]) && strlen($safeParams[0]) > 20) {
+                $safeParams[0] = substr($safeParams[0], 0, 10) . '***';
+            }
+            
+            if (class_exists('Logger')) {
+                Logger::error("Database error: " . $e->getMessage(), [
+                    'sql' => substr($sql, 0, 200), // Limiter la longueur
+                    'params_count' => count($params),
+                    'error_code' => $e->getCode()
+                ]);
+            }
+            
+            // Re-throw pour que les contrôleurs puissent gérer
             throw $e;
         }
     }

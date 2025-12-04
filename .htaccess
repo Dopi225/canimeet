@@ -27,7 +27,15 @@
     RewriteRule ^ - [L]
     
     # ============================================
-    # PRIORITÉ 3 : API - Rediriger /api vers /backend/public/index.php
+    # PRIORITÉ 3a : Exception pour les fichiers de debug PHP
+    # ============================================
+    # Servir directement les fichiers debug_*.php depuis backend/public/
+    RewriteCond %{REQUEST_URI} ^/api/(debug_[^/]+\.php)$
+    RewriteCond %{DOCUMENT_ROOT}/backend/public/%1 -f
+    RewriteRule ^api/(debug_[^/]+\.php)$ backend/public/$1 [L]
+    
+    # ============================================
+    # PRIORITÉ 3b : API - Rediriger /api vers /backend/public/index.php
     # ============================================
     RewriteCond %{REQUEST_URI} ^/api/
     RewriteRule ^api/?(.*)$ backend/public/index.php [L]
@@ -109,6 +117,17 @@ Options -Indexes
     # Politique de référent
     Header set Referrer-Policy "strict-origin-when-cross-origin"
     
+    # Content Security Policy (CSP) - Protection XSS avancée
+    # Note: Le CSP est géré par Middleware::securityHeaders() côté backend
+    # Pour les fichiers statiques servis directement par Apache, utiliser un CSP permissif
+    # car les scripts sont dans des fichiers séparés (pas inline) en production
+    # unsafe-inline pour styles est nécessaire pour les styles inline dans index.html
+    # unsafe-eval est retiré car non nécessaire en production
+    Header set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https: blob:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https: wss: ws:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;"
+    
+    # HTTP Strict Transport Security (HSTS) - Protection MITM
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+    
     # Permissions Policy - Autoriser la géolocalisation pour l'application
     Header set Permissions-Policy "geolocation=(self), microphone=(), camera=()"
     
@@ -126,7 +145,30 @@ Options -Indexes
 </IfModule>
 
 # ============================================
-# Compression GZIP
+# Compression Brotli (prioritaire si disponible)
+# ============================================
+<IfModule mod_brotli.c>
+    # Compresser HTML, CSS, JavaScript, Text, XML et fonts avec Brotli
+    AddOutputFilterByType BROTLI_COMPRESS text/html
+    AddOutputFilterByType BROTLI_COMPRESS text/css
+    AddOutputFilterByType BROTLI_COMPRESS text/javascript
+    AddOutputFilterByType BROTLI_COMPRESS text/xml
+    AddOutputFilterByType BROTLI_COMPRESS text/plain
+    AddOutputFilterByType BROTLI_COMPRESS application/xml
+    AddOutputFilterByType BROTLI_COMPRESS application/xhtml+xml
+    AddOutputFilterByType BROTLI_COMPRESS application/rss+xml
+    AddOutputFilterByType BROTLI_COMPRESS application/javascript
+    AddOutputFilterByType BROTLI_COMPRESS application/x-javascript
+    AddOutputFilterByType BROTLI_COMPRESS application/json
+    AddOutputFilterByType BROTLI_COMPRESS image/svg+xml
+    AddOutputFilterByType BROTLI_COMPRESS font/ttf
+    AddOutputFilterByType BROTLI_COMPRESS font/otf
+    AddOutputFilterByType BROTLI_COMPRESS font/woff
+    AddOutputFilterByType BROTLI_COMPRESS font/woff2
+</IfModule>
+
+# ============================================
+# Compression GZIP (fallback si Brotli non disponible)
 # ============================================
 <IfModule mod_deflate.c>
     # Compresser HTML, CSS, JavaScript, Text, XML et fonts

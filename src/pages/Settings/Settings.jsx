@@ -21,8 +21,14 @@ export default function Settings() {
   }), [])
 
   const { data: settingsData } = useQuery({
-    queryKey: ['settings'],
+    queryKey: ['user-settings'],
     queryFn: () => userApi.getSettings(),
+    staleTime: 10 * 1000, // 10 secondes - paramètres changent peu
+    refetchOnWindowFocus: false, // Géré par realtime
+    refetchOnReconnect: true,
+    refetchOnMount: false, // Utiliser le cache si disponible
+    retry: 1,
+    gcTime: 2 * 60 * 1000,
   })
 
   // Calculer les données du formulaire à partir des données du serveur
@@ -56,7 +62,8 @@ export default function Settings() {
     onSuccess: (response) => {
       if (response.success) {
         toast.success('Paramètres mis à jour')
-        queryClient.invalidateQueries({ queryKey: ['settings'] })
+        queryClient.invalidateQueries({ queryKey: ['user-settings'] })
+        queryClient.invalidateQueries({ refetchType: 'active' })
       }
     },
     onError: (error) => {
@@ -99,17 +106,37 @@ export default function Settings() {
     mutationFn: authApi.changePassword,
     onSuccess: (response) => {
       if (response.success) {
-        toast.success('Mot de passe modifié avec succès')
+        toast.success('Mot de passe modifié avec succès. Veuillez vous reconnecter.', {
+          duration: 5000,
+        })
         setPasswordData({
           current_password: '',
           new_password: '',
           confirm_password: '',
         })
         setShowPasswordSection(false)
+        
+        // CRITIQUE : Invalider toutes les queries et forcer une nouvelle authentification
+        queryClient.clear() // Vider tout le cache
+        queryClient.invalidateQueries() // Invalider toutes les queries
+        
+        // Forcer la déconnexion après un court délai pour permettre au toast de s'afficher
+        setTimeout(() => {
+          logout()
+          window.location.href = '/login'
+        }, 1500)
+      } else {
+        toast.error(response.error || 'Erreur lors de la modification du mot de passe')
       }
     },
     onError: (error) => {
-      toast.error(error.response?.data?.error || 'Erreur lors de la modification du mot de passe')
+      const errorMessage = error.response?.data?.error || 
+                          error.response?.data?.message || 
+                          error.message || 
+                          'Erreur lors de la modification du mot de passe'
+      toast.error(errorMessage, {
+        duration: 5000,
+      })
     },
   })
 

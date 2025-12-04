@@ -90,20 +90,41 @@ class Logger {
      * Nettoie les données personnelles d'un contexte avant logging
      */
     public static function sanitizeContext($context) {
-        $sensitiveFields = ['email', 'password', 'phone_number', 'address', 'city', 'postal_code'];
+        $sensitiveFields = [
+            'email', 'password', 'phone_number', 'address', 'city', 'postal_code',
+            'token', 'access_token', 'refresh_token', 'api_key', 'secret',
+            'credit_card', 'cvv', 'ssn', 'iban', 'bic',
+            'first_name', 'last_name', 'full_name', 'name'
+        ];
         
-        foreach ($sensitiveFields as $field) {
-            if (isset($context[$field])) {
-                unset($context[$field]);
-            }
-        }
+        // Masquer partiellement certains champs sensibles
+        $partialMaskFields = ['email' => 3, 'phone_number' => 4];
         
-        // Nettoyer les tableaux imbriqués
         foreach ($context as $key => $value) {
+            $lowerKey = strtolower($key);
+            
+            // Supprimer complètement les champs très sensibles
+            if (in_array($lowerKey, ['password', 'token', 'access_token', 'refresh_token', 'api_key', 'secret', 'credit_card', 'cvv', 'ssn'])) {
+                unset($context[$key]);
+                continue;
+            }
+            
+            // Masquer partiellement certains champs
+            if (isset($partialMaskFields[$lowerKey]) && is_string($value) && strlen($value) > $partialMaskFields[$lowerKey]) {
+                $visibleChars = $partialMaskFields[$lowerKey];
+                $context[$key] = substr($value, 0, $visibleChars) . '***';
+                continue;
+            }
+            
+            // Supprimer les autres champs sensibles
+            if (in_array($lowerKey, $sensitiveFields)) {
+                unset($context[$key]);
+                continue;
+            }
+            
+            // Nettoyer les tableaux imbriqués
             if (is_array($value)) {
                 $context[$key] = self::sanitizeContext($value);
-            } elseif (is_string($value) && in_array($key, $sensitiveFields)) {
-                unset($context[$key]);
             }
         }
         

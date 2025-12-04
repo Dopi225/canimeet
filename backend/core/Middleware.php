@@ -5,16 +5,28 @@ require_once __DIR__ . '/BehaviorDetectionService.php';
 
 class Middleware {
     public static function cors() {
-        $config = require __DIR__ . '/../config/config.php';
-        $cors = $config['cors'];
+        try {
+            $config = require __DIR__ . '/../config/config.php';
+            $cors = $config['cors'] ?? [];
+        } catch (Exception $e) {
+            // Si config.php échoue, utiliser des valeurs par défaut
+            $cors = [
+                'allowed_origins' => !empty($_ENV['CORS_ORIGINS']) 
+                    ? explode(',', $_ENV['CORS_ORIGINS']) 
+                    : ['https://mattingmatch.simacogroup.com'],
+                'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+                'allowed_headers' => ['Content-Type', 'Authorization', 'X-Requested-With', 'X-CSRF-Token'],
+                'credentials' => true
+            ];
+        }
         
         $origin = $_SERVER['HTTP_ORIGIN'] ?? '*';
-        if (in_array($origin, $cors['allowed_origins'])) {
+        if (in_array($origin, $cors['allowed_origins'] ?? [])) {
             header("Access-Control-Allow-Origin: $origin");
         }
         
-        header('Access-Control-Allow-Methods: ' . implode(', ', $cors['allowed_methods']));
-        header('Access-Control-Allow-Headers: ' . implode(', ', $cors['allowed_headers']));
+        header('Access-Control-Allow-Methods: ' . implode(', ', $cors['allowed_methods'] ?? ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']));
+        header('Access-Control-Allow-Headers: ' . implode(', ', $cors['allowed_headers'] ?? ['Content-Type', 'Authorization', 'X-Requested-With', 'X-CSRF-Token']));
         header('Access-Control-Allow-Credentials: true');
 
         if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -152,9 +164,13 @@ class Middleware {
         // Vérifier que l'utilisateur existe et est actif
         try {
             $db = Database::getInstance();
-            $user = $db->fetchOne(
+            // Utiliser fetchOneSafe pour gérer les colonnes optionnelles (ban_reason, suspension_reason)
+            $user = $db->fetchOneSafe(
                 "SELECT id, is_active, is_suspended, is_banned, suspended_until, ban_reason, suspension_reason FROM users WHERE id = ?",
-                [$payload['user_id']]
+                "SELECT id, is_active, is_suspended, is_banned, suspended_until FROM users WHERE id = ?",
+                [$payload['user_id']],
+                'users',
+                'ban_reason'
             );
             
             if (!$user) {
@@ -269,8 +285,18 @@ class Middleware {
     }
 
     public static function rateLimit($path = null) {
-        $config = require __DIR__ . '/../config/config.php';
-        $rateLimitConfig = $config['rate_limit'] ?? [];
+        try {
+            $config = require __DIR__ . '/../config/config.php';
+            $rateLimitConfig = $config['rate_limit'] ?? [];
+        } catch (Exception $e) {
+            // Si config.php échoue, utiliser des valeurs par défaut
+            $rateLimitConfig = [
+                'enabled' => true,
+                'authenticated' => ['max_requests' => 2000, 'window' => 3600, 'burst' => 100],
+                'unauthenticated' => ['max_requests' => 100, 'window' => 3600, 'burst' => 10],
+                'excluded_paths' => ['/uploads/', '/realtime/events']
+            ];
+        }
         
         if (!($rateLimitConfig['enabled'] ?? true)) {
             return true;
@@ -483,12 +509,29 @@ class Middleware {
      * Ajouter les headers de sécurité
      */
     public static function securityHeaders() {
+        try {
+            $config = require __DIR__ . '/../config/config.php';
+            $isProduction = ($config['environment'] ?? 'production') === 'production';
+        } catch (Exception $e) {
+            // Si config.php échoue, supposer production par sécurité
+            $isProduction = ($_ENV['APP_ENV'] ?? 'production') === 'production';
+        }
+        
         // Content Security Policy
-        header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'");
+        // Note: unsafe-inline pour styles est nécessaire pour Vite HMR en développement
+        // En production, les scripts sont dans des fichiers séparés (pas inline)
+        // unsafe-eval est retiré car non nécessaire (Vite ne l'utilise pas en production)
+        if ($isProduction) {
+            // CSP strict en production
+            header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https: wss: ws:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;");
+        } else {
+            // CSP plus permissif en développement (pour Vite HMR)
+            header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https: wss: ws: http://localhost:*; frame-ancestors 'none'; base-uri 'self'; form-action 'self';");
+        }
         
         // HSTS (Strict-Transport-Security) - seulement en HTTPS
         if (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') {
-            header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+            header('Strict-Transport-Security: max-age=31536000; includeSubDomains; preload');
         }
         
         // X-Frame-Options
@@ -497,7 +540,7 @@ class Middleware {
         // X-Content-Type-Options
         header('X-Content-Type-Options: nosniff');
         
-        // X-XSS-Protection
+        // X-XSS-Protection (déprécié mais toujours utile pour les anciens navigateurs)
         header('X-XSS-Protection: 1; mode=block');
         
         // Referrer-Policy

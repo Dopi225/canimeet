@@ -4,8 +4,13 @@ require_once __DIR__ . '/SecurityService.php';
 
 class Response {
     private static function isProduction() {
-        $config = require __DIR__ . '/../config/config.php';
-        return ($config['environment'] ?? 'production') === 'production';
+        try {
+            $config = require __DIR__ . '/../config/config.php';
+            return ($config['environment'] ?? 'production') === 'production';
+        } catch (Exception $e) {
+            // Si config.php échoue, supposer production par sécurité
+            return ($_ENV['APP_ENV'] ?? 'production') === 'production';
+        }
     }
     
     public static function success($data = null, $message = null, $statusCode = 200) {
@@ -16,13 +21,23 @@ class Response {
         // Les réponses GET peuvent être mises en cache, mais pas les POST/PUT/DELETE
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
         if ($method === 'GET' && $statusCode === 200) {
-            // Cache court pour les données dynamiques (30 secondes)
-            // Le service worker gère le cache offline
-            header('Cache-Control: public, max-age=30, stale-while-revalidate=60');
-            header('ETag: "' . md5(json_encode($data ?? [])) . '"');
+            // Détecter si ce sont des données dynamiques (matches, messages, notifications, conversations)
+            $requestUri = $_SERVER['REQUEST_URI'] ?? '';
+            $isDynamicData = preg_match('#/api/(matches|messages|notifications|conversations|activities|likes|potential-matches)#', $requestUri);
+            
+            if ($isDynamicData) {
+                // Pas de cache pour les données dynamiques - toujours fraîches
+                header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+                header('Pragma: no-cache');
+            } else {
+                // Cache court pour les données statiques (pets, profil, settings)
+                header('Cache-Control: public, max-age=10, stale-while-revalidate=30');
+                header('ETag: "' . md5(json_encode($data ?? [])) . '"');
+            }
         } else {
             // Pas de cache pour les mutations
             header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+            header('Pragma: no-cache');
         }
         
         $response = ['success' => true];
@@ -35,10 +50,49 @@ class Response {
         
         $json = json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         
+        // Compression intelligente : Brotli > GZIP > None
         // Compression pour les grandes réponses (>1KB)
-        if (strlen($json) > 1024 && extension_loaded('zlib') && !ob_get_level()) {
-            ob_start('ob_gzhandler');
-            header('Content-Encoding: gzip');
+        // Vérifier que les headers n'ont pas déjà été envoyés
+        if (strlen($json) > 1024 && !headers_sent()) {
+            $acceptEncoding = $_SERVER['HTTP_ACCEPT_ENCODING'] ?? '';
+            $compressed = false;
+            
+            // Essayer Brotli d'abord (meilleure compression, ~20% de mieux que GZIP)
+            // Vérifier que la fonction existe ET que l'extension est chargée
+            if (strpos($acceptEncoding, 'br') !== false && 
+                extension_loaded('brotli') && 
+                function_exists('brotli_compress')) {
+                try {
+                    $compressedData = @brotli_compress($json, 4); // Niveau 4 (bon compromis vitesse/compression)
+                    if ($compressedData !== false && strlen($compressedData) > 0 && !headers_sent()) {
+                        header('Content-Encoding: br');
+                        $json = $compressedData;
+                        $compressed = true;
+                    }
+                } catch (Exception $e) {
+                    // Si Brotli échoue, continuer avec GZIP
+                    Logger::warning('Response::success - Brotli compression failed', [
+                        'error' => $e->getMessage()
+                    ]);
+                } catch (Error $e) {
+                    // Si fonction n'existe pas, continuer avec GZIP
+                    Logger::warning('Response::success - Brotli function not available');
+                }
+            }
+            
+            // Fallback sur GZIP si Brotli n'est pas disponible
+            if (!$compressed && strpos($acceptEncoding, 'gzip') !== false && extension_loaded('zlib') && !ob_get_level() && !headers_sent()) {
+                try {
+                    ob_start('ob_gzhandler');
+                    header('Content-Encoding: gzip');
+                    $compressed = true;
+                } catch (Exception $e) {
+                    // Si GZIP échoue, pas de compression
+                    Logger::warning('Response::success - GZIP compression failed', [
+                        'error' => $e->getMessage()
+                    ]);
+                }
+            }
         }
         
         echo $json;
@@ -89,7 +143,48 @@ class Response {
             unset($response['errors']);
         }
         
-        echo json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $json = json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        
+        // Compression intelligente pour les erreurs aussi
+        // Vérifier que les headers n'ont pas déjà été envoyés
+        if (strlen($json) > 1024 && !headers_sent()) {
+            $acceptEncoding = $_SERVER['HTTP_ACCEPT_ENCODING'] ?? '';
+            $compressed = false;
+            
+            // Essayer Brotli d'abord
+            if (strpos($acceptEncoding, 'br') !== false && 
+                extension_loaded('brotli') && 
+                function_exists('brotli_compress')) {
+                try {
+                    $compressedData = @brotli_compress($json, 4);
+                    if ($compressedData !== false && strlen($compressedData) > 0 && !headers_sent()) {
+                        header('Content-Encoding: br');
+                        $json = $compressedData;
+                        $compressed = true;
+                    }
+                } catch (Exception $e) {
+                    Logger::warning('Response::error - Brotli compression failed', [
+                        'error' => $e->getMessage()
+                    ]);
+                } catch (Error $e) {
+                    Logger::warning('Response::error - Brotli function not available');
+                }
+            }
+            
+            // Fallback sur GZIP
+            if (!$compressed && strpos($acceptEncoding, 'gzip') !== false && extension_loaded('zlib') && !ob_get_level() && !headers_sent()) {
+                try {
+                    ob_start('ob_gzhandler');
+                    header('Content-Encoding: gzip');
+                } catch (Exception $e) {
+                    Logger::warning('Response::error - GZIP compression failed', [
+                        'error' => $e->getMessage()
+                    ]);
+                }
+            }
+        }
+        
+        echo $json;
         exit;
     }
     
@@ -152,13 +247,25 @@ class Response {
         // Headers de cache pour PWA (GET uniquement)
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
         if ($method === 'GET') {
-            header('Cache-Control: public, max-age=30, stale-while-revalidate=60');
-            header('ETag: "' . md5(json_encode($data ?? [])) . '"');
+            // Détecter si ce sont des données dynamiques
+            $requestUri = $_SERVER['REQUEST_URI'] ?? '';
+            $isDynamicData = preg_match('#/api/(matches|messages|notifications|conversations|activities|likes|potential-matches)#', $requestUri);
+            
+            if ($isDynamicData) {
+                // Pas de cache pour les données dynamiques - toujours fraîches
+                header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+                header('Pragma: no-cache');
+            } else {
+                // Cache court pour les données statiques
+                header('Cache-Control: public, max-age=10, stale-while-revalidate=30');
+                header('ETag: "' . md5(json_encode($data ?? [])) . '"');
+            }
         } else {
             header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+            header('Pragma: no-cache');
         }
         
-        echo json_encode([
+        $json = json_encode([
             'success' => true,
             'data' => self::sanitizeDataSafely($data),
             'pagination' => [
@@ -168,6 +275,47 @@ class Response {
                 'pages' => (int)ceil($total / $limit)
             ]
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        
+        // Compression intelligente pour les réponses paginées
+        // Vérifier que les headers n'ont pas déjà été envoyés
+        if (strlen($json) > 1024 && !headers_sent()) {
+            $acceptEncoding = $_SERVER['HTTP_ACCEPT_ENCODING'] ?? '';
+            $compressed = false;
+            
+            // Essayer Brotli d'abord
+            if (strpos($acceptEncoding, 'br') !== false && 
+                extension_loaded('brotli') && 
+                function_exists('brotli_compress')) {
+                try {
+                    $compressedData = @brotli_compress($json, 4);
+                    if ($compressedData !== false && strlen($compressedData) > 0 && !headers_sent()) {
+                        header('Content-Encoding: br');
+                        $json = $compressedData;
+                        $compressed = true;
+                    }
+                } catch (Exception $e) {
+                    Logger::warning('Response::paginated - Brotli compression failed', [
+                        'error' => $e->getMessage()
+                    ]);
+                } catch (Error $e) {
+                    Logger::warning('Response::paginated - Brotli function not available');
+                }
+            }
+            
+            // Fallback sur GZIP
+            if (!$compressed && strpos($acceptEncoding, 'gzip') !== false && extension_loaded('zlib') && !ob_get_level() && !headers_sent()) {
+                try {
+                    ob_start('ob_gzhandler');
+                    header('Content-Encoding: gzip');
+                } catch (Exception $e) {
+                    Logger::warning('Response::paginated - GZIP compression failed', [
+                        'error' => $e->getMessage()
+                    ]);
+                }
+            }
+        }
+        
+        echo $json;
         exit;
     }
 }

@@ -19,6 +19,7 @@
 
     p {
       margin: 0;
+      flex: 1;
       color: $text-primary;
       font-size: $font-size-sm;
       line-height: 1.5;
@@ -26,6 +27,28 @@
       strong {
         color: $primary-color;
         font-weight: 600;
+      }
+    }
+
+    .banner-close {
+      flex-shrink: 0;
+      background: none;
+      border: none;
+      font-size: $font-size-xl;
+      color: $text-secondary;
+      cursor: pointer;
+      padding: $spacing-xs;
+      line-height: 1;
+      transition: color 0.2s ease;
+
+      &:hover {
+        color: $text-primary;
+      }
+
+      &:focus {
+        outline: 2px solid $primary-color;
+        outline-offset: 2px;
+        border-radius: $border-radius;
       }
     }
   }
@@ -205,8 +228,81 @@
     border-radius: $border-radius-lg;
     box-shadow: $shadow-lg;
     overflow: hidden;
+    position: relative;
+    transition: transform 0.3s ease, opacity 0.3s ease;
+    
+    &.processing-like {
+      transform: scale(0.98);
+      opacity: 0.9;
+    }
+    
+    &.processing-pass {
+      transform: scale(0.98);
+      opacity: 0.9;
+    }
+    
+    .processing-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(255, 255, 255, 0.9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      border-radius: $border-radius-lg;
+      animation: fadeIn 0.2s ease-in;
+      
+      .processing-indicator {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: $spacing-sm;
+        
+        .processing-icon {
+          font-size: 3rem;
+          animation: pulse 1.5s ease-in-out infinite;
+        }
+        
+        .processing-text {
+          font-size: $font-size-base;
+          font-weight: 600;
+          color: $text-primary;
+        }
+      }
+    }
 
-    .pet-image-container {
+    .loading-more-indicator {
+      position: absolute;
+      bottom: $spacing-md;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: $spacing-sm;
+      padding: $spacing-sm $spacing-md;
+      background: rgba($primary-color, 0.1);
+      border: 1px solid rgba($primary-color, 0.2);
+      border-radius: $border-radius;
+      font-size: $font-size-sm;
+      color: $text-secondary;
+      z-index: 10;
+      animation: slideUp 0.3s ease-out;
+      backdrop-filter: blur(4px);
+      
+      .spinner-small {
+        width: 16px;
+        height: 16px;
+        border: 2px solid rgba($primary-color, 0.2);
+        border-top-color: $primary-color;
+        border-radius: 50%;
+        animation: spin 0.6s linear infinite;
+      }
+    }
+
+      .pet-image-container {
       position: relative;
       width: 100%;
       height: 400px;
@@ -221,6 +317,12 @@
         align-items: center;
         justify-content: center;
         font-size: 5rem;
+        transition: opacity 0.3s ease, transform 0.3s ease;
+        
+        &.processing {
+          opacity: 0.7;
+          transform: scale(0.98);
+        }
       }
 
       .compatibility-badge {
@@ -312,6 +414,8 @@
         background-color: $bg-secondary;
         color: $text-primary;
         border: 2px solid $border-color;
+        position: relative;
+        overflow: hidden;
 
         &:hover:not(:disabled) {
           background-color: rgba($error-color, 0.1);
@@ -324,6 +428,23 @@
         &:active:not(:disabled) {
           transform: translateY(0);
         }
+        
+        &.processing {
+          background-color: rgba($error-color, 0.15);
+          border-color: $error-color;
+          color: $error-color;
+          cursor: wait;
+          
+          .spinner-small {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba($error-color, 0.3);
+            border-top-color: $error-color;
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+          }
+        }
       }
 
       .btn-like {
@@ -331,6 +452,8 @@
         color: $text-primary;
         border: none;
         font-weight: 700;
+        position: relative;
+        overflow: hidden;
 
         &:hover:not(:disabled) {
           transform: translateY(-2px) scale(1.02);
@@ -341,6 +464,33 @@
         &:active:not(:disabled) {
           transform: translateY(0) scale(0.98);
         }
+        
+        &.processing {
+          opacity: 0.8;
+          cursor: wait;
+          filter: brightness(0.9);
+          
+          .spinner-small {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+          }
+        }
+      }
+      
+      .spinner-small {
+        display: inline-block;
+        width: 16px;
+        height: 16px;
+        border: 2px solid rgba(255, 255, 255, 0.3);
+        border-top-color: white;
+        border-radius: 50%;
+        animation: spin 0.6s linear infinite;
+        margin-right: $spacing-xs;
       }
     }
   }
@@ -500,6 +650,128 @@
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 0.8;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+// Skeleton loader pour le matching
+.matching-skeleton {
+  max-width: 600px;
+  margin: 0 auto;
+  
+  .skeleton-header {
+    margin-bottom: $spacing-xl;
+    
+    .skeleton-title {
+      height: 40px;
+      width: 200px;
+      background: linear-gradient(90deg, $bg-secondary 25%, rgba($bg-secondary, 0.5) 50%, $bg-secondary 75%);
+      background-size: 200% 100%;
+      animation: skeleton-loading 1.5s ease-in-out infinite;
+      border-radius: $border-radius;
+      margin: 0 auto;
+    }
+  }
+  
+  .skeleton-card {
+    background-color: $bg-primary;
+    border-radius: $border-radius-lg;
+    box-shadow: $shadow-lg;
+    overflow: hidden;
+    
+    .skeleton-image {
+      width: 100%;
+      height: 400px;
+      background: linear-gradient(90deg, $bg-secondary 25%, rgba($bg-secondary, 0.5) 50%, $bg-secondary 75%);
+      background-size: 200% 100%;
+      animation: skeleton-loading 1.5s ease-in-out infinite;
+    }
+    
+    .skeleton-info {
+      padding: $spacing-xl;
+      
+      .skeleton-name {
+        height: 32px;
+        width: 60%;
+        background: linear-gradient(90deg, $bg-secondary 25%, rgba($bg-secondary, 0.5) 50%, $bg-secondary 75%);
+        background-size: 200% 100%;
+        animation: skeleton-loading 1.5s ease-in-out infinite;
+        border-radius: $border-radius;
+        margin-bottom: $spacing-md;
+      }
+      
+      .skeleton-details {
+        height: 20px;
+        width: 80%;
+        background: linear-gradient(90deg, $bg-secondary 25%, rgba($bg-secondary, 0.5) 50%, $bg-secondary 75%);
+        background-size: 200% 100%;
+        animation: skeleton-loading 1.5s ease-in-out infinite;
+        border-radius: $border-radius;
+        margin-bottom: $spacing-sm;
+      }
+      
+      .skeleton-description {
+        height: 60px;
+        width: 100%;
+        background: linear-gradient(90deg, $bg-secondary 25%, rgba($bg-secondary, 0.5) 50%, $bg-secondary 75%);
+        background-size: 200% 100%;
+        animation: skeleton-loading 1.5s ease-in-out infinite;
+        border-radius: $border-radius;
+        margin-bottom: $spacing-md;
+      }
+    }
+    
+    .skeleton-actions {
+      display: flex;
+      gap: $spacing-md;
+      padding: $spacing-xl;
+      border-top: 1px solid $border-color;
+      
+      .skeleton-button {
+        flex: 1;
+        height: 50px;
+        background: linear-gradient(90deg, $bg-secondary 25%, rgba($bg-secondary, 0.5) 50%, $bg-secondary 75%);
+        background-size: 200% 100%;
+        animation: skeleton-loading 1.5s ease-in-out infinite;
+        border-radius: $border-radius;
+      }
+    }
+  }
+}
+
+@keyframes skeleton-loading {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
   }
 }
 

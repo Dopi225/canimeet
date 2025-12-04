@@ -24,7 +24,10 @@ export async function generateCaptchaChallenge() {
       return captchaChallenge;
     }
   } catch (error) {
-    console.error('Erreur génération captcha:', error);
+    // Import logger dynamiquement pour éviter les dépendances circulaires
+    import('./logger.js').then(({ default: logger }) => {
+      logger.error('Erreur génération captcha:', error);
+    });
   }
   
   return null;
@@ -58,7 +61,10 @@ export async function requiresCaptcha(action) {
       return data.requires_captcha || false;
     }
   } catch (error) {
-    console.error('Erreur vérification captcha:', error);
+    // Import logger dynamiquement pour éviter les dépendances circulaires
+    import('./logger.js').then(({ default: logger }) => {
+      logger.error('Erreur vérification captcha:', error);
+    });
   }
   
   // En cas d'erreur, supposer qu'un captcha est requis pour sécurité

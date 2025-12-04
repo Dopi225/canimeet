@@ -1,13 +1,15 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { activityApi, petApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
+import { useActivityParticipationStore } from '@/store/activityParticipationStore'
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
 import { defaultMapOptions, tileLayerOptions, osmTileUrl, createCaniMeetIcon } from '@/lib/leafletConfig'
 import { useActivityActions } from '@/hooks/useActivityActions'
 import toast from 'react-hot-toast'
 import { getImageUrl } from '@/lib/imageUtils'
+import LazyImage from '@/components/LazyImage/LazyImage'
 import './Activities.scss'
 
 export default function ActivityDetail() {
@@ -16,33 +18,92 @@ export default function ActivityDetail() {
   const { user } = useAuthStore()
   const queryClient = useQueryClient()
   const [selectedPetId, setSelectedPetId] = useState(null)
+  const [_forceUpdate, setForceUpdate] = useState(0)
   const { joinActivity, leaveActivity, isJoining, isLeaving } = useActivityActions()
 
-  // Désactiver le polling si SSE est connecté
-  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
-  
-  const { data: activityData, isLoading } = useQuery({
+  const { data: activityData, isLoading, isFetching } = useQuery({
     queryKey: ['activity', id],
     queryFn: () => activityApi.getOne(id),
-    refetchInterval: !isRealtimeConnected ? 10000 : false, // Polling seulement si SSE non connecté
-    refetchOnWindowFocus: !isRealtimeConnected, // Rafraîchir au focus seulement si pas SSE
-    refetchOnMount: 'always', // Toujours refetch pour temps réel
-    staleTime: 0, // Données immédiatement périmées pour permettre temps réel
-    gcTime: 60000, // Garder en cache 60s
+    staleTime: 5 * 1000, // 5 secondes - activité change fréquemment
+    refetchOnWindowFocus: false, // Géré par realtime SSE
+    refetchOnReconnect: true,
+    refetchOnMount: false, // Utiliser le cache si disponible (plus rapide)
+    retry: 1,
+    refetchInterval: false,
+    gcTime: 2 * 60 * 1000,
   })
+  
+  // CRITIQUE : Écouter les changements dans le cache pour forcer le re-render
+  useEffect(() => {
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (event?.query?.queryKey?.[0] === 'activity' && event?.query?.queryKey?.[1] === id) {
+        // Forcer un re-render quand l'activité change dans le cache
+        setForceUpdate(prev => prev + 1)
+      }
+      if (event?.query?.queryKey?.[0] === 'activities') {
+        // Forcer un re-render quand les activités changent dans le cache
+        setForceUpdate(prev => prev + 1)
+      }
+    })
+    
+    return () => unsubscribe()
+  }, [id, queryClient])
 
   const { data: petsData } = useQuery({
     queryKey: ['pets', 'my'],
     queryFn: () => petApi.getAll({ user_id: user?.id }),
     enabled: !!user,
+    staleTime: 10 * 1000, // 10 secondes - pets changent peu
+    refetchOnWindowFocus: false, // Géré par realtime
+    refetchOnReconnect: true,
+    refetchOnMount: false, // Utiliser le cache si disponible
+    retry: 1,
+    refetchInterval: false,
+    gcTime: 2 * 60 * 1000,
   })
 
-  const activity = activityData?.data
+  // Utiliser en priorité les données déjà mises à jour dans la liste des activités
+  // (optimistic updates) pour avoir un détail immédiatement à jour après join/leave,
+  // même si l'utilisateur vient de la liste avec un filtre (queryKey: ['activities', filter, cityFilter], etc.).
+  const activitiesQueries = queryClient.getQueriesData({ queryKey: ['activities'] })
+  const activityFromList = (() => {
+    for (const [, value] of activitiesQueries) {
+      if (!value) continue
+      const list =
+        (Array.isArray(value.data) && value.data) ||
+        (Array.isArray(value.data?.data) && value.data.data) ||
+        []
+      const found = list.find((a) => String(a.id) === String(id))
+      if (found) return found
+    }
+    return null
+  })()
+
+  // CRITIQUE : Vérifier aussi le cache spécifique de l'activité qui peut être mis à jour par useActivityActions
+  const cachedActivityDetail = queryClient.getQueryData(['activity', id])
+  const activityFromDetailCache = cachedActivityDetail?.data
+  
+  // Priorité : activityFromList > activityFromDetailCache > activityData (API)
+  // Cela garantit qu'on utilise toujours les données optimistes les plus récentes
+  const activity = activityFromList || activityFromDetailCache || activityData?.data
+  
+  // CRITIQUE : Afficher un skeleton pendant le refetch si on a déjà des données
+  // pour éviter d'afficher des données obsolètes
+  const isRefreshing = isFetching && !isLoading && activity
+  
   const myPets = petsData?.data || []
   const isOwner = activity?.user_id === user?.id
   const participants = activity?.participants || []
   const acceptedParticipants = participants.filter(p => p.status === 'accepted')
-  const isParticipating = participants.some(
+  
+  // Utiliser le store pour une mise à jour instantanée
+  const { isParticipating: storeIsParticipating } = useActivityParticipationStore()
+  const storeParticipation = storeIsParticipating(Number(id))
+  
+  // CRITIQUE : Vérifier isParticipating en excluant les participants avec status 'cancelled'
+  // pour que l'UI se mette à jour immédiatement après l'annulation
+  // Priorité au store (mise à jour instantanée), puis aux données React Query
+  const isParticipating = storeParticipation || participants.some(
     p => p.user_id === user?.id && p.status === 'accepted'
   )
 
@@ -72,9 +133,7 @@ export default function ActivityDetail() {
     },
     onSuccess: () => {
       toast.success('Activité supprimée')
-      // CRITIQUE : Forcer un refetch immédiat pour s'assurer que l'UI est à jour partout
-      queryClient.invalidateQueries({ queryKey: ['activities'] })
-      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
+      queryClient.invalidateQueries({ queryKey: ['activities'], refetchType: 'active' })
       navigate('/activities')
     },
     onError: (error, variables, context) => {
@@ -86,8 +145,13 @@ export default function ActivityDetail() {
         queryClient.setQueryData(['activities'], context.previousActivities)
       }
       
-      const errorMessage = error.response?.data?.error || 'Erreur lors de la suppression'
-      toast.error(errorMessage)
+      const errorMessage = error.response?.data?.error || 
+                          error.response?.data?.message || 
+                          error.message || 
+                          'Erreur lors de la suppression'
+      toast.error(errorMessage, {
+        duration: 5000,
+      })
     },
   })
 
@@ -135,13 +199,30 @@ export default function ActivityDetail() {
     return (
       <div className="activities-page">
         <div className="container">
-          <div className="loading-state">Chargement...</div>
+          <div className="activity-detail-skeleton">
+            <div className="skeleton-header">
+              <div className="skeleton-back-button"></div>
+            </div>
+            <div className="skeleton-title"></div>
+            <div className="skeleton-badge"></div>
+            <div className="skeleton-description"></div>
+            <div className="skeleton-info-grid">
+              <div className="skeleton-info-item"></div>
+              <div className="skeleton-info-item"></div>
+              <div className="skeleton-info-item"></div>
+              <div className="skeleton-info-item"></div>
+            </div>
+            <div className="skeleton-map"></div>
+            <div className="skeleton-actions">
+              <div className="skeleton-button-large"></div>
+            </div>
+          </div>
         </div>
       </div>
     )
   }
 
-  if (!activity) {
+  if (!activity && !isLoading) {
     return (
       <div className="activities-page">
         <div className="container">
@@ -159,6 +240,12 @@ export default function ActivityDetail() {
   return (
     <div className="activities-page">
       <div className="container">
+        {isRefreshing && (
+          <div className="refreshing-indicator">
+            <span className="spinner-small"></span>
+            <span>Mise à jour...</span>
+          </div>
+        )}
         <div className="activity-detail-header">
           <button
             onClick={() => navigate('/activities')}
@@ -256,10 +343,11 @@ export default function ActivityDetail() {
             <h3>Organisateur</h3>
             <div className="owner-info">
               {activity.owner_picture && (
-                <img
+                <LazyImage
                   src={getImageUrl(activity.owner_picture)}
                   alt={`${activity.owner_first_name} ${activity.owner_last_name}`}
                   className="owner-avatar"
+                  placeholder={`${activity.owner_first_name?.[0] || ''}${activity.owner_last_name?.[0] || ''}`}
                 />
               )}
               <div>
@@ -286,22 +374,24 @@ export default function ActivityDetail() {
                   <div key={participant.id} className="participant-card">
                     <div className="participant-header">
                       {participant.profile_picture_url && (
-                        <img
+                        <LazyImage
                           src={getImageUrl(participant.profile_picture_url)}
                           alt={`${participant.first_name} ${participant.last_name}`}
                           className="participant-avatar"
+                          placeholder={`${participant.first_name?.[0] || ''}${participant.last_name?.[0] || ''}`}
                         />
                       )}
-                      <div className="participant-info">
+                      <div className="participant-info"> 
                         <p className="participant-name">
                           {participant.first_name} {participant.last_name}
                         </p>
                         {participant.pet_picture && (
                           <div className="participant-pet">
-                            <img
+                            <LazyImage
                               src={getImageUrl(participant.pet_picture)}
                               alt={participant.pet_name}
                               className="pet-avatar-small"
+                              placeholder="🐾"
                             />
                             <span>{participant.pet_name}</span>
                           </div>
@@ -358,15 +448,26 @@ export default function ActivityDetail() {
                         to={`/chat/${activity.conversation_id}?type=activity`}
                         className="btn btn-primary"
                       >
-                        💬 Discuter avec l'organisateur
+                        <span className="btn-icon">💬</span>
+                        <span>Discuter avec l'organisateur</span>
                       </Link>
                     )}
                     <button
                       onClick={handleLeave}
-                      className="btn btn-outline btn-danger"
+                      className={`btn btn-outline btn-danger ${isLeaving ? 'processing' : ''}`}
                       disabled={isLeaving}
                     >
-                      {isLeaving ? 'Annulation...' : 'Annuler ma participation'}
+                      {isLeaving ? (
+                        <>
+                          <span className="spinner-small"></span>
+                          <span>Annulation...</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="btn-icon">❌</span>
+                          <span>Annuler ma participation</span>
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
@@ -375,21 +476,32 @@ export default function ActivityDetail() {
                   <div className="join-header">
                     <h3>Participer à cette activité</h3>
                     <p className="join-subtitle">
-                      {acceptedParticipants.length >= activity.max_participants
-                        ? 'Cette activité est complète'
-                        : `Il reste ${activity.max_participants - acceptedParticipants.length} place${activity.max_participants - acceptedParticipants.length > 1 ? 's' : ''}`}
+                      {acceptedParticipants.length >= activity.max_participants ? (
+                        <span className="full-activity">
+                          <span className="full-icon">🔒</span>
+                          Cette activité est complète
+                        </span>
+                      ) : (
+                        <span className="spots-available">
+                          <span className="spots-icon">📍</span>
+                          Il reste {activity.max_participants - acceptedParticipants.length} place{activity.max_participants - acceptedParticipants.length > 1 ? 's' : ''}
+                        </span>
+                      )}
                     </p>
                   </div>
                   {myPets.length > 0 ? (
                     <div className="join-form">
                       <div className="form-group">
-                        <label htmlFor="pet-select">Sélectionner un animal</label>
+                        <label htmlFor="pet-select">
+                          <span className="label-icon">🐾</span>
+                          Sélectionner un animal
+                        </label>
                         <select
                           id="pet-select"
                           value={selectedPetId || ''}
                           onChange={(e) => setSelectedPetId(Number(e.target.value))}
                           className="pet-select"
-                          disabled={acceptedParticipants.length >= activity.max_participants}
+                          disabled={acceptedParticipants.length >= activity.max_participants || isJoining}
                         >
                           <option value="">Choisir un animal...</option>
                           {myPets.map((pet) => (
@@ -401,19 +513,23 @@ export default function ActivityDetail() {
                       </div>
                       <button
                         onClick={handleJoin}
-                        className="btn btn-primary btn-large"
+                        className={`btn btn-primary btn-large ${isJoining ? 'processing' : ''} ${acceptedParticipants.length >= activity.max_participants ? 'btn-disabled' : ''}`}
                         disabled={isJoining || !selectedPetId || acceptedParticipants.length >= activity.max_participants}
                       >
                         {isJoining ? (
                           <>
-                            <span className="spinner"></span>
-                            Participation en cours...
+                            <span className="spinner-small"></span>
+                            <span>Participation en cours...</span>
                           </>
                         ) : acceptedParticipants.length >= activity.max_participants ? (
-                          'Activité complète'
+                          <>
+                            <span className="btn-icon">🔒</span>
+                            <span>Activité complète</span>
+                          </>
                         ) : (
                           <>
-                            ✓ Je participe
+                            <span className="btn-icon">✓</span>
+                            <span>Je participe</span>
                           </>
                         )}
                       </button>

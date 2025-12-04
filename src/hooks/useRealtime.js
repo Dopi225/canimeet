@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/authStore'
+import logger from '@/lib/logger.js'
+import { debounce } from '@/lib/utils.js'
 
 /**
  * Hook pour écouter les événements en temps réel via Server-Sent Events (SSE)
@@ -14,6 +16,19 @@ export function useRealtime() {
   const reconnectAttemptsRef = useRef(0)
   const lastEventIdRef = useRef(null)
   const isConnectedRef = useRef(false)
+  const refetchTimeoutRef = useRef(null)
+  
+  // Debounced refetch pour éviter les race conditions
+  const debouncedRefetchActivity = useRef(
+    debounce(async (activityId) => {
+      if (activityId) {
+        await Promise.all([
+          queryClient.refetchQueries({ queryKey: ['activity', activityId] }),
+          queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
+        ])
+      }
+    }, 2000)
+  ).current
   
   // Exposer l'état de connexion pour désactiver le polling
   useEffect(() => {
@@ -37,30 +52,73 @@ export function useRealtime() {
       return
     }
 
-    const connect = () => {
+    const connect = async () => {
       // Fermer la connexion existante si elle existe
       if (eventSourceRef.current) {
         eventSourceRef.current.close()
       }
 
       try {
-        // Construire l'URL avec le token et le dernier ID d'événement
+        // Construire l'URL avec le dernier ID d'événement uniquement
+        // Le token sera envoyé automatiquement via cookie HTTP-only (sécurisé)
+        // En production, utiliser l'URL relative pour éviter les problèmes CORS
         const baseUrl = import.meta.env.VITE_API_URL || '/backend/public'
-        let url = `${baseUrl}/api/realtime/events?token=${encodeURIComponent(token)}`
+        
+        // S'assurer que l'URL est relative en production pour les cookies
+        const isProduction = import.meta.env.PROD || window.location.protocol === 'https:'
+        const finalBaseUrl = isProduction && baseUrl.startsWith('http') 
+          ? baseUrl.replace(/^https?:\/\/[^/]+/, '') 
+          : baseUrl
+        let url = `${finalBaseUrl}/api/realtime/events`
         
         // Ajouter le dernier ID d'événement si disponible
         if (lastEventIdRef.current) {
-          url += `&lastEventId=${lastEventIdRef.current}`
+          url += `?lastEventId=${lastEventIdRef.current}`
         }
 
-        // Créer la connexion EventSource avec authentification via query string
-        // Note: EventSource ne supporte pas les headers personnalisés, donc on passe le token en query
-        console.log('[Realtime] Connexion à:', url.replace(/token=[^&]+/, 'token=***'))
+        // SÉCURITÉ : D'abord, configurer le cookie HTTP-only avec le token
+        // Ce cookie sera utilisé pour SSE au lieu de passer le token dans l'URL
+        // IMPORTANT : Attendre que le cookie soit configuré avant de créer EventSource
+        try {
+          const setupResponse = await fetch(`${finalBaseUrl}/api/realtime/setup`, {
+            method: 'POST',
+            credentials: 'include', // Important pour envoyer/recevoir les cookies
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          })
+          
+          if (!setupResponse.ok) {
+            const errorData = await setupResponse.text()
+            logger.warn('[Realtime] Erreur lors de la configuration SSE:', {
+              status: setupResponse.status,
+              statusText: setupResponse.statusText,
+              error: errorData
+            })
+            // Ne pas continuer si la configuration échoue
+            throw new Error(`SSE setup failed: ${setupResponse.status}`)
+          }
+          
+          logger.debug('[Realtime] Cookie SSE configuré avec succès')
+        } catch (err) {
+          logger.error('[Realtime] Erreur lors de la configuration SSE:', err)
+          // Ne pas créer EventSource si la configuration échoue
+          throw err
+        }
+        
+        // Créer la connexion EventSource après avoir configuré le cookie
+        // Le cookie HTTP-only sera automatiquement envoyé par le navigateur
+        // Plus sécurisé que de passer le token dans l'URL
+        logger.debug('[Realtime] Connexion à:', url)
+        
+        // Note: EventSource envoie automatiquement les cookies si on est sur le même domaine
+        // Pas besoin de withCredentials (non supporté par EventSource natif)
         const eventSource = new EventSource(url)
         eventSourceRef.current = eventSource
 
         eventSource.onopen = () => {
-          console.log('[Realtime] Connexion établie avec succès')
+          logger.log('[Realtime] Connexion établie avec succès')
           reconnectAttemptsRef.current = 0
           isConnectedRef.current = true
           window.__realtimeConnected = true
@@ -68,139 +126,267 @@ export function useRealtime() {
 
         eventSource.onmessage = (event) => {
           try {
-            const data = JSON.parse(event.data)
+            if (!event.data) {
+              logger.warn('[Realtime] Événement sans données reçu')
+              return
+            }
+            
+            // Gérer les erreurs SSE qui arrivent comme des messages
+            if (event.data.startsWith('data: ')) {
+              const jsonData = event.data.substring(6) // Enlever "data: "
+              try {
+                const parsed = JSON.parse(jsonData)
+                if (parsed.error) {
+                  logger.warn('[Realtime] Erreur SSE reçue:', parsed.error)
+                  // Si c'est une erreur d'authentification, fermer la connexion
+                  if (parsed.error.includes('Token') || parsed.error.includes('Invalid')) {
+                    eventSource.close()
+                    isConnectedRef.current = false
+                    window.__realtimeConnected = false
+                    return
+                  }
+                }
+              } catch (e) {
+                // Ignorer les erreurs de parsing pour les messages SSE bruts
+              }
+            }
+            
+            // Parser les données JSON normalement
+            let data
+            try {
+              data = JSON.parse(event.data)
+            } catch (parseError) {
+              // Si le parsing échoue, essayer de parser depuis "data: {...}"
+              if (event.data.startsWith('data: ')) {
+                const jsonStr = event.data.substring(6)
+                data = JSON.parse(jsonStr)
+              } else {
+                throw parseError
+              }
+            }
+            
+            if (!data || typeof data !== 'object') {
+              logger.warn('[Realtime] Données d\'événement invalides:', data)
+              return
+            }
+            
+            // Ignorer les messages d'erreur
+            if (data.error) {
+              logger.warn('[Realtime] Erreur dans l\'événement:', data.error)
+              return
+            }
+            
             handleRealtimeEvent(data)
           } catch (error) {
-            console.error('[Realtime] Erreur lors du parsing de l\'événement:', error)
+            logger.error('[Realtime] Erreur lors du parsing de l\'événement:', error, {
+              eventData: event.data?.substring(0, 200) // Logger les 200 premiers caractères pour debug
+            })
+            // Ne pas crasher l'app, juste logger l'erreur et continuer
           }
         }
 
         // Gérer les événements typés
         eventSource.addEventListener('connected', (event) => {
-          console.log('[Realtime] Connecté:', event.data)
+          try {
+            const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
+            logger.log('[Realtime] Connecté:', data)
+          } catch (e) {
+            logger.log('[Realtime] Connecté')
+          }
         })
 
         eventSource.addEventListener('match_created', (event) => {
-          const data = JSON.parse(event.data)
-          handleMatchCreated(data)
+          try {
+            const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
+            handleMatchCreated(data)
+          } catch (e) {
+            logger.error('[Realtime] Erreur parsing match_created:', e)
+          }
         })
 
+        // Helper pour parser les événements de manière sécurisée
+        const safeParseEvent = (event) => {
+          try {
+            return typeof event.data === 'string' ? JSON.parse(event.data) : event.data
+          } catch (e) {
+            logger.error('[Realtime] Erreur parsing événement:', e, { data: event.data })
+            return null
+          }
+        }
+
         eventSource.addEventListener('match_deleted', (event) => {
-          const data = JSON.parse(event.data)
-          handleMatchDeleted(data)
+          const data = safeParseEvent(event)
+          if (data) handleMatchDeleted(data)
         })
 
         eventSource.addEventListener('conversation_created', (event) => {
-          const data = JSON.parse(event.data)
-          handleConversationCreated(data)
+          const data = safeParseEvent(event)
+          if (data) handleConversationCreated(data)
         })
 
         eventSource.addEventListener('conversation_deleted', (event) => {
-          const data = JSON.parse(event.data)
-          handleConversationDeleted(data)
+          const data = safeParseEvent(event)
+          if (data) handleConversationDeleted(data)
         })
 
         eventSource.addEventListener('message_sent', (event) => {
-          const data = JSON.parse(event.data)
-          handleMessageSent(data)
+          const data = safeParseEvent(event)
+          if (data) handleMessageSent(data)
         })
 
         eventSource.addEventListener('notification_created', (event) => {
-          const data = JSON.parse(event.data)
-          handleNotificationCreated(data)
+          const data = safeParseEvent(event)
+          if (data) handleNotificationCreated(data)
         })
 
         eventSource.addEventListener('notification_updated', (event) => {
-          const data = JSON.parse(event.data)
-          handleNotificationUpdated(data)
+          const data = safeParseEvent(event)
+          if (data) handleNotificationUpdated(data)
         })
 
         eventSource.addEventListener('user_blocked', (event) => {
-          const data = JSON.parse(event.data)
-          handleUserBlocked(data)
+          const data = safeParseEvent(event)
+          if (data) handleUserBlocked(data)
         })
 
         eventSource.addEventListener('user_unblocked', (event) => {
-          const data = JSON.parse(event.data)
-          handleUserUnblocked(data)
+          const data = safeParseEvent(event)
+          if (data) handleUserUnblocked(data)
         })
 
         eventSource.addEventListener('report_created', (event) => {
-          const data = JSON.parse(event.data)
-          handleReportCreated(data)
+          const data = safeParseEvent(event)
+          if (data) handleReportCreated(data)
         })
 
         eventSource.addEventListener('pet_updated', (event) => {
-          const data = JSON.parse(event.data)
-          handlePetUpdated(data)
+          const data = safeParseEvent(event)
+          if (data) handlePetUpdated(data)
         })
 
         eventSource.addEventListener('profile_updated', (event) => {
-          const data = JSON.parse(event.data)
-          handleProfileUpdated(data)
+          const data = safeParseEvent(event)
+          if (data) handleProfileUpdated(data)
         })
 
         eventSource.addEventListener('activity_created', (event) => {
-          const data = JSON.parse(event.data)
-          handleActivityCreated(data)
+          const data = safeParseEvent(event)
+          if (data) handleActivityCreated(data)
         })
 
         eventSource.addEventListener('activity_updated', (event) => {
-          const data = JSON.parse(event.data)
-          handleActivityUpdated(data)
+          const data = safeParseEvent(event)
+          if (data) handleActivityUpdated(data)
         })
 
         eventSource.addEventListener('activity_deleted', (event) => {
-          const data = JSON.parse(event.data)
-          handleActivityDeleted(data)
+          const data = safeParseEvent(event)
+          if (data) handleActivityDeleted(data)
         })
 
         eventSource.addEventListener('activity_joined', (event) => {
-          const data = JSON.parse(event.data)
-          handleActivityJoined(data)
+          const data = safeParseEvent(event)
+          if (data) handleActivityJoined(data)
         })
 
         eventSource.addEventListener('activity_left', (event) => {
-          const data = JSON.parse(event.data)
-          handleActivityLeft(data)
+          const data = safeParseEvent(event)
+          if (data) handleActivityLeft(data)
         })
 
         eventSource.addEventListener('pet_created', (event) => {
-          const data = JSON.parse(event.data)
-          handlePetCreated(data)
+          const data = safeParseEvent(event)
+          if (data) handlePetCreated(data)
         })
 
         eventSource.addEventListener('pet_deleted', (event) => {
-          const data = JSON.parse(event.data)
-          handlePetDeleted(data)
+          const data = safeParseEvent(event)
+          if (data) handlePetDeleted(data)
         })
 
         eventSource.addEventListener('like_created', (event) => {
-          const data = JSON.parse(event.data)
-          handleLikeCreated(data)
+          const data = safeParseEvent(event)
+          if (data) handleLikeCreated(data)
         })
 
         eventSource.addEventListener('like_sent', (event) => {
-          const data = JSON.parse(event.data)
-          handleLikeSent(data)
+          const data = safeParseEvent(event)
+          if (data) handleLikeSent(data)
         })
 
         eventSource.onerror = (error) => {
-          console.error('[Realtime] Erreur de connexion:', error)
+          const readyState = eventSource.readyState
+          
+          // Analyser le type d'erreur
+          if (readyState === EventSource.CONNECTING) {
+            // En cours de connexion - erreur réseau probable
+            logger.warn('[Realtime] Erreur lors de la connexion (CONNECTING)')
+          } else if (readyState === EventSource.OPEN) {
+            // Connexion ouverte mais erreur - peut être une erreur serveur
+            logger.warn('[Realtime] Erreur sur connexion ouverte (OPEN)')
+          } else if (readyState === EventSource.CLOSED) {
+            // Connexion fermée - peut être normale ou erreur
+            logger.log('[Realtime] Connexion fermée (CLOSED)')
+            // Ne pas reconnecter si c'est une fermeture normale (déconnexion utilisateur)
+            if (!isAuthenticated || !token) {
+              return // Fermeture normale, ne pas reconnecter
+            }
+          }
+          
           isConnectedRef.current = false
           window.__realtimeConnected = false
-          eventSource.close()
-          eventSourceRef.current = null
-
-          // Reconnexion avec backoff exponentiel
-          const delay = Math.min(1000 * Math.pow(2, reconnectAttemptsRef.current), 30000)
-          reconnectAttemptsRef.current++
           
-          reconnectTimeoutRef.current = setTimeout(() => {
-            if (isAuthenticated && token) {
-              connect()
+          // Fermer proprement la connexion
+          if (eventSourceRef.current) {
+            try {
+              // Retirer tous les event listeners avant de fermer
+              eventSourceRef.current.onopen = null
+              eventSourceRef.current.onmessage = null
+              eventSourceRef.current.onerror = null
+              eventSourceRef.current.close()
+            } catch (e) {
+              // Ignorer les erreurs de fermeture
+              logger.warn('[Realtime] Erreur lors de la fermeture:', e)
             }
-          }, delay)
+            eventSourceRef.current = null
+          }
+
+          // Reconnexion avec backoff exponentiel (seulement si authentifié)
+          // Limiter le nombre de tentatives pour éviter les reconnexions infinies
+          if (isAuthenticated && token && reconnectAttemptsRef.current < 10) {
+            const delay = Math.min(1000 * Math.pow(2, reconnectAttemptsRef.current), 30000)
+            reconnectAttemptsRef.current++
+            
+            logger.log(`[Realtime] Tentative de reconnexion ${reconnectAttemptsRef.current}/10 dans ${delay}ms`)
+            
+            // Nettoyer le timeout précédent s'il existe
+            if (reconnectTimeoutRef.current) {
+              clearTimeout(reconnectTimeoutRef.current)
+            }
+            
+            reconnectTimeoutRef.current = setTimeout(() => {
+              // Vérifier à nouveau l'état avant de reconnecter
+              if (isAuthenticated && token && reconnectAttemptsRef.current < 10) {
+                connect()
+              } else {
+                logger.warn('[Realtime] Trop de tentatives de reconnexion, arrêt')
+                reconnectAttemptsRef.current = 0 // Réinitialiser après un délai
+              }
+            }, delay)
+          } else if (reconnectAttemptsRef.current >= 10) {
+            logger.error('[Realtime] Limite de tentatives de reconnexion atteinte (10)')
+            // Réinitialiser après 5 minutes pour permettre une nouvelle tentative
+            if (reconnectTimeoutRef.current) {
+              clearTimeout(reconnectTimeoutRef.current)
+            }
+            reconnectTimeoutRef.current = setTimeout(() => {
+              reconnectAttemptsRef.current = 0
+              logger.log('[Realtime] Réinitialisation des tentatives de reconnexion')
+              if (isAuthenticated && token) {
+                connect()
+              }
+            }, 5 * 60 * 1000)
+          }
         }
 
         // Stocker le dernier ID d'événement
@@ -211,7 +397,34 @@ export function useRealtime() {
         })
 
       } catch (error) {
-        console.error('[Realtime] Erreur lors de la création de la connexion:', error)
+        logger.error('[Realtime] Erreur lors de la création de la connexion:', error)
+        // Nettoyer les références en cas d'erreur
+        isConnectedRef.current = false
+        window.__realtimeConnected = false
+        if (eventSourceRef.current) {
+          eventSourceRef.current.close()
+          eventSourceRef.current = null
+        }
+        
+        // Reconnexion avec backoff exponentiel en cas d'erreur de configuration
+        if (isAuthenticated && token && reconnectAttemptsRef.current < 10) {
+          const delay = Math.min(1000 * Math.pow(2, reconnectAttemptsRef.current), 30000)
+          reconnectAttemptsRef.current++
+          
+          logger.log(`[Realtime] Tentative de reconnexion ${reconnectAttemptsRef.current}/10 dans ${delay}ms`)
+          
+          if (reconnectTimeoutRef.current) {
+            clearTimeout(reconnectTimeoutRef.current)
+          }
+          
+          reconnectTimeoutRef.current = setTimeout(() => {
+            if (isAuthenticated && token && reconnectAttemptsRef.current < 10) {
+              connect().catch(err => {
+                logger.error('[Realtime] Erreur lors de la reconnexion:', err)
+              })
+            }
+          }, delay)
+        }
       }
     }
 
@@ -293,19 +506,12 @@ export function useRealtime() {
         })
       }
       
-      // CRITIQUE : Invalider et refetch immédiatement une seule fois
-      // Toujours montrer les données actualisées, actuelles dans la base de données et réelles
+      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['matches'] })
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
       queryClient.invalidateQueries({ queryKey: ['sent-likes'] })
       queryClient.invalidateQueries({ queryKey: ['likes'] })
-      
-      // Refetch immédiat une seule fois pour synchroniser avec la base de données
-      queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['sent-likes'], exact: false })
     }
 
     const handleMatchDeleted = (data) => {
@@ -321,17 +527,14 @@ export function useRealtime() {
         }
       )
       
-      // Invalider et refetch immédiatement une seule fois
+      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['matches'] })
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
     }
 
     const handleConversationCreated = () => {
-      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
+      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
     }
 
     const handleConversationDeleted = (data) => {
@@ -417,38 +620,26 @@ export function useRealtime() {
         })
       }
       
-      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
+      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['notifications'] })
       queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
-      queryClient.refetchQueries({ queryKey: ['notifications'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['notifications-unread-count'], exact: false })
     }
 
     const handleUserBlocked = () => {
-      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
+      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['blocks'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['pets'] })
       queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
-      // Refetch immédiat pour toutes les variantes
-      queryClient.refetchQueries({ queryKey: ['blocks'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
     }
 
     const handleUserUnblocked = () => {
-      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
+      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['blocks'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
-      // Refetch immédiat pour toutes les variantes
-      queryClient.refetchQueries({ queryKey: ['blocks'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
     }
 
     const handleReportCreated = () => {
@@ -510,9 +701,8 @@ export function useRealtime() {
           data: [data.activity, ...oldData.data]
         }
       })
-      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
+      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['activities'] })
-      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
     }
 
     const handleActivityUpdated = (data) => {
@@ -533,12 +723,9 @@ export function useRealtime() {
           data: { ...oldData.data, ...data.activity }
         }
       })
-      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
+      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id] })
-      // Forcer le refetch pour temps réel - toutes les variantes de queryKey
-      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['activity', data.activity_id] })
     }
 
     const handleActivityDeleted = (data) => {
@@ -551,12 +738,9 @@ export function useRealtime() {
         }
       })
       queryClient.removeQueries({ queryKey: ['activity', data.activity_id] })
-      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
+      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      // Forcer le refetch pour temps réel - toutes les variantes de queryKey
-      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
     }
 
     const handleActivityJoined = (data) => {
@@ -604,19 +788,23 @@ export function useRealtime() {
         return a
       }
       
-      // Mettre à jour toutes les variantes de queryKey pour les activités
+      // CRITIQUE : Mettre à jour toutes les variantes de queryKey pour les activités
+      // FORCER la mise à jour pour que l'UI se mette à jour immédiatement sur la page liste
+      const cacheTimestamp = Date.now()
       queryClient.setQueriesData(
         { queryKey: ['activities'], exact: false },
         (oldData) => {
           if (!oldData?.data) return oldData
           return {
             ...oldData,
-            data: oldData.data.map(updateActivity)
+            data: oldData.data.map(updateActivity),
+            _cacheUpdated: cacheTimestamp // Marqueur pour forcer la mise à jour
           }
         }
       )
       
-      // Mettre à jour l'activité spécifique
+      // CRITIQUE : Mettre à jour l'activité spécifique
+      // FORCER la mise à jour pour que l'UI se mette à jour immédiatement sur la page détails
       queryClient.setQueryData(['activity', data.activity_id], (oldData) => {
         if (!oldData?.data) return oldData
         const participants = oldData.data.participants || []
@@ -631,7 +819,10 @@ export function useRealtime() {
         if (existingParticipant) {
           // Si le participant existe déjà avec status 'accepted', ne rien faire
           if (existingParticipant.status === 'accepted') {
-            return oldData
+            return {
+              ...oldData,
+              _cacheUpdated: cacheTimestamp // Forcer la mise à jour même si pas de changement
+            }
           }
           // Si le participant existe avec status 'cancelled', le réactiver
           updatedParticipants = updatedParticipants.map(p => 
@@ -660,19 +851,22 @@ export function useRealtime() {
             participants: updatedParticipants,
             // CRITIQUE : Mettre à jour conversation_id si une conversation a été créée
             conversation_id: data.conversation_id || oldData.data.conversation_id
-          }
+          },
+          _cacheUpdated: cacheTimestamp // Marqueur pour forcer la mise à jour (même timestamp que la liste)
         }
       })
-      // CRITIQUE : Invalider et refetch immédiatement pour toutes les vues
-      // Toujours montrer les données actualisées, actuelles dans la base de données et réelles
-      queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      queryClient.invalidateQueries({ queryKey: ['activities'] })
-      queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id] })
+      // CRITIQUE : Ne pas invalider/refetch immédiatement pour éviter d'écraser les mises à jour optimistes
+      // Les mises à jour optimistes dans useActivityActions sont déjà en place
+      // On refetch seulement en arrière-plan après un délai pour garantir la synchronisation
+      // Invalider seulement les conversations si une nouvelle a été créée
+      if (data.conversation_id) {
+        queryClient.invalidateQueries({ queryKey: ['conversations'] })
+        queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
+      }
       
-      // Forcer le refetch pour temps réel - toutes les variantes de queryKey
-      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['activity', data.activity_id] })
+      // Refetch en arrière-plan après un délai pour garantir la synchronisation finale
+      // Utiliser debounce pour éviter les refetch multiples en cas de race conditions
+      debouncedRefetchActivity(data.activity_id)
     }
 
     const handleActivityLeft = (data) => {
@@ -699,19 +893,23 @@ export function useRealtime() {
         return a
       }
       
-      // Mettre à jour toutes les variantes de queryKey pour les activités
+      // CRITIQUE : Mettre à jour toutes les variantes de queryKey pour les activités
+      // FORCER la mise à jour pour que l'UI se mette à jour immédiatement sur la page liste
+      const cacheTimestamp = Date.now()
       queryClient.setQueriesData(
         { queryKey: ['activities'], exact: false },
         (oldData) => {
           if (!oldData?.data) return oldData
           return {
             ...oldData,
-            data: oldData.data.map(updateActivity)
+            data: oldData.data.map(updateActivity),
+            _cacheUpdated: cacheTimestamp // Marqueur pour forcer la mise à jour
           }
         }
       )
       
-      // Mettre à jour l'activité spécifique
+      // CRITIQUE : Mettre à jour l'activité spécifique
+      // FORCER la mise à jour pour que l'UI se mette à jour immédiatement sur la page détails
       queryClient.setQueryData(['activity', data.activity_id], (oldData) => {
         if (!oldData?.data) return oldData
         
@@ -733,15 +931,21 @@ export function useRealtime() {
             participants: updatedParticipants,
             // Retirer la conversation_id si elle existe
             conversation_id: null
-          }
+          },
+          _cacheUpdated: cacheTimestamp // Marqueur pour forcer la mise à jour (même timestamp que la liste)
         }
       })
       
-      // CRITIQUE : Invalider et refetch immédiatement pour synchroniser avec la base de données
-      queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id] })
-      queryClient.invalidateQueries({ queryKey: ['activities'] })
-      queryClient.refetchQueries({ queryKey: ['activity', data.activity_id] })
-      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
+      // CRITIQUE : Ne pas invalider/refetch immédiatement pour éviter d'écraser les mises à jour optimistes
+      // Les mises à jour optimistes dans useActivityActions sont déjà en place
+      // On refetch seulement en arrière-plan après un délai pour garantir la synchronisation
+      // Invalider seulement les conversations si une a été supprimée
+      queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
+      
+      // Refetch en arrière-plan après un délai pour garantir la synchronisation finale
+      // Utiliser debounce pour éviter les refetch multiples en cas de race conditions
+      debouncedRefetchActivity(data.activity_id)
       
       // CRITIQUE : Supprimer immédiatement la conversation de la liste des conversations
       // Utiliser setQueriesData pour mettre à jour toutes les variantes de queryKey
@@ -785,13 +989,10 @@ export function useRealtime() {
         queryClient.removeQueries({ queryKey: ['messages', data.conversation_id] })
       }
       
-      // Invalider et refetch immédiatement une seule fois
+      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['activities'] })
       queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id] })
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['activity', data.activity_id] })
-      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
     }
 
     const handlePetCreated = (data) => {
@@ -822,28 +1023,52 @@ export function useRealtime() {
     }
 
     const handleLikeCreated = (data) => {
-      // CRITIQUE : Mettre à jour immédiatement les likes reçus
-      // Si on a reçu un like, cela peut créer un match
+      // CRITIQUE : Mettre à jour aussi le cache matching pour retirer le profil liké
+      // Mettre à jour TOUS les query keys de matching (avec ou sans distanceFilter)
+      queryClient.setQueriesData(
+        { queryKey: ['matching'], exact: false },
+        (oldData) => {
+          if (!oldData) return oldData
+          const petsList = oldData.data?.data || oldData.data || []
+          const filteredPets = petsList.filter(pet => pet.id !== data.to_pet_id)
+          
+          if (oldData.data?.data) {
+            return {
+              ...oldData,
+              data: {
+                data: filteredPets,
+                metadata: oldData.data.metadata || { total_found: filteredPets.length }
+              }
+            }
+          } else {
+            return {
+              ...oldData,
+              data: filteredPets,
+              metadata: oldData.metadata || { total_found: filteredPets.length }
+            }
+          }
+        }
+      )
+      
+      // OPTIMISATION : invalider légèrement les caches impactés
+      // et laisser React Query refetch uniquement si des vues sont actives.
+      // Cela évite les refetch multiples qui peuvent écraser les mises à jour optimistes.
       if (data?.is_liked) {
-        // Invalider et refetch immédiatement pour synchroniser avec la base de données
         queryClient.invalidateQueries({ queryKey: ['likes'] })
+        queryClient.invalidateQueries({ queryKey: ['likedPets'] })
         queryClient.invalidateQueries({ queryKey: ['matches'] })
         queryClient.invalidateQueries({ queryKey: ['conversations'] })
+        queryClient.invalidateQueries({ queryKey: ['matching'] })
         queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
-        
-        // Refetch immédiat pour toutes les variantes
-        queryClient.refetchQueries({ queryKey: ['likes'], exact: false })
-        queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
-        queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
-        queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
       }
     }
 
     const handleLikeSent = (data) => {
       // CRITIQUE : Mettre à jour optimistement les matches potentiels
       // Le profil liké/passé ne devrait plus apparaître dans les suggestions
+      // Mettre à jour TOUS les query keys de matching (avec ou sans distanceFilter)
       queryClient.setQueriesData(
-        { queryKey: ['potential-matches'], exact: false },
+        { queryKey: ['matching'], exact: false },
         (oldData) => {
           if (!oldData) return oldData
           const petsList = oldData.data?.data || oldData.data || []
@@ -868,9 +1093,35 @@ export function useRealtime() {
         }
       )
       
-      // CRITIQUE : Si c'est un like (pas un pass), mettre à jour les sent-likes immédiatement
+      // Aussi mettre à jour potential-matches pour compatibilité
+      queryClient.setQueriesData(
+        { queryKey: ['potential-matches'], exact: false },
+        (oldData) => {
+          if (!oldData) return oldData
+          const petsList = oldData.data?.data || oldData.data || []
+          const filteredPets = petsList.filter(pet => pet.id !== data.to_pet_id)
+          
+          if (oldData.data?.data) {
+            return {
+              ...oldData,
+              data: {
+                data: filteredPets,
+                metadata: oldData.data.metadata || { total_found: filteredPets.length }
+              }
+            }
+          } else {
+            return {
+              ...oldData,
+              data: filteredPets,
+              metadata: oldData.metadata || { total_found: filteredPets.length }
+            }
+          }
+        }
+      )
+      
+      // CRITIQUE : Si c'est un like (pas un pass), mettre à jour likedPets immédiatement
       if (data?.is_liked !== false) {
-        queryClient.setQueryData(['sent-likes'], (oldData) => {
+        queryClient.setQueryData(['likedPets'], (oldData) => {
           if (!oldData?.data) {
             oldData = { data: [] }
           }
@@ -883,6 +1134,27 @@ export function useRealtime() {
           const newLike = {
             id: data.like_id || Date.now(),
             pet_id: data.to_pet_id,
+            created_at: new Date().toISOString(),
+            _isOptimistic: true
+          }
+          return {
+            ...oldData,
+            data: [newLike, ...oldData.data]
+          }
+        })
+        
+        // Mettre à jour sent-likes aussi
+        queryClient.setQueryData(['sent-likes'], (oldData) => {
+          if (!oldData?.data) {
+            oldData = { data: [] }
+          }
+          
+          const exists = oldData.data.some(like => like.pet_id === data.to_pet_id)
+          if (exists) return oldData
+          
+          const newLike = {
+            id: data.like_id || Date.now(),
+            pet_id: data.to_pet_id,
             created_at: new Date().toISOString()
           }
           return {
@@ -892,34 +1164,56 @@ export function useRealtime() {
         })
       }
       
-      // CRITIQUE : Invalider et refetch immédiatement une seule fois pour synchroniser avec la base de données
+      // OPTIMISATION : Invalider en arrière-plan (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['sent-likes'] })
+      queryClient.invalidateQueries({ queryKey: ['likedPets'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.invalidateQueries({ queryKey: ['matching'] })
       queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
-      
-      // Refetch immédiat pour toutes les variantes - synchronisation rapide avec la base de données
-      queryClient.refetchQueries({ queryKey: ['sent-likes'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['matches'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
-      queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false })
     }
 
     // Connecter au démarrage
-    connect()
+    connect().catch(err => {
+      logger.error('[Realtime] Erreur lors de la connexion initiale:', err)
+    })
 
-    // Nettoyage
+    // Nettoyage complet pour éviter les memory leaks
     return () => {
+      // Marquer comme déconnecté
       isConnectedRef.current = false
       window.__realtimeConnected = false
+      
+      // Fermer proprement EventSource
       if (eventSourceRef.current) {
-        eventSourceRef.current.close()
+        try {
+          // Retirer tous les event listeners avant de fermer
+          eventSourceRef.current.onopen = null
+          eventSourceRef.current.onmessage = null
+          eventSourceRef.current.onerror = null
+          eventSourceRef.current.close()
+        } catch (e) {
+          // Ignorer les erreurs de fermeture
+          logger.warn('[Realtime] Erreur lors de la fermeture EventSource:', e)
+        }
         eventSourceRef.current = null
       }
+      
+      // Nettoyer le timeout de reconnexion
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current)
         reconnectTimeoutRef.current = null
       }
+      
+      // Nettoyer le timeout de refetch
+      if (refetchTimeoutRef.current) {
+        clearTimeout(refetchTimeoutRef.current)
+        refetchTimeoutRef.current = null
+      }
+      
+      // Réinitialiser les compteurs
+      reconnectAttemptsRef.current = 0
+      lastEventIdRef.current = null
     }
   }, [isAuthenticated, token, queryClient])
 }

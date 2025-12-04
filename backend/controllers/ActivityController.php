@@ -75,20 +75,43 @@ class ActivityController {
             $queryParams
         )['total'];
 
+        // OPTIMISATION : Récupérer tous les participants en une seule requête (évite N+1)
+        $allParticipants = [];
+        if (!empty($activities)) {
+            $activityIds = array_column($activities, 'id');
+            if (!empty($activityIds)) {
+                try {
+                    $placeholders = implode(',', array_fill(0, count($activityIds), '?'));
+                    $participantsData = $this->db->fetchAll(
+                        "SELECT ap.*, 
+                                ap.activity_id,
+                                ap.pet_id,
+                                u.first_name, u.last_name, u.profile_picture_url,
+                                p.name as pet_name, p.profile_picture_url as pet_picture
+                         FROM activity_participants ap
+                         JOIN users u ON ap.user_id = u.id
+                         JOIN pets p ON ap.pet_id = p.id
+                         WHERE ap.activity_id IN ($placeholders) AND ap.status = 'accepted'
+                         ORDER BY ap.joined_at ASC",
+                        $activityIds
+                    );
+                    // Grouper les participants par activity_id pour un accès rapide
+                    foreach ($participantsData as $participant) {
+                        $allParticipants[$participant['activity_id']][] = $participant;
+                    }
+                } catch (Exception $e) {
+                    Logger::warning("ActivityController::getAll - Error fetching participants", [
+                        'error' => $e->getMessage(),
+                        'activity_ids' => $activityIds
+                    ]);
+                    // Continuer sans participants en cas d'erreur
+                }
+            }
+        }
+        
         // Ajouter les participants pour chaque activité
         foreach ($activities as &$activity) {
-            $activity['participants'] = $this->db->fetchAll(
-                "SELECT ap.*, 
-                        ap.pet_id,
-                        u.first_name, u.last_name, u.profile_picture_url,
-                        p.name as pet_name, p.profile_picture_url as pet_picture
-                 FROM activity_participants ap
-                 JOIN users u ON ap.user_id = u.id
-                 JOIN pets p ON ap.pet_id = p.id
-                 WHERE ap.activity_id = ? AND ap.status = 'accepted'
-                 ORDER BY ap.joined_at ASC",
-                [$activity['id']]
-            );
+            $activity['participants'] = $allParticipants[$activity['id']] ?? [];
         }
 
         Response::paginated($activities, $page, $limit, $total);
@@ -257,13 +280,36 @@ class ActivityController {
             [$activityId, $userId, $data['pet_id']]
         );
 
+        // Récupérer l'activité complète avec les informations du créateur et de l'animal
         $activity = $this->db->fetchOne(
-            "SELECT id, user_id, pet_id, activity_type, title, description, location_latitude, 
-                    location_longitude, location_name, activity_date, duration_minutes, 
-                    max_participants, is_active, created_at, updated_at 
-             FROM activities WHERE id = ?", 
+            "SELECT a.*, 
+                    u.first_name as owner_first_name, u.last_name as owner_last_name,
+                    u.profile_picture_url as owner_picture,
+                    p.name as pet_name, p.profile_picture_url as pet_picture
+             FROM activities a
+             JOIN users u ON a.user_id = u.id
+             JOIN pets p ON a.pet_id = p.id
+             WHERE a.id = ?", 
             [$activityId]
         );
+        
+        // Récupérer tous les participants avec leurs informations
+        $activity['participants'] = $this->db->fetchAll(
+            "SELECT ap.*, 
+                    u.first_name, u.last_name, u.profile_picture_url,
+                    p.name as pet_name, p.profile_picture_url as pet_picture
+             FROM activity_participants ap
+             JOIN users u ON ap.user_id = u.id
+             JOIN pets p ON ap.pet_id = p.id
+             WHERE ap.activity_id = ?
+             ORDER BY CASE WHEN ap.status = 'accepted' THEN 0 ELSE 1 END, ap.joined_at ASC",
+            [$activityId]
+        );
+        
+        // Calculer le nombre de participants acceptés
+        $activity['participants_count'] = count(array_filter($activity['participants'], function($p) {
+            return $p['status'] === 'accepted';
+        }));
         
         // Émettre un événement en temps réel pour tous les utilisateurs (nouvelle activité disponible)
         $realtimeService = RealtimeService::getInstance();
@@ -276,64 +322,223 @@ class ActivityController {
     }
 
     public function update($params) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
-
-        $activityId = $params['id'];
-        
-        // Vérifier que l'utilisateur est le créateur
-        if (!$this->permissionChecker->checkActivityOwnership($userId, $activityId)) {
-            Response::error('Forbidden: You are not the owner of this activity', 403);
-        }
-        
-        // Vérifier le statut utilisateur
-        $userStatus = $this->permissionChecker->checkUserStatus($userId);
-        if (!$userStatus['allowed']) {
-            Response::error($userStatus['reason'], 403);
-        }
-
-        $data = json_decode(file_get_contents('php://input'), true);
-        
-        $allowedFields = ['title', 'description', 'location_latitude', 'location_longitude', 
-                         'location_name', 'activity_date', 'duration_minutes', 'max_participants'];
-        $updateFields = [];
-        $updateValues = [];
-
-        foreach ($allowedFields as $field) {
-            if (isset($data[$field])) {
-                $updateFields[] = "$field = ?";
-                $updateValues[] = $data[$field];
+        $userId = null;
+        try {
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if (!$userId) {
+                Response::error('Unauthorized', 401);
             }
+
+            $activityId = $params['id'] ?? null;
+            
+            // Logger pour debug
+            Logger::debug('ActivityController::update - Request received', [
+                'activity_id' => $activityId,
+                'user_id' => $userId,
+                'params' => $params,
+                'request_method' => $_SERVER['REQUEST_METHOD'] ?? 'UNKNOWN'
+            ]);
+            
+            if (!$activityId || !is_numeric($activityId)) {
+                Logger::error('ActivityController::update - Invalid activity ID', [
+                    'activity_id' => $activityId,
+                    'params' => $params
+                ]);
+                Response::error('Invalid activity ID', 400);
+            }
+            
+            $activityId = (int)$activityId;
+            
+            // Vérifier que l'utilisateur est le créateur
+            if (!$this->permissionChecker->checkActivityOwnership($userId, $activityId)) {
+                Response::error('Forbidden: You are not the owner of this activity', 403);
+            }
+            
+            // Vérifier le statut utilisateur
+            $userStatus = $this->permissionChecker->checkUserStatus($userId);
+            if (!$userStatus['allowed']) {
+                Response::error($userStatus['reason'], 403);
+            }
+
+            $data = json_decode(file_get_contents('php://input'), true);
+            
+            if (!$data || !is_array($data)) {
+                Response::error('Invalid request data', 400);
+            }
+            
+            // Sanitization des données
+            $data = Validator::sanitizeInput($data);
+            
+            // Validation des champs
+            $validator = new Validator();
+            $validationRules = [];
+            
+            // Valider les champs présents
+            if (isset($data['title'])) {
+                $validationRules['title'] = 'required|max:255';
+            }
+            if (isset($data['description'])) {
+                $validationRules['description'] = 'max:5000';
+            }
+            if (isset($data['activity_date'])) {
+                $validationRules['activity_date'] = 'required|datetime';
+            }
+            if (isset($data['location_latitude'])) {
+                $validationRules['location_latitude'] = 'numeric';
+            }
+            if (isset($data['location_longitude'])) {
+                $validationRules['location_longitude'] = 'numeric';
+            }
+            if (isset($data['location_name'])) {
+                $validationRules['location_name'] = 'max:255';
+            }
+            if (isset($data['duration_minutes'])) {
+                $validationRules['duration_minutes'] = 'integer';
+            }
+            if (isset($data['max_participants'])) {
+                $validationRules['max_participants'] = 'integer';
+            }
+            
+            if (!empty($validationRules) && !$validator->validate($data, $validationRules)) {
+                Response::error('Validation failed', 400, $validator->getErrors());
+            }
+            
+            // Validation des coordonnées GPS si présentes
+            if (isset($data['location_latitude'])) {
+                $lat = (float)$data['location_latitude'];
+                if ($lat < -90 || $lat > 90) {
+                    Response::error('Latitude must be between -90 and 90', 400);
+                }
+            }
+            if (isset($data['location_longitude'])) {
+                $lon = (float)$data['location_longitude'];
+                if ($lon < -180 || $lon > 180) {
+                    Response::error('Longitude must be between -180 and 180', 400);
+                }
+            }
+            
+            // Validation de la date si présente (ne doit pas être dans le passé)
+            if (isset($data['activity_date'])) {
+                $activityDate = new DateTime($data['activity_date']);
+                $now = new DateTime();
+                if ($activityDate < $now) {
+                    Response::error('Activity date cannot be in the past', 400);
+                }
+            }
+            
+            // Validation de max_participants si présent
+            if (isset($data['max_participants'])) {
+                $maxParticipants = (int)$data['max_participants'];
+                if ($maxParticipants < 1 || $maxParticipants > 100) {
+                    Response::error('max_participants must be between 1 and 100', 400);
+                }
+            }
+            
+            $allowedFields = ['title', 'description', 'location_latitude', 'location_longitude', 
+                             'location_name', 'activity_date', 'duration_minutes', 'max_participants'];
+            $updateFields = [];
+            $updateValues = [];
+
+            foreach ($allowedFields as $field) {
+                if (isset($data[$field])) {
+                    // Formater les valeurs selon leur type
+                    $value = $data[$field];
+                    
+                    // Traitement spécial selon le type de champ
+                    if ($field === 'title' || $field === 'location_name') {
+                        $value = trim($value);
+                        if ($value === '') {
+                            continue; // Ne pas mettre à jour avec une chaîne vide
+                        }
+                    } elseif ($field === 'description') {
+                        $value = !empty($value) ? trim($value) : null;
+                    } elseif ($field === 'location_latitude' || $field === 'location_longitude') {
+                        $value = $value !== null && $value !== '' ? (float)$value : null;
+                    } elseif ($field === 'duration_minutes') {
+                        $value = $value !== null && $value !== '' ? (int)$value : null;
+                    } elseif ($field === 'max_participants') {
+                        $value = (int)$value;
+                    }
+                    
+                    $updateFields[] = "$field = ?";
+                    $updateValues[] = $value;
+                }
+            }
+
+            if (empty($updateFields)) {
+                Response::error('No fields to update', 400);
+            }
+
+            $updateValues[] = $activityId;
+            $sql = "UPDATE activities SET " . implode(', ', $updateFields) . " WHERE id = ?";
+            $this->db->query($sql, $updateValues);
+
+            // Récupérer l'activité complète avec les informations du créateur et de l'animal
+            $activity = $this->db->fetchOne(
+                "SELECT a.*, 
+                        u.first_name as owner_first_name, u.last_name as owner_last_name,
+                        u.profile_picture_url as owner_picture,
+                        p.name as pet_name, p.profile_picture_url as pet_picture
+                 FROM activities a
+                 JOIN users u ON a.user_id = u.id
+                 JOIN pets p ON a.pet_id = p.id
+                 WHERE a.id = ?", 
+                [$activityId]
+            );
+            
+            if (!$activity) {
+                Response::error('Activity not found', 404);
+            }
+            
+            // Récupérer tous les participants avec leurs informations
+            $activity['participants'] = $this->db->fetchAll(
+                "SELECT ap.*, 
+                        u.first_name, u.last_name, u.profile_picture_url,
+                        p.name as pet_name, p.profile_picture_url as pet_picture
+                 FROM activity_participants ap
+                 JOIN users u ON ap.user_id = u.id
+                 JOIN pets p ON ap.pet_id = p.id
+                 WHERE ap.activity_id = ?
+                 ORDER BY CASE WHEN ap.status = 'accepted' THEN 0 ELSE 1 END, ap.joined_at ASC",
+                [$activityId]
+            );
+            
+            // Calculer le nombre de participants acceptés
+            $activity['participants_count'] = count(array_filter($activity['participants'], function($p) {
+                return $p['status'] === 'accepted';
+            }));
+            
+            // Récupérer tous les participants pour leur envoyer l'événement
+            $participants = $this->db->fetchAll(
+                "SELECT DISTINCT user_id FROM activity_participants WHERE activity_id = ?",
+                [$activityId]
+            );
+            $participantIds = array_column($participants, 'user_id');
+            $participantIds[] = $userId; // Ajouter le créateur
+            
+            // Émettre un événement en temps réel pour tous les participants
+            $realtimeService = RealtimeService::getInstance();
+            $realtimeService->emitToUsers(array_unique($participantIds), 'activity_updated', [
+                'activity_id' => $activityId,
+                'activity' => $activity
+            ]);
+            
+            Response::success($activity, 'Activité mise à jour');
+        } catch (PDOException $e) {
+            Logger::error('ActivityController::update - Database error', [
+                'error' => $e->getMessage(),
+                'activity_id' => $params['id'] ?? null,
+                'user_id' => $userId ?? null
+            ]);
+            Response::error('Database error occurred', 500);
+        } catch (Exception $e) {
+            Logger::error('ActivityController::update - Exception', [
+                'error' => $e->getMessage(),
+                'activity_id' => $params['id'] ?? null,
+                'user_id' => $userId ?? null
+            ]);
+            Response::exception($e, 500);
         }
-
-        if (empty($updateFields)) {
-            Response::error('No fields to update', 400);
-        }
-
-        $updateValues[] = $activityId;
-        $sql = "UPDATE activities SET " . implode(', ', $updateFields) . " WHERE id = ?";
-        $this->db->query($sql, $updateValues);
-
-        $activity = $this->db->fetchOne("SELECT * FROM activities WHERE id = ?", [$activityId]);
-        
-        // Récupérer tous les participants pour leur envoyer l'événement
-        $participants = $this->db->fetchAll(
-            "SELECT DISTINCT user_id FROM activity_participants WHERE activity_id = ?",
-            [$activityId]
-        );
-        $participantIds = array_column($participants, 'user_id');
-        $participantIds[] = $userId; // Ajouter le créateur
-        
-        // Émettre un événement en temps réel pour tous les participants
-        $realtimeService = RealtimeService::getInstance();
-        $realtimeService->emitToUsers(array_unique($participantIds), 'activity_updated', [
-            'activity_id' => $activityId,
-            'activity' => $activity
-        ]);
-        
-        Response::success($activity, 'Activité mise à jour');
     }
 
     public function delete($params) {
@@ -415,7 +620,8 @@ class ActivityController {
 
         // Vérifier si l'utilisateur participe déjà
         $existing = $this->db->fetchOne(
-            "SELECT * FROM activity_participants 
+            "SELECT id, activity_id, user_id, pet_id, status, joined_at 
+             FROM activity_participants 
              WHERE activity_id = ? AND user_id = ? AND pet_id = ?",
             [$activityId, $userId, $data['pet_id']]
         );
@@ -499,11 +705,43 @@ class ActivityController {
             'participant' => $participantInfo
         ]);
 
-        // Retourner le conversation_id pour que le frontend puisse naviguer vers la conversation
-        Response::success([
-            'conversation_id' => $conversationId,
-            'activity_id' => $activityId
-        ], 'Participation enregistrée');
+        // Récupérer l'activité complète avec tous les participants pour le retour
+        $activity = $this->db->fetchOne(
+            "SELECT a.*, 
+                    u.first_name as owner_first_name, u.last_name as owner_last_name,
+                    u.profile_picture_url as owner_picture,
+                    p.name as pet_name, p.profile_picture_url as pet_picture
+             FROM activities a
+             JOIN users u ON a.user_id = u.id
+             JOIN pets p ON a.pet_id = p.id
+             WHERE a.id = ?", 
+            [$activityId]
+        );
+        
+        // Récupérer tous les participants avec leurs informations
+        $activity['participants'] = $this->db->fetchAll(
+            "SELECT ap.*, 
+                    u.first_name, u.last_name, u.profile_picture_url,
+                    p.name as pet_name, p.profile_picture_url as pet_picture
+             FROM activity_participants ap
+             JOIN users u ON ap.user_id = u.id
+             JOIN pets p ON ap.pet_id = p.id
+             WHERE ap.activity_id = ?
+             ORDER BY CASE WHEN ap.status = 'accepted' THEN 0 ELSE 1 END, ap.joined_at ASC",
+            [$activityId]
+        );
+        
+        // Calculer le nombre de participants acceptés
+        $activity['participants_count'] = count(array_filter($activity['participants'], function($p) {
+            return $p['status'] === 'accepted';
+        }));
+        
+        // Ajouter le flag isParticipating pour le frontend
+        $activity['isParticipating'] = true;
+        $activity['conversation_id'] = $conversationId;
+        
+        // Retourner l'activité complète avec tous les participants
+        Response::success($activity, 'Participation enregistrée');
     }
 
     public function leave($params) {
@@ -541,7 +779,8 @@ class ActivityController {
 
         // Vérifier que l'utilisateur participe
         $participant = $this->db->fetchOne(
-            "SELECT * FROM activity_participants 
+            "SELECT id, activity_id, user_id, pet_id, status, joined_at 
+             FROM activity_participants 
              WHERE activity_id = ? AND user_id = ? AND pet_id = ?",
             [$activityId, $userId, $data['pet_id']]
         );
@@ -634,11 +873,43 @@ class ActivityController {
             'participant' => $participantInfo
         ]);
 
-        // Retourner le conversation_id supprimé pour que le frontend puisse mettre à jour l'UI
-        Response::success([
-            'conversation_id' => $conversationId,
-            'activity_id' => $activityId
-        ], 'Participation annulée');
+        // Récupérer l'activité complète avec tous les participants pour le retour
+        $activity = $this->db->fetchOne(
+            "SELECT a.*, 
+                    u.first_name as owner_first_name, u.last_name as owner_last_name,
+                    u.profile_picture_url as owner_picture,
+                    p.name as pet_name, p.profile_picture_url as pet_picture
+             FROM activities a
+             JOIN users u ON a.user_id = u.id
+             JOIN pets p ON a.pet_id = p.id
+             WHERE a.id = ?", 
+            [$activityId]
+        );
+        
+        // Récupérer tous les participants avec leurs informations
+        $activity['participants'] = $this->db->fetchAll(
+            "SELECT ap.*, 
+                    u.first_name, u.last_name, u.profile_picture_url,
+                    p.name as pet_name, p.profile_picture_url as pet_picture
+             FROM activity_participants ap
+             JOIN users u ON ap.user_id = u.id
+             JOIN pets p ON ap.pet_id = p.id
+             WHERE ap.activity_id = ?
+             ORDER BY CASE WHEN ap.status = 'accepted' THEN 0 ELSE 1 END, ap.joined_at ASC",
+            [$activityId]
+        );
+        
+        // Calculer le nombre de participants acceptés
+        $activity['participants_count'] = count(array_filter($activity['participants'], function($p) {
+            return $p['status'] === 'accepted';
+        }));
+        
+        // Ajouter le flag isParticipating pour le frontend
+        $activity['isParticipating'] = false;
+        $activity['conversation_id'] = $conversationId;
+        
+        // Retourner l'activité complète avec tous les participants
+        Response::success($activity, 'Participation annulée');
     }
 }
 

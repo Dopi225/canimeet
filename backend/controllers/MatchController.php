@@ -10,94 +10,111 @@ class MatchController {
     }
 
     public function getPotentialMatches() {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
+        $userId = null;
+        try {
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if (!$userId) {
+                Response::error('Unauthorized', 401);
+            }
 
-        // Récupérer l'animal actif pour le matching (is_matching_active = 1)
-        // Si aucun n'est actif, prendre le premier animal actif par défaut
-        // IMPORTANT : Un seul animal actif à la fois par utilisateur
-        $pet = $this->db->fetchOne(
-            "SELECT id FROM pets 
-             WHERE user_id = ? AND is_active = 1 
-             AND COALESCE(is_matching_active, 0) = 1
-             ORDER BY created_at ASC 
-             LIMIT 1",
-            [$userId]
-        );
-        
-        // Si aucun animal n'est marqué comme actif, prendre le premier animal de l'utilisateur
-        if (!$pet) {
+            // Récupérer l'animal actif pour le matching (is_matching_active = 1)
+            // Si aucun n'est actif, prendre le premier animal actif par défaut
+            // IMPORTANT : Un seul animal actif à la fois par utilisateur
             $pet = $this->db->fetchOne(
                 "SELECT id FROM pets 
                  WHERE user_id = ? AND is_active = 1 
+                 AND COALESCE(is_matching_active, 0) = 1
                  ORDER BY created_at ASC 
                  LIMIT 1",
                 [$userId]
             );
-        }
+            
+            // Si aucun animal n'est marqué comme actif, prendre le premier animal de l'utilisateur
+            if (!$pet) {
+                $pet = $this->db->fetchOne(
+                    "SELECT id FROM pets 
+                     WHERE user_id = ? AND is_active = 1 
+                     ORDER BY created_at ASC 
+                     LIMIT 1",
+                    [$userId]
+                );
+            }
 
-        if (!$pet) {
-            Response::error('Aucun animal trouvé. Créez d\'abord un profil animal.', 404);
-        }
+            if (!$pet) {
+                Response::error('Aucun animal trouvé. Créez d\'abord un profil animal.', 404);
+            }
 
-        $page = $_GET['page'] ?? 1;
-        $limit = $_GET['limit'] ?? 10;
-        $offset = ($page - 1) * $limit;
-        $cityFilter = $_GET['city'] ?? null; // Filtre par ville optionnel
-        $maxDistanceFilter = isset($_GET['max_distance']) ? (int)$_GET['max_distance'] : null; // Filtre de distance optionnel
+            $page = $_GET['page'] ?? 1;
+            $limit = $_GET['limit'] ?? 10;
+            $offset = ($page - 1) * $limit;
+            $cityFilter = $_GET['city'] ?? null; // Filtre par ville optionnel
+            $maxDistanceFilter = isset($_GET['max_distance']) ? (int)$_GET['max_distance'] : null; // Filtre de distance optionnel
 
-        $result = $this->matchingService->findPotentialMatches($pet['id'], $limit, $offset, $cityFilter, $maxDistanceFilter);
+            $result = $this->matchingService->findPotentialMatches($pet['id'], $limit, $offset, $cityFilter, $maxDistanceFilter);
 
-        // Gérer la nouvelle structure avec métadonnées
-        $matches = is_array($result) && isset($result['pets']) ? $result['pets'] : $result;
-        $metadata = is_array($result) && isset($result['metadata']) ? $result['metadata'] : null;
+            // Gérer la nouvelle structure avec métadonnées
+            $matches = is_array($result) && isset($result['pets']) ? $result['pets'] : $result;
+            $metadata = is_array($result) && isset($result['metadata']) ? $result['metadata'] : null;
 
-        // Si aucun résultat, renvoyer un état clair
-        if (empty($matches)) {
-            http_response_code(200);
-            header('Content-Type: application/json');
-            echo json_encode([
-                'success' => true,
-                'data' => [],
-                'empty' => true,
-                'message' => 'Aucun profil disponible pour le moment',
-                'metadata' => $metadata
+            // Si aucun résultat, renvoyer un état clair
+            if (empty($matches)) {
+                http_response_code(200);
+                header('Content-Type: application/json');
+                echo json_encode([
+                    'success' => true,
+                    'data' => [],
+                    'empty' => true,
+                    'message' => 'Aucun profil disponible pour le moment',
+                    'metadata' => $metadata
+                ]);
+                exit;
+            }
+
+            // Renvoyer les matches avec métadonnées
+            $response = ['data' => $matches];
+            if ($metadata) {
+                $response['metadata'] = $metadata;
+            }
+            Response::success($response);
+        } catch (PDOException $e) {
+            Logger::error('MatchController::getPotentialMatches - Database error', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
             ]);
-            exit;
+            Response::error('Erreur lors de la récupération des matches potentiels', 500);
+        } catch (Exception $e) {
+            Logger::error('MatchController::getPotentialMatches - Exception', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::exception($e, 500);
         }
-
-        // Renvoyer les matches avec métadonnées
-        $response = ['data' => $matches];
-        if ($metadata) {
-            $response['metadata'] = $metadata;
-        }
-        Response::success($response);
     }
 
     public function getMatches() {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
+        $userId = null;
+        try {
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if (!$userId) {
+                Response::error('Unauthorized', 401);
+            }
 
-        $page = $_GET['page'] ?? 1;
-        $limit = $_GET['limit'] ?? 20;
-        $offset = ($page - 1) * $limit;
+            $page = $_GET['page'] ?? 1;
+            $limit = $_GET['limit'] ?? 20;
+            $offset = ($page - 1) * $limit;
 
-        // Exclure les matches avec les utilisateurs bloqués
-        $blockedUserIds = BlockController::getBlockedUserIds($userId);
-        $whereClause = "(m.user1_id = ? OR m.user2_id = ?) AND m.is_active = 1";
-        $params = [$userId, $userId];
-        
-        if (!empty($blockedUserIds)) {
-            $placeholders = implode(',', array_fill(0, count($blockedUserIds), '?'));
-            $whereClause .= " AND m.user1_id NOT IN ($placeholders) AND m.user2_id NOT IN ($placeholders)";
-            $params = array_merge($params, $blockedUserIds, $blockedUserIds);
-        }
-        
-        $matches = $this->db->fetchAll(
+            // Exclure les matches avec les utilisateurs bloqués
+            $blockedUserIds = BlockController::getBlockedUserIds($userId);
+            $whereClause = "(m.user1_id = ? OR m.user2_id = ?) AND m.is_active = 1";
+            $params = [$userId, $userId];
+            
+            if (!empty($blockedUserIds)) {
+                $placeholders = implode(',', array_fill(0, count($blockedUserIds), '?'));
+                $whereClause .= " AND m.user1_id NOT IN ($placeholders) AND m.user2_id NOT IN ($placeholders)";
+                $params = array_merge($params, $blockedUserIds, $blockedUserIds);
+            }
+            
+            $matches = $this->db->fetchAll(
             "SELECT m.id, m.pet1_id, m.pet2_id, m.user1_id, m.user2_id, m.compatibility_score, 
                     COALESCE(m.match_date, m.created_at) as match_date, 
                     m.is_active, m.created_at,
@@ -139,22 +156,42 @@ class MatchController {
         }
         unset($match); // Important : libérer la référence
 
-        $total = $this->db->fetchOne(
-            "SELECT COUNT(*) as total FROM matches 
-             WHERE (user1_id = ? OR user2_id = ?) AND is_active = 1",
-            [$userId, $userId]
-        )['total'];
+            $total = $this->db->fetchOne(
+                "SELECT COUNT(*) as total FROM matches 
+                 WHERE (user1_id = ? OR user2_id = ?) AND is_active = 1",
+                [$userId, $userId]
+            )['total'];
 
-        Response::paginated($matches, $page, $limit, $total);
+            Response::paginated($matches, $page, $limit, $total);
+        } catch (PDOException $e) {
+            Logger::error('MatchController::getMatches - Database error', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::error('Erreur lors de la récupération des matches', 500);
+        } catch (Exception $e) {
+            Logger::error('MatchController::getMatches - Exception', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::exception($e, 500);
+        }
     }
 
     public function getOne($params) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
+        $userId = null;
+        $matchId = null;
+        try {
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if (!$userId) {
+                Response::error('Unauthorized', 401);
+            }
 
-        $matchId = $params['id'];
+            if (empty($params['id']) || !is_numeric($params['id'])) {
+                Response::error('Invalid match ID', 400);
+            }
+
+            $matchId = $params['id'];
 
         $match = $this->db->fetchOne(
             "SELECT m.id, m.pet1_id, m.pet2_id, m.user1_id, m.user2_id, m.compatibility_score, 
@@ -186,18 +223,35 @@ class MatchController {
         
         // Ajouter les images pour les deux pets
         $pet1Images = $this->db->fetchAll(
-            "SELECT * FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC LIMIT 1",
+            "SELECT id, pet_id, image_url, is_primary, created_at 
+             FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC LIMIT 1",
             [$match['pet1_id']]
         );
         $match['pet1_picture'] = !empty($pet1Images) ? $pet1Images[0]['image_url'] : null;
         
         $pet2Images = $this->db->fetchAll(
-            "SELECT * FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC LIMIT 1",
+            "SELECT id, pet_id, image_url, is_primary, created_at 
+             FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC LIMIT 1",
             [$match['pet2_id']]
         );
-        $match['pet2_picture'] = !empty($pet2Images) ? $pet2Images[0]['image_url'] : null;
+            $match['pet2_picture'] = !empty($pet2Images) ? $pet2Images[0]['image_url'] : null;
 
-        Response::success($match);
+            Response::success($match);
+        } catch (PDOException $e) {
+            Logger::error('MatchController::getOne - Database error', [
+                'error' => $e->getMessage(),
+                'match_id' => $matchId ?? null,
+                'user_id' => $userId ?? null
+            ]);
+            Response::error('Erreur lors de la récupération du match', 500);
+        } catch (Exception $e) {
+            Logger::error('MatchController::getOne - Exception', [
+                'error' => $e->getMessage(),
+                'match_id' => $matchId ?? null,
+                'user_id' => $userId ?? null
+            ]);
+            Response::exception($e, 500);
+        }
     }
 }
 

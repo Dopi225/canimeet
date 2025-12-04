@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { locationApi } from '@/services/api'
 import { getCurrentLocationWithAddress, reverseGeocode } from '@/lib/geocoding'
 import { requestLocationPermission, isGeolocationAvailable, checkLocationPermission } from '@/lib/leafletConfig'
+import logger from '@/lib/logger.js'
 import toast from 'react-hot-toast'
 import './Location.scss'
 
@@ -55,7 +56,7 @@ export default function Location() {
               address: locationData.data.address || geocodeResult.address || '',
             })
           } catch (error) {
-            console.error('Erreur lors du géocodage:', error)
+            logger.error('Erreur lors du géocodage:', error)
             setLocation({
               latitude: locationData.data.latitude || null,
               longitude: locationData.data.longitude || null,
@@ -75,6 +76,14 @@ export default function Location() {
         }
       }
       loadAddress()
+    } else {
+      // Si pas de localisation préenregistrée, réinitialiser le formulaire
+      setLocation({
+        latitude: null,
+        longitude: null,
+        city: '',
+        address: ''
+      })
     }
   }, [locationData])
 
@@ -84,7 +93,7 @@ export default function Location() {
       toast.success('Localisation mise à jour')
       queryClient.invalidateQueries({ queryKey: ['location'] })
       // Invalider aussi les matches potentiels car la localisation affecte le matching
-      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+      queryClient.invalidateQueries({ queryKey: ['matching'] })
     },
     onError: (error) => {
       toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour')
@@ -94,86 +103,204 @@ export default function Location() {
   const getCurrentLocation = async () => {
     try {
       setIsGettingLocation(true)
+      setIsGeocoding(true)
       
       // Vérifier d'abord si la géolocalisation est disponible
       if (!isGeolocationAvailable()) {
         throw new Error('La géolocalisation n\'est pas supportée par votre navigateur')
       }
 
-      // Utiliser la fonction optimisée avec gestion d'erreurs
-      const position = await requestLocationPermission()
-      
-      setIsGeocoding(true)
-      
-      // Récupérer l'adresse avec géocodage inverse
+      // Récupérer la position GPS et l'adresse en une seule fois
+      // getCurrentLocationWithAddress() fait déjà tout : GPS + géocodage inverse
       const result = await getCurrentLocationWithAddress()
       
+      // Vérifier que nous avons au moins les coordonnées
+      if (!result.latitude || !result.longitude) {
+        throw new Error('Impossible de récupérer vos coordonnées GPS')
+      }
+      
+      // Mettre à jour l'état avec les données récupérées
       setLocation({
-        latitude: result.latitude || position.latitude,
-        longitude: result.longitude || position.longitude,
+        latitude: result.latitude,
+        longitude: result.longitude,
         city: result.city || '',
         address: result.address || result.fullAddress || '',
       })
       
-      setIsGettingLocation(false)
-      setIsGeocoding(false)
-      setShowMap(true) // Afficher la carte après récupération
+      // Afficher la carte après récupération
+      setShowMap(true)
       
+      // Afficher un message de succès
       if (result.city) {
         toast.success(`Position détectée : ${result.city}`)
+      } else if (result.address) {
+        toast.success(`Position détectée : ${result.address}`)
       } else {
-        toast.success('Position GPS récupérée')
+        toast.success('Position GPS récupérée avec succès')
       }
+      
+      setIsGettingLocation(false)
+      setIsGeocoding(false)
     } catch (error) {
       setIsGettingLocation(false)
       setIsGeocoding(false)
       
       // Message d'erreur plus clair selon le type
-      if (error.message.includes('Permission')) {
-        toast.error(
-          error.message + ' Vous pouvez saisir manuellement votre localisation.',
-          { duration: 6000 }
-        )
+      let errorMessage = 'Impossible de récupérer votre position'
+      
+      if (error.message.includes('Permission') || error.message.includes('refusée')) {
+        errorMessage = 'Permission de géolocalisation refusée. Vous pouvez saisir manuellement votre localisation.'
+      } else if (error.message.includes('timeout') || error.message.includes('délai')) {
+        errorMessage = 'Délai d\'attente dépassé. Vérifiez votre connexion GPS et réessayez.'
+      } else if (error.message.includes('indisponible') || error.message.includes('GPS')) {
+        errorMessage = 'Position GPS indisponible. Vérifiez que votre GPS est activé.'
       } else {
-        toast.error('Impossible de récupérer votre position: ' + error.message)
+        errorMessage = error.message || errorMessage
       }
+      
+      toast.error(errorMessage, { duration: 6000 })
+      logger.error('Erreur lors de la récupération de la localisation GPS:', error)
     }
   }
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    if (!location.latitude || !location.longitude) {
-      toast.error('Veuillez récupérer votre position GPS ou renseigner les coordonnées')
+    
+    // Validation : au minimum, la ville doit être renseignée
+    if (!location.city || !location.city.trim()) {
+      toast.error('Veuillez renseigner au moins votre ville')
+      return
+    }
+    
+    // Préparer les données pour l'envoi
+    // S'assurer que les valeurs numériques sont correctement formatées
+    let finalLocation = {
+      ...location,
+      latitude: location.latitude ? Number(location.latitude) : null,
+      longitude: location.longitude ? Number(location.longitude) : null,
+      city: location.city.trim(),
+      address: location.address ? location.address.trim() : null,
+    }
+    
+    // Si pas de coordonnées GPS mais qu'on a une ville, on peut quand même enregistrer
+    // CRITIQUE : Ne pas envoyer 0,0 car le backend peut le rejeter comme invalide
+    // Si on a une ville mais pas de GPS valide, on envoie null et le backend fera le géocodage
+    if ((!finalLocation.latitude || !finalLocation.longitude || 
+         finalLocation.latitude === 0 || finalLocation.longitude === 0) && finalLocation.city) {
+      // Si on a une ville mais pas de GPS valide, on envoie null
+      // Le backend fera un géocodage direct de la ville si nécessaire
+      finalLocation.latitude = (finalLocation.latitude && finalLocation.latitude !== 0) 
+        ? Number(finalLocation.latitude) 
+        : null
+      finalLocation.longitude = (finalLocation.longitude && finalLocation.longitude !== 0) 
+        ? Number(finalLocation.longitude) 
+        : null
+      
+      // Si on n'a vraiment aucune coordonnée, le backend nécessite quand même des valeurs
+      // On utilisera des coordonnées par défaut (Paris) pour permettre l'enregistrement
+      // Le backend pourra faire un géocodage direct de la ville
+      if (!finalLocation.latitude || !finalLocation.longitude) {
+        // Coordonnées par défaut (Paris) - le backend pourra les remplacer par géocodage
+        finalLocation.latitude = 48.8566
+        finalLocation.longitude = 2.3522
+      }
+      
+      toast('Ville enregistrée. Les coordonnées GPS seront calculées automatiquement si possible.', {
+        icon: 'ℹ️',
+        duration: 4000,
+      })
+    } else if (!finalLocation.latitude || !finalLocation.longitude || 
+               finalLocation.latitude === 0 || finalLocation.longitude === 0) {
+      // Si pas de GPS valide et pas de ville, on ne peut pas enregistrer
+      toast.error('Veuillez récupérer votre position GPS ou renseigner au moins votre ville')
+      return
+    }
+    
+    // Validation finale : s'assurer que les coordonnées sont dans les plages valides
+    if (finalLocation.latitude < -90 || finalLocation.latitude > 90) {
+      toast.error('La latitude doit être entre -90 et 90')
+      return
+    }
+    if (finalLocation.longitude < -180 || finalLocation.longitude > 180) {
+      toast.error('La longitude doit être entre -180 et 180')
       return
     }
     
     // Si l'adresse existe, afficher la modal de confirmation
-    if (location.address || location.city) {
-      setTempAddress(location.address || location.city)
+    if (finalLocation.address || finalLocation.city) {
+      setTempAddress(finalLocation.address || finalLocation.city)
       setShowAddressModal(true)
     } else {
       // Si pas d'adresse, enregistrer directement sans validation
       updateMutation.mutate({
-        ...location,
+        ...finalLocation,
         address_validated: false
       })
     }
   }
 
   const handleConfirmAddress = () => {
-    updateMutation.mutate({
+    // Préparer les données avec validation
+    const dataToSend = {
       ...location,
       address: tempAddress,
-      address_validated: true
-    })
+      address_validated: true,
+      latitude: location.latitude ? Number(location.latitude) : null,
+      longitude: location.longitude ? Number(location.longitude) : null,
+      city: location.city ? location.city.trim() : null,
+    }
+    
+    // Validation des coordonnées avant envoi
+    if (dataToSend.latitude !== null && (dataToSend.latitude < -90 || dataToSend.latitude > 90)) {
+      toast.error('La latitude doit être entre -90 et 90')
+      return
+    }
+    if (dataToSend.longitude !== null && (dataToSend.longitude < -180 || dataToSend.longitude > 180)) {
+      toast.error('La longitude doit être entre -180 et 180')
+      return
+    }
+    
+    // Si pas de coordonnées valides mais qu'on a une ville, utiliser des coordonnées par défaut
+    if ((!dataToSend.latitude || dataToSend.latitude === 0) && dataToSend.city) {
+      dataToSend.latitude = 48.8566 // Paris par défaut
+    }
+    if ((!dataToSend.longitude || dataToSend.longitude === 0) && dataToSend.city) {
+      dataToSend.longitude = 2.3522 // Paris par défaut
+    }
+    
+    updateMutation.mutate(dataToSend)
     setShowAddressModal(false)
   }
 
   const handleSkipAddress = () => {
-    updateMutation.mutate({
+    // Préparer les données avec validation
+    const dataToSend = {
       ...location,
-      address_validated: false
-    })
+      address_validated: false,
+      latitude: location.latitude ? Number(location.latitude) : null,
+      longitude: location.longitude ? Number(location.longitude) : null,
+      city: location.city ? location.city.trim() : null,
+    }
+    
+    // Validation des coordonnées avant envoi
+    if (dataToSend.latitude !== null && (dataToSend.latitude < -90 || dataToSend.latitude > 90)) {
+      toast.error('La latitude doit être entre -90 et 90')
+      return
+    }
+    if (dataToSend.longitude !== null && (dataToSend.longitude < -180 || dataToSend.longitude > 180)) {
+      toast.error('La longitude doit être entre -180 et 180')
+      return
+    }
+    
+    // Si pas de coordonnées valides mais qu'on a une ville, utiliser des coordonnées par défaut
+    if ((!dataToSend.latitude || dataToSend.latitude === 0) && dataToSend.city) {
+      dataToSend.latitude = 48.8566 // Paris par défaut
+    }
+    if ((!dataToSend.longitude || dataToSend.longitude === 0) && dataToSend.city) {
+      dataToSend.longitude = 2.3522 // Paris par défaut
+    }
+    
+    updateMutation.mutate(dataToSend)
     setShowAddressModal(false)
   }
 
@@ -200,50 +327,55 @@ export default function Location() {
                   : '📍 Utiliser ma position actuelle'}
               </button>
 
-              {isGeocoding && (
-                <p className="geocoding-status">Recherche de l'adresse...</p>
-              )}
-
-              {location.latitude && location.longitude && (
-                <div className="location-info">
-                  <div className="form-group">
-                    <label>Adresse complète</label>
-                    <input
-                      type="text"
-                      value={location.address}
-                      onChange={(e) => setLocation({ ...location, address: e.target.value })}
-                      placeholder="Ex: 123 Rue de la Paix, 75001 Paris"
-                      className="address-input"
-                    />
-                    <small>Vérifiez et modifiez si nécessaire votre adresse complète</small>
-                  </div>
-                  
-                  <div className="form-group">
-                    <label>Ville *</label>
-                    <input
-                      type="text"
-                      value={location.city}
-                      onChange={(e) => setLocation({ ...location, city: e.target.value })}
-                      placeholder="ex: Paris"
-                      required
-                    />
-                    <small>La ville est remplie automatiquement si détectée</small>
-                  </div>
-
-                  {/* Afficher la carte si la position est disponible */}
-                  {showMap && (
-                    <div className="location-map-container">
-                      <Suspense fallback={<div className="map-loading">Chargement de la carte...</div>}>
-                        <LocationMap
-                          latitude={location.latitude}
-                          longitude={location.longitude}
-                          city={location.city}
-                        />
-                      </Suspense>
-                    </div>
+              {(isGettingLocation || isGeocoding) && (
+                <div className="geocoding-status">
+                  {isGettingLocation && !isGeocoding && (
+                    <p>📍 Récupération de votre position GPS...</p>
+                  )}
+                  {isGeocoding && (
+                    <p>🔍 Recherche de l'adresse correspondante...</p>
                   )}
                 </div>
               )}
+
+              <div className="location-info">
+                <div className="form-group">
+                  <label>Ville *</label>
+                  <input
+                    type="text"
+                    value={location.city}
+                    onChange={(e) => setLocation({ ...location, city: e.target.value })}
+                    placeholder="ex: Paris"
+                    required
+                  />
+                  <small>Indiquez votre ville. La ville sera remplie automatiquement si vous utilisez la détection GPS.</small>
+                </div>
+                
+                <div className="form-group">
+                  <label>Adresse complète</label>
+                  <input
+                    type="text"
+                    value={location.address}
+                    onChange={(e) => setLocation({ ...location, address: e.target.value })}
+                    placeholder="Ex: 123 Rue de la Paix, 75001 Paris"
+                    className="address-input"
+                  />
+                  <small>Optionnel : Vérifiez et modifiez si nécessaire votre adresse complète</small>
+                </div>
+
+                {/* Afficher la carte si la position est disponible */}
+                {showMap && location.latitude && location.longitude && (
+                  <div className="location-map-container">
+                    <Suspense fallback={<div className="map-loading">Chargement de la carte...</div>}>
+                      <LocationMap
+                        latitude={location.latitude}
+                        longitude={location.longitude}
+                        city={location.city}
+                      />
+                    </Suspense>
+                  </div>
+                )}
+              </div>
 
               {/* Message d'aide pour les permissions */}
               {locationPermission && !locationPermission.granted && locationPermission.denied && (
@@ -262,7 +394,7 @@ export default function Location() {
               <button
                 type="submit"
                 className="btn btn-primary"
-                disabled={updateMutation.isPending || !location.latitude || !location.longitude}
+                disabled={updateMutation.isPending || !location.city || !location.city.trim()}
               >
                 {updateMutation.isPending ? 'Enregistrement...' : 'Enregistrer la localisation'}
               </button>

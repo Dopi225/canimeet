@@ -58,20 +58,24 @@ export default defineConfig({
           }
           
           // Grouper les pages par domaine fonctionnel pour un chargement optimisé
-          if (id.includes('/pages/Auth/') || id.includes('/pages/Landing/')) {
-            return 'auth-pages'
-          }
-          if (id.includes('/pages/Pets/')) {
-            return 'pet-pages'
+          // Priorité : pages les plus utilisées chargées en premier
+          if (id.includes('/pages/Matching/')) {
+            return 'matching-pages' // Page la plus utilisée
           }
           if (id.includes('/pages/Chat/')) {
-            return 'chat-pages'
+            return 'chat-pages' // Très utilisée
+          }
+          if (id.includes('/pages/Pets/')) {
+            return 'pet-pages' // Utilisée souvent
           }
           if (id.includes('/pages/Activities/')) {
             return 'activity-pages'
           }
+          if (id.includes('/pages/Auth/') || id.includes('/pages/Landing/')) {
+            return 'auth-pages' // Moins prioritaire (chargée une fois)
+          }
           if (id.includes('/pages/Legal/')) {
-            return 'legal-pages'
+            return 'legal-pages' // Rarement utilisée
           }
         }
       }

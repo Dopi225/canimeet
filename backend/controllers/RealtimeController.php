@@ -13,12 +13,71 @@ class RealtimeController {
     }
     
     /**
+     * Endpoint pour configurer le token SSE dans un cookie HTTP-only
+     * POST /api/realtime/setup
+     * SÉCURITÉ : Le token est stocké dans un cookie HTTP-only au lieu de l'URL
+     */
+    public function setup() {
+        // Vérifier l'authentification via header Authorization
+        $authHeader = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+        $token = null;
+        
+        if (!empty($authHeader) && preg_match('/Bearer\s+(.*)$/i', $authHeader, $matches)) {
+            $token = $matches[1];
+        }
+        
+        if (!$token) {
+            Response::error('Token requis', 401);
+        }
+        
+        // Valider le token
+        try {
+            $decoded = JWT::decode($token);
+            $userId = $decoded['user_id'] ?? null;
+            
+            if (!$userId) {
+                Response::error('Token invalide', 401);
+            }
+            
+            // Créer un cookie HTTP-only sécurisé avec le token
+            // Ce cookie sera utilisé uniquement pour SSE (plus sécurisé que l'URL)
+            $config = require __DIR__ . '/../config/config.php';
+            $isProduction = ($config['environment'] ?? 'production') === 'production';
+            
+            setcookie(
+                'sse_token',
+                $token,
+                [
+                    'expires' => time() + 3600, // Expire en 1 heure
+                    'path' => '/',
+                    'domain' => $isProduction ? $config['cookie_domain'] ?? null : null,
+                    'secure' => $isProduction, // HTTPS seulement en production
+                    'httponly' => true, // HTTP-only pour sécurité
+                    'samesite' => 'Strict' // Protection CSRF
+                ]
+            );
+            
+            Response::success(['message' => 'SSE token configured']);
+        } catch (Exception $e) {
+            Response::error('Token invalide', 401);
+        }
+    }
+    
+    /**
      * Endpoint SSE pour recevoir les événements en temps réel
-     * GET /api/realtime/events?token=xxx&lastEventId=xxx
+     * GET /api/realtime/events?lastEventId=xxx
+     * SÉCURITÉ : Le token est lu depuis un cookie HTTP-only au lieu de l'URL
      */
     public function streamEvents() {
-        // Récupérer le token depuis la query string (EventSource ne supporte pas les headers)
-        $token = $_GET['token'] ?? null;
+        // Récupérer le token depuis le cookie HTTP-only (plus sécurisé)
+        $token = $_COOKIE['sse_token'] ?? null;
+        
+        // Fallback : essayer depuis la query string (pour compatibilité temporaire)
+        // TODO: Supprimer ce fallback après migration complète
+        if (!$token) {
+            $token = $_GET['token'] ?? null;
+        }
+        
         $lastEventId = isset($_GET['lastEventId']) ? (int)$_GET['lastEventId'] : null;
         
         if (!$token) {

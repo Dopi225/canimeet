@@ -93,8 +93,11 @@ export const moderationReminders = {
 
   /**
    * Affiche un rappel via toast avec possibilité de fermeture
+   * @param {Object} reminder - L'objet rappel à afficher
+   * @param {Function} toast - La fonction toast (react-hot-toast)
+   * @param {Function} navigate - Fonction de navigation (optionnelle, utilise window.location si absente)
    */
-  showReminder: (reminder, toast) => {
+  showReminder: (reminder, toast, navigate = null) => {
     if (!reminder || !toast) return
 
     // Ne pas afficher si tous les rappels sont désactivés
@@ -128,7 +131,13 @@ export const moderationReminders = {
           }
         },
         onClick: () => {
-          window.location.href = reminder.link
+          // Utiliser navigate si disponible (pas de reload), sinon window.location
+          if (navigate && typeof navigate === 'function') {
+            navigate(reminder.link)
+          } else {
+            // Fallback : utiliser window.location mais sans reload forcé
+            window.location.href = reminder.link
+          }
           toast.dismiss(toastId)
         },
         style: {

@@ -1,10 +1,19 @@
-// Service Worker pour CaniMeet PWA
-const CACHE_VERSION = 'v3' // Incrémenter pour forcer la mise à jour
+// Service Worker pour CaniMeet PWA - OPTIMISÉ
+const CACHE_VERSION = 'v7' // Incrémenter pour forcer la mise à jour (v7: cache API activé)
 const CACHE_NAME = `canimeet-${CACHE_VERSION}`
 const RUNTIME_CACHE = `canimeet-runtime-${CACHE_VERSION}`
 const OFFLINE_QUEUE = 'canimeet-offline-queue'
 
-// Assets à mettre en cache au moment de l'installation
+// Logger conditionnel pour Service Worker
+const isProduction = self.location.hostname !== 'localhost'
+const logger = {
+  log: (...args) => !isProduction && console.log('[SW]', ...args),
+  error: (...args) => console.error('[SW]', ...args),
+  warn: (...args) => !isProduction && console.warn('[SW]', ...args),
+}
+
+// Assets critiques à mettre en cache au moment de l'installation
+// Les chunks JS/CSS seront ajoutés automatiquement après le build
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
@@ -12,29 +21,48 @@ const PRECACHE_ASSETS = [
   '/icon-192.png',
   '/icon-512.png',
 ]
+ 
+// Fonction pour détecter et précharger les chunks critiques
+async function precacheCriticalChunks() {
+  try {
+    // Après le build, les chunks seront dans /assets/
+    // Les chunks ont des hash, on ne peut pas les précharger exactement
+    // Mais on peut les mettre en cache runtime quand ils sont chargés
+    // Cette fonction est prête pour une implémentation future si nécessaire
+    return Promise.resolve()
+  } catch (error) {
+    logger.error('Erreur lors du precache des chunks:', error)
+  }
+}
 
 // Installer le service worker et mettre en cache les assets statiques
 self.addEventListener('install', (event) => {
-  console.log('[SW] Installation du Service Worker', CACHE_VERSION)
+  logger.log('Installation du Service Worker', CACHE_VERSION)
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then((cache) => {
-        console.log('[SW] Pré-cache des assets')
-        return cache.addAll(PRECACHE_ASSETS)
+        logger.log('Pré-cache des assets critiques')
+        // Précharger les assets critiques
+        return cache.addAll(PRECACHE_ASSETS.map(url => new Request(url, { cache: 'reload' })))
       })
+      .then(() => precacheCriticalChunks())
       .then(() => {
-        // Forcer l'activation immédiate pour mettre à jour sans attendre
-        return self.skipWaiting()
+        // Ne pas forcer l'activation immédiate - attendre que l'utilisateur accepte la mise à jour
+        // Le SW sera activé via un message 'SKIP_WAITING' depuis le client
+        logger.log('Service Worker installé, en attente d\'activation')
       })
       .catch((error) => {
-        console.error('[SW] Erreur lors de l\'installation:', error)
+        logger.error('Erreur lors de l\'installation:', error)
+        // En cas d'erreur, ne pas bloquer mais ne pas activer non plus
       })
   )
+  // Permettre au nouveau SW de prendre le contrôle immédiatement si aucune page n'est ouverte
+  // Sinon, attendre que l'utilisateur recharge
 })
 
 // Activer le service worker et nettoyer les anciens caches
 self.addEventListener('activate', (event) => {
-  console.log('[SW] Activation du Service Worker', CACHE_VERSION)
+  logger.log('Activation du Service Worker', CACHE_VERSION)
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
@@ -43,28 +71,35 @@ self.addEventListener('activate', (event) => {
             // Supprimer tous les anciens caches
             return cacheName.startsWith('canimeet-') && 
                    cacheName !== CACHE_NAME && 
-                   cacheName !== RUNTIME_CACHE
+                   cacheName !== RUNTIME_CACHE &&
+                   cacheName !== OFFLINE_QUEUE
           })
           .map((cacheName) => {
-            console.log('[SW] Suppression du cache obsolète:', cacheName)
+            logger.log('Suppression du cache obsolète:', cacheName)
             return caches.delete(cacheName)
           })
       )
     })
     .then(() => {
-      // Prendre le contrôle immédiatement pour mettre à jour toutes les pages
-      return self.clients.claim()
-    })
-    .then(() => {
-      // Notifier tous les clients de la mise à jour
+      // Prendre le contrôle seulement si demandé explicitement
+      // Ne pas claim automatiquement pour éviter de perturber l'utilisateur
       return self.clients.matchAll().then((clients) => {
-        clients.forEach((client) => {
-          client.postMessage({
-            type: 'SW_UPDATED',
-            version: CACHE_VERSION
+        if (clients.length === 0) {
+          // Si aucune page n'est ouverte, prendre le contrôle immédiatement
+          return self.clients.claim()
+        } else {
+          // Si des pages sont ouvertes, notifier les clients de la mise à jour disponible
+          clients.forEach((client) => {
+            client.postMessage({
+              type: 'SW_UPDATE_AVAILABLE',
+              version: CACHE_VERSION
+            })
           })
-        })
+        }
       })
+    })
+    .catch((error) => {
+      logger.error('Erreur lors de l\'activation:', error)
     })
   )
 })
@@ -74,120 +109,114 @@ self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
 
-  // Ignorer les requêtes non-GET
+  // CRITIQUE : Ne jamais intercepter les requêtes POST/PUT/DELETE/PATCH
+  // Ces requêtes doivent toujours aller au réseau pour garantir la cohérence
+  // et éviter les problèmes de cache qui causent des reloads
   if (request.method !== 'GET') {
-    return
+    return // Laisser passer toutes les requêtes non-GET directement au réseau
   }
 
-  // Stratégie Stale-While-Revalidate pour les assets statiques
+  // Stratégie Stale-While-Revalidate pour les assets statiques (JS, CSS, images, fonts)
+  // OPTIMISATION : Cache immédiat + mise à jour en arrière-plan pour performance maximale
   if (url.pathname.startsWith('/assets/') || 
-      url.pathname.match(/\.(js|css|png|jpg|jpeg|gif|svg|woff|woff2|ttf|eot|ico)$/) ||
+      url.pathname.match(/\.(js|css|png|jpg|jpeg|gif|svg|webp|avif|woff|woff2|ttf|eot|ico)$/i) ||
       url.pathname.startsWith('/icon-')) {
     event.respondWith(
       caches.open(RUNTIME_CACHE).then((cache) => {
         return cache.match(request).then((cachedResponse) => {
-          // Toujours retourner le cache immédiatement s'il existe
-          const fetchPromise = fetch(request).then((networkResponse) => {
-            // Mettre à jour le cache en arrière-plan
+          // Toujours retourner le cache immédiatement s'il existe (performance)
+          if (cachedResponse) {
+            // Mettre à jour le cache en arrière-plan (non bloquant)
+            fetch(request).then((networkResponse) => {
+              if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+                cache.put(request, networkResponse.clone()).catch(() => {})
+              }
+            }).catch(() => {})
+            return cachedResponse
+          }
+          
+          // Si pas de cache, récupérer depuis le réseau
+          return fetch(request).then((networkResponse) => {
             if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-              cache.put(request, networkResponse.clone())
+              cache.put(request, networkResponse.clone()).catch(() => {})
             }
             return networkResponse
           }).catch(() => {
-            // En cas d'erreur réseau, retourner le cache si disponible
-            return cachedResponse
+            // En cas d'erreur réseau et pas de cache, retourner une réponse d'erreur
+            return new Response('Asset non disponible', { status: 503 })
           })
-          
-          // Retourner le cache immédiatement, mettre à jour en arrière-plan
-          return cachedResponse || fetchPromise
         })
       })
     )
     return
   }
 
-  // Stratégie Network First avec Stale-While-Revalidate pour l'API
+  // OPTIMISATION : Stratégie Network First avec fallback cache pour API
+  // Permet le fonctionnement offline tout en privilégiant les données fraîches
+  // CRITIQUE : Ne jamais servir du cache pour les endpoints de matching/likes
+  // pour éviter que les profils swipés réapparaissent après un reload
   if (url.pathname.startsWith('/api/')) {
+    // Endpoints critiques qui ne doivent JAMAIS être servis depuis le cache
+    // pour éviter les problèmes de cohérence (profils déjà swipés qui réapparaissent)
+    const criticalEndpoints = [
+      '/api/matches/potential',
+      '/api/likes',
+      '/api/matching'
+    ]
+    const isCriticalEndpoint = criticalEndpoints.some(endpoint => url.pathname.includes(endpoint))
+    
     event.respondWith(
       caches.open(RUNTIME_CACHE).then((cache) => {
-        // Pour les requêtes POST/PUT/DELETE/PATCH, toujours essayer le réseau d'abord
-        if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(request.method)) {
-          return fetch(request.clone())
-            .then((networkResponse) => {
-              // Ne PAS mettre en cache les réponses POST/PUT/DELETE pour éviter les données obsolètes
-              // Invalider le cache pour les endpoints concernés
-              if (networkResponse.status === 200) {
-                // Invalider les caches liés pour forcer un refresh
-                const cacheKey = request.url
-                cache.delete(cacheKey)
-                
-                // Invalider aussi les caches de listes liées
-                if (url.pathname.includes('/likes')) {
-                  cache.delete(new Request(url.origin + '/api/matches/potential'))
-                }
-                if (url.pathname.includes('/notifications')) {
-                  cache.delete(new Request(url.origin + '/api/notifications'))
-                  cache.delete(new Request(url.origin + '/api/notifications/unread-count'))
-                }
-                if (url.pathname.includes('/conversations')) {
-                  cache.delete(new Request(url.origin + '/api/conversations'))
-                }
-                if (url.pathname.includes('/blocks')) {
-                  cache.delete(new Request(url.origin + '/api/blocks'))
-                  cache.delete(new Request(url.origin + '/api/matches'))
-                  cache.delete(new Request(url.origin + '/api/conversations'))
-                }
-              }
-              return networkResponse
+        // Pour les endpoints critiques, toujours aller au réseau, jamais au cache
+        if (isCriticalEndpoint) {
+          return fetch(request).catch(() => {
+            // En cas d'erreur réseau sur endpoint critique, retourner erreur claire
+            return new Response(JSON.stringify({ 
+              success: false, 
+              error: 'Hors ligne. Cette fonctionnalité nécessite une connexion.' 
+            }), {
+              status: 503,
+              headers: { 'Content-Type': 'application/json' }
             })
-            .catch(() => {
-              // En cas d'erreur réseau pour POST/PUT/DELETE, mettre en queue
-              return queueOfflineRequest(request)
-            })
+          })
         }
         
-        // Pour les requêtes GET, stratégie Network First avec fallback cache
-        // MAIS avec TTL court pour éviter les données obsolètes
+        // Pour les autres endpoints, stratégie Network First avec fallback cache
         return fetch(request)
           .then((networkResponse) => {
-            // Mettre en cache les réponses API réussies (sauf auth et temps réel)
-            // Mais avec une durée de vie courte
-            if (networkResponse.status === 200 && 
-                !url.pathname.includes('/auth/') && 
-                !url.pathname.includes('/realtime/')) {
-              // Ne mettre en cache que les données qui changent peu
-              const shouldCache = url.pathname.includes('/pets') || 
-                                  url.pathname.includes('/users/profile') ||
-                                  url.pathname.includes('/location')
-              
-              if (shouldCache) {
-                cache.put(request, networkResponse.clone())
-              }
+            // Mettre en cache les réponses GET réussies pour le fallback offline
+            if (networkResponse && networkResponse.status === 200 && request.method === 'GET') {
+              // Cloner la réponse car elle ne peut être utilisée qu'une fois
+              const responseToCache = networkResponse.clone()
+              // Mettre en cache de manière asynchrone (non bloquant)
+              cache.put(request, responseToCache).catch((err) => {
+                logger.warn('Erreur lors de la mise en cache API:', err)
+              })
             }
             return networkResponse
           })
           .catch(() => {
-            // En cas d'erreur réseau, essayer le cache SEULEMENT pour certaines routes
-            const canUseCache = url.pathname.includes('/pets') || 
-                               url.pathname.includes('/users/profile')
-            
-            if (canUseCache) {
-              return cache.match(request).then((cachedResponse) => {
-                if (cachedResponse) {
-                  // Retourner le cache avec header indiquant que c'est du cache
-                  const response = cachedResponse.clone()
-                  response.headers.set('X-Served-From-Cache', 'true')
-                  return response
-                }
+            // En cas d'erreur réseau, essayer de servir depuis le cache
+            return cache.match(request).then((cachedResponse) => {
+              if (cachedResponse) {
+                logger.log('Serving API response from cache (offline)')
+                // Ajouter un header pour indiquer que c'est du cache
+                const headers = new Headers(cachedResponse.headers)
+                headers.set('X-Served-From-Cache', 'true')
+                return new Response(cachedResponse.body, {
+                  status: cachedResponse.status,
+                  statusText: cachedResponse.statusText,
+                  headers: headers
+                })
+              }
+              // Si pas de cache disponible, retourner une erreur claire
+              return new Response(JSON.stringify({ 
+                success: false, 
+                error: 'Hors ligne. Données non disponibles en cache.' 
+              }), {
+                status: 503,
+                headers: { 'Content-Type': 'application/json' }
               })
-            }
-            
-            return new Response(JSON.stringify({ 
-              success: false, 
-              error: 'Hors ligne. Veuillez vérifier votre connexion.' 
-            }), {
-              status: 503,
-              headers: { 'Content-Type': 'application/json' }
             })
           })
       })
@@ -195,13 +224,14 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // Stratégie Network First pour les pages
+  // OPTIMISATION : Stratégie Network First pour les pages HTML
+  // Cache uniquement pour fallback offline
   if (url.pathname === '/' || url.pathname.startsWith('/matching') || url.pathname.startsWith('/chat')) {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          // Mettre en cache les pages
-          if (response.status === 200) {
+          // Mettre en cache les pages HTML pour fallback offline uniquement
+          if (response.status === 200 && response.type === 'basic') {
             const responseToCache = response.clone()
             caches.open(RUNTIME_CACHE).then((cache) => {
               cache.put(request, responseToCache)
@@ -210,17 +240,42 @@ self.addEventListener('fetch', (event) => {
           return response
         })
         .catch(() => {
-          // En cas d'erreur réseau, essayer le cache
+          // En cas d'erreur réseau, essayer le cache pour fallback
           return caches.match(request).then((cachedResponse) => {
             if (cachedResponse) {
               return cachedResponse
             }
-            // Si pas de cache, retourner index.html
+            // Si pas de cache et mode navigate, retourner page offline
             if (request.mode === 'navigate') {
-              return caches.match('/index.html')
+              return caches.match('/offline.html').then((offlinePage) => {
+                if (offlinePage) {
+                  return offlinePage
+                }
+                // Fallback vers index.html si offline.html n'existe pas
+                return caches.match('/index.html')
+              })
             }
           })
         })
+    )
+    return
+  }
+  
+  // Servir la page offline pour les navigations hors ligne
+  if (url.pathname === '/offline.html') {
+    event.respondWith(
+      caches.match('/offline.html').then((cached) => {
+        if (cached) {
+          return cached
+        }
+        // Si pas en cache, essayer de la récupérer
+        return fetch(request).catch(() => {
+          // Si échec, créer une réponse basique
+          return new Response('Hors ligne', {
+            headers: { 'Content-Type': 'text/html' }
+          })
+        })
+      })
     )
     return
   }
@@ -232,8 +287,9 @@ self.addEventListener('fetch', (event) => {
   )
 })
 
-// Fonction pour mettre en queue les requêtes offline
-async function queueOfflineRequest(request) {
+// Fonction pour mettre en queue les requêtes offline (prête pour utilisation future)
+// Note: Cette fonction peut être utilisée pour mettre en queue les requêtes POST/PUT/DELETE offline
+async function _queueOfflineRequest(request) {
   try {
     const queue = await getOfflineQueue()
     const requestData = {
@@ -255,7 +311,7 @@ async function queueOfflineRequest(request) {
       headers: { 'Content-Type': 'application/json' }
     })
   } catch (error) {
-    console.error('[SW] Erreur lors de la mise en queue:', error)
+    logger.error('Erreur lors de la mise en queue:', error)
     return new Response(JSON.stringify({ 
       success: false, 
       error: 'Erreur lors de la mise en queue' 
@@ -265,6 +321,9 @@ async function queueOfflineRequest(request) {
     })
   }
 }
+
+// Exporter pour utilisation future si nécessaire
+// self.queueOfflineRequest = queueOfflineRequest
 
 // Gérer la synchronisation quand la connexion revient (Background Sync API)
 // Note: Nécessite l'API Background Sync (pas toujours disponible)
@@ -281,7 +340,7 @@ async function syncOfflineQueue() {
   const queue = await getOfflineQueue()
   if (queue.length === 0) return
 
-  console.log('[SW] Synchronisation de', queue.length, 'requêtes en queue')
+  logger.log('Synchronisation de', queue.length, 'requêtes en queue')
   
   const successful = []
   const failed = []
@@ -300,7 +359,7 @@ async function syncOfflineQueue() {
         failed.push(queuedRequest)
       }
     } catch (error) {
-      console.error('[SW] Erreur lors de la synchronisation:', error)
+      logger.error('Erreur lors de la synchronisation:', error)
       failed.push(queuedRequest)
     }
   }
@@ -325,7 +384,21 @@ async function syncOfflineQueue() {
 // Gérer les messages depuis le client
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting()
+    // L'utilisateur a accepté la mise à jour, activer le nouveau SW
+    self.skipWaiting().then(() => {
+      // Prendre le contrôle de toutes les pages
+      return self.clients.claim()
+    }).then(() => {
+      // Notifier tous les clients que la mise à jour est appliquée
+      return self.clients.matchAll().then((clients) => {
+        clients.forEach((client) => {
+          client.postMessage({
+            type: 'SW_UPDATED',
+            version: CACHE_VERSION
+          })
+        })
+      })
+    })
   }
   if (event.data && event.data.type === 'SYNC_OFFLINE_QUEUE') {
     event.waitUntil(syncOfflineQueue())
@@ -342,7 +415,7 @@ async function getOfflineQueue() {
     }
     return []
   } catch (error) {
-    console.error('[SW] Erreur lors de la récupération de la queue:', error)
+    logger.error('Erreur lors de la récupération de la queue:', error)
     return []
   }
 }
@@ -352,7 +425,52 @@ async function saveOfflineQueue(queue) {
     const cache = await caches.open(OFFLINE_QUEUE)
     await cache.put('/queue', new Response(JSON.stringify(queue)))
   } catch (error) {
-    console.error('[SW] Erreur lors de la sauvegarde de la queue:', error)
+    logger.error('Erreur lors de la sauvegarde de la queue:', error)
   }
 }
+
+// Limiter la taille du cache pour éviter le dépassement de quota
+const MAX_CACHE_SIZE = 50 * 1024 * 1024 // 50MB
+async function cleanOldCache() {
+  try {
+    const cache = await caches.open(RUNTIME_CACHE)
+    const keys = await cache.keys()
+    
+    // Estimer la taille totale (approximation)
+    let totalSize = 0
+    const entries = []
+    
+    for (const key of keys) {
+      const response = await cache.match(key)
+      if (response) {
+        const blob = await response.blob()
+        const size = blob.size
+        entries.push({ key, size, timestamp: Date.now() })
+        totalSize += size
+      }
+    }
+    
+    // Si on dépasse la limite, supprimer les plus anciens
+    if (totalSize > MAX_CACHE_SIZE) {
+      // Trier par timestamp (plus anciens en premier)
+      entries.sort((a, b) => a.timestamp - b.timestamp)
+      
+      // Supprimer jusqu'à ce qu'on soit sous la limite
+      let sizeToRemove = totalSize - MAX_CACHE_SIZE
+      for (const entry of entries) {
+        if (sizeToRemove <= 0) break
+        await cache.delete(entry.key)
+        sizeToRemove -= entry.size
+        logger.log('Cache nettoyé:', entry.key)
+      }
+    }
+  } catch (error) {
+    logger.error('Erreur lors du nettoyage du cache:', error)
+  }
+}
+
+// Nettoyer le cache périodiquement (toutes les heures)
+setInterval(() => {
+  cleanOldCache().catch(err => logger.error('Erreur nettoyage cache:', err))
+}, 60 * 60 * 1000) // 1 heure
 

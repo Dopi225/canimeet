@@ -5,6 +5,7 @@ import { activityApi, petApi, locationApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { reverseGeocode } from '@/lib/geocoding'
 import { moderationReminders } from '@/services/moderationReminders'
+import logger from '@/lib/logger.js'
 import toast from 'react-hot-toast'
 import './Activities.scss'
 
@@ -41,11 +42,35 @@ export default function ActivityForm() {
     duration_minutes: '',
     location_name: '',
     location_address: '',
-    location_latitude: locationData?.data?.latitude || '',
-    location_longitude: locationData?.data?.longitude || '',
+    location_latitude: '',
+    location_longitude: '',
     max_participants: 2,
   })
   const [isGeocoding, setIsGeocoding] = useState(false)
+
+  // Charger la localisation préenregistrée dans le formulaire (OPTIONNEL)
+  // La localisation de l'utilisateur est juste une suggestion, l'utilisateur peut la modifier librement
+  useEffect(() => {
+    if (!isEditMode && locationData?.data) {
+      const loc = locationData.data
+      // Pré-remplir uniquement si l'utilisateur n'a pas encore saisi de ville
+      // et seulement avec la ville (pas les coordonnées GPS pour permettre la saisie manuelle)
+      if (loc.city) {
+        setFormData(prev => {
+          // Ne pas écraser si l'utilisateur a déjà saisi quelque chose
+          if (prev.location_name && prev.location_name.trim() !== '') {
+            return prev
+          }
+          return {
+            ...prev,
+            location_name: loc.city || '',
+            location_address: prev.location_address || loc.address || '',
+            // Ne pas pré-remplir les coordonnées GPS - l'utilisateur peut les saisir manuellement
+          }
+        })
+      }
+    }
+  }, [locationData, isEditMode]) // Pas besoin de formData.location_name dans les dépendances car on vérifie dans le setter
 
   // Charger les données de l'activité en mode édition
   useEffect(() => {
@@ -70,7 +95,7 @@ export default function ActivityForm() {
             )
             address = geocodeResult.address || ''
           } catch (error) {
-            console.error('Erreur lors du géocodage:', error)
+            logger.error('Erreur lors du géocodage:', error)
           }
         }
 
@@ -82,9 +107,9 @@ export default function ActivityForm() {
           activity_date: datetimeLocal,
           duration_minutes: activity.duration_minutes ? String(activity.duration_minutes) : '',
           location_name: activity.location_name || '',
-          location_address: address,
-          location_latitude: activity.location_latitude ? String(activity.location_latitude) : (locationData?.data?.latitude || ''),
-          location_longitude: activity.location_longitude ? String(activity.location_longitude) : (locationData?.data?.longitude || ''),
+          location_address: address || activity.location_address || '',
+          location_latitude: activity.location_latitude ? String(activity.location_latitude) : '',
+          location_longitude: activity.location_longitude ? String(activity.location_longitude) : '',
           max_participants: activity.max_participants || 2,
         })
       }
@@ -122,23 +147,25 @@ export default function ActivityForm() {
       
       return { previousActivities }
     },
-    onSuccess: () => {
-      toast.success('Activité créée')
-      
-      // CRITIQUE : Invalider et refetch immédiat avec plusieurs tentatives
-      queryClient.invalidateQueries({ queryKey: ['activities'] })
-      
-      const refetchActivities = async () => {
-        try {
-          await queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
-        } catch (error) {
-          console.error('Erreur lors du refetch:', error)
-        }
+    onSuccess: (response) => {
+      // Remplacer l'activité optimiste par les vraies données du serveur
+      if (response.success && response.data?.activity) {
+        const realActivity = response.data.activity
+        queryClient.setQueryData(['activities'], (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.map(a => 
+              a.id === realActivity.id ? realActivity : a
+            ).filter(a => !a.id || a.id !== Date.now()) // Retirer les temporaires
+          }
+        })
       }
       
-      refetchActivities()
-      setTimeout(() => refetchActivities(), 200)
-      setTimeout(() => refetchActivities(), 500)
+      toast.success('Activité créée')
+      
+      // Invalider en arrière-plan (sans bloquer l'UI)
+      queryClient.invalidateQueries({ queryKey: ['activities'] })
       
       navigate('/activities')
     },
@@ -147,12 +174,32 @@ export default function ActivityForm() {
       if (context?.previousActivities) {
         queryClient.setQueryData(['activities'], context.previousActivities)
       }
-      toast.error(error.response?.data?.error || 'Erreur lors de la création')
+      const errorMessage = error.response?.data?.error || 
+                          error.response?.data?.message || 
+                          error.message || 
+                          'Erreur lors de la création'
+      toast.error(errorMessage, {
+        duration: 5000,
+      })
     },
   })
 
   const updateMutation = useMutation({
-    mutationFn: (payload) => activityApi.update(id, payload),
+    mutationFn: async (payload) => {
+      logger.debug('[ActivityForm] mutationFn appelée avec:', { id, payload })
+      try {
+        const result = await activityApi.update(id, payload)
+        logger.debug('[ActivityForm] mutationFn résultat:', result)
+        return result
+      } catch (error) {
+        logger.error('[ActivityForm] mutationFn erreur:', {
+          error: error.message,
+          response: error.response?.data,
+          status: error.response?.status
+        })
+        throw error
+      }
+    },
     onMutate: async (payload) => {
       // Annuler les requêtes en cours
       await queryClient.cancelQueries({ queryKey: ['activities'] })
@@ -162,7 +209,7 @@ export default function ActivityForm() {
       const previousActivities = queryClient.getQueryData(['activities'])
       const previousActivity = queryClient.getQueryData(['activity', id])
       
-      // Mise à jour optimiste
+      // Mise à jour optimiste IMMÉDIATE pour l'UI
       queryClient.setQueryData(['activities'], (oldData) => {
         if (!oldData?.data) return oldData
         return {
@@ -181,29 +228,93 @@ export default function ActivityForm() {
         }
       })
       
+      // Mettre à jour le formData immédiatement pour que l'UI se mette à jour
+      setFormData(prev => ({
+        ...prev,
+        ...payload,
+        // Convertir activity_date au format datetime-local si présent
+        activity_date: payload.activity_date 
+          ? payload.activity_date.replace(' ', 'T').slice(0, 16)
+          : prev.activity_date,
+        // Convertir les nombres en strings pour les inputs
+        duration_minutes: payload.duration_minutes !== undefined 
+          ? String(payload.duration_minutes) 
+          : prev.duration_minutes,
+        max_participants: payload.max_participants !== undefined 
+          ? payload.max_participants 
+          : prev.max_participants,
+        location_latitude: payload.location_latitude !== undefined 
+          ? String(payload.location_latitude) 
+          : prev.location_latitude,
+        location_longitude: payload.location_longitude !== undefined 
+          ? String(payload.location_longitude) 
+          : prev.location_longitude,
+      }))
+      
       return { previousActivities, previousActivity }
     },
-    onSuccess: () => {
-      toast.success('Activité modifiée')
+    onSuccess: (response) => {
+      logger.debug('[ActivityForm] onSuccess appelé avec:', {
+        response,
+        responseType: typeof response,
+        hasData: !!response?.data,
+        hasSuccess: response?.success,
+        dataType: typeof response?.data
+      })
       
-      // CRITIQUE : Invalider et refetch immédiat avec plusieurs tentatives
-      queryClient.invalidateQueries({ queryKey: ['activities'] })
-      queryClient.invalidateQueries({ queryKey: ['activity', id] })
+      // activityApi.update retourne response.data (qui est déjà { success: true, data: activity, ... })
+      // Donc response est directement { success: true, data: activity, message: '...' }
+      // response.data contient l'activité elle-même
+      const realActivity = response?.data
       
-      const refetchAll = async () => {
-        try {
-          await queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
-          await queryClient.refetchQueries({ queryKey: ['activity', id] })
-        } catch (error) {
-          console.error('Erreur lors du refetch:', error)
-        }
+      logger.debug('[ActivityForm] Activité extraite:', {
+        response,
+        realActivity,
+        hasSuccess: response?.success,
+        activityId: realActivity?.id,
+        activityKeys: realActivity ? Object.keys(realActivity) : null
+      })
+      
+      // Vérifier que la réponse est valide : success doit être true ET data doit être un objet avec un id
+      if (response?.success === true && realActivity && typeof realActivity === 'object' && realActivity.id) {
+        // Mettre à jour avec les vraies données du serveur
+        queryClient.setQueryData(['activities'], (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.map(a => 
+              a.id === Number(id) ? realActivity : a
+            )
+          }
+        })
+        queryClient.setQueryData(['activity', id], { data: realActivity })
+        
+        toast.success('Activité modifiée', {
+          duration: 2000,
+        })
+        
+        // Rediriger IMMÉDIATEMENT vers la page de détail
+        // Utiliser setTimeout pour s'assurer que le toast s'affiche
+        setTimeout(() => {
+          navigate(`/activities/${id}`, { replace: true })
+        }, 100)
+        
+        // Invalider en arrière-plan après la redirection (sans bloquer l'UI)
+        setTimeout(() => {
+          queryClient.invalidateQueries({ queryKey: ['activities'] })
+          queryClient.invalidateQueries({ queryKey: ['activity', id] })
+        }, 500)
+      } else {
+        logger.error('[ActivityForm] Réponse invalide dans onSuccess:', {
+          response,
+          realActivity,
+          success: response?.success,
+          hasData: !!realActivity,
+          dataIsObject: typeof realActivity === 'object',
+          hasId: realActivity?.id
+        })
+        toast.error('Réponse invalide du serveur')
       }
-      
-      refetchAll()
-      setTimeout(() => refetchAll(), 200)
-      setTimeout(() => refetchAll(), 500)
-      
-      navigate(`/activities/${id}`)
     },
     onError: (error, variables, context) => {
       // Restaurer les valeurs précédentes en cas d'erreur
@@ -213,39 +324,62 @@ export default function ActivityForm() {
       if (context?.previousActivity) {
         queryClient.setQueryData(['activity', id], context.previousActivity)
       }
-      toast.error(error.response?.data?.error || 'Erreur lors de la modification')
+      // Logger l'erreur pour debug
+      logger.error('Erreur lors de la modification d\'activité:', {
+        error: error.response?.data || error.message,
+        payload: variables,
+        status: error.response?.status
+      })
+      
+      const errorMessage = error.response?.data?.error || 
+                          error.response?.data?.message || 
+                          error.message || 
+                          'Erreur lors de la modification'
+      toast.error(errorMessage, {
+        duration: 5000,
+      })
     },
   })
 
   const formatActivityDateForApi = (value) => {
     if (!value) return ''
     // Input de type datetime-local => "YYYY-MM-DDTHH:MM"
-    // L’API attend un datetime standard "YYYY-MM-DD HH:MM:SS"
+    // L'API attend un datetime standard "YYYY-MM-DD HH:MM:SS"
     const withSpace = value.replace('T', ' ')
-    return withSpace.length === 16 ? `${withSpace}:00` : withSpace
+    // S'assurer que le format est correct : "YYYY-MM-DD HH:MM:SS"
+    if (withSpace.length === 16) {
+      return `${withSpace}:00`
+    }
+    // Si déjà au format "YYYY-MM-DD HH:MM:SS", retourner tel quel
+    if (withSpace.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)) {
+      return withSpace
+    }
+    return withSpace
   }
 
   const handleSubmit = (e) => {
     e.preventDefault()
     
     // Afficher le rappel de modération pour la création d'activité
+    // Note: Le rappel est géré par le service moderationReminders qui utilise localStorage
+    // pour persister les préférences même après reload
     if (!isEditMode) {
-      const hasSeenReminder = sessionStorage.getItem('activityModerationReminder')
       const reminder = moderationReminders.createActivity()
       
       // Ne pas afficher si tous les rappels sont désactivés ou si ce rappel spécifique est désactivé
+      // Le service vérifie déjà localStorage pour la persistance
       if (!moderationReminders.areAllRemindersDisabled() && 
-          !moderationReminders.isReminderDisabled(reminder.key) &&
-          !hasSeenReminder) {
-        moderationReminders.showReminder(reminder, toast)
-        sessionStorage.setItem('activityModerationReminder', 'true')
+          !moderationReminders.isReminderDisabled(reminder.key)) {
+        moderationReminders.showReminder(reminder, toast, navigate)
       }
     }
     
-    if (!formData.pet_id) {
+    // Validation : pet_id requis seulement en mode création
+    if (!isEditMode && !formData.pet_id) {
       toast.error('Veuillez sélectionner un animal organisateur')
       return
     }
+    
     if (!formData.activity_date) {
       toast.error('Veuillez choisir une date')
       return
@@ -254,58 +388,214 @@ export default function ActivityForm() {
       toast.error('Veuillez renseigner un titre')
       return
     }
-    if (!formData.location_latitude || !formData.location_longitude) {
-      toast.error('Veuillez renseigner une localisation (latitude et longitude)')
+    // Validation de la localisation : la ville est requise, les coordonnées GPS sont optionnelles
+    // La localisation de l'activité est indépendante de celle de l'utilisateur
+    if (!formData.location_name || formData.location_name.trim() === '') {
+      toast.error('Veuillez renseigner au moins la ville où se déroulera l\'activité')
+      return
+    }
+    
+    // Valider les coordonnées GPS si elles sont fournies (optionnelles)
+    // CRITIQUE : Les coordonnées GPS sont totalement optionnelles
+    // L'utilisateur peut créer une activité avec juste la ville et l'adresse écrites en dur
+    let lat = null
+    let lon = null
+    
+    // Convertir les coordonnées seulement si elles sont fournies et non vides
+    if (formData.location_latitude && formData.location_latitude.toString().trim() !== '') {
+      lat = Number(formData.location_latitude)
+    }
+    if (formData.location_longitude && formData.location_longitude.toString().trim() !== '') {
+      lon = Number(formData.location_longitude)
+    }
+    
+    // Si des coordonnées sont fournies, elles doivent être valides
+    // Mais si elles sont vides, c'est OK - on peut créer l'activité avec juste la ville
+    if (lat !== null && lon !== null) {
+      if (isNaN(lat) || isNaN(lon)) {
+        toast.error('Les coordonnées GPS ne sont pas valides. Vous pouvez laisser ces champs vides et renseigner uniquement la ville.')
+        return
+      }
+      
+      // Vérifier que les coordonnées sont dans des plages valides
+      if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+        toast.error('Les coordonnées GPS doivent être entre -90/90 pour la latitude et -180/180 pour la longitude.')
+        return
+      }
+    } else if (lat !== null || lon !== null) {
+      // Si une seule coordonnée est fournie, c'est invalide
+      toast.error('Veuillez renseigner les deux coordonnées GPS ou laissez les deux champs vides.')
       return
     }
 
+    // Construire le payload - les coordonnées GPS sont optionnelles
     const payload = {
-      ...formData,
       activity_date: formatActivityDateForApi(formData.activity_date),
-      pet_id: Number(formData.pet_id),
+      activity_type: formData.activity_type,
+      title: formData.title.trim(),
+      description: formData.description ? formData.description.trim() : null,
       duration_minutes: formData.duration_minutes ? Number(formData.duration_minutes) : null,
       max_participants: Number(formData.max_participants) || 2,
-      location_latitude: formData.location_latitude ? Number(formData.location_latitude) : null,
-      location_longitude: formData.location_longitude ? Number(formData.location_longitude) : null,
+      // CRITIQUE : Les coordonnées GPS sont optionnelles - null si non fournies
+      location_latitude: (lat !== null && !isNaN(lat)) ? lat : null,
+      location_longitude: (lon !== null && !isNaN(lon)) ? lon : null,
+      // La ville est requise, l'adresse est optionnelle
+      location_name: formData.location_name.trim(),
+      location_address: formData.location_address ? formData.location_address.trim() : null,
     }
 
     if (isEditMode) {
       // En mode édition, ne pas envoyer pet_id car il ne peut pas être modifié
-      delete payload.pet_id
-      updateMutation.mutate(payload)
+      // Le backend utilisera l'ID de l'activité pour identifier le pet_id
+      // CRITIQUE : Le backend n'accepte que certains champs en mode update
+      // Selon ActivityController.php, les champs autorisés sont :
+      // 'title', 'description', 'location_latitude', 'location_longitude', 
+      // 'location_name', 'activity_date', 'duration_minutes', 'max_participants'
+      // Ne pas envoyer location_address ni activity_type car ils ne sont pas dans allowedFields
+      const updatePayload = {}
+      
+      // Ajouter uniquement les champs autorisés et non vides
+      // CRITIQUE : Le backend utilise isset() qui retourne false pour null
+      // Donc on n'envoie que les champs qui ont une valeur
+      // CRITIQUE : activity_date et title sont toujours requis
+      if (payload.activity_date && payload.activity_date.trim() !== '') {
+        // S'assurer que le format de date est correct
+        const dateStr = payload.activity_date.trim()
+        // Vérifier le format "YYYY-MM-DD HH:MM:SS"
+        if (dateStr.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)) {
+          updatePayload.activity_date = dateStr
+        } else {
+          toast.error('Format de date invalide')
+          return
+        }
+      } else {
+        toast.error('La date est requise')
+        return
+      }
+      
+      if (payload.title && payload.title.trim() !== '') {
+        updatePayload.title = payload.title.trim()
+      } else {
+        toast.error('Le titre est requis')
+        return
+      }
+      // Description peut être null ou chaîne vide
+      if (payload.description !== null && payload.description !== undefined) {
+        updatePayload.description = payload.description.trim() || null
+      }
+      
+      // duration_minutes : nombre entier ou null (ne pas envoyer si null ou invalide)
+      if (payload.duration_minutes !== null && payload.duration_minutes !== undefined && payload.duration_minutes !== '') {
+        const duration = Number(payload.duration_minutes)
+        if (!isNaN(duration) && duration >= 0) {
+          updatePayload.duration_minutes = Math.floor(duration)
+        }
+      }
+      
+      // max_participants : nombre entier, minimum 1, maximum 100
+      if (payload.max_participants !== null && payload.max_participants !== undefined) {
+        const maxPart = Number(payload.max_participants)
+        if (!isNaN(maxPart) && maxPart >= 1 && maxPart <= 100) {
+          updatePayload.max_participants = Math.floor(maxPart)
+        }
+      }
+      
+      // location_latitude : nombre décimal ou null (ne pas envoyer si null ou invalide)
+      if (payload.location_latitude !== null && payload.location_latitude !== undefined && payload.location_latitude !== '') {
+        const lat = Number(payload.location_latitude)
+        if (!isNaN(lat) && lat >= -90 && lat <= 90) {
+          updatePayload.location_latitude = lat
+        }
+      }
+      
+      // location_longitude : nombre décimal ou null (ne pas envoyer si null ou invalide)
+      if (payload.location_longitude !== null && payload.location_longitude !== undefined && payload.location_longitude !== '') {
+        const lon = Number(payload.location_longitude)
+        if (!isNaN(lon) && lon >= -180 && lon <= 180) {
+          updatePayload.location_longitude = lon
+        }
+      }
+      
+      // location_name : chaîne non vide (requis)
+      if (payload.location_name && payload.location_name.trim() !== '') {
+        updatePayload.location_name = payload.location_name.trim()
+      } else {
+        toast.error('La ville est requise')
+        return
+      }
+      
+      // Logger le payload et l'ID pour debug (en développement uniquement)
+      logger.debug('[ActivityForm] Modification d\'activité:', {
+        id,
+        updatePayload,
+        payloadKeys: Object.keys(updatePayload),
+        payloadValues: updatePayload
+      })
+      
+      // Vérifier que l'ID est présent
+      if (!id) {
+        toast.error('ID d\'activité manquant')
+        logger.error('[ActivityForm] ID manquant pour la modification')
+        return
+      }
+      
+      // Vérifier qu'il y a au moins un champ à modifier
+      if (Object.keys(updatePayload).length === 0) {
+        toast.error('Aucun champ à modifier')
+        logger.error('[ActivityForm] Aucun champ dans le payload')
+        return
+      }
+      
+      logger.debug('[ActivityForm] Appel de updateMutation avec:', {
+        id,
+        payload: updatePayload,
+        url: `/api/activities/${id}`
+      })
+      
+      updateMutation.mutate(updatePayload)
     } else {
+      // En mode création, pet_id est requis et tous les champs sont acceptés
+      payload.pet_id = Number(formData.pet_id)
       createMutation.mutate(payload)
     }
   }
 
   const handleUseMyLocation = async () => {
-    if (!locationData?.data || !locationData.data.latitude || !locationData.data.longitude) {
-      toast.error('Aucune localisation enregistrée. Configurez-la dans "Ma localisation".')
+    // Utiliser la localisation depuis locationData ou formData
+    // Cette fonctionnalité est optionnelle - l'utilisateur peut créer une activité sans avoir configuré sa localisation
+    const lat = locationData?.data?.latitude || formData.location_latitude
+    const lon = locationData?.data?.longitude || formData.location_longitude
+    
+    if (!lat || !lon) {
+      toast.error('Aucune localisation enregistrée. Vous pouvez quand même créer une activité en renseignant manuellement la ville et l\'adresse.', {
+        duration: 5000,
+      })
       return
     }
     
     try {
       setIsGeocoding(true)
       const geocodeResult = await reverseGeocode(
-        locationData.data.latitude,
-        locationData.data.longitude
+        Number(lat),
+        Number(lon)
       )
       
       setFormData((prev) => ({
         ...prev,
-        location_latitude: locationData.data.latitude,
-        location_longitude: locationData.data.longitude,
-        location_address: geocodeResult.address || '',
-        location_name: geocodeResult.city || locationData.data.city || prev.location_name,
+        location_latitude: String(lat),
+        location_longitude: String(lon),
+        location_address: geocodeResult.address || locationData?.data?.address || prev.location_address,
+        location_name: geocodeResult.city || locationData?.data?.city || prev.location_name,
       }))
       toast.success('Position actuelle appliquée')
     } catch (error) {
-      console.error('Erreur lors du géocodage:', error)
+      logger.error('Erreur lors du géocodage:', error)
       setFormData((prev) => ({
         ...prev,
-        location_latitude: locationData.data.latitude,
-        location_longitude: locationData.data.longitude,
-        location_name: locationData.data.city || prev.location_name,
+        location_latitude: String(lat),
+        location_longitude: String(lon),
+        location_name: locationData?.data?.city || prev.location_name,
+        location_address: locationData?.data?.address || prev.location_address,
       }))
       toast.success('Position actuelle appliquée (adresse non détectée)')
     } finally {
@@ -357,21 +647,8 @@ export default function ActivityForm() {
           </div>
         )}
 
-        {!locationData?.data && (
-          <div className="card mb-3">
-            <div className="card-body">
-              <h2>Localisation requise</h2>
-              <p>Pour organiser une activité locale, configurez d’abord votre localisation.</p>
-              <button
-                type="button"
-                className="btn btn-outline"
-                onClick={() => navigate('/location')}
-              >
-                Configurer ma localisation
-              </button>
-            </div>
-          </div>
-        )}
+        {/* Note : La localisation de l'activité est indépendante de celle de l'utilisateur */}
+        {/* L'utilisateur peut créer une activité avec juste une ville, sans avoir configuré sa propre localisation */}
 
         <div className="card">
           <form onSubmit={handleSubmit} className="activities-form">
@@ -487,9 +764,13 @@ export default function ActivityForm() {
               className="btn btn-ghost mb-2"
               onClick={handleUseMyLocation}
               disabled={isGeocoding}
+              title="Optionnel : Utiliser votre localisation enregistrée pour pré-remplir les champs"
             >
-              {isGeocoding ? 'Détection de l\'adresse...' : '📍 Utiliser ma localisation actuelle'}
+              {isGeocoding ? 'Détection de l\'adresse...' : '📍 Utiliser ma localisation actuelle (optionnel)'}
             </button>
+            <small style={{ display: 'block', marginBottom: '1rem', color: '#666', fontSize: '0.875rem' }}>
+              💡 Les coordonnées GPS sont totalement optionnelles. Vous pouvez créer une activité en renseignant uniquement la ville et l'adresse ci-dessus.
+            </small>
             
             {/* Les coordonnées GPS sont stockées mais cachées */}
             <input

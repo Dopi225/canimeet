@@ -1,5 +1,9 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { petApi, locationApi, userApi } from '@/services/api'
+import { useAuthStore } from '@/store/authStore'
+import toast from 'react-hot-toast'
 import './Onboarding.scss' 
 
 const STEPS = [
@@ -321,6 +325,27 @@ export default function Onboarding() {
   const [hasScrolled, setHasScrolled] = useState(false)
   const scrollContainerRef = useRef(null)
   const navigate = useNavigate()
+  const { user } = useAuthStore()
+
+  // Vérifier l'état du profil pour afficher des messages de validation
+  const { data: petsData } = useQuery({
+    queryKey: ['pets', { user_id: user?.id }],
+    queryFn: () => petApi.getAll({ user_id: user?.id }),
+    enabled: !!user?.id,
+  })
+
+  const { data: locationData } = useQuery({
+    queryKey: ['location'],
+    queryFn: () => locationApi.getLocation(),
+    enabled: !!user,
+  })
+
+  const pets = petsData?.data || []
+  const hasPets = pets.length > 0
+  const hasLocation = locationData?.data && (
+    (locationData.data.latitude && locationData.data.longitude) ||
+    locationData.data.city
+  )
 
   const currentStep = STEPS[stepIndex]
   const requiresScroll = currentStep.requiresScroll || false
@@ -352,9 +377,32 @@ export default function Onboarding() {
       setHasScrolled(false) // Réinitialiser pour la prochaine étape
       return
     }
+    
+    // Validation finale : vérifier que le profil est suffisamment complet
+    const missingItems = []
+    if (!hasPets) {
+      missingItems.push('au moins un animal')
+    }
+    if (!hasLocation) {
+      missingItems.push('une localisation')
+    }
+    
+    if (missingItems.length > 0) {
+      toast.error(
+        `Pour utiliser pleinement MattingMatch, vous devez configurer : ${missingItems.join(' et ')}. ` +
+        'Vous pouvez continuer à explorer, mais certaines fonctionnalités seront limitées.',
+        { duration: 6000 }
+      )
+    } else {
+      toast.success('Profil validé ! Vous pouvez maintenant utiliser toutes les fonctionnalités.', {
+        duration: 4000
+      })
+    }
+    
     try {
       localStorage.setItem('hasSeenOnboarding', 'true')
       localStorage.setItem('hasAcceptedSecurityRules', 'true')
+      localStorage.setItem('onboardingCompleted', 'true')
     } catch {
       // Ignorer les erreurs de stockage
     }

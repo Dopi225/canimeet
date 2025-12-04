@@ -1,7 +1,9 @@
 import { Suspense, lazy } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuthStore } from './store/authStore'
+import { useSyncStores } from './hooks/useSyncStores'
 import Layout from './components/Layout/Layout'
+import ErrorBoundary from './components/ErrorBoundary/ErrorBoundary'
 import './App.scss'
 
 // Lazy loading des pages pour optimiser le code splitting
@@ -34,6 +36,7 @@ const Privacy = lazy(() => import('./pages/Legal/Privacy'))
 const Mentions = lazy(() => import('./pages/Legal/Mentions'))
 const Moderation = lazy(() => import('./pages/Legal/Moderation'))
 const AnimalRules = lazy(() => import('./pages/Legal/AnimalRules'))
+const Feedback = lazy(() => import('./pages/Feedback/Feedback'))
 
 // Composant de chargement
 const LoadingFallback = () => (
@@ -65,10 +68,14 @@ const LoadingFallback = () => (
 
 function App() {
   const { isAuthenticated } = useAuthStore()
+  
+  // Synchroniser les stores avec React Query
+  useSyncStores()
 
   return (
-    <Suspense fallback={<LoadingFallback />}>
-      <Routes>
+    <ErrorBoundary>
+      <Suspense fallback={<LoadingFallback />}>
+        <Routes>
         <Route path="/" element={!isAuthenticated ? <Landing /> : <Navigate to="/home" replace />} />
         <Route path="/login" element={!isAuthenticated ? <Login /> : <Navigate to="/home" replace />} />
         <Route path="/register" element={!isAuthenticated ? <Register /> : <Navigate to="/home" replace />} />
@@ -103,12 +110,14 @@ function App() {
           <Route path="/activities/new" element={<ActivityForm />} />
           <Route path="/activities/:id" element={<ActivityDetail />} />
           <Route path="/activities/:id/edit" element={<ActivityForm />} />
+          <Route path="/feedback" element={<Feedback />} />
           <Route path="/admin" element={<Admin />} />
         </Route>
 
         <Route path="*" element={<Navigate to={isAuthenticated ? '/home' : '/'} replace />} />
-      </Routes>
-    </Suspense>
+        </Routes>
+      </Suspense>
+    </ErrorBoundary>
   )
 }
 

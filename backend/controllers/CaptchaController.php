@@ -9,17 +9,21 @@ class CaptchaController {
         try {
             $this->captchaService = new CaptchaService();
         } catch (Exception $e) {
-            Logger::error('CaptchaController::__construct - Failed to initialize', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
+            if (class_exists('Logger')) {
+                Logger::error('CaptchaController::__construct - Failed to initialize', [
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString()
+                ]);
+            }
             // Ne pas throw - permettre le fonctionnement en mode dégradé
             $this->captchaService = null;
         } catch (Error $e) {
-            Logger::error('CaptchaController::__construct - Fatal error', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
+            if (class_exists('Logger')) {
+                Logger::error('CaptchaController::__construct - Fatal error', [
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString()
+                ]);
+            }
             $this->captchaService = null;
         }
     }
@@ -32,10 +36,19 @@ class CaptchaController {
             if (!$this->captchaService) {
                 // Mode dégradé : générer un challenge simple sans DB
                 $challenge = bin2hex(random_bytes(16));
-                Logger::warning('CaptchaController::generateChallenge - Degraded mode (no service)');
-                Response::success([
-                    'challenge' => $challenge
-                ]);
+                if (class_exists('Logger')) {
+                    Logger::warning('CaptchaController::generateChallenge - Degraded mode (no service)');
+                }
+                if (class_exists('Response')) {
+                    Response::success([
+                        'challenge' => $challenge
+                    ]);
+                } else {
+                    http_response_code(200);
+                    header('Content-Type: application/json');
+                    echo json_encode(['success' => true, 'data' => ['challenge' => $challenge]]);
+                    exit;
+                }
                 return;
             }
             
@@ -44,28 +57,55 @@ class CaptchaController {
             
             $challenge = $this->captchaService->generateChallenge($userId, $ipAddress);
             
-            Response::success([
-                'challenge' => $challenge
-            ]);
+            if (class_exists('Response')) {
+                Response::success([
+                    'challenge' => $challenge
+                ]);
+            } else {
+                http_response_code(200);
+                header('Content-Type: application/json');
+                echo json_encode(['success' => true, 'data' => ['challenge' => $challenge]]);
+                exit;
+            }
         } catch (Exception $e) {
-            Logger::error('CaptchaController::generateChallenge - Exception', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine()
-            ]);
+            if (class_exists('Logger')) {
+                Logger::error('CaptchaController::generateChallenge - Exception', [
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString(),
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine()
+                ]);
+            }
             // En cas d'erreur, retourner quand même un challenge pour ne pas bloquer
-            Response::success([
-                'challenge' => bin2hex(random_bytes(16))
-            ]);
+            $challenge = bin2hex(random_bytes(16));
+            if (class_exists('Response')) {
+                Response::success([
+                    'challenge' => $challenge
+                ]);
+            } else {
+                http_response_code(200);
+                header('Content-Type: application/json');
+                echo json_encode(['success' => true, 'data' => ['challenge' => $challenge]]);
+                exit;
+            }
         } catch (Error $e) {
-            Logger::error('CaptchaController::generateChallenge - Fatal error', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
-            Response::success([
-                'challenge' => bin2hex(random_bytes(16))
-            ]);
+            if (class_exists('Logger')) {
+                Logger::error('CaptchaController::generateChallenge - Fatal error', [
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString()
+                ]);
+            }
+            $challenge = bin2hex(random_bytes(16));
+            if (class_exists('Response')) {
+                Response::success([
+                    'challenge' => $challenge
+                ]);
+            } else {
+                http_response_code(200);
+                header('Content-Type: application/json');
+                echo json_encode(['success' => true, 'data' => ['challenge' => $challenge]]);
+                exit;
+            }
         }
     }
     
@@ -76,10 +116,19 @@ class CaptchaController {
         try {
             if (!$this->captchaService) {
                 // Mode dégradé : pas de captcha requis
-                Logger::warning('CaptchaController::check - Degraded mode (no service)');
-                Response::success([
-                    'requires_captcha' => false
-                ]);
+                if (class_exists('Logger')) {
+                    Logger::warning('CaptchaController::check - Degraded mode (no service)');
+                }
+                if (class_exists('Response')) {
+                    Response::success([
+                        'requires_captcha' => false
+                    ]);
+                } else {
+                    http_response_code(200);
+                    header('Content-Type: application/json');
+                    echo json_encode(['success' => true, 'data' => ['requires_captcha' => false]]);
+                    exit;
+                }
                 return;
             }
             
@@ -89,28 +138,53 @@ class CaptchaController {
             
             $requires = $this->captchaService->requiresCaptcha($userId, $ipAddress, $action);
             
-            Response::success([
-                'requires_captcha' => $requires
-            ]);
+            if (class_exists('Response')) {
+                Response::success([
+                    'requires_captcha' => $requires
+                ]);
+            } else {
+                http_response_code(200);
+                header('Content-Type: application/json');
+                echo json_encode(['success' => true, 'data' => ['requires_captcha' => $requires]]);
+                exit;
+            }
         } catch (Exception $e) {
-            Logger::error('CaptchaController::check - Exception', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine()
-            ]);
+            if (class_exists('Logger')) {
+                Logger::error('CaptchaController::check - Exception', [
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString(),
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine()
+                ]);
+            }
             // En cas d'erreur, retourner false (pas de captcha requis) pour ne pas bloquer
-            Response::success([
-                'requires_captcha' => false
-            ]);
+            if (class_exists('Response')) {
+                Response::success([
+                    'requires_captcha' => false
+                ]);
+            } else {
+                http_response_code(200);
+                header('Content-Type: application/json');
+                echo json_encode(['success' => true, 'data' => ['requires_captcha' => false]]);
+                exit;
+            }
         } catch (Error $e) {
-            Logger::error('CaptchaController::check - Fatal error', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
-            Response::success([
-                'requires_captcha' => false
-            ]);
+            if (class_exists('Logger')) {
+                Logger::error('CaptchaController::check - Fatal error', [
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString()
+                ]);
+            }
+            if (class_exists('Response')) {
+                Response::success([
+                    'requires_captcha' => false
+                ]);
+            } else {
+                http_response_code(200);
+                header('Content-Type: application/json');
+                echo json_encode(['success' => true, 'data' => ['requires_captcha' => false]]);
+                exit;
+            }
         }
     }
 }

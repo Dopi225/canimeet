@@ -82,17 +82,42 @@ class Router {
                     }
                 }
 
-                // Exécuter le handler
-                if (is_callable($route['handler'])) {
-                    call_user_func($route['handler'], $params);
-                } else {
-                    $this->callController($route['handler'], $params);
+                // Exécuter le handler avec gestion d'exceptions
+                try {
+                    if (is_callable($route['handler'])) {
+                        call_user_func($route['handler'], $params);
+                    } else {
+                        $this->callController($route['handler'], $params);
+                    }
+                    
+                    $statusCode = http_response_code() ?: 200;
+                    $duration = microtime(true) - $startTime;
+                    Logger::api($method, $path, $statusCode, $userId, $duration);
+                    return;
+                } catch (Exception $e) {
+                    // Logger l'erreur avant de la propager
+                    Logger::error('Router::dispatch - Exception in handler', [
+                        'error' => $e->getMessage(),
+                        'file' => $e->getFile(),
+                        'line' => $e->getLine(),
+                        'trace' => $e->getTraceAsString(),
+                        'path' => $path,
+                        'method' => $method
+                    ]);
+                    // Propager l'exception pour qu'elle soit gérée par le gestionnaire global
+                    throw $e;
+                } catch (Error $e) {
+                    // Logger les erreurs fatales aussi
+                    Logger::error('Router::dispatch - Fatal error in handler', [
+                        'error' => $e->getMessage(),
+                        'file' => $e->getFile(),
+                        'line' => $e->getLine(),
+                        'trace' => $e->getTraceAsString(),
+                        'path' => $path,
+                        'method' => $method
+                    ]);
+                    throw $e;
                 }
-                
-                $statusCode = http_response_code() ?: 200;
-                $duration = microtime(true) - $startTime;
-                Logger::api($method, $path, $statusCode, $userId, $duration);
-                return;
             }
         }
 
@@ -129,17 +154,46 @@ class Router {
 
             if (file_exists($controllerFile)) {
                 require_once $controllerFile;
-                $controllerInstance = new $controller();
-                if (method_exists($controllerInstance, $method)) {
-                    // Passer $params comme un seul argument (tableau associatif)
-                    call_user_func_array([$controllerInstance, $method], [$params]);
-                } else {
-                    http_response_code(404);
-                    echo json_encode(['error' => 'Method not found']);
+                try {
+                    $controllerInstance = new $controller();
+                    if (method_exists($controllerInstance, $method)) {
+                        // Passer $params comme un seul argument (tableau associatif)
+                        call_user_func_array([$controllerInstance, $method], [$params]);
+                    } else {
+                        Logger::error('Router::callController - Method not found', [
+                            'controller' => $controller,
+                            'method' => $method
+                        ]);
+                        http_response_code(404);
+                        Response::error('Method not found', 404);
+                    }
+                } catch (Exception $e) {
+                    // Logger et propager
+                    Logger::error('Router::callController - Exception in controller', [
+                        'controller' => $controller,
+                        'method' => $method,
+                        'error' => $e->getMessage(),
+                        'file' => $e->getFile(),
+                        'line' => $e->getLine()
+                    ]);
+                    throw $e;
+                } catch (Error $e) {
+                    Logger::error('Router::callController - Fatal error in controller', [
+                        'controller' => $controller,
+                        'method' => $method,
+                        'error' => $e->getMessage(),
+                        'file' => $e->getFile(),
+                        'line' => $e->getLine()
+                    ]);
+                    throw $e;
                 }
             } else {
+                Logger::error('Router::callController - Controller file not found', [
+                    'controller' => $controller,
+                    'file' => $controllerFile
+                ]);
                 http_response_code(404);
-                echo json_encode(['error' => 'Controller not found']);
+                Response::error('Controller not found', 404);
             }
         }
     }

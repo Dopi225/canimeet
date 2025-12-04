@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import logger from '@/lib/logger.js';
 
 // Fonction helper pour récupérer l'utilisateur depuis localStorage de manière sécurisée
 const getUserFromStorage = () => {
@@ -6,7 +7,7 @@ const getUserFromStorage = () => {
     const userStr = localStorage.getItem('user');
     return userStr ? JSON.parse(userStr) : null;
   } catch (error) {
-    console.error('Erreur lors de la lecture du localStorage:', error);
+    logger.error('Erreur lors de la lecture du localStorage:', error);
     localStorage.removeItem('user');
     return null;
   }
@@ -17,7 +18,7 @@ const getTokenFromStorage = () => {
   try {
     return sessionStorage.getItem('token');
   } catch (error) {
-    console.error('Erreur lors de la lecture du sessionStorage:', error);
+    logger.error('Erreur lors de la lecture du sessionStorage:', error);
     return null;
   }
 };

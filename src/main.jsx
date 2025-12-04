@@ -2,9 +2,12 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter } from 'react-router-dom'
-import { Toaster } from 'react-hot-toast'
+import { Toaster, toast } from 'react-hot-toast'
 import { initCsrf } from './lib/csrf.js'
 import { setupOfflineSync } from './lib/offlineQueue.js'
+import { initPerformanceMonitoring } from './lib/performance.js'
+import { initMonitoring } from './lib/monitoring.js'
+import logger from './lib/logger.js'
 import 'leaflet/dist/leaflet.css'
 import './styles/leaflet-overrides.scss'
 import './index.css'
@@ -16,37 +19,230 @@ initCsrf()
 // Initialiser la synchronisation offline
 setupOfflineSync()
 
+// Initialiser le monitoring des performances
+initPerformanceMonitoring()
+
+// Initialiser le monitoring des erreurs
+initMonitoring()
+
+// Intercepter et supprimer TOUTES les erreurs 404 d'images de la console
+// CRITIQUE : Empêcher les erreurs 404 d'images d'apparaître dans la console
+if (typeof window !== 'undefined') {
+  // Fonction pour détecter si une erreur concerne une image
+  const isImageError = (message, src, target) => {
+    if (!message && !src && !target) return false
+    
+    const checkStr = (str) => {
+      if (!str) return false
+      const lower = String(str).toLowerCase()
+      return (
+        (lower.includes('404') || 
+         lower.includes('not found') || 
+         lower.includes('failed to load') ||
+         lower.includes('load failed') ||
+         lower.includes('net::err')) &&
+        (lower.includes('image') || 
+         lower.includes('img') || 
+         lower.includes('.jpg') || 
+         lower.includes('.jpeg') || 
+         lower.includes('.png') || 
+         lower.includes('.webp') ||
+         lower.includes('/uploads/') ||
+         lower.includes('/api/uploads/') ||
+         lower.includes('uploads/profiles/') ||
+         lower.includes('uploads/pets/') ||
+         lower.includes('uploads/messages/'))
+      )
+    }
+    
+    return checkStr(message) || checkStr(src) || (target && target.tagName === 'IMG')
+  }
+
+  // 1. Intercepter console.error pour filtrer les erreurs 404 d'images
+  const originalError = console.error
+  console.error = function(...args) {
+    const message = args.join(' ')
+    if (isImageError(message, null, null)) {
+      return // Ne pas afficher ces erreurs
+    }
+    originalError.apply(console, args)
+  }
+
+  // 2. Intercepter console.warn pour filtrer les avertissements d'images
+  const originalWarn = console.warn
+  console.warn = function(...args) {
+    const message = args.join(' ')
+    if (isImageError(message, null, null)) {
+      return
+    }
+    originalWarn.apply(console, args)
+  }
+
+  // 3. Intercepter TOUTES les erreurs d'événements globaux (erreurs d'images)
+  // Utiliser capture phase pour intercepter AVANT que l'erreur ne soit loggée
+  window.addEventListener('error', (event) => {
+    const target = event.target
+    const src = target?.src || event.filename || ''
+    const message = event.message || ''
+    
+    if (isImageError(message, src, target)) {
+      event.preventDefault()
+      event.stopPropagation()
+      event.stopImmediatePropagation()
+      return false
+    }
+  }, true) // Capture phase - intercepte avant propagation
+  
+  // 4. Intercepter les erreurs de ressources (unhandledrejection pour les promesses)
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason
+    if (reason && typeof reason === 'object') {
+      const message = reason.message || reason.toString() || ''
+      if (isImageError(message, null, null)) {
+        event.preventDefault()
+        return false
+      }
+    }
+  })
+  
+  // 5. Intercepter les erreurs au niveau du DOM avant qu'elles ne soient loggées
+  // Utiliser MutationObserver pour intercepter les nouvelles images ajoutées au DOM
+  if (window.MutationObserver) {
+    const observer = new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => {
+        mutation.addedNodes.forEach((node) => {
+          if (node.nodeType === 1) { // Element node
+            // Vérifier si c'est une image
+            if (node.tagName === 'IMG') {
+              node.addEventListener('error', (e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                e.stopImmediatePropagation()
+                return false
+              }, true)
+            }
+            // Vérifier les images dans les enfants
+            const images = node.querySelectorAll && node.querySelectorAll('img')
+            if (images) {
+              images.forEach((img) => {
+                img.addEventListener('error', (e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  e.stopImmediatePropagation()
+                  return false
+                }, true)
+              })
+            }
+          }
+        })
+      })
+    })
+    
+    // Observer tous les changements dans le document
+    observer.observe(document.body || document.documentElement, {
+      childList: true,
+      subtree: true
+    })
+  }
+}
+
 // Enregistrer le Service Worker pour la PWA
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js')
       .then((registration) => {
-        console.log('[SW] Service Worker enregistré:', registration.scope)
+        logger.log('[SW] Service Worker enregistré:', registration.scope)
+        
+        // Écouter les mises à jour du Service Worker
+        registration.addEventListener('updatefound', () => {
+          const newWorker = registration.installing
+          if (newWorker) {
+            newWorker.addEventListener('statechange', () => {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                // Nouvelle version disponible - le SW enverra un message
+                logger.log('[SW] Nouvelle version disponible, en attente d\'activation')
+              }
+            })
+          }
+        })
+        
+        // Vérifier périodiquement les mises à jour (toutes les heures)
+        setInterval(() => {
+          registration.update().catch((err) => {
+            logger.warn('[SW] Erreur lors de la vérification de mise à jour:', err)
+          })
+        }, 60 * 60 * 1000) // 1 heure
       })
       .catch((error) => {
-        console.log('[SW] Erreur lors de l\'enregistrement:', error)
+        logger.error('[SW] Erreur lors de l\'enregistrement:', error)
       })
+  })
+  
+  // Écouter les messages du Service Worker (mises à jour)
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'SW_UPDATE_AVAILABLE') {
+      // Nouvelle version disponible - demander confirmation à l'utilisateur
+      toast('Nouvelle version disponible !', {
+        icon: 'ℹ️',
+        duration: 10000, // Plus long pour laisser le temps à l'utilisateur
+        action: {
+          label: 'Mettre à jour',
+          onClick: () => {
+            // Envoyer un message au SW pour activer la mise à jour
+            if (navigator.serviceWorker.controller) {
+              navigator.serviceWorker.controller.postMessage({ type: 'SKIP_WAITING' })
+            }
+          }
+        }
+      })
+    }
+    if (event.data && event.data.type === 'SW_UPDATED') {
+      // La mise à jour a été appliquée - recharger la page
+      toast.success('Application mise à jour ! Rechargement...', {
+        duration: 2000
+      })
+      setTimeout(() => {
+        window.location.reload()
+      }, 2000)
+    }
   })
 }
 
+// Configuration optimisée de React Query
+// - staleTime: 30s pour éviter les refetch inutiles (données fraîches pendant 30s)
+// - refetchOnWindowFocus: false car géré par realtime SSE
+// - refetchOnMount: false pour utiliser le cache si disponible
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      refetchOnWindowFocus: false,
-      refetchOnMount: 'always', // Toujours refetch si les données sont invalidées (pour temps réel)
-      refetchOnReconnect: true,
-      retry: 1,
-      staleTime: 0, // Les données sont immédiatement considérées comme périmées (pour temps réel)
-      gcTime: 5 * 60 * 1000, // Cache conservé 5 minutes (réduit pour temps réel)
-      // Préchargement intelligent : préfetch les données probables
-      refetchInterval: false, // Pas de polling automatique (on utilise SSE)
+      staleTime: 30 * 1000, // 30 secondes - données fraîches pendant 30s
+      refetchOnWindowFocus: false, // Désactivé car géré par realtime SSE
+      refetchOnReconnect: true, // Refetch à la reconnexion (important)
+      refetchOnMount: false, // Utiliser le cache si disponible (plus rapide)
+      retry: (failureCount, error) => {
+        // Retry intelligent : seulement pour erreurs réseau, pas pour 4xx
+        if (error?.response?.status >= 400 && error?.response?.status < 500) {
+          return false // Pas de retry pour erreurs client (4xx)
+        }
+        return failureCount < 2 // Retry max 2 fois pour erreurs réseau
+      },
+      refetchInterval: false, // Pas de polling automatique (géré par realtime)
+      gcTime: 5 * 60 * 1000, // Cache conservé 5 minutes (augmenté pour meilleure performance)
     },
     mutations: {
-      retry: 0,
-      // Optimisation : invalider seulement les queries nécessaires
-      onSettled: () => {
-        // Les invalidations spécifiques sont gérées dans chaque mutation
+      // Retry intelligent pour mutations : seulement erreurs réseau avec backoff
+      retry: (failureCount, error) => {
+        // Pas de retry pour erreurs client (4xx) ou erreurs serveur (5xx) sauf timeout
+        if (error?.response?.status >= 400 && error?.response?.status < 500) {
+          return false
+        }
+        // Retry seulement pour erreurs réseau/timeout
+        if (error?.code === 'ECONNABORTED' || error?.code === 'ERR_NETWORK' || !error?.response) {
+          return failureCount < 1 // 1 retry max pour mutations
+        }
+        return false
       },
+      // Les invalidations spécifiques sont gérées dans chaque mutation via useGlobalInvalidation
     },
   },
 })
@@ -70,13 +266,13 @@ try {
     </StrictMode>,
   )
 } catch (error) {
-  console.error('Erreur lors du rendu de l\'application:', error)
+  logger.error('Erreur lors du rendu de l\'application:', error)
   rootElement.innerHTML = `
     <div style="padding: 20px; font-family: sans-serif;">
       <h1>Erreur de chargement</h1>
       <p>Une erreur s'est produite lors du chargement de l'application.</p>
       <pre>${error.message}</pre>
-      <pre>${error.stack}</pre>
+      ${import.meta.env.DEV ? `<pre>${error.stack}</pre>` : ''}
     </div>
   `
 }

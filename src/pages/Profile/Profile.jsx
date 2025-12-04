@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { userApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { getImageUrl } from '@/lib/imageUtils'
+import LazyImage from '@/components/LazyImage/LazyImage'
 import toast from 'react-hot-toast'
 import './Profile.scss'
 
@@ -19,15 +20,27 @@ export default function Profile() {
   })
 
   const { data: profileData } = useQuery({
-    queryKey: ['profile'],
+    queryKey: ['user'],
     queryFn: () => userApi.getProfile(),
     enabled: !!user,
+    staleTime: 10 * 1000, // 10 secondes - profil change peu
+    refetchOnWindowFocus: false, // Géré par realtime
+    refetchOnReconnect: true,
+    refetchOnMount: false, // Utiliser le cache si disponible
+    retry: 1,
+    gcTime: 2 * 60 * 1000,
   })
 
   const { data: statsData } = useQuery({
     queryKey: ['user-stats'],
     queryFn: () => userApi.getStats(),
     enabled: !!user,
+    staleTime: 10 * 1000, // 10 secondes - profil change peu
+    refetchOnWindowFocus: false, // Géré par realtime
+    refetchOnReconnect: true,
+    refetchOnMount: false, // Utiliser le cache si disponible
+    retry: 1,
+    gcTime: 2 * 60 * 1000,
   })
 
   const updateMutation = useMutation({
@@ -35,32 +48,23 @@ export default function Profile() {
       return await userApi.updateProfile(data)
     },
     onMutate: async (data) => {
-      // Annuler les requêtes en cours
-      await queryClient.cancelQueries({ queryKey: ['profile'] })
-      
-      // Snapshot de la valeur précédente
-      const previousProfile = queryClient.getQueryData(['profile'])
-      
-      // Mise à jour optimiste
-      queryClient.setQueryData(['profile'], (oldData) => {
+      await queryClient.cancelQueries({ queryKey: ['user'] })
+      const previousProfile = queryClient.getQueryData(['user'])
+      queryClient.setQueryData(['user'], (oldData) => {
         if (!oldData?.data) return oldData
         return {
           ...oldData,
           data: { ...oldData.data, ...data }
         }
       })
-      
-      // Mettre à jour aussi le store immédiatement
       updateUser({ ...user, ...data })
-      
       return { previousProfile }
     },
     onSuccess: (response) => {
       if (response.success && response.data) {
-        // Mettre à jour le store avec les nouvelles données
         updateUser(response.data)
-        // Invalider la query pour synchronisation complète
-        queryClient.invalidateQueries({ queryKey: ['profile'] })
+        queryClient.invalidateQueries({ queryKey: ['user'] })
+        queryClient.invalidateQueries({ refetchType: 'active' })
         toast.success('Profil mis à jour')
         setIsEditing(false)
       } else {
@@ -68,11 +72,9 @@ export default function Profile() {
       }
     },
     onError: (error, variables, context) => {
-      // Restaurer la valeur précédente en cas d'erreur
       if (context?.previousProfile) {
-        queryClient.setQueryData(['profile'], context.previousProfile)
+        queryClient.setQueryData(['user'], context.previousProfile)
       }
-      // Restaurer le store
       if (user) {
         updateUser(user)
       }
@@ -93,33 +95,52 @@ export default function Profile() {
       return response
     },
     onMutate: async (file) => {
-      // Annuler les requêtes en cours
-      await queryClient.cancelQueries({ queryKey: ['profile'] })
-      
-      // Snapshot de la valeur précédente
-      const previousProfile = queryClient.getQueryData(['profile'])
-      
-      // Créer une URL temporaire pour l'aperçu immédiat
+      await queryClient.cancelQueries({ queryKey: ['user'] })
+      const previousProfile = queryClient.getQueryData(['user'])
       const tempUrl = URL.createObjectURL(file)
-      
-      // Mise à jour optimiste avec l'URL temporaire
-      queryClient.setQueryData(['profile'], (oldData) => {
+      queryClient.setQueryData(['user'], (oldData) => {
         if (!oldData?.data) return oldData
         return {
           ...oldData,
           data: { ...oldData.data, profile_picture_url: tempUrl }
         }
       })
-      
-      // Mettre à jour aussi le store immédiatement
       updateUser({ ...user, profile_picture_url: tempUrl })
-      
       return { previousProfile, tempUrl }
     },
     onSuccess: (response) => {
       if (response.success && response.data) {
-        updateUser(response.data)
-        queryClient.invalidateQueries({ queryKey: ['profile'] })
+        // Récupérer l'URL complète depuis la réponse
+        const profilePictureUrl = response.data.profile_picture_url || response.data.profile_picture_url
+        
+        // Ajouter un timestamp pour forcer le rechargement de l'image
+        const imageUrl = profilePictureUrl 
+          ? `${profilePictureUrl}?v=${Date.now()}`
+          : null
+        
+        const updatedUser = {
+          ...user,
+          ...response.data,
+          profile_picture_url: imageUrl
+        }
+        
+        // Mettre à jour le store immédiatement
+        updateUser(updatedUser)
+        
+        // Mettre à jour le cache avec la nouvelle URL versionnée
+        queryClient.setQueryData(['user'], (oldData) => {
+          if (!oldData?.data) return { data: updatedUser }
+          return {
+            ...oldData,
+            data: { ...oldData.data, ...updatedUser }
+          }
+        })
+        
+        // Invalider toutes les queries qui utilisent l'utilisateur
+        queryClient.invalidateQueries({ queryKey: ['user'] })
+        queryClient.invalidateQueries({ queryKey: ['pets'] })
+        queryClient.invalidateQueries({ refetchType: 'active' })
+        
         toast.success('Photo de profil mise à jour')
       } else {
         toast.error('Réponse inattendue du serveur pour la photo de profil')
@@ -127,15 +148,12 @@ export default function Profile() {
     },
     onError: (error, variables, context) => {
       setIsUploadingPicture(false)
-      // Restaurer la valeur précédente en cas d'erreur
       if (context?.previousProfile) {
-        queryClient.setQueryData(['profile'], context.previousProfile)
+        queryClient.setQueryData(['user'], context.previousProfile)
       }
-      // Nettoyer l'URL temporaire
       if (context?.tempUrl) {
         URL.revokeObjectURL(context.tempUrl)
       }
-      // Restaurer le store
       if (user) {
         updateUser(user)
       }
@@ -179,8 +197,15 @@ export default function Profile() {
         <div className="profile-header">
           <div className="profile-avatar">
             {getImageUrl(profile?.profile_picture_url) ? (
-              <img src={getImageUrl(profile.profile_picture_url)} alt={profile.first_name} />
-            ) : (
+              <LazyImage 
+                src={getImageUrl(profile.profile_picture_url)} 
+                alt={profile.first_name}
+                className="profile-picture"
+                placeholder={`${profile?.first_name?.[0] || ''}${profile?.last_name?.[0] || ''}`}
+                key={profile?.profile_picture_url} // Force le re-render si l'URL change
+              />
+            ) : null}
+            {!getImageUrl(profile?.profile_picture_url) && (
               <div className="avatar-placeholder">
                 {profile?.first_name?.[0]}{profile?.last_name?.[0]}
               </div>

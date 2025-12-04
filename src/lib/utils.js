@@ -1,0 +1,191 @@
+/**
+ * Utilitaires généraux pour l'application
+ */
+
+/**
+ * Debounce : exécute une fonction après un délai, annule les appels précédents
+ * @param {Function} func - Fonction à débouncer
+ * @param {number} wait - Délai en millisecondes
+ * @returns {Function} Fonction débouncée
+ */
+export function debounce(func, wait) {
+  let timeout
+  return function executedFunction(...args) {
+    const later = () => {
+      clearTimeout(timeout)
+      func(...args)
+    }
+    clearTimeout(timeout)
+    timeout = setTimeout(later, wait)
+  }
+}
+ 
+/**
+ * Throttle : limite l'exécution d'une fonction à une fois par période
+ * @param {Function} func - Fonction à throttler
+ * @param {number} limit - Limite en millisecondes
+ * @returns {Function} Fonction throttlée
+ */
+export function throttle(func, limit) {
+  let inThrottle
+  return function executedFunction(...args) {
+    if (!inThrottle) {
+      func.apply(this, args)
+      inThrottle = true
+      setTimeout(() => {
+        inThrottle = false
+      }, limit)
+    }
+  }
+}
+
+/**
+ * Retry avec backoff exponentiel
+ * @param {Function} fn - Fonction à réessayer
+ * @param {number} maxRetries - Nombre maximum de tentatives
+ * @param {number} initialDelay - Délai initial en ms
+ * @returns {Promise} Promesse résolue ou rejetée
+ */
+export async function retryWithBackoff(fn, maxRetries = 3, initialDelay = 1000) {
+  let lastError
+  
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn()
+    } catch (error) {
+      lastError = error
+      
+      if (attempt < maxRetries) {
+        const delay = initialDelay * Math.pow(2, attempt)
+        await new Promise(resolve => setTimeout(resolve, delay))
+      }
+    }
+  }
+  
+  throw lastError
+}
+
+/**
+ * Détecte si le navigateur supporte WebP
+ * @returns {Promise<boolean>} True si WebP est supporté
+ */
+export function supportsWebP() {
+  return new Promise((resolve) => {
+    const webP = new Image()
+    webP.onload = webP.onerror = () => {
+      resolve(webP.height === 2)
+    }
+    webP.src = 'data:image/webp;base64,UklGRjoAAABXRUJQVlA4IC4AAACyAgCdASoCAAIALmk0mk0iIiIiIgBoSygABc6WWgAA/veff/0PP8bA//LwYAAA'
+  })
+}
+
+/**
+ * Détecte si le navigateur supporte AVIF
+ * @returns {Promise<boolean>} True si AVIF est supporté
+ */
+export function supportsAVIF() {
+  return new Promise((resolve) => {
+    const avif = new Image()
+    avif.onload = avif.onerror = () => {
+      resolve(avif.height === 1)
+    }
+    avif.src = 'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADybWV0YQAAAAAAAAAoaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAGxpYmF2aWYAAAAADnBpdG0AAAAAAAEAAAAeaWxvYwAAAABEAAABAAEAAAABAAABGgAAAB0AAAAoaWluZgAAAAAAAQAAABppbmZlAgAAAAABAABhdjAxQ29sb3IAAAAAamlwcnAAAABLaXBjbwAAABRpc3BlAAAAAAAAAAIAAAACAAAAEHBpeGkAAAAAAwgICAAAAAxhdjFDgQ0MAAAAABNjb2xybmNseAACAAIAAYAAAAAXaXBtYQAAAAAAAAABAAEEAQKDBAAAACVtZGF0EgAKCBgABogQEAwgMg8f8D///8WfwxBAA+++6EAAAD5pkZ8AAAAGm1wcnQAAAAA'
+  })
+}
+
+/**
+ * Obtient l'URL optimisée d'une image avec support WebP/AVIF
+ * @param {string} imageUrl - URL de l'image originale
+ * @param {string} format - Format souhaité ('webp', 'avif', ou 'original')
+ * @returns {string} URL optimisée
+ */
+export function getOptimizedImageUrl(imageUrl, format = 'webp') {
+  if (!imageUrl) return null
+  
+  // Si l'URL contient déjà un format, la retourner telle quelle
+  if (imageUrl.includes('.webp') || imageUrl.includes('.avif')) {
+    return imageUrl
+  }
+  
+  // Ajouter le paramètre de format ou modifier l'extension
+  if (format === 'webp' && !imageUrl.includes('.webp')) {
+    return imageUrl.replace(/\.(jpg|jpeg|png|gif)$/i, '.webp')
+  }
+  
+  if (format === 'avif' && !imageUrl.includes('.avif')) {
+    return imageUrl.replace(/\.(jpg|jpeg|png|gif|webp)$/i, '.avif')
+  }
+  
+  return imageUrl
+}
+
+/**
+ * Valide un fichier uploadé de manière stricte
+ * @param {File} file - Fichier à valider
+ * @param {object} options - Options de validation
+ * @returns {object} { valid: boolean, error?: string }
+ */
+export function validateUploadedFile(file, options = {}) {
+  const {
+    maxSize = 5 * 1024 * 1024, // 5MB par défaut
+    allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'],
+    allowedExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp'],
+  } = options
+
+  // Vérifier que c'est un fichier
+  if (!(file instanceof File)) {
+    return { valid: false, error: 'Fichier invalide' }
+  }
+
+  // Vérifier la taille
+  if (file.size > maxSize) {
+    const maxSizeMB = (maxSize / (1024 * 1024)).toFixed(1)
+    return { valid: false, error: `Le fichier est trop volumineux (max ${maxSizeMB} Mo)` }
+  }
+
+  // Vérifier le type MIME
+  if (!allowedTypes.includes(file.type)) {
+    return { valid: false, error: 'Type de fichier non autorisé. Formats acceptés : JPG, PNG, GIF, WebP' }
+  }
+
+  // Vérifier l'extension
+  const extension = file.name.split('.').pop()?.toLowerCase()
+  if (!extension || !allowedExtensions.includes(extension)) {
+    return { valid: false, error: 'Extension de fichier non autorisée' }
+  }
+
+  // Vérifier que le nom du fichier n'est pas vide
+  if (!file.name || file.name.trim().length === 0) {
+    return { valid: false, error: 'Nom de fichier invalide' }
+  }
+
+  // Vérifier que le fichier n'est pas vide
+  if (file.size === 0) {
+    return { valid: false, error: 'Le fichier est vide' }
+  }
+
+  return { valid: true }
+}
+
+/**
+ * Valide plusieurs fichiers uploadés
+ * @param {File[]} files - Tableau de fichiers à valider
+ * @param {object} options - Options de validation
+ * @returns {object} { validFiles: File[], errors: string[] }
+ */
+export function validateUploadedFiles(files, options = {}) {
+  const validFiles = []
+  const errors = []
+
+  files.forEach((file) => {
+    const validation = validateUploadedFile(file, options)
+    if (validation.valid) {
+      validFiles.push(file)
+    } else {
+      errors.push(`${file.name}: ${validation.error}`)
+    }
+  })
+
+  return { validFiles, errors }
+}
+

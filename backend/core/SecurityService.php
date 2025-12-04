@@ -25,8 +25,8 @@ class SecurityService {
             return false;
         }
         
-        // Token expire après 2 heures
-        if (time() - $_SESSION['csrf_token_time'] > 7200) {
+        // Token expire après 1 heure (sécurité renforcée)
+        if (time() - $_SESSION['csrf_token_time'] > 3600) {
             unset($_SESSION['csrf_token'], $_SESSION['csrf_token_time']);
             return false;
         }
@@ -40,12 +40,24 @@ class SecurityService {
      */
     public static function encrypt($data, $key = null) {
         if ($key === null) {
+            try {
             $config = require __DIR__ . '/../config/config.php';
             $key = $config['encryption']['key'] ?? null;
+            } catch (Exception $e) {
+                // Si config.php échoue, essayer de récupérer directement depuis $_ENV
+                $key = $_ENV['ENCRYPTION_KEY'] ?? null;
+                if (class_exists('Logger')) {
+                    Logger::warning('SecurityService::encrypt - Config loading failed, using ENV', [
+                        'error' => $e->getMessage()
+                    ]);
+                }
+            }
         }
         
         if (!$key) {
+            if (class_exists('Logger')) {
             Logger::error('SecurityService::encrypt - No encryption key found');
+            }
             return false;
         }
         
@@ -101,13 +113,23 @@ class SecurityService {
             $key = hash('sha256', $key, true);
         }
         
+        // Vérifier si la valeur est déjà un nombre (anciennes données non chiffrées)
+        // Éviter de logger des warnings pour des valeurs numériques valides
+        if (is_numeric($encrypted) && strlen($encrypted) < 20) {
+            // Probablement une valeur numérique brute, pas chiffrée
+            return false;
+        }
+        
         // Décoder le base64
         $data = base64_decode($encrypted, true);
         if ($data === false) {
-            Logger::warning('SecurityService::decrypt - Base64 decode failed', [
-                'encrypted_length' => strlen($encrypted),
-                'encrypted_preview' => substr($encrypted, 0, 50)
-            ]);
+            // Ne logger un warning que si ce n'est pas une valeur numérique évidente
+            if (!is_numeric($encrypted) || strlen($encrypted) >= 20) {
+                Logger::warning('SecurityService::decrypt - Base64 decode failed', [
+                    'encrypted_length' => strlen($encrypted),
+                    'encrypted_preview' => substr($encrypted, 0, 50)
+                ]);
+            }
             return false;
         }
         

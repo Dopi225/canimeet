@@ -214,7 +214,11 @@ class ReportController {
             ]);
 
             $report = $this->db->fetchOne(
-                "SELECT * FROM reports WHERE id = ?",
+                "SELECT id, reporter_user_id, reported_user_id, reported_pet_id, 
+                        reported_message_id, reported_activity_id, reported_media_url,
+                        type, description, status, assigned_admin_id, 
+                        created_at, resolved_at 
+                 FROM reports WHERE id = ?",
                 [$reportId]
             );
 
@@ -430,7 +434,11 @@ class ReportController {
             ]);
 
             $updatedReport = $this->db->fetchOne(
-                "SELECT * FROM reports WHERE id = ?",
+                "SELECT id, reporter_user_id, reported_user_id, reported_pet_id, 
+                        reported_message_id, reported_activity_id, reported_media_url,
+                        type, description, status, assigned_admin_id, 
+                        created_at, resolved_at 
+                 FROM reports WHERE id = ?",
                 [$reportId]
             );
 

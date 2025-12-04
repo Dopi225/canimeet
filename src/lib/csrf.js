@@ -25,7 +25,10 @@ export async function getCsrfToken() {
       return csrfToken;
     }
   } catch (error) {
-    console.error('Erreur récupération CSRF token:', error);
+    // Import logger dynamiquement pour éviter les dépendances circulaires
+    import('./logger.js').then(({ default: logger }) => {
+      logger.error('Erreur récupération CSRF token:', error);
+    });
   }
 
   return null;

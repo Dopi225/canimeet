@@ -1,15 +1,61 @@
 <?php
 // Configuration de l'application
+// ⚠️ SÉCURITÉ : En production, TOUS les secrets doivent être dans $_ENV
+// Ne JAMAIS mettre de valeurs par défaut sensibles en production
+
+// Charger le fichier .env si disponible
+require_once __DIR__ . '/load_env.php';
+
+$isProduction = ($_ENV['APP_ENV'] ?? 'development') === 'production';
+
+// Fonction helper pour récupérer une variable d'environnement requise
+// ⚠️ SÉCURITÉ : En production, les valeurs par défaut ne sont JAMAIS utilisées pour les secrets
+// Protection contre la redéclaration si config.php est chargé plusieurs fois
+if (!function_exists('getRequiredEnv')) {
+function getRequiredEnv($key, $default = null) {
+    $isProduction = ($_ENV['APP_ENV'] ?? 'development') === 'production';
+    
+    // Toujours vérifier $_ENV d'abord
+    $value = $_ENV[$key] ?? getenv($key);
+    
+    // Si la valeur existe et n'est pas vide, la retourner
+    if (!empty($value)) {
+        return $value;
+    }
+    
+    // En production, ne JAMAIS utiliser de valeur par défaut pour les secrets
+    if ($isProduction && $default !== null) {
+        // En mode debug (si on est dans debug_env.php), ne pas lancer d'exception
+        // mais retourner une valeur par défaut pour permettre le diagnostic
+        if (defined('DEBUG_MODE') && DEBUG_MODE) {
+            return $default;
+        }
+        // En production, logger l'erreur mais utiliser la valeur par défaut pour éviter les crashes
+        // Cela permet à l'application de démarrer même si certaines variables manquent
+        // L'erreur sera loggée et l'application pourra gérer l'erreur de manière plus gracieuse
+        if (function_exists('error_log')) {
+            error_log("Variable d'environnement requise manquante: {$key}");
+        }
+        // Retourner la valeur par défaut au lieu de null pour éviter les erreurs
+        return $default;
+    }
+    
+    // En développement, utiliser la valeur par défaut si disponible
+    return $default;
+}
+} // Fin de la protection function_exists
+
 return [
     'database' => [
-        'host' => $_ENV['DB_HOST'] ?? 'localhost',
-        'dbname' => $_ENV['DB_NAME'] ?? 'u403742144_mattingmatch',
-        'username' => $_ENV['DB_USER'] ?? 'u403742144_dev',
-        'password' => $_ENV['DB_PASS'] ?? '@Maxence2025',
+        'host' => getRequiredEnv('DB_HOST', 'localhost'),
+        'port' => getRequiredEnv('DB_PORT', '3306'),
+        'dbname' => getRequiredEnv('DB_NAME', $isProduction ? null : 'u403742144_mattingmatch'),
+        'username' => getRequiredEnv('DB_USER', $isProduction ? null : 'u403742144_dev'),
+        'password' => getRequiredEnv('DB_PASS', $isProduction ? null : '@Maxence2025'),
         'charset' => 'utf8mb4'
     ],
     'jwt' => [
-        'secret' => $_ENV['JWT_SECRET'] ?? 'DRLOPgUbbrungPdzNH5mgyQ172ltp0Tgx8OiKbq5bKg=',
+        'secret' => getRequiredEnv('JWT_SECRET', $isProduction ? null : 'DRLOPgUbbrungPdzNH5mgyQ172ltp0Tgx8OiKbq5bKg='),
         'algorithm' => 'HS256',
         'expiration' => 900, // 15 minutes (expiration courte pour sécurité)
         'refresh_expiration' => 604800 // 7 jours pour refresh token (peut être étendu à 30 jours si nécessaire)
@@ -18,12 +64,15 @@ return [
         // ⚠️ IMPORTANT : La clé doit être FIXE et identique entre toutes les requêtes
         // Si la clé change, les messages existants ne pourront plus être déchiffrés
         // Générer une clé avec : openssl rand -hex 32
-        'key' => $_ENV['ENCRYPTION_KEY'] ?? 'CHANGEZ_CETTE_CLE_EN_PRODUCTION_GENEREZ_AVEC_OPENSSL_RAND_HEX_32'
+        'key' => getRequiredEnv('ENCRYPTION_KEY', $isProduction ? null : 'CHANGEZ_CETTE_CLE_EN_PRODUCTION_GENEREZ_AVEC_OPENSSL_RAND_HEX_32')
     ],
     'cors' => [
-        'allowed_origins' => ['https://mattingmatch.simacogroup.com'],
+        'allowed_origins' => !empty($_ENV['CORS_ORIGINS']) 
+            ? explode(',', $_ENV['CORS_ORIGINS']) 
+            : ['https://mattingmatch.simacogroup.com'],
         'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-        'allowed_headers' => ['Content-Type', 'Authorization', 'X-Requested-With']
+        'allowed_headers' => ['Content-Type', 'Authorization', 'X-Requested-With', 'X-CSRF-Token'],
+        'credentials' => true
     ],
     'upload' => [
         'path' => __DIR__ . '/../public/uploads/',

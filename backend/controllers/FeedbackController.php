@@ -55,7 +55,7 @@ class FeedbackController {
     }
 
     /**
-     * Récupère tous les feedbacks (admin uniquement)
+     * Récupère les feedbacks de l'utilisateur connecté ou tous les feedbacks (admin)
      * GET /api/feedback
      */
     public function getAll($params = []) {
@@ -64,15 +64,13 @@ class FeedbackController {
             Response::error('Unauthorized', 401);
         }
 
-        // Vérifier que l'utilisateur est admin
+        // Vérifier le type d'utilisateur
         $user = $this->db->fetchOne(
             "SELECT user_type FROM users WHERE id = ?",
             [$userId]
         );
 
-        if (!$user || $user['user_type'] !== 'admin') {
-            Response::error('Forbidden - Admin only', 403);
-        }
+        $isAdmin = $user && $user['user_type'] === 'admin';
 
         $page = $_GET['page'] ?? 1;
         $limit = $_GET['limit'] ?? 20;
@@ -80,16 +78,16 @@ class FeedbackController {
         $status = $_GET['status'] ?? null;
         $type = $_GET['type'] ?? null;
 
-        $where = "1=1";
-        $params = [];
+        $where = $isAdmin ? "1=1" : "f.user_id = ?";
+        $params = $isAdmin ? [] : [$userId];
 
         if ($status) {
-            $where .= " AND status = ?";
+            $where .= " AND f.status = ?";
             $params[] = $status;
         }
 
         if ($type) {
-            $where .= " AND type = ?";
+            $where .= " AND f.type = ?";
             $params[] = $type;
         }
 
@@ -106,7 +104,7 @@ class FeedbackController {
         );
 
         $total = $this->db->fetchOne(
-            "SELECT COUNT(*) as total FROM feedbacks WHERE $where",
+            "SELECT COUNT(*) as total FROM feedbacks f WHERE $where",
             $params
         )['total'];
 

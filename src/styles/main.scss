@@ -6,8 +6,16 @@
   box-sizing: border-box;
 }
 
-// Import des polices CaniMeet
+// Import des polices CaniMeet avec font-display: swap (déjà dans l'URL)
+// font-display: swap permet d'afficher le texte immédiatement avec une police de fallback
+// puis de remplacer par la police personnalisée une fois chargée
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&family=Nunito:wght@300;400;500;600;700&display=swap');
+
+// Optimisation supplémentaire : définir font-display pour les polices système
+@font-face {
+  font-family: 'System Font';
+  font-display: swap;
+}
 
 body {
   font-family: 'Nunito', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;

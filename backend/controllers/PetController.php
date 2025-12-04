@@ -84,6 +84,79 @@ class PetController {
                 $total = (int)$totalResult['total'];
             }
 
+            // OPTIMISATION : Récupérer toutes les images et préférences en une seule requête (évite N+1)
+            $allImages = [];
+            $allPreferences = [];
+            if (!empty($pets)) {
+                $petIds = array_column($pets, 'id');
+                if (!empty($petIds)) {
+                    try {
+                        $placeholders = implode(',', array_fill(0, count($petIds), '?'));
+                        
+                        // Récupérer toutes les images en une requête
+                        try {
+                            $imagesData = $this->db->fetchAll(
+                                "SELECT id, pet_id, image_url, is_primary, created_at 
+                                 FROM pet_images 
+                                 WHERE pet_id IN ($placeholders) 
+                                 ORDER BY is_primary DESC, created_at ASC",
+                                $petIds
+                            );
+                            // Grouper les images par pet_id pour un accès rapide
+                            foreach ($imagesData as $img) {
+                                $allImages[$img['pet_id']][] = [
+                                    'id' => $img['id'],
+                                    'pet_id' => $img['pet_id'],
+                                    'image_url' => $img['image_url'],
+                                    'is_primary' => (bool)$img['is_primary'],
+                                    'created_at' => $img['created_at']
+                                ];
+                            }
+                        } catch (Exception $e) {
+                            Logger::warning("PetController::getAll - Error fetching images", [
+                                'error' => $e->getMessage(),
+                                'pet_ids' => $petIds
+                            ]);
+                            // Continuer sans images en cas d'erreur
+                        }
+                        
+                        // Récupérer toutes les préférences en une requête
+                        try {
+                            $sqlPrefsWithActivities = "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, preferred_type, 
+                                        preferred_gender, preferred_breeds, preferred_activities, created_at 
+                                 FROM pet_preferences WHERE pet_id IN ($placeholders)";
+                            $sqlPrefsWithoutActivities = "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, preferred_type, 
+                                        preferred_gender, preferred_breeds, created_at 
+                                 FROM pet_preferences WHERE pet_id IN ($placeholders)";
+                            
+                            $preferencesData = $this->db->fetchAllSafe(
+                                $sqlPrefsWithActivities,
+                                $sqlPrefsWithoutActivities,
+                                $petIds,
+                                'pet_preferences',
+                                'preferred_activities'
+                            );
+                            // Grouper les préférences par pet_id pour un accès rapide
+                            foreach ($preferencesData as $pref) {
+                                $allPreferences[$pref['pet_id']] = $pref;
+                            }
+                        } catch (Exception $e) {
+                            Logger::warning("PetController::getAll - Error fetching preferences", [
+                                'error' => $e->getMessage(),
+                                'pet_ids' => $petIds
+                            ]);
+                            // Continuer sans préférences en cas d'erreur
+                        }
+                    } catch (Exception $e) {
+                        Logger::error("PetController::getAll - Error in optimization block", [
+                            'error' => $e->getMessage(),
+                            'trace' => $e->getTraceAsString()
+                        ]);
+                        // Continuer sans optimisations en cas d'erreur critique
+                    }
+                }
+            }
+            
             // Ajouter les images et préférences pour chaque animal
             foreach ($pets as &$pet) {
                 // Convertir les booléens MySQL (0/1) en booléens PHP
@@ -93,17 +166,8 @@ class PetController {
                 $pet['is_active'] = (bool)$pet['is_active'];
                 $pet['is_matching_active'] = isset($pet['is_matching_active']) ? (bool)$pet['is_matching_active'] : false;
                 
-                // Optimisation : sélectionner uniquement les colonnes nécessaires
-                $pet['images'] = $this->db->fetchAll(
-                    "SELECT id, pet_id, image_url, is_primary, created_at FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC",
-                    [$pet['id']]
-                );
-                
-                // Convertir les booléens des images
-                foreach ($pet['images'] as &$img) {
-                    $img['is_primary'] = (bool)$img['is_primary'];
-                }
-                unset($img);
+                // OPTIMISATION : Utiliser les images déjà chargées (évite N+1)
+                $pet['images'] = $allImages[$pet['id']] ?? [];
                 
                 // Définir profile_picture_url depuis l'image principale ou la première image
                 if (!empty($pet['images'])) {
@@ -122,22 +186,8 @@ class PetController {
                     $pet['profile_picture_url'] = null;
                 }
                 
-                // Optimisation : sélectionner uniquement les colonnes nécessaires
-                // Gestion de la colonne optionnelle preferred_activities
-                $sqlPrefsWithActivities = "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, preferred_type, 
-                            preferred_gender, preferred_breeds, preferred_activities, created_at 
-                     FROM pet_preferences WHERE pet_id = ?";
-                $sqlPrefsWithoutActivities = "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, preferred_type, 
-                            preferred_gender, preferred_breeds, created_at 
-                     FROM pet_preferences WHERE pet_id = ?";
-                
-                $pet['preferences'] = $this->db->fetchOneSafe(
-                    $sqlPrefsWithActivities,
-                    $sqlPrefsWithoutActivities,
-                    [$pet['id']],
-                    'pet_preferences',
-                    'preferred_activities'
-                );
+                // OPTIMISATION : Utiliser les préférences déjà chargées (évite N+1)
+                $pet['preferences'] = $allPreferences[$pet['id']] ?? null;
                 
                 // Ajouter preferred_activities avec valeur par défaut si la colonne n'existe pas
                 if ($pet['preferences'] && !isset($pet['preferences']['preferred_activities'])) {
@@ -221,7 +271,8 @@ class PetController {
         }
 
         $pet['images'] = $this->db->fetchAll(
-            "SELECT * FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC",
+            "SELECT id, pet_id, image_url, is_primary, created_at 
+             FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC",
             [$petId]
         );
         
@@ -249,7 +300,10 @@ class PetController {
         }
         
         $pet['preferences'] = $this->db->fetchOne(
-            "SELECT * FROM pet_preferences WHERE pet_id = ?",
+            "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, 
+                    preferred_type, preferred_gender, preferred_breeds, 
+                    preferred_activities, created_at 
+             FROM pet_preferences WHERE pet_id = ?",
             [$petId]
         );
         
@@ -360,7 +414,7 @@ class PetController {
         $pet = $this->db->fetchOne(
             "SELECT id, user_id, name, type, gender, breed, age, weight, height, color, description, 
                     is_sterilized, has_vaccines, is_dominant, is_active, is_pedigree, 
-                    profile_picture_url, created_at, updated_at 
+                    is_matching_active, profile_picture_url, created_at, updated_at 
              FROM pets WHERE id = ?", 
             [$petId]
         );
@@ -376,7 +430,10 @@ class PetController {
         $pet['images'] = [];
         $pet['profile_picture_url'] = null;
         $pet['preferences'] = $this->db->fetchOne(
-            "SELECT * FROM pet_preferences WHERE pet_id = ?",
+            "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, 
+                    preferred_type, preferred_gender, preferred_breeds, 
+                    preferred_activities, created_at 
+             FROM pet_preferences WHERE pet_id = ?",
             [$petId]
         );
         
@@ -494,7 +551,7 @@ class PetController {
         $pet = $this->db->fetchOne(
             "SELECT id, user_id, name, type, gender, breed, age, weight, height, color, description, 
                     is_sterilized, has_vaccines, is_dominant, is_active, is_pedigree, 
-                    profile_picture_url, created_at, updated_at 
+                    is_matching_active, profile_picture_url, created_at, updated_at 
              FROM pets WHERE id = ?", 
             [$petId]
         );
