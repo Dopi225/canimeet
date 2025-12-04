@@ -1,10 +1,12 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { chatApi, blockApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
+import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
+import MessageBubble from '@/components/MessageBubble/MessageBubble'
 import { validateUploadedFile } from '@/lib/utils.js'
 import { moderationReminders } from '@/services/moderationReminders'
 import LegalDisclaimer from '@/components/LegalDisclaimer/LegalDisclaimer'
@@ -300,6 +302,13 @@ export default function ChatConversation() {
   const otherUserId = conversationInfo?.other_user_id || null
   const otherPetId = conversationInfo?.other_pet_id || null
 
+  // AUDIT 2025 : Virtualisation pour listes > 50 messages
+  const useVirtualization = messages.length > 50
+  const listHeight = useMemo(() => {
+    if (typeof window === 'undefined') return 600
+    return Math.min(window.innerHeight - 300, 700)
+  }, [])
+
   const [showReportModal, setShowReportModal] = useState(false)
   const [isBlocked, setIsBlocked] = useState(false)
 
@@ -420,35 +429,32 @@ export default function ChatConversation() {
               <div className="loading-state">Chargement des messages...</div>
             ) : messages.length === 0 ? (
               <div className="empty-state">Aucun message. Commencez la conversation !</div>
+            ) : useVirtualization ? (
+              // AUDIT 2025 : Liste virtualisée pour performance (messages longs)
+              <VirtualizedList
+                items={messages}
+                itemHeight={80}
+                height={listHeight}
+                renderItem={({ item: msg, style }) => (
+                  <div style={style} className="message-wrapper">
+                    <MessageBubble
+                      message={msg}
+                      isOwnMessage={msg.sender_user_id === user?.id}
+                      senderName={conversationInfo?.other_user_first_name || 'Utilisateur'}
+                      senderPicture={conversationInfo?.other_user_picture}
+                    />
+                  </div>
+                )}
+              />
             ) : (
               messages.map((msg) => (
-                <div
+                <MessageBubble
                   key={msg.id}
-                  className={`message ${msg.sender_user_id === user?.id ? 'message-sent' : 'message-received'}`}
-                >
-                  {msg.message_type === 'image' && msg.media_url && (
-                    <LazyImage 
-                      src={getImageUrl(msg.media_url)} 
-                      alt="Message" 
-                      className="message-image"
-                      onClick={() => setLightboxImage(getImageUrl(msg.media_url))}
-                      style={{ cursor: 'pointer' }}
-                    />
-                  )}
-                  {msg.message_text && (
-                    <p style={{ 
-                      whiteSpace: 'pre-wrap', 
-                      wordBreak: 'break-word',
-                      overflowWrap: 'break-word',
-                      maxWidth: '100%'
-                    }}>
-                      {msg.message_text}
-                    </p>
-                  )}
-                  <span className="message-time">
-                    {new Date(msg.created_at).toLocaleTimeString()}
-                  </span>
-                </div>
+                  message={msg}
+                  isOwnMessage={msg.sender_user_id === user?.id}
+                  senderName={conversationInfo?.other_user_first_name || 'Utilisateur'}
+                  senderPicture={conversationInfo?.other_user_picture}
+                />
               ))
             )}
             <div ref={messagesEndRef} />

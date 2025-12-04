@@ -7,6 +7,7 @@ import { useActivePetStore } from '@/store/activePetStore'
 import { useSetActiveDog } from '@/hooks/useSetActiveDog'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
+import PetCard from '@/components/PetCard/PetCard'
 import logger from '@/lib/logger.js'
 import './Pets.scss'
 

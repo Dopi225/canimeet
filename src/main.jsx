@@ -208,17 +208,19 @@ if ('serviceWorker' in navigator) {
   })
 }
 
-// Configuration optimisée de React Query
-// - staleTime: 30s pour éviter les refetch inutiles (données fraîches pendant 30s)
-// - refetchOnWindowFocus: false car géré par realtime SSE
+// Configuration optimisée de React Query pour PWA - AUDIT 2025
+// - staleTime: 30s pour réduire refetch inutiles (SSE gère les mises à jour)
+// - refetchOnWindowFocus: false car SSE gère les mises à jour en temps réel
 // - refetchOnMount: false pour utiliser le cache si disponible
+// - refetchOnReconnect: true pour refetch à la reconnexion (important)
+// Note: Les queries spécifiques peuvent override ces valeurs si nécessaire
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 30 * 1000, // 30 secondes - données fraîches pendant 30s
-      refetchOnWindowFocus: false, // Désactivé car géré par realtime SSE
+      staleTime: 30 * 1000, // 30 secondes - données fraîches pendant 30s (réduit refetch inutiles)
+      refetchOnWindowFocus: false, // Désactivé car SSE gère les mises à jour en temps réel
       refetchOnReconnect: true, // Refetch à la reconnexion (important)
-      refetchOnMount: false, // Utiliser le cache si disponible (plus rapide)
+      refetchOnMount: false, // Utiliser le cache si disponible (améliore performance)
       retry: (failureCount, error) => {
         // Retry intelligent : seulement pour erreurs réseau, pas pour 4xx
         if (error?.response?.status >= 400 && error?.response?.status < 500) {
@@ -226,8 +228,8 @@ const queryClient = new QueryClient({
         }
         return failureCount < 2 // Retry max 2 fois pour erreurs réseau
       },
-      refetchInterval: false, // Pas de polling automatique (géré par realtime)
-      gcTime: 5 * 60 * 1000, // Cache conservé 5 minutes (augmenté pour meilleure performance)
+      refetchInterval: false, // Pas de polling automatique (géré par realtime SSE)
+      gcTime: 5 * 60 * 1000, // Cache conservé 5 minutes (pour performance)
     },
     mutations: {
       // Retry intelligent pour mutations : seulement erreurs réseau avec backoff

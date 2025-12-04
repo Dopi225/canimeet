@@ -1,33 +1,108 @@
 /**
- * Gestion de la queue offline pour les actions utilisateur
+ * Gestion de la queue offline pour les actions utilisateur - AUDIT 2025
  * Synchronise automatiquement quand la connexion revient
+ * Utilise IndexedDB pour un stockage plus robuste que localStorage
  */
 
 import logger from './logger.js'
 
 const QUEUE_KEY = 'offline_queue'
 const MAX_QUEUE_SIZE = 100
+const DB_NAME = 'canimeet-offline-queue'
+const DB_VERSION = 1
+const STORE_NAME = 'actions'
+
+// AUDIT 2025 : Utiliser IndexedDB si disponible, sinon fallback localStorage
+let dbInstance = null
 
 /**
- * Ajoute une action à la queue offline
+ * Ouvre la base de données IndexedDB
  */
-export function queueOfflineAction(action) {
-  try {
-    const queue = getOfflineQueue()
+async function openDB() {
+  if (dbInstance) return dbInstance
+  
+  if (!('indexedDB' in window)) {
+    logger.warn('[OfflineQueue] IndexedDB non disponible, utilisation de localStorage')
+    return null
+  }
+  
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION)
     
-    // Limiter la taille de la queue
-    if (queue.length >= MAX_QUEUE_SIZE) {
-      logger.warn('[OfflineQueue] Queue pleine, suppression des plus anciennes actions')
-      queue.shift()
+    request.onerror = () => {
+      logger.error('[OfflineQueue] Erreur ouverture IndexedDB, fallback localStorage')
+      resolve(null) // Fallback sur localStorage
     }
     
-    queue.push({
+    request.onsuccess = () => {
+      dbInstance = request.result
+      resolve(dbInstance)
+    }
+    
+    request.onupgradeneeded = (event) => {
+      const db = event.target.result
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        const store = db.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true })
+        store.createIndex('timestamp', 'timestamp', { unique: false })
+      }
+    }
+  })
+}
+
+/**
+ * Ajoute une action à la queue offline - AUDIT 2025 : IndexedDB
+ */
+export async function queueOfflineAction(action) {
+  try {
+    const db = await openDB()
+    const actionData = {
       ...action,
       id: Date.now() + Math.random(),
-      timestamp: Date.now()
-    })
+      timestamp: Date.now(),
+      retries: 0
+    }
     
-    saveOfflineQueue(queue)
+    if (db) {
+      // Utiliser IndexedDB
+      return new Promise((resolve) => {
+        const transaction = db.transaction([STORE_NAME], 'readwrite')
+        const store = transaction.objectStore(STORE_NAME)
+        
+        // Vérifier la taille de la queue
+        const countRequest = store.count()
+        countRequest.onsuccess = () => {
+          if (countRequest.result >= MAX_QUEUE_SIZE) {
+            // Supprimer les plus anciennes
+            const index = store.index('timestamp')
+            const getAllRequest = index.getAll()
+            getAllRequest.onsuccess = () => {
+              const all = getAllRequest.result
+              all.sort((a, b) => a.timestamp - b.timestamp)
+              const toDelete = all.slice(0, all.length - MAX_QUEUE_SIZE + 1)
+              toDelete.forEach(item => store.delete(item.id))
+            }
+          }
+          
+          const addRequest = store.add(actionData)
+          addRequest.onsuccess = () => {
+            resolve(true)
+          }
+          addRequest.onerror = () => {
+            logger.error('[OfflineQueue] Erreur ajout IndexedDB')
+            resolve(false)
+          }
+        }
+      })
+    } else {
+      // Fallback localStorage
+      const queue = getOfflineQueue()
+      if (queue.length >= MAX_QUEUE_SIZE) {
+        logger.warn('[OfflineQueue] Queue pleine, suppression des plus anciennes actions')
+        queue.shift()
+      }
+      queue.push(actionData)
+      saveOfflineQueue(queue)
+    }
     
     // Demander au Service Worker de synchroniser
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
@@ -44,12 +119,32 @@ export function queueOfflineAction(action) {
 }
 
 /**
- * Récupère la queue offline
+ * Récupère la queue offline - AUDIT 2025 : IndexedDB
  */
-export function getOfflineQueue() {
+export async function getOfflineQueue() {
   try {
-    const stored = localStorage.getItem(QUEUE_KEY)
-    return stored ? JSON.parse(stored) : []
+    const db = await openDB()
+    
+    if (db) {
+      // Utiliser IndexedDB
+      return new Promise((resolve) => {
+        const transaction = db.transaction([STORE_NAME], 'readonly')
+        const store = transaction.objectStore(STORE_NAME)
+        const getAllRequest = store.getAll()
+        
+        getAllRequest.onsuccess = () => {
+          resolve(getAllRequest.result || [])
+        }
+        getAllRequest.onerror = () => {
+          logger.error('[OfflineQueue] Erreur récupération IndexedDB')
+          resolve([])
+        }
+      })
+    } else {
+      // Fallback localStorage
+      const stored = localStorage.getItem(QUEUE_KEY)
+      return stored ? JSON.parse(stored) : []
+    }
   } catch (error) {
     logger.error('[OfflineQueue] Erreur lors de la récupération:', error)
     return []
@@ -57,31 +152,81 @@ export function getOfflineQueue() {
 }
 
 /**
- * Sauvegarde la queue offline
+ * Sauvegarde la queue offline - AUDIT 2025 : IndexedDB
  */
-export function saveOfflineQueue(queue) {
+export async function saveOfflineQueue(queue) {
   try {
-    localStorage.setItem(QUEUE_KEY, JSON.stringify(queue))
+    const db = await openDB()
+    
+    if (db) {
+      // Utiliser IndexedDB
+      return new Promise((resolve) => {
+        const transaction = db.transaction([STORE_NAME], 'readwrite')
+        const store = transaction.objectStore(STORE_NAME)
+        
+        // Vider le store et réinsérer
+        store.clear().onsuccess = () => {
+          queue.forEach(action => store.add(action))
+          resolve(true)
+        }
+      })
+    } else {
+      // Fallback localStorage
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(queue))
+      return true
+    }
   } catch (error) {
     logger.error('[OfflineQueue] Erreur lors de la sauvegarde:', error)
+    return false
   }
 }
 
 /**
- * Supprime une action de la queue
+ * Supprime une action de la queue - AUDIT 2025 : IndexedDB
  */
-export function removeFromQueue(actionId) {
-  const queue = getOfflineQueue()
-  const filtered = queue.filter(action => action.id !== actionId)
-  saveOfflineQueue(filtered)
-  return filtered.length < queue.length
+export async function removeFromQueue(actionId) {
+  const db = await openDB()
+  
+  if (db) {
+    return new Promise((resolve) => {
+      const transaction = db.transaction([STORE_NAME], 'readwrite')
+      const store = transaction.objectStore(STORE_NAME)
+      const deleteRequest = store.delete(actionId)
+      deleteRequest.onsuccess = () => resolve(true)
+      deleteRequest.onerror = () => resolve(false)
+    })
+  } else {
+    // Fallback localStorage (synchrone)
+    try {
+      const stored = localStorage.getItem(QUEUE_KEY)
+      const queue = stored ? JSON.parse(stored) : []
+      const filtered = queue.filter(action => action.id !== actionId)
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(filtered))
+      return filtered.length < queue.length
+    } catch (error) {
+      logger.error('[OfflineQueue] Erreur removeFromQueue localStorage:', error)
+      return false
+    }
+  }
 }
 
 /**
- * Vide la queue
+ * Vide la queue - AUDIT 2025 : IndexedDB
  */
-export function clearQueue() {
-  localStorage.removeItem(QUEUE_KEY)
+export async function clearQueue() {
+  const db = await openDB()
+  
+  if (db) {
+    return new Promise((resolve) => {
+      const transaction = db.transaction([STORE_NAME], 'readwrite')
+      const store = transaction.objectStore(STORE_NAME)
+      store.clear().onsuccess = () => resolve(true)
+      store.clear().onerror = () => resolve(false)
+    })
+  } else {
+    localStorage.removeItem(QUEUE_KEY)
+    return true
+  }
 }
 
 /**
@@ -92,17 +237,25 @@ export function isOffline() {
 }
 
 /**
- * Synchronise manuellement la queue offline
+ * Synchronise manuellement la queue offline - AUDIT 2025 : Amélioré
  */
 export async function syncOfflineQueue() {
-  const queue = getOfflineQueue()
+  const queue = await getOfflineQueue()
   if (queue.length === 0) return { successful: 0, failed: 0 }
 
   const successful = []
   const failed = []
+  const db = await openDB()
 
   for (const action of queue) {
     try {
+      // Limiter les retries (max 3)
+      if (action.retries >= 3) {
+        logger.warn(`[OfflineQueue] Action ${action.id} abandonnée après 3 tentatives`)
+        removeFromQueue(action.id)
+        continue
+      }
+      
       // Rejouer l'action selon son type
       let result
       
@@ -129,10 +282,24 @@ export async function syncOfflineQueue() {
         successful.push(action)
         removeFromQueue(action.id)
       } else {
+        // Incrémenter retries
+        if (db) {
+          const transaction = db.transaction([STORE_NAME], 'readwrite')
+          const store = transaction.objectStore(STORE_NAME)
+          action.retries = (action.retries || 0) + 1
+          store.put(action)
+        }
         failed.push(action)
       }
     } catch (error) {
       logger.error('[OfflineQueue] Erreur lors de la synchronisation:', error)
+      // Incrémenter retries
+      if (db) {
+        const transaction = db.transaction([STORE_NAME], 'readwrite')
+        const store = transaction.objectStore(STORE_NAME)
+        action.retries = (action.retries || 0) + 1
+        store.put(action)
+      }
       failed.push(action)
     }
   }
@@ -158,20 +325,24 @@ export function setupOfflineSync() {
     navigator.serviceWorker.removeEventListener('message', messageHandler)
   }
 
-  // Écouter les événements online/offline
+  // AUDIT 2025 : Écouter les événements online/offline avec meilleure gestion
   onlineHandler = async () => {
     logger.log('[OfflineQueue] Connexion rétablie, synchronisation...')
     
     // Attendre un peu pour être sûr que la connexion est stable
     setTimeout(async () => {
-      const result = await syncOfflineQueue()
-      logger.log(`[OfflineQueue] ${result.successful} actions synchronisées, ${result.failed} échouées`)
+      try {
+        const result = await syncOfflineQueue()
+        logger.log(`[OfflineQueue] ${result.successful} actions synchronisées, ${result.failed} échouées`)
 
-      // Notifier le Service Worker aussi
-      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.controller.postMessage({
-          type: 'SYNC_OFFLINE_QUEUE'
-        })
+        // Notifier le Service Worker aussi
+        if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+          navigator.serviceWorker.controller.postMessage({
+            type: 'SYNC_OFFLINE_QUEUE'
+          })
+        }
+      } catch (error) {
+        logger.error('[OfflineQueue] Erreur lors de la synchronisation automatique:', error)
       }
     }, 1000)
   }

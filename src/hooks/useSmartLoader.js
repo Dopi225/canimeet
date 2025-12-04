@@ -13,13 +13,13 @@ export function useSmartLoader(initialState = false) {
   const [showLoader, setShowLoader] = useState(false)
   const startTimeRef = useRef(null)
   const timeoutRef = useRef(null)
-  const MIN_DISPLAY_TIME = 400 // 400ms minimum avant d'afficher le loader
+  const MIN_DISPLAY_TIME = 250 // 250ms minimum avant d'afficher le loader (200-300ms pour instantanéité)
 
   const startLoading = useCallback(() => {
     setIsLoading(true)
     startTimeRef.current = Date.now()
     
-    // Programmer l'affichage du loader après 400ms
+    // Programmer l'affichage du loader après 250ms (200-300ms pour instantanéité)
     timeoutRef.current = setTimeout(() => {
       const elapsed = Date.now() - (startTimeRef.current || 0)
       if (elapsed >= MIN_DISPLAY_TIME && isLoading) {

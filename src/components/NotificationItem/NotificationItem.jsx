@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useState, memo } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import './NotificationItem.scss'
 
-export default function NotificationItem({ 
+// AUDIT 2025 : Mémorisation pour éviter re-renders inutiles
+const NotificationItem = memo(function NotificationItem({ 
   notification, 
   onMarkAsRead, 
   onDelete,
@@ -106,5 +107,20 @@ export default function NotificationItem({
       )}
     </div>
   )
-}
+}, (prevProps, nextProps) => {
+  // AUDIT 2025 : Comparaison personnalisée pour éviter re-renders inutiles
+  const prev = prevProps.notification
+  const next = nextProps.notification
+  return (
+    prev.id === next.id &&
+    prev.is_read === next.is_read &&
+    prev.title === next.title &&
+    prev.message === next.message &&
+    prev.created_at === next.created_at &&
+    prevProps.isDeleting === nextProps.isDeleting
+  )
+})
 
+NotificationItem.displayName = 'NotificationItem'
+
+export default NotificationItem

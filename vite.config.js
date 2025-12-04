@@ -17,7 +17,7 @@ export default defineConfig({
     assetsDir: 'assets',
     emptyOutDir: true,
     copyPublicDir: true,
-    chunkSizeWarningLimit: 500, // Réduire la limite pour forcer l'optimisation
+    chunkSizeWarningLimit: 300, // AUDIT 2025 : Réduire à 300KB pour forcer l'optimisation
     minify: 'terser', // Utiliser terser pour une meilleure minification
     terserOptions: {
       compress: {
@@ -33,37 +33,42 @@ export default defineConfig({
         entryFileNames: 'assets/[name]-[hash].js',
         assetFileNames: 'assets/[name]-[hash].[ext]',
         manualChunks(id) {
+          // AUDIT 2025 : Optimisation code splitting
           // Séparer les dépendances principales pour un meilleur cache
           if (id.includes('node_modules')) {
             if (id.includes('react') || id.includes('react-dom')) {
-              return 'react-core'
+              return 'react-vendor' // ~150KB - Précharger
             }
             if (id.includes('react-router')) {
-              return 'react-router'
+              return 'router-vendor' // ~50KB
             }
             if (id.includes('@tanstack/react-query')) {
-              return 'react-query'
+              return 'query-vendor' // ~80KB
             }
             if (id.includes('react-hot-toast') || id.includes('zustand')) {
-              return 'ui-vendor'
+              return 'ui-vendor' // ~30KB
             }
             if (id.includes('leaflet') || id.includes('react-leaflet')) {
-              return 'map-vendor'
+              return 'map-vendor' // ~200KB - Charger en lazy
             }
             if (id.includes('date-fns')) {
-              return 'date-vendor'
+              return 'date-vendor' // ~50KB
             }
             // Autres dépendances node_modules
             return 'vendor'
           }
           
-          // Grouper les pages par domaine fonctionnel pour un chargement optimisé
-          // Priorité : pages les plus utilisées chargées en premier
+          // Grouper les pages par priorité d'usage - AUDIT 2025
+          // Pages critiques : précharger
           if (id.includes('/pages/Matching/')) {
-            return 'matching-pages' // Page la plus utilisée
+            return 'matching-critical' // Page la plus utilisée - Précharger
           }
           if (id.includes('/pages/Chat/')) {
-            return 'chat-pages' // Très utilisée
+            return 'chat-critical' // Très utilisée - Précharger
+          }
+          // Pages haute priorité
+          if (id.includes('/pages/Matches/')) {
+            return 'matches-high'
           }
           if (id.includes('/pages/Pets/')) {
             return 'pet-pages' // Utilisée souvent
@@ -71,11 +76,12 @@ export default defineConfig({
           if (id.includes('/pages/Activities/')) {
             return 'activity-pages'
           }
+          // Pages moins utilisées : lazy loading
           if (id.includes('/pages/Auth/') || id.includes('/pages/Landing/')) {
             return 'auth-pages' // Moins prioritaire (chargée une fois)
           }
           if (id.includes('/pages/Legal/')) {
-            return 'legal-pages' // Rarement utilisée
+            return 'legal-lazy' // Rarement utilisée - Lazy load
           }
         }
       }

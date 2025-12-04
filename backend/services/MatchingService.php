@@ -383,19 +383,22 @@ class MatchingService {
     /**
      * Trouve les animaux potentiellement compatibles pour un animal donné
      * 
-     * Algorithme de recherche :
+     * Algorithme de recherche amélioré avec priorité ville → distance → élargissement → fallback national :
      * 1. Récupère les préférences de l'animal
      * 2. Récupère la localisation et les paramètres de distance de l'utilisateur
      * 3. Détermine automatiquement la ville de l'utilisateur (depuis sa localisation)
-     * 4. Filtre d'abord par ville, puis étend au rayon si aucun résultat
-     * 5. Filtre les animaux par :
+     * 4. PRIORITÉ 1 : Filtre d'abord par ville (même ville que l'utilisateur)
+     * 5. PRIORITÉ 2 : Si aucun résultat, étend au rayon défini par l'utilisateur
+     * 6. PRIORITÉ 3 : Si aucun résultat, élargit progressivement (10km → 25km → 50km → 100km → 200km)
+     * 7. PRIORITÉ 4 : Si même à 200km rien, affiche tous les profils disponibles (sauf likés et passés de session)
+     * 8. Filtre les animaux par :
      *    - Type (si préférence spécifiée)
      *    - Âge (si préférence spécifiée)
      *    - Distance maximale (paramètre utilisateur)
      *    - Ville (priorité sur la distance)
-     *    - Exclusion des animaux déjà likés OU dislikés (swipés)
-     * 6. Calcule le score de compatibilité pour chaque animal
-     * 7. Trie par score décroissant
+     *    - Exclusion des animaux déjà likés (is_liked = 1)
+     * 9. Calcule le score de compatibilité pour chaque animal
+     * 10. Trie par score décroissant
      * 
      * Optimisation : Récupère 2x plus d'animaux que demandé pour compenser
      * les filtres par distance et âge qui peuvent exclure des résultats.
@@ -404,9 +407,12 @@ class MatchingService {
      * @param int $limit Nombre maximum de résultats à retourner
      * @param int $offset Offset pour la pagination
      * @param string|null $cityFilter Nom de la ville pour filtrer (optionnel, si null utilise la ville de l'utilisateur)
-     * @return array Liste des animaux potentiels avec leur score de compatibilité
+     * @param int|null $maxDistanceFilter Distance maximale en km (optionnel, si null utilise les paramètres utilisateur)
+     * @param bool $forceRefresh Forcer le refresh du cache
+     * @param bool $allowAllProfiles Si true, ignore la distance et affiche tous les profils (sauf likés) après échec à 200km
+     * @return array Liste des animaux potentiels avec leur score de compatibilité et métadonnées
      */
-    public function findPotentialMatches($petId, $limit = 20, $offset = 0, $cityFilter = null, $maxDistanceFilter = null, $forceRefresh = false) {
+    public function findPotentialMatches($petId, $limit = 20, $offset = 0, $cityFilter = null, $maxDistanceFilter = null, $forceRefresh = false, $allowAllProfiles = false) {
         // Optimisation : utiliser le cache pour les données fréquemment accédées
         require_once __DIR__ . '/../core/Cache.php';
         
@@ -537,16 +543,21 @@ class MatchingService {
             $params = array_merge($params, $swipedIds);
         }
 
-        // Stratégie de recherche en deux phases :
-        // Phase 1 : Filtrer d'abord par ville si disponible
-        // Phase 2 : Si aucun résultat, étendre au rayon défini
+        // Stratégie de recherche améliorée avec priorité ville → distance → élargissement → fallback national
+        // PRIORITÉ 1 : Même ville
+        // PRIORITÉ 2 : Rayon défini par l'utilisateur
+        // PRIORITÉ 3 : Élargissement progressif (si allowAllProfiles = false)
+        // PRIORITÉ 4 : Tous les profils (si allowAllProfiles = true)
         
         $pets = [];
         $citySearchAttempted = false;
+        $radiusSearchAttempted = false;
+        $searchStrategy = 'none'; // 'city', 'radius', 'extended', 'all'
         
-        // Phase 1 : Recherche par ville (si filtre de ville disponible)
-        if ($cityFilter && !empty(trim($cityFilter))) {
+        // PRIORITÉ 1 : Recherche par ville (si filtre de ville disponible)
+        if ($cityFilter && !empty(trim($cityFilter)) && !$allowAllProfiles) {
             $citySearchAttempted = true;
+            $searchStrategy = 'city';
             $cityWhere = $where . " AND EXISTS (
                 SELECT 1 FROM locations l 
                 WHERE l.user_id = u.id 
@@ -568,8 +579,10 @@ class MatchingService {
             );
         }
         
-        // Phase 2 : Si aucun résultat par ville, étendre au rayon
-        if (empty($pets) && $citySearchAttempted) {
+        // PRIORITÉ 2 : Si aucun résultat par ville, étendre au rayon défini
+        if (empty($pets) && $citySearchAttempted && !$allowAllProfiles) {
+            $radiusSearchAttempted = true;
+            $searchStrategy = 'radius';
             // Recherche dans le rayon défini (sans filtre de ville)
             $pets = $this->db->fetchAll(
                 "SELECT p.id, p.user_id, p.name, p.type, p.gender, p.breed, p.age, p.weight, p.height, 
@@ -584,8 +597,30 @@ class MatchingService {
                  LIMIT ? OFFSET ?",
                 array_merge($params, [$limit * 2, $offset])
             );
-        } elseif (empty($pets) && !$citySearchAttempted) {
+        } elseif (empty($pets) && !$citySearchAttempted && !$allowAllProfiles) {
             // Si pas de filtre de ville, recherche normale dans le rayon
+            $radiusSearchAttempted = true;
+            $searchStrategy = 'radius';
+            $pets = $this->db->fetchAll(
+                "SELECT p.id, p.user_id, p.name, p.type, p.gender, p.breed, p.age, p.weight, p.height, 
+                        p.color, p.description, p.is_sterilized, p.has_vaccines, p.is_dominant, 
+                        p.is_active, p.is_pedigree, p.profile_picture_url, p.created_at, p.updated_at,
+                        COALESCE(p.is_matching_active, 0) as is_matching_active,
+                        u.id as owner_user_id 
+                 FROM pets p 
+                 JOIN users u ON p.user_id = u.id 
+                 WHERE $where
+                 ORDER BY p.created_at DESC 
+                 LIMIT ? OFFSET ?",
+                array_merge($params, [$limit * 2, $offset])
+            );
+        }
+        
+        // PRIORITÉ 4 : Si allowAllProfiles = true, afficher tous les profils (sauf likés)
+        // Cette stratégie est utilisée après échec à 200km
+        if (empty($pets) && $allowAllProfiles) {
+            $searchStrategy = 'all';
+            // Recherche sans filtre de distance (tous les profils disponibles)
             $pets = $this->db->fetchAll(
                 "SELECT p.id, p.user_id, p.name, p.type, p.gender, p.breed, p.age, p.weight, p.height, 
                         p.color, p.description, p.is_sterilized, p.has_vaccines, p.is_dominant, 
@@ -625,8 +660,9 @@ class MatchingService {
                     
                     // Filtrer par distance maximale (paramètre utilisateur)
                     // Si on a fait une recherche par ville, on accepte tous les résultats de la ville
+                    // Si allowAllProfiles = true, on ignore la distance (fallback national)
                     // Sinon, on filtre par distance maximale
-                    if (!$citySearchAttempted && $distanceKm > $maxDistance) {
+                    if (!$allowAllProfiles && !$citySearchAttempted && $distanceKm > $maxDistance) {
                         continue; // Ignorer cet animal si trop loin
                     }
                     
@@ -744,13 +780,17 @@ class MatchingService {
             return $b['compatibility_score'] - $a['compatibility_score'];
         });
 
-        // Construire la réponse avec métadonnées
+        // Construire la réponse avec métadonnées améliorées
         $result = [
             'pets' => $petsWithScores,
             'metadata' => [
                 'city_filter_applied' => $citySearchAttempted,
-                'fallback_to_radius' => $citySearchAttempted && empty($pets) && !empty($petsWithScores),
-                'total_found' => count($petsWithScores)
+                'radius_search_attempted' => $radiusSearchAttempted,
+                'search_strategy' => $searchStrategy, // 'city', 'radius', 'extended', 'all', 'none'
+                'fallback_to_radius' => $citySearchAttempted && $radiusSearchAttempted && !empty($petsWithScores),
+                'allow_all_profiles' => $allowAllProfiles,
+                'total_found' => count($petsWithScores),
+                'max_distance_used' => $maxDistance
             ]
         ];
 

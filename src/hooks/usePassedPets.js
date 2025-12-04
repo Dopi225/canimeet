@@ -1,16 +1,33 @@
 import { useState, useEffect, useCallback } from 'react'
+import { useAuthStore } from '@/store/authStore'
 
 const PERSISTENT_PASSED_PETS_KEY = 'matching_persistent_passed_pets'
+const SESSION_PASSED_PETS_KEY = 'matching_session_passed_pets' // Passes de la session actuelle uniquement
 const PASS_EXPIRY_DAYS = 30 // Les passes expirent après 30 jours
 
 /**
- * Hook pour gérer les profils passés de manière persistante
- * - Les passes sont sauvegardés dans localStorage et persistent entre les sessions
- * - Les passes expirent après 30 jours pour permettre de revoir les profils
- * - Le backend exclut déjà les passes (is_liked = false), donc on ne filtre que pour la session actuelle
+ * Hook pour gérer les profils passés de manière intelligente
+ * - Les passes de session sont sauvegardés dans sessionStorage et réinitialisés après déconnexion/reconnexion
+ * - Les passes persistants (localStorage) expirent après 30 jours pour permettre de revoir les profils
+ * - Le backend exclut déjà les likes (is_liked = 1), donc on filtre les passes de session uniquement
+ * - Après déconnexion/reconnexion, les passes de session sont réinitialisés (nouvelle session)
  */
 export function usePassedPets() {
-  const [passedPets, setPassedPets] = useState(() => {
+  const { isAuthenticated } = useAuthStore()
+  // État pour les passes de session (réinitialisés après déconnexion/reconnexion)
+  const [sessionPassedPets, setSessionPassedPets] = useState(() => {
+    // Charger les passes de session depuis sessionStorage
+    try {
+      const stored = sessionStorage.getItem(SESSION_PASSED_PETS_KEY)
+      if (!stored) return []
+      return JSON.parse(stored)
+    } catch {
+      return []
+    }
+  })
+
+  // État pour les passes persistants (localStorage, expirés après 30 jours)
+  const [persistentPassedPets, setPersistentPassedPets] = useState(() => {
     // Charger les passes persistants depuis localStorage
     try {
       const stored = localStorage.getItem(PERSISTENT_PASSED_PETS_KEY)
@@ -45,6 +62,29 @@ export function usePassedPets() {
     }
   })
 
+  // Combiner les passes de session et persistants
+  const passedPets = [...new Set([...sessionPassedPets, ...persistentPassedPets])]
+
+  // Réinitialiser les passes de session après déconnexion/reconnexion
+  useEffect(() => {
+    if (!isAuthenticated) {
+      // Déconnexion : vider les passes de session
+      sessionStorage.removeItem(SESSION_PASSED_PETS_KEY)
+      setSessionPassedPets([])
+    } else {
+      // Reconnexion : réinitialiser les passes de session (nouvelle session)
+      // Vérifier si on a déjà des passes de session, sinon initialiser
+      try {
+        const stored = sessionStorage.getItem(SESSION_PASSED_PETS_KEY)
+        if (!stored) {
+          setSessionPassedPets([])
+        }
+      } catch {
+        setSessionPassedPets([])
+      }
+    }
+  }, [isAuthenticated])
+
   // Nettoyer les passes expirés au montage
   useEffect(() => {
     try {
@@ -67,18 +107,31 @@ export function usePassedPets() {
         localStorage.setItem(PERSISTENT_PASSED_PETS_KEY, JSON.stringify(
           petIds.map(petId => ({ petId, timestamp: now }))
         ))
-        setPassedPets(petIds)
+        setPersistentPassedPets(petIds)
       }
     } catch {
       // Ignorer les erreurs
     }
   }, [])
 
-  // Ajouter un pet à la liste des passes (persistant)
+  // Ajouter un pet à la liste des passes (session + persistant)
   const addPassedPet = useCallback((petId) => {
     if (!petId) return
     
-    setPassedPets((prev) => {
+    // Ajouter aux passes de session (réinitialisés après déconnexion/reconnexion)
+    setSessionPassedPets((prev) => {
+      // Éviter les doublons
+      if (prev.includes(petId)) return prev
+      
+      const updated = [...prev, petId]
+      // Sauvegarder dans sessionStorage
+      sessionStorage.setItem(SESSION_PASSED_PETS_KEY, JSON.stringify(updated))
+      
+      return updated
+    })
+    
+    // Ajouter aussi aux passes persistants (expirés après 30 jours)
+    setPersistentPassedPets((prev) => {
       // Éviter les doublons
       if (prev.includes(petId)) return prev
       
@@ -107,7 +160,9 @@ export function usePassedPets() {
   // Réinitialiser (vider tous les passes)
   const reset = useCallback(() => {
     localStorage.removeItem(PERSISTENT_PASSED_PETS_KEY)
-    setPassedPets([])
+    sessionStorage.removeItem(SESSION_PASSED_PETS_KEY)
+    setSessionPassedPets([])
+    setPersistentPassedPets([])
   }, [])
 
   return {

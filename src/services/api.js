@@ -297,6 +297,15 @@ export const adminApi = {
     const response = await api.post(`/admin/reports/${id}/action`, { action });
     return response.data;
   },
+  // Matching admin
+  getMatchingStats: async () => {
+    const response = await api.get('/admin/matching/stats');
+    return response.data;
+  },
+  resetAllLikes: async () => {
+    const response = await api.delete('/admin/matching/reset-all-likes');
+    return response.data;
+  },
   getAuditLogs: async (params) => {
     const response = await api.get('/admin/audit-logs', { params });
     return response.data;
@@ -307,6 +316,15 @@ export const adminApi = {
   },
   updatePetStatus: async (id, data) => {
     const response = await api.put(`/admin/pets/${id}/status`, data);
+    return response.data;
+  },
+  // Matching admin
+  getMatchingStats: async () => {
+    const response = await api.get('/admin/matching/stats');
+    return response.data;
+  },
+  resetAllLikes: async () => {
+    const response = await api.delete('/admin/matching/reset-all-likes');
     return response.data;
   },
 };

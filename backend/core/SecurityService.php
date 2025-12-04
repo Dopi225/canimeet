@@ -18,20 +18,54 @@ class SecurityService {
     }
     
     /**
-     * Vérifie un token CSRF
+     * Vérifie un token CSRF - AUDIT 2025 : Validation renforcée
      */
     public static function verifyCsrfToken($token) {
+        // Vérifier que le token est présent
+        if (empty($token) || !is_string($token)) {
+            if (class_exists('Logger')) {
+                Logger::warning('CSRF token validation failed: empty or invalid type', [
+                    'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
+                    'token_type' => gettype($token)
+                ]);
+            }
+            return false;
+        }
+        
+        // Vérifier que le token de session existe
         if (!isset($_SESSION['csrf_token']) || !isset($_SESSION['csrf_token_time'])) {
+            if (class_exists('Logger')) {
+                Logger::warning('CSRF token validation failed: session token missing', [
+                    'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown'
+                ]);
+            }
             return false;
         }
         
         // Token expire après 1 heure (sécurité renforcée)
         if (time() - $_SESSION['csrf_token_time'] > 3600) {
             unset($_SESSION['csrf_token'], $_SESSION['csrf_token_time']);
+            if (class_exists('Logger')) {
+                Logger::warning('CSRF token validation failed: token expired', [
+                    'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
+                    'age' => time() - $_SESSION['csrf_token_time']
+                ]);
+            }
             return false;
         }
         
-        return hash_equals($_SESSION['csrf_token'], $token);
+        // Comparaison timing-safe pour éviter les attaques par timing
+        $isValid = hash_equals($_SESSION['csrf_token'], $token);
+        
+        if (!$isValid && class_exists('Logger')) {
+            Logger::warning('CSRF token validation failed: token mismatch', [
+                'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
+                'expected_length' => strlen($_SESSION['csrf_token'] ?? ''),
+                'provided_length' => strlen($token)
+            ]);
+        }
+        
+        return $isValid;
     }
     
     /**

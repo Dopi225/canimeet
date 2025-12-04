@@ -379,7 +379,7 @@ class ReportController {
         }
 
         $report = $this->db->fetchOne(
-            "SELECT * FROM reports WHERE id = ?",
+            "SELECT id, user_id, reported_user_id, report_type, reason, status, created_at, updated_at, admin_notes FROM reports WHERE id = ?",
             [$reportId]
         );
 

@@ -775,3 +775,120 @@
   }
 }
 
+// Styles pour la modale d'élargissement du rayon
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+  animation: fadeIn 0.2s ease-in-out;
+  backdrop-filter: blur(4px);
+  cursor: pointer;
+
+  .modal-content {
+    background-color: $bg-primary;
+    border-radius: $border-radius-lg;
+    box-shadow: $shadow-lg;
+    max-width: 500px;
+    width: 90%;
+    max-height: 90vh;
+    overflow-y: auto;
+    cursor: default;
+    animation: slideUp 0.3s ease-out;
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: $spacing-lg;
+      border-bottom: 1px solid $border-color;
+
+      h2 {
+        margin: 0;
+        font-size: $font-size-xl;
+        color: $text-primary;
+        font-weight: 600;
+      }
+
+      .modal-close {
+        background: none;
+        border: none;
+        font-size: $font-size-2xl;
+        color: $text-secondary;
+        cursor: pointer;
+        padding: $spacing-xs;
+        line-height: 1;
+        transition: color 0.2s ease;
+        border-radius: $border-radius;
+
+        &:hover {
+          color: $text-primary;
+          background-color: rgba($text-secondary, 0.1);
+        }
+
+        &:focus {
+          outline: 2px solid $primary-color;
+          outline-offset: 2px;
+        }
+      }
+    }
+
+    .modal-body {
+      padding: $spacing-lg;
+
+      p {
+        margin: 0 0 $spacing-md;
+        color: $text-secondary;
+        line-height: 1.6;
+        font-size: $font-size-base;
+
+        &:last-child {
+          margin-bottom: 0;
+        }
+
+        strong {
+          color: $text-primary;
+          font-weight: 600;
+        }
+      }
+    }
+
+    .modal-footer {
+      display: flex;
+      gap: $spacing-md;
+      padding: $spacing-lg;
+      border-top: 1px solid $border-color;
+      justify-content: flex-end;
+
+      .btn {
+        min-width: 120px;
+      }
+
+      @media (max-width: $breakpoint-md) {
+        flex-direction: column;
+
+        .btn {
+          width: 100%;
+        }
+      }
+    }
+  }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+

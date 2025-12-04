@@ -67,6 +67,8 @@ export default function Matching() {
   const [distanceFilter, setDistanceFilter] = useState(null)
   const [lightboxImage, setLightboxImage] = useState(null)
   const [showOtherCitiesNotification, setShowOtherCitiesNotification] = useState(false)
+  const [showExtendRadiusModal, setShowExtendRadiusModal] = useState(false)
+  const [allowAllProfiles, setAllowAllProfiles] = useState(false) // Fallback national après 200km
 
   // Query pour les matches potentiels - Optimisé pour < 0.5s
   // Plus de filtre par ville : recherche dans toutes les villes selon la distance
@@ -76,16 +78,17 @@ export default function Matching() {
     error: matchesError,
     refetch,
   } = useQuery({
-    queryKey: ['matching', distanceFilter, page],
+    queryKey: ['matching', distanceFilter, page, allowAllProfiles],
     queryFn: () => matchApi.getPotentialMatches({ 
       limit: INITIAL_LIMIT,
       page: page,
-      max_distance: distanceFilter || undefined,
+      max_distance: allowAllProfiles ? undefined : (distanceFilter || undefined),
+      allow_all_profiles: allowAllProfiles,
     }),
-    staleTime: 5 * 1000, // 5 secondes - données fraîches mais pas de refetch inutile
-    refetchOnWindowFocus: false, // Optimisation : éviter les refetch inutiles
+    staleTime: 0, // Données toujours fraîches pour matching
+    refetchOnWindowFocus: true, // Refetch à chaque retour sur la fenêtre
     refetchOnReconnect: true,
-    refetchOnMount: false, // Utiliser le cache si disponible (plus rapide)
+    refetchOnMount: 'always', // Toujours refetch pour données fraîches
     retry: 1,
     refetchInterval: false,
     gcTime: 2 * 60 * 1000,
@@ -149,7 +152,53 @@ export default function Matching() {
       setAllLoadedPets([])
       setCurrentIndex(0)
     })
-  }, [distanceFilter])
+  }, [distanceFilter, allowAllProfiles])
+
+  // Détecter si aucun profil trouvé et proposer élargissement
+  useEffect(() => {
+    const petsData = potentialData?.data?.data || potentialData?.data || []
+    const isEmpty = Array.isArray(petsData) && petsData.length === 0
+    const metadata = potentialData?.data?.metadata
+    const currentMaxDistance = distanceFilter || settingsData?.data?.max_distance || 50
+    
+    // Si aucun profil trouvé et qu'on n'a pas encore atteint 200km, proposer élargissement
+    if (isEmpty && !isLoadingMatches && !allowAllProfiles && currentMaxDistance < 200) {
+      // Attendre un peu pour éviter d'afficher la modale trop rapidement
+      const timer = setTimeout(() => {
+        setShowExtendRadiusModal(true)
+      }, 500)
+      return () => clearTimeout(timer)
+    } else if (!isEmpty || allowAllProfiles) {
+      setShowExtendRadiusModal(false)
+    }
+  }, [potentialData, isLoadingMatches, distanceFilter, settingsData, allowAllProfiles])
+
+  // Fonction pour élargir le rayon progressivement
+  const extendRadius = useCallback((newDistance) => {
+    if (newDistance >= 200) {
+      // Après 200km, activer le fallback national
+      setAllowAllProfiles(true)
+      setDistanceFilter(200) // Garder 200km comme référence
+    } else {
+      setDistanceFilter(newDistance)
+      setAllowAllProfiles(false)
+    }
+    setShowExtendRadiusModal(false)
+    startTransition(() => {
+      setPage(1)
+      setAllLoadedPets([])
+      setCurrentIndex(0)
+    })
+    queryClient.invalidateQueries({ queryKey: ['matching'] })
+  }, [queryClient])
+
+  // Palier d'élargissement progressif : 10km → 25km → 50km → 100km → 200km
+  const getNextDistanceTier = useCallback((currentDistance) => {
+    const tiers = [10, 25, 50, 100, 200]
+    const currentTier = tiers.find(tier => tier >= currentDistance) || tiers[tiers.length - 1]
+    const currentIndex = tiers.indexOf(currentTier)
+    return currentIndex < tiers.length - 1 ? tiers[currentIndex + 1] : 200
+  }, [])
 
   // Accumuler les chiens chargés au fur et à mesure
   useEffect(() => {
@@ -517,9 +566,58 @@ export default function Matching() {
   // Calculer la distance maximale actuelle et la distance maximale possible
   const currentMaxDistance = distanceFilter || settingsData?.data?.max_distance || 50
   const maxPossibleDistance = 200 // Distance maximale supportée
+  const nextDistanceTier = getNextDistanceTier(currentMaxDistance)
   const canExtendDistance = currentMaxDistance < maxPossibleDistance
 
-  if (!currentPet || pets.length === 0) {
+  // Vérifier si vraiment aucun profil disponible (après tous les fallbacks)
+  const petsData = potentialData?.data?.data || potentialData?.data || []
+  const isEmpty = Array.isArray(petsData) && petsData.length === 0
+  const filteredPetsEmpty = pets.length === 0
+  const reallyNoProfiles = isEmpty && filteredPetsEmpty && !isLoadingMatches && allowAllProfiles
+
+  if (reallyNoProfiles) {
+    return (
+      <div className="matching-page">
+        <div className="container">
+          <div className="empty-state">
+            <div className="empty-icon">🐾</div>
+            <h2>Aucun profil disponible pour cette session</h2>
+            <p>
+              Après avoir recherché dans votre ville, votre rayon de recherche, 
+              puis élargi progressivement jusqu'à 200 km, et enfin dans toute l'application, 
+              aucun nouveau profil n'est disponible pour le moment.
+            </p>
+            <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666' }}>
+              Revenez plus tard pour découvrir de nouveaux profils !
+            </p>
+            <div className="empty-state-actions">
+              <button
+                onClick={() => {
+                  setAllowAllProfiles(false)
+                  setDistanceFilter(settingsData?.data?.max_distance || 50)
+                  queryClient.invalidateQueries({ queryKey: ['matching'] })
+                  setPage(1)
+                  setAllLoadedPets([])
+                  setCurrentIndex(0)
+                  refetch().then(() => {
+                    setCurrentIndex(0)
+                  })
+                }}
+                className="btn btn-primary"
+              >
+                Réinitialiser la recherche
+              </button>
+              <Link to="/pets" className="btn btn-outline">
+                Gérer mes animaux
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (!currentPet || (pets.length === 0 && !isLoadingMatches && !isEmpty)) {
     return (
       <div className="matching-page">
         <div className="container">
@@ -538,20 +636,10 @@ export default function Matching() {
             <div className="empty-state-actions">
               {canExtendDistance && (
                 <button
-                  onClick={() => {
-                    const newDistance = Math.min(currentMaxDistance + 50, maxPossibleDistance)
-                    setDistanceFilter(newDistance)
-                    queryClient.invalidateQueries({ queryKey: ['matching'] })
-                    setPage(1)
-                    setAllLoadedPets([])
-                    setCurrentIndex(0)
-                    refetch().then(() => {
-                      setCurrentIndex(0)
-                    })
-                  }}
+                  onClick={() => extendRadius(nextDistanceTier)}
                   className="btn btn-primary"
                 >
-                  Étendre la recherche ({currentMaxDistance + 50} km)
+                  Étendre la recherche ({nextDistanceTier} km)
                 </button>
               )}
               <button
@@ -783,6 +871,49 @@ export default function Matching() {
               ×
             </button>
             <LazyImage src={lightboxImage} alt={currentPet?.name || 'Image'} className="lightbox-image" />
+          </div>
+        </div>
+      )}
+
+      {/* Modale d'élargissement du rayon */}
+      {showExtendRadiusModal && (
+        <div 
+          className="modal-overlay"
+          onClick={() => setShowExtendRadiusModal(false)}
+        >
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Élargir votre recherche ?</h2>
+              <button 
+                className="modal-close"
+                onClick={() => setShowExtendRadiusModal(false)}
+                aria-label="Fermer"
+              >
+                ×
+              </button>
+            </div>
+            <div className="modal-body">
+              <p>
+                Aucun chien trouvé dans votre zone actuelle ({currentMaxDistance} km).
+              </p>
+              <p>
+                Voulez-vous étendre votre rayon de recherche à <strong>{nextDistanceTier} km</strong> ?
+              </p>
+            </div>
+            <div className="modal-footer">
+              <button
+                onClick={() => extendRadius(nextDistanceTier)}
+                className="btn btn-primary"
+              >
+                Oui, étendre à {nextDistanceTier} km
+              </button>
+              <button
+                onClick={() => setShowExtendRadiusModal(false)}
+                className="btn btn-outline"
+              >
+                Non, garder {currentMaxDistance} km
+              </button>
+            </div>
           </div>
         </div>
       )}

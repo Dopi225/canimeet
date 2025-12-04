@@ -49,8 +49,9 @@ class MatchController {
             $offset = ($page - 1) * $limit;
             $cityFilter = $_GET['city'] ?? null; // Filtre par ville optionnel
             $maxDistanceFilter = isset($_GET['max_distance']) ? (int)$_GET['max_distance'] : null; // Filtre de distance optionnel
+            $allowAllProfiles = isset($_GET['allow_all_profiles']) ? filter_var($_GET['allow_all_profiles'], FILTER_VALIDATE_BOOLEAN) : false; // Fallback national après 200km
 
-            $result = $this->matchingService->findPotentialMatches($pet['id'], $limit, $offset, $cityFilter, $maxDistanceFilter);
+            $result = $this->matchingService->findPotentialMatches($pet['id'], $limit, $offset, $cityFilter, $maxDistanceFilter, false, $allowAllProfiles);
 
             // Gérer la nouvelle structure avec métadonnées
             $matches = is_array($result) && isset($result['pets']) ? $result['pets'] : $result;

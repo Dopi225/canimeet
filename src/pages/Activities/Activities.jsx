@@ -4,8 +4,9 @@ import { useQuery } from '@tanstack/react-query'
 import { activityApi, petApi, locationApi } from '@/services/api'
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
 import { defaultMapOptions, tileLayerOptions, osmTileUrl, createCaniMeetIcon, createUserIcon } from '@/lib/leafletConfig'
+import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
+import ActivityCard from '@/components/ActivityCard/ActivityCard'
 import { useAuthStore } from '@/store/authStore'
-import { useActivityParticipationStore } from '@/store/activityParticipationStore'
 import { useActivityActions } from '@/hooks/useActivityActions'
 import { debounce } from '@/lib/utils.js'
 import toast from 'react-hot-toast'
@@ -64,7 +65,6 @@ export default function Activities() {
     setCityFilterInput(e.target.value) // Mise à jour immédiate de l'input
     debouncedSetCityFilter(value) // Mise à jour du filtre avec debounce
   }, [debouncedSetCityFilter])
-  const { isParticipating: storeIsParticipating } = useActivityParticipationStore()
   
   const { data, isLoading } = useQuery({
     queryKey: ['activities', filter, cityFilter],
@@ -231,6 +231,18 @@ export default function Activities() {
     }
     return labels[type] || type
   }
+
+  // AUDIT 2025 : Activer la virtualisation pour les grandes listes (> 20 items)
+  const useVirtualization = filteredActivities.length > 20
+  // Calculer la hauteur de la liste (viewport - header - filters - padding)
+  const listHeight = useMemo(() => {
+    // Hauteur approximative : viewport height - éléments fixes
+    // Header: ~80px, Filters: ~60px, Padding: ~40px
+    if (typeof window !== 'undefined') {
+      return Math.max(400, window.innerHeight - 180)
+    }
+    return 600 // Fallback pour SSR
+  }, [])
 
   return (
     <div className="activities-page">
@@ -481,176 +493,42 @@ export default function Activities() {
               Créer la première activité
             </Link>
           </div>
+        ) : useVirtualization ? (
+          // AUDIT 2025 : Liste virtualisée pour performance
+          <VirtualizedList
+            items={filteredActivities}
+            itemHeight={280}
+            height={listHeight}
+            renderItem={({ item: activity, style }) => (
+              <div style={style} className="activity-card-wrapper">
+                <ActivityCard
+                  key={activity.id}
+                  activity={activity}
+                  onJoin={handleJoin}
+                  onLeave={handleLeave}
+                  isJoining={isJoining}
+                  isLeaving={isLeaving}
+                  user={user}
+                  myPets={petsData?.data || []}
+                  getActivityTypeLabel={getActivityTypeLabel}
+                />
+              </div>
+            )}
+          />
         ) : (
           <div className="activities-grid">
             {filteredActivities.map((activity) => (
-                <div key={activity.id} className="activity-card">
-                <div className="activity-header">
-                  <h3>{activity.title}</h3>
-                  <span className="activity-type">{getActivityTypeLabel(activity.activity_type)}</span>
-                </div>
-
-                {activity.description && (
-                  <p className="activity-description">{activity.description}</p>
-                )}
-
-                <div className="activity-info">
-                  <div className="info-item">
-                    <strong>Date:</strong>{' '}
-                    {new Date(activity.activity_date).toLocaleString('fr-FR')}
-                  </div>
-                  {activity.duration_minutes && (
-                    <div className="info-item">
-                      <strong>Durée:</strong> {activity.duration_minutes} minutes
-                    </div>
-                  )}
-                  {activity.location_name && (
-                    <div className="info-item">
-                      <strong>Lieu:</strong> {activity.location_name}
-                    </div>
-                  )}
-                  <div className="info-item">
-                    <strong>Participants:</strong> {activity.participants_count || 0} / {activity.max_participants}
-                  </div>
-                  {activity.distance_km !== null && (
-                    <div className="info-item">
-                      <strong>Distance:</strong> ~{Math.round(activity.distance_km)} km
-                    </div>
-                  )}
-                </div>
-
-                <div className="activity-owner">
-                  <span>Organisé par {activity.owner_first_name} {activity.owner_last_name}</span>
-                </div>
-
-                <div className="activity-actions">
-                  <Link to={`/activities/${activity.id}`} className="btn btn-outline btn-details">
-                    <span className="btn-icon">👁️</span>
-                    <span>Voir détails</span>
-                  </Link>
-                  {activity.user_id !== user?.id && (() => {
-                    // Utiliser le store pour une mise à jour instantanée
-                    const storeParticipation = storeIsParticipating(activity.id)
-                    const queryParticipation = activity.participants?.some(
-                      p => p.user_id === user?.id && p.status === 'accepted'
-                    )
-                    // Priorité au store (mise à jour instantanée), puis aux données React Query
-                    const isParticipating = storeParticipation || queryParticipation
-                    
-                    if (isParticipating) {
-                      // Afficher le statut de participation avec option d'annulation
-                      const participant = activity.participants?.find(
-                        p => p.user_id === user?.id && p.status === 'accepted'
-                      )
-                      // Note: isLeaving est global, donc on l'utilise tel quel
-                      return (
-                        <div className="participation-status-card">
-                          <div className="participation-badge">
-                            <span className="badge-icon">✅</span>
-                            <span className="badge-text">Vous participez</span>
-                            {participant?.pet_name && (
-                              <span className="badge-pet-name">avec {participant.pet_name}</span>
-                            )}
-                          </div>
-                          {activity?.conversation_id && (
-                            <Link
-                              to={`/chat/${activity.conversation_id}?type=activity`}
-                              className="btn btn-primary btn-sm btn-chat"
-                            >
-                              <span className="btn-icon">💬</span>
-                              <span>Discuter</span>
-                            </Link>
-                          )}
-                          <button
-                            className="btn btn-ghost btn-cancel"
-                            onClick={() => handleLeave(activity.id, participant?.pet_id)}
-                            disabled={isLeaving}
-                          >
-                            {isLeaving ? (
-                              <>
-                                <span className="spinner-small"></span>
-                                <span>Annulation...</span>
-                              </>
-                            ) : (
-                              <>
-                                <span className="btn-icon">❌</span>
-                                <span>Annuler</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      )
-                    } else {
-                      // Afficher le formulaire pour participer
-                      const isFull = activity.participants_count >= activity.max_participants
-                      const remainingSpots = activity.max_participants - (activity.participants_count || 0)
-                      // Note: isJoining est global, donc on l'utilise tel quel
-                      return (
-                        <div className="join-section-modern">
-                          {!isFull && remainingSpots > 0 && (
-                            <div className="spots-remaining">
-                              <span className="spots-icon">📍</span>
-                              <span className="spots-text">
-                                {remainingSpots} place{remainingSpots > 1 ? 's' : ''} disponible{remainingSpots > 1 ? 's' : ''}
-                              </span>
-                            </div>
-                          )}
-                          {petsData?.data && petsData.data.length > 0 ? (
-                            <>
-                              <div className="join-form-wrapper">
-                                <label className="join-label">
-                                  <span className="label-icon">🐾</span>
-                                  <span>Sélectionner votre animal</span>
-                                </label>
-                                <select
-                                  value={selectedPetId || ''}
-                                  onChange={(e) => setSelectedPetId(Number(e.target.value))}
-                                  className="pet-select-modern"
-                                  disabled={isFull || isJoining}
-                                >
-                                  <option value="">Choisir un animal...</option>
-                                  {petsData.data.map((pet) => (
-                                    <option key={pet.id} value={pet.id}>
-                                      {pet.name}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-                              <button
-                                className={`btn btn-primary btn-join ${isFull ? 'btn-disabled' : ''} ${isJoining ? 'processing' : ''}`}
-                                onClick={() => handleJoin(activity.id)}
-                                disabled={isJoining || !selectedPetId || isFull}
-                              >
-                                {isJoining ? (
-                                  <>
-                                    <span className="spinner-small"></span>
-                                    <span>Participation...</span>
-                                  </>
-                                ) : isFull ? (
-                                  <>
-                                    <span className="btn-icon">🔒</span>
-                                    <span>Activité complète</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <span className="btn-icon">✓</span>
-                                    <span>Je participe</span>
-                                  </>
-                                )}
-                              </button>
-                            </>
-                          ) : (
-                            <div className="no-pets-notice">
-                              <span className="notice-icon">🐾</span>
-                              <p>Créez un animal pour participer</p>
-                            </div>
-                          )}
-                        </div>
-                      )
-                    }
-                  })()}
-                </div>
-              </div>
+              <ActivityCard
+                key={activity.id}
+                activity={activity}
+                onJoin={handleJoin}
+                onLeave={handleLeave}
+                isJoining={isJoining}
+                isLeaving={isLeaving}
+                user={user}
+                myPets={petsData?.data || []}
+                getActivityTypeLabel={getActivityTypeLabel}
+              />
             ))}
           </div>
         )}

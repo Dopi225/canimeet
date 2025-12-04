@@ -1,17 +1,21 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { chatApi, blockApi, reportApi } from '@/services/api'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
+import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
 import { useAuthStore } from '@/store/authStore'
 import BlockButton from '@/components/BlockButton/BlockButton'
 import ReportModal from '@/components/ReportModal/ReportModal'
 import toast from 'react-hot-toast'
 import './Chat.scss'
 
+// AUDIT 2025 : Composant mémorisé pour éviter re-renders inutiles
+import { memo } from 'react'
+
 // Composant pour une conversation avec swipe-to-delete et boutons d'action
-function ConversationItem({ 
+const ConversationItem = memo(function ConversationItem({ 
   conversation, 
   onDelete, 
   onBlock, 
@@ -306,7 +310,22 @@ function ConversationItem({
       </div>
     </div>
   )
-}
+}, (prevProps, nextProps) => {
+  // AUDIT 2025 : Comparaison personnalisée pour éviter re-renders inutiles
+  const prev = prevProps.conversation
+  const next = nextProps.conversation
+  return (
+    prev.id === next.id &&
+    prev.last_message === next.last_message &&
+    prev.unread_count === next.unread_count &&
+    prev.updated_at === next.updated_at &&
+    prevProps.isDeleting === nextProps.isDeleting &&
+    prevProps.isBlocking === nextProps.isBlocking &&
+    prevProps.isReporting === nextProps.isReporting
+  )
+})
+
+ConversationItem.displayName = 'ConversationItem'
 
 export default function Chat() {
   const queryClient = useQueryClient()
@@ -548,6 +567,13 @@ export default function Chat() {
   // Gérer la réponse paginée ou simple
   const conversations = data?.data || (Array.isArray(data) ? data : [])
 
+  // AUDIT 2025 : Virtualisation pour listes > 20 conversations
+  const useVirtualization = conversations.length > 20
+  const listHeight = useMemo(() => {
+    if (typeof window === 'undefined') return 600
+    return Math.min(window.innerHeight - 200, 800)
+  }, [])
+
   return (
     <div className="chat-page">
       <div className="container">
@@ -562,6 +588,26 @@ export default function Chat() {
               Découvrir des profils
             </Link>
           </div>
+        ) : useVirtualization ? (
+          // AUDIT 2025 : Liste virtualisée pour performance
+          <VirtualizedList
+            items={conversations}
+            itemHeight={120}
+            height={listHeight}
+            renderItem={({ item: conversation, style }) => (
+              <div style={style} className="conversation-item-wrapper">
+                <ConversationItem
+                  conversation={conversation}
+                  onDelete={handleDelete}
+                  onBlock={handleBlock}
+                  onReport={handleReport}
+                  isDeleting={deleteMutation.isPending}
+                  isBlocking={blockMutation.isPending}
+                  isReporting={reportMutation.isPending}
+                />
+              </div>
+            )}
+          />
         ) : (
           <div className="conversations-list">
             {conversations.map((conversation) => (

@@ -1,5 +1,5 @@
 // Service Worker pour CaniMeet PWA - OPTIMISÉ
-const CACHE_VERSION = 'v7' // Incrémenter pour forcer la mise à jour (v7: cache API activé)
+const CACHE_VERSION = 'v8' // AUDIT 2025 : Versioning assets pour cache optimal
 const CACHE_NAME = `canimeet-${CACHE_VERSION}`
 const RUNTIME_CACHE = `canimeet-runtime-${CACHE_VERSION}`
 const OFFLINE_QUEUE = 'canimeet-offline-queue'
@@ -429,14 +429,16 @@ async function saveOfflineQueue(queue) {
   }
 }
 
-// Limiter la taille du cache pour éviter le dépassement de quota
-const MAX_CACHE_SIZE = 50 * 1024 * 1024 // 50MB
+// AUDIT 2025 : Limiter la taille du cache pour éviter le dépassement de quota
+const MAX_CACHE_SIZE = 30 * 1024 * 1024 // 30MB (réduit de 50MB)
+const MAX_CACHE_AGE = 7 * 24 * 60 * 60 * 1000 // 7 jours
 async function cleanOldCache() {
   try {
     const cache = await caches.open(RUNTIME_CACHE)
     const keys = await cache.keys()
+    const now = Date.now()
     
-    // Estimer la taille totale (approximation)
+    // AUDIT 2025 : Estimer la taille totale (approximation)
     let totalSize = 0
     const entries = []
     
@@ -445,12 +447,27 @@ async function cleanOldCache() {
       if (response) {
         const blob = await response.blob()
         const size = blob.size
-        entries.push({ key, size, timestamp: Date.now() })
+        
+        // AUDIT 2025 : Récupérer la date de création depuis les headers
+        const dateHeader = response.headers.get('date')
+        const timestamp = dateHeader ? new Date(dateHeader).getTime() : Date.now()
+        const age = now - timestamp
+        
+        entries.push({ key, size, timestamp, age })
         totalSize += size
       }
     }
     
-    // Si on dépasse la limite, supprimer les plus anciens
+    // AUDIT 2025 : Supprimer les entrées trop anciennes (7 jours)
+    for (const entry of entries) {
+      if (entry.age > MAX_CACHE_AGE) {
+        await cache.delete(entry.key)
+        totalSize -= entry.size
+        logger.log('Cache expiré supprimé:', entry.key)
+      }
+    }
+    
+    // Si on dépasse toujours la limite, supprimer les plus anciens
     if (totalSize > MAX_CACHE_SIZE) {
       // Trier par timestamp (plus anciens en premier)
       entries.sort((a, b) => a.timestamp - b.timestamp)
@@ -461,7 +478,7 @@ async function cleanOldCache() {
         if (sizeToRemove <= 0) break
         await cache.delete(entry.key)
         sizeToRemove -= entry.size
-        logger.log('Cache nettoyé:', entry.key)
+        logger.log('Cache nettoyé (taille):', entry.key)
       }
     }
   } catch (error) {

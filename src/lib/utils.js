@@ -189,3 +189,88 @@ export function validateUploadedFiles(files, options = {}) {
   return { validFiles, errors }
 }
 
+/**
+ * Réinitialise le cache de matching côté frontend
+ * Supprime les données de localStorage et sessionStorage liées au matching
+ * @param {object} options - Options de réinitialisation
+ * @param {boolean} options.clearPasses - Vider les passes (localStorage)
+ * @param {boolean} options.clearLikes - Vider les likes de session (sessionStorage)
+ * @param {boolean} options.clearReactQuery - Vider le cache React Query
+ * @returns {object} Résultat de la réinitialisation
+ */
+export function resetMatchingCache(options = {}) {
+  const {
+    clearPasses = true,
+    clearLikes = true,
+    clearReactQuery = false,
+  } = options
+
+  const cleared = {
+    passes: false,
+    likes: false,
+    reactQuery: false,
+  }
+
+  try {
+    // Vider les passes (localStorage)
+    if (clearPasses) {
+      localStorage.removeItem('matching_persistent_passed_pets')
+      cleared.passes = true
+    }
+
+    // Vider les likes de session (sessionStorage)
+    if (clearLikes) {
+      sessionStorage.removeItem('matching_session_liked_pets')
+      sessionStorage.removeItem('matching_session_start')
+      cleared.likes = true
+    }
+
+    // Vider le cache React Query si demandé (nécessite queryClient)
+    if (clearReactQuery) {
+      // Cette partie doit être appelée avec queryClient depuis un composant
+      // On retourne juste un flag pour indiquer que c'est nécessaire
+      cleared.reactQuery = 'requires_query_client'
+    }
+
+    return {
+      success: true,
+      cleared,
+      message: 'Cache de matching réinitialisé',
+    }
+  } catch (error) {
+    return {
+      success: false,
+      error: error.message,
+      cleared,
+    }
+  }
+}
+
+/**
+ * Réinitialise complètement le cache de matching (utilitaire complet)
+ * À utiliser dans un composant React avec queryClient
+ * @param {object} queryClient - QueryClient de React Query (optionnel)
+ * @returns {object} Résultat de la réinitialisation
+ */
+export function resetMatchingCacheComplete(queryClient = null) {
+  const result = resetMatchingCache({
+    clearPasses: true,
+    clearLikes: true,
+    clearReactQuery: !!queryClient,
+  })
+
+  // Si queryClient est fourni, vider aussi le cache React Query
+  if (queryClient) {
+    try {
+      queryClient.invalidateQueries({ queryKey: ['matching'] })
+      queryClient.invalidateQueries({ queryKey: ['matches'] })
+      queryClient.invalidateQueries({ queryKey: ['likedPets'] })
+      result.cleared.reactQuery = true
+    } catch (error) {
+      result.error = error.message
+    }
+  }
+
+  return result
+}
+

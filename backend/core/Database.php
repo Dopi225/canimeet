@@ -96,6 +96,32 @@ class Database {
                 throw new PDOException('Database connection not initialized');
             }
             
+            // PROTECTION SQL INJECTION - AUDIT 2025
+            // Détecter les tentatives de concaténation SQL dangereuse
+            // Vérifier qu'il n'y a pas de variables PHP interpolées dans le SQL
+            if (preg_match('/\$\{[^}]+\}|\$[a-zA-Z_][a-zA-Z0-9_]*/', $sql)) {
+                if (class_exists('Logger')) {
+                    Logger::error('SQL Injection risk detected: variable interpolation in SQL', [
+                        'sql_preview' => substr($sql, 0, 200),
+                        'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown'
+                    ]);
+                }
+                throw new PDOException('SQL injection risk: variable interpolation detected');
+            }
+            
+            // Vérifier les patterns SQL dangereux dans les paramètres
+            foreach ($params as $param) {
+                if (is_string($param) && SecurityService::detectSqlInjection($param)) {
+                    if (class_exists('Logger')) {
+                        Logger::error('SQL Injection attempt detected in parameters', [
+                            'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
+                            'param_preview' => substr($param, 0, 100)
+                        ]);
+                    }
+                    throw new PDOException('SQL injection attempt detected');
+                }
+            }
+            
             $stmt = $this->connection->prepare($sql);
             $stmt->execute($params);
             return $stmt;

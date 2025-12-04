@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { matchApi } from '@/services/api'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
-import React from 'react'
+import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
+import React, { useMemo } from 'react'
 import './Matches.scss'
 
 // Composant MatchCard mémorisé pour éviter les re-renders inutiles
@@ -126,6 +127,14 @@ function Matches() {
   // Gérer la réponse paginée ou simple
   const matches = data?.data || (Array.isArray(data) ? data : [])
 
+  // AUDIT 2025 : Virtualisation pour listes > 20 items
+  const useVirtualization = matches.length > 20
+  const listHeight = useMemo(() => {
+    // Calculer la hauteur dynamique selon le viewport
+    if (typeof window === 'undefined') return 600
+    return Math.min(window.innerHeight - 200, 800)
+  }, [])
+
   return (
     <div className="matches-page">
       <div className="container">
@@ -140,6 +149,18 @@ function Matches() {
               Découvrir des profils
             </Link>
           </div>
+        ) : useVirtualization ? (
+          // AUDIT 2025 : Liste virtualisée pour performance
+          <VirtualizedList
+            items={matches}
+            itemHeight={220}
+            height={listHeight}
+            renderItem={({ item: match, style }) => (
+              <div style={style} className="match-card-wrapper">
+                <MatchCard match={match} />
+              </div>
+            )}
+          />
         ) : (
           <div className="matches-grid">
             {matches.map((match) => (

@@ -187,5 +187,120 @@ class AdminController {
 
         Response::success($updated, 'Pet status updated');
     }
+
+    /**
+     * Réinitialise tous les likes de tous les utilisateurs (admin only)
+     * DELETE /api/admin/matching/reset-all-likes
+     * ATTENTION : Cette action supprime définitivement tous les likes de tous les utilisateurs
+     */
+    public function resetAllLikes() {
+        $adminId = $GLOBALS['current_user_id'] ?? null;
+        if (!$adminId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        // Vérifier que l'utilisateur est admin
+        $admin = $this->db->fetchOne(
+            "SELECT role FROM users WHERE id = ?",
+            [$adminId]
+        );
+        if (!$admin || $admin['role'] !== 'admin') {
+            Response::error('Forbidden: Admin access required', 403);
+        }
+
+        try {
+            // Compter les likes avant suppression
+            $totalLikes = $this->db->fetchOne(
+                "SELECT COUNT(*) as total FROM likes WHERE is_liked = 1"
+            )['total'];
+
+            // Supprimer tous les likes (is_liked = 1) de tous les utilisateurs
+            $this->db->query("DELETE FROM likes WHERE is_liked = 1");
+
+            // Invalider tous les caches de matching
+            require_once __DIR__ . '/../core/Cache.php';
+            Cache::clearPattern("potential_matches_*");
+
+            // Logger l'action
+            $this->auditService->log('admin_reset_all_likes', [
+                'likes_deleted' => (int)$totalLikes,
+            ], $adminId);
+
+            Logger::info('Admin reset all likes', [
+                'admin_id' => $adminId,
+                'likes_deleted' => (int)$totalLikes
+            ]);
+
+            Response::success([
+                'message' => 'Tous les likes ont été réinitialisés avec succès',
+                'likes_deleted' => (int)$totalLikes,
+                'timestamp' => date('Y-m-d H:i:s')
+            ]);
+        } catch (Exception $e) {
+            Logger::error('AdminController::resetAllLikes - Exception', [
+                'error' => $e->getMessage(),
+                'admin_id' => $adminId
+            ]);
+            Response::exception($e, 500);
+        }
+    }
+
+    /**
+     * Obtient les statistiques globales de matching (admin only)
+     * GET /api/admin/matching/stats
+     */
+    public function getMatchingStats() {
+        $adminId = $GLOBALS['current_user_id'] ?? null;
+        if (!$adminId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        // Vérifier que l'utilisateur est admin
+        $admin = $this->db->fetchOne(
+            "SELECT role FROM users WHERE id = ?",
+            [$adminId]
+        );
+        if (!$admin || $admin['role'] !== 'admin') {
+            Response::error('Forbidden: Admin access required', 403);
+        }
+
+        try {
+            // Statistiques générales
+            $totalLikes = $this->db->fetchOne(
+                "SELECT COUNT(*) as total FROM likes WHERE is_liked = 1"
+            )['total'];
+
+            $totalPasses = $this->db->fetchOne(
+                "SELECT COUNT(*) as total FROM likes WHERE is_liked = 0"
+            )['total'];
+
+            $totalMatches = $this->db->fetchOne(
+                "SELECT COUNT(*) as total FROM matches WHERE is_active = 1"
+            )['total'];
+
+            $totalActivePets = $this->db->fetchOne(
+                "SELECT COUNT(*) as total FROM pets WHERE is_active = 1 AND COALESCE(is_matching_active, 0) = 1"
+            )['total'];
+
+            $totalPets = $this->db->fetchOne(
+                "SELECT COUNT(*) as total FROM pets WHERE is_active = 1"
+            )['total'];
+
+            Response::success([
+                'likes' => (int)$totalLikes,
+                'passes' => (int)$totalPasses,
+                'matches' => (int)$totalMatches,
+                'active_pets_matching' => (int)$totalActivePets,
+                'total_active_pets' => (int)$totalPets,
+                'timestamp' => date('Y-m-d H:i:s')
+            ]);
+        } catch (Exception $e) {
+            Logger::error('AdminController::getMatchingStats - Exception', [
+                'error' => $e->getMessage(),
+                'admin_id' => $adminId
+            ]);
+            Response::exception($e, 500);
+        }
+    }
 }
 

@@ -8,7 +8,8 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "generate-icons": "node scripts/generate-icons.js"
+    "generate-icons": "node scripts/generate-icons.js",
+    "analyze": "vite-bundle-visualizer"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.62.0",
@@ -20,6 +21,7 @@
     "react-hot-toast": "^2.4.1",
     "react-leaflet": "^4.2.1",
     "react-router-dom": "^6.28.0",
+    "react-window": "^1.8.11",
     "zustand": "^5.0.2"
   },
   "devDependencies": {
@@ -34,6 +36,7 @@
     "sass": "^1.83.0",
     "sharp": "^0.34.5",
     "terser": "^5.44.1",
-    "vite": "^7.2.4"
+    "vite": "^7.2.4",
+    "vite-bundle-visualizer": "^1.2.1"
   }
 }
