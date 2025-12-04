@@ -693,29 +693,38 @@ export function useRealtime() {
     }
 
     const handleActivityCreated = (data) => {
-      // Ajouter la nouvelle activité au cache immédiatement
-      queryClient.setQueryData(['activities'], (oldData) => {
-        if (!oldData?.data) return oldData
-        return {
-          ...oldData,
-          data: [data.activity, ...oldData.data]
+      // CRITIQUE : Ajouter la nouvelle activité au cache pour TOUTES les variantes de queryKey
+      queryClient.setQueriesData(
+        { queryKey: ['activities'], exact: false },
+        (oldData) => {
+          if (!oldData?.data) return oldData
+          // Vérifier si l'activité n'existe pas déjà
+          const exists = oldData.data.some(a => a.id === data.activity?.id)
+          if (exists) return oldData
+          return {
+            ...oldData,
+            data: [data.activity, ...oldData.data]
+          }
         }
-      })
+      )
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.invalidateQueries({ queryKey: ['activities'], exact: false })
     }
 
     const handleActivityUpdated = (data) => {
-      // Mettre à jour l'activité dans le cache immédiatement
-      queryClient.setQueryData(['activities'], (oldData) => {
-        if (!oldData?.data) return oldData
-        return {
-          ...oldData,
-          data: oldData.data.map(a => 
-            a.id === data.activity_id ? { ...a, ...data.activity } : a
-          )
+      // CRITIQUE : Mettre à jour l'activité dans le cache pour TOUTES les variantes de queryKey
+      queryClient.setQueriesData(
+        { queryKey: ['activities'], exact: false },
+        (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.map(a => 
+              a.id === data.activity_id ? { ...a, ...data.activity } : a
+            )
+          }
         }
-      })
+      )
       queryClient.setQueryData(['activity', data.activity_id], (oldData) => {
         if (!oldData?.data) return oldData
         return {
@@ -724,22 +733,25 @@ export function useRealtime() {
         }
       })
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.invalidateQueries({ queryKey: ['activities'], exact: false })
       queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id] })
     }
 
     const handleActivityDeleted = (data) => {
-      // Retirer l'activité du cache immédiatement
-      queryClient.setQueryData(['activities'], (oldData) => {
-        if (!oldData?.data) return oldData
-        return {
-          ...oldData,
-          data: oldData.data.filter(a => a.id !== data.activity_id)
+      // CRITIQUE : Retirer l'activité du cache pour TOUTES les variantes de queryKey
+      queryClient.setQueriesData(
+        { queryKey: ['activities'], exact: false },
+        (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.filter(a => a.id !== data.activity_id)
+          }
         }
-      })
+      )
       queryClient.removeQueries({ queryKey: ['activity', data.activity_id] })
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      queryClient.invalidateQueries({ queryKey: ['activities'], exact: false })
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
     }
 

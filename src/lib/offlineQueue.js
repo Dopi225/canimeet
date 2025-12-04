@@ -325,15 +325,46 @@ export function setupOfflineSync() {
     navigator.serviceWorker.removeEventListener('message', messageHandler)
   }
 
-  // AUDIT 2025 : Écouter les événements online/offline avec meilleure gestion
+  // AUDIT 2025 : Écouter les événements online/offline avec meilleure gestion et notification toast
   onlineHandler = async () => {
     logger.log('[OfflineQueue] Connexion rétablie, synchronisation...')
+    
+    // Importer toast dynamiquement pour éviter les erreurs si non disponible
+    let toast = null
+    try {
+      const toastModule = await import('react-hot-toast')
+      toast = toastModule.default
+    } catch (e) {
+      // Toast non disponible, continuer sans
+    }
+    
+    // Afficher un toast de synchronisation en cours
+    if (toast) {
+      toast.loading('Synchronisation des données...', { id: 'offline-sync' })
+    }
     
     // Attendre un peu pour être sûr que la connexion est stable
     setTimeout(async () => {
       try {
         const result = await syncOfflineQueue()
         logger.log(`[OfflineQueue] ${result.successful} actions synchronisées, ${result.failed} échouées`)
+
+        // Afficher un toast de résultat
+        if (toast) {
+          if (result.successful > 0) {
+            toast.success(
+              `${result.successful} action${result.successful > 1 ? 's' : ''} synchronisée${result.successful > 1 ? 's' : ''} avec succès`,
+              { id: 'offline-sync', duration: 3000 }
+            )
+          } else if (result.failed > 0) {
+            toast.error(
+              `${result.failed} action${result.failed > 1 ? 's' : ''} n'a${result.failed > 1 ? 'ont' : ''} pas pu être synchronisée${result.failed > 1 ? 's' : ''}`,
+              { id: 'offline-sync', duration: 5000 }
+            )
+          } else {
+            toast.dismiss('offline-sync')
+          }
+        }
 
         // Notifier le Service Worker aussi
         if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
@@ -343,6 +374,9 @@ export function setupOfflineSync() {
         }
       } catch (error) {
         logger.error('[OfflineQueue] Erreur lors de la synchronisation automatique:', error)
+        if (toast) {
+          toast.error('Erreur lors de la synchronisation', { id: 'offline-sync', duration: 5000 })
+        }
       }
     }, 1000)
   }

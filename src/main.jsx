@@ -230,6 +230,18 @@ const queryClient = new QueryClient({
       },
       refetchInterval: false, // Pas de polling automatique (géré par realtime SSE)
       gcTime: 5 * 60 * 1000, // Cache conservé 5 minutes (pour performance)
+      // AUDIT 2025 : Gestion d'erreurs globale pour queries
+      onError: (error) => {
+        // Logger l'erreur
+        logger.error('Query error:', error)
+        
+        // Si erreur réseau (pas de response), afficher un toast
+        if (!error?.response) {
+          toast.error('Problème de connexion. Vérifiez votre réseau.', {
+            duration: 5000,
+          })
+        }
+      },
     },
     mutations: {
       // Retry intelligent pour mutations : seulement erreurs réseau avec backoff
@@ -243,6 +255,21 @@ const queryClient = new QueryClient({
           return failureCount < 1 // 1 retry max pour mutations
         }
         return false
+      },
+      // AUDIT 2025 : Gestion d'erreurs globale pour mutations
+      onError: (error) => {
+        logger.error('Mutation error:', error)
+        
+        // Gérer les erreurs spécifiques
+        if (error?.response?.status === 429) {
+          toast.error('Trop de requêtes. Veuillez patienter.', {
+            duration: 5000,
+          })
+        } else if (error?.response?.status >= 500) {
+          toast.error('Erreur serveur. Veuillez réessayer plus tard.', {
+            duration: 5000,
+          })
+        }
       },
       // Les invalidations spécifiques sont gérées dans chaque mutation via useGlobalInvalidation
     },

@@ -17,7 +17,7 @@ export default function ActivityForm() {
   const isEditMode = !!id
 
   const { data: petsData } = useQuery({
-    queryKey: ['pets', 'my'],
+    queryKey: ['pets', { user_id: user?.id }],
     queryFn: () => petApi.getAll({ user_id: user?.id }),
     enabled: !!user, 
   })
@@ -122,50 +122,83 @@ export default function ActivityForm() {
     mutationFn: (payload) => activityApi.create(payload),
     onMutate: async (payload) => {
       // Annuler les requêtes en cours
-      await queryClient.cancelQueries({ queryKey: ['activities'] })
+      await queryClient.cancelQueries({ queryKey: ['activities'], exact: false })
       
-      // Snapshot de la valeur précédente
-      const previousActivities = queryClient.getQueryData(['activities'])
+      // Snapshot de toutes les valeurs précédentes (toutes les variantes de queryKey)
+      const previousQueries = queryClient.getQueriesData({ queryKey: ['activities'], exact: false })
       
       // Mise à jour optimiste : créer une activité temporaire
+      const tempId = Date.now() // ID temporaire unique
       const tempActivity = {
-        id: Date.now(), // ID temporaire
+        id: tempId,
         ...payload,
         user_id: user?.id,
         is_active: true,
-        participants_count: 1,
-        created_at: new Date().toISOString()
+        participants_count: 0,
+        participants: [],
+        created_at: new Date().toISOString(),
+        _isOptimistic: true // Marqueur pour identifier les activités temporaires
       }
       
-      queryClient.setQueryData(['activities'], (oldData) => {
-        if (!oldData?.data) return { data: [tempActivity] }
-        return {
-          ...oldData,
-          data: [tempActivity, ...oldData.data]
+      // CRITIQUE : Mettre à jour TOUTES les variantes de queryKey (avec ou sans filtres)
+      queryClient.setQueriesData(
+        { queryKey: ['activities'], exact: false },
+        (oldData) => {
+          if (!oldData?.data) return { data: [tempActivity] }
+          // Vérifier si l'activité temporaire n'existe pas déjà
+          const exists = oldData.data.some(a => a.id === tempId || (a._isOptimistic && a.title === tempActivity.title))
+          if (exists) return oldData
+          return {
+            ...oldData,
+            data: [tempActivity, ...oldData.data]
+          }
         }
-      })
+      )
       
-      return { previousActivities }
+      return { previousQueries, tempId }
     },
-    onSuccess: (response) => {
+    onSuccess: (response, variables, context) => {
       // Remplacer l'activité optimiste par les vraies données du serveur
       if (response.success && response.data?.activity) {
         const realActivity = response.data.activity
-        queryClient.setQueryData(['activities'], (oldData) => {
-          if (!oldData?.data) return oldData
-          return {
-            ...oldData,
-            data: oldData.data.map(a => 
-              a.id === realActivity.id ? realActivity : a
-            ).filter(a => !a.id || a.id !== Date.now()) // Retirer les temporaires
+        const tempId = context?.tempId
+        
+        // CRITIQUE : Mettre à jour TOUTES les variantes de queryKey (avec ou sans filtres)
+        queryClient.setQueriesData(
+          { queryKey: ['activities'], exact: false },
+          (oldData) => {
+            if (!oldData?.data) return oldData
+            // Remplacer l'activité temporaire par la vraie activité
+            const filteredData = oldData.data.filter(a => {
+              // Retirer l'activité temporaire (par ID temporaire ou marqueur)
+              return !(a.id === tempId || (a._isOptimistic && a.id === tempId))
+            })
+            
+            // Vérifier si l'activité réelle existe déjà
+            const exists = filteredData.some(a => a.id === realActivity.id)
+            if (!exists) {
+              // Ajouter la vraie activité en premier
+              return {
+                ...oldData,
+                data: [realActivity, ...filteredData]
+              }
+            } else {
+              // Mettre à jour l'activité existante
+              return {
+                ...oldData,
+                data: filteredData.map(a => a.id === realActivity.id ? realActivity : a)
+              }
+            }
           }
-        })
+        )
       }
       
       toast.success('Activité créée')
       
-      // Invalider en arrière-plan (sans bloquer l'UI)
-      queryClient.invalidateQueries({ queryKey: ['activities'] })
+      // Invalider en arrière-plan (sans bloquer l'UI) - seulement pour synchronisation finale
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ['activities'], exact: false })
+      }, 500)
       
       navigate('/activities')
     },
@@ -202,23 +235,26 @@ export default function ActivityForm() {
     },
     onMutate: async (payload) => {
       // Annuler les requêtes en cours
-      await queryClient.cancelQueries({ queryKey: ['activities'] })
+      await queryClient.cancelQueries({ queryKey: ['activities'], exact: false })
       await queryClient.cancelQueries({ queryKey: ['activity', id] })
       
       // Snapshot des valeurs précédentes
-      const previousActivities = queryClient.getQueryData(['activities'])
+      const previousQueries = queryClient.getQueriesData({ queryKey: ['activities'], exact: false })
       const previousActivity = queryClient.getQueryData(['activity', id])
       
-      // Mise à jour optimiste IMMÉDIATE pour l'UI
-      queryClient.setQueryData(['activities'], (oldData) => {
-        if (!oldData?.data) return oldData
-        return {
-          ...oldData,
-          data: oldData.data.map(a => 
-            a.id === Number(id) ? { ...a, ...payload } : a
-          )
+      // CRITIQUE : Mise à jour optimiste IMMÉDIATE pour TOUTES les variantes de queryKey
+      queryClient.setQueriesData(
+        { queryKey: ['activities'], exact: false },
+        (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.map(a => 
+              a.id === Number(id) ? { ...a, ...payload } : a
+            )
+          }
         }
-      })
+      )
       
       queryClient.setQueryData(['activity', id], (oldData) => {
         if (!oldData?.data) return oldData
@@ -251,7 +287,7 @@ export default function ActivityForm() {
           : prev.location_longitude,
       }))
       
-      return { previousActivities, previousActivity }
+      return { previousQueries, previousActivity }
     },
     onSuccess: (response) => {
       logger.debug('[ActivityForm] onSuccess appelé avec:', {
@@ -277,16 +313,19 @@ export default function ActivityForm() {
       
       // Vérifier que la réponse est valide : success doit être true ET data doit être un objet avec un id
       if (response?.success === true && realActivity && typeof realActivity === 'object' && realActivity.id) {
-        // Mettre à jour avec les vraies données du serveur
-        queryClient.setQueryData(['activities'], (oldData) => {
-          if (!oldData?.data) return oldData
-          return {
-            ...oldData,
-            data: oldData.data.map(a => 
-              a.id === Number(id) ? realActivity : a
-            )
+        // CRITIQUE : Mettre à jour avec les vraies données du serveur pour TOUTES les variantes
+        queryClient.setQueriesData(
+          { queryKey: ['activities'], exact: false },
+          (oldData) => {
+            if (!oldData?.data) return oldData
+            return {
+              ...oldData,
+              data: oldData.data.map(a => 
+                a.id === Number(id) ? realActivity : a
+              )
+            }
           }
-        })
+        )
         queryClient.setQueryData(['activity', id], { data: realActivity })
         
         toast.success('Activité modifiée', {
@@ -299,9 +338,9 @@ export default function ActivityForm() {
           navigate(`/activities/${id}`, { replace: true })
         }, 100)
         
-        // Invalider en arrière-plan après la redirection (sans bloquer l'UI)
+        // Invalider en arrière-plan après la redirection (sans bloquer l'UI) - seulement pour synchronisation finale
         setTimeout(() => {
-          queryClient.invalidateQueries({ queryKey: ['activities'] })
+          queryClient.invalidateQueries({ queryKey: ['activities'], exact: false })
           queryClient.invalidateQueries({ queryKey: ['activity', id] })
         }, 500)
       } else {
@@ -318,8 +357,10 @@ export default function ActivityForm() {
     },
     onError: (error, variables, context) => {
       // Restaurer les valeurs précédentes en cas d'erreur
-      if (context?.previousActivities) {
-        queryClient.setQueryData(['activities'], context.previousActivities)
+      if (context?.previousQueries) {
+        context.previousQueries.forEach(([queryKey, data]) => {
+          queryClient.setQueryData(queryKey, data)
+        })
       }
       if (context?.previousActivity) {
         queryClient.setQueryData(['activity', id], context.previousActivity)

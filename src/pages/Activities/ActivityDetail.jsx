@@ -50,7 +50,7 @@ export default function ActivityDetail() {
   }, [id, queryClient])
 
   const { data: petsData } = useQuery({
-    queryKey: ['pets', 'my'],
+    queryKey: ['pets', { user_id: user?.id }],
     queryFn: () => petApi.getAll({ user_id: user?.id }),
     enabled: !!user,
     staleTime: 10 * 1000, // 10 secondes - pets changent peu
@@ -112,37 +112,45 @@ export default function ActivityDetail() {
     onMutate: async (activityId) => {
       // Annuler les requêtes en cours
       await queryClient.cancelQueries({ queryKey: ['activity', activityId] })
-      await queryClient.cancelQueries({ queryKey: ['activities'] })
+      await queryClient.cancelQueries({ queryKey: ['activities'], exact: false })
       
-      // Snapshot des valeurs précédentes
+      // Snapshot de toutes les valeurs précédentes (toutes les variantes de queryKey)
+      const previousQueries = queryClient.getQueriesData({ queryKey: ['activities'], exact: false })
       const previousActivity = queryClient.getQueryData(['activity', activityId])
-      const previousActivities = queryClient.getQueryData(['activities'])
       
-      // Mise à jour optimiste : retirer l'activité du cache
-      queryClient.setQueryData(['activities'], (oldData) => {
-        if (!oldData?.data) return oldData
-        return {
-          ...oldData,
-          data: oldData.data.filter(a => a.id !== activityId)
+      // CRITIQUE : Mise à jour optimiste : retirer l'activité du cache pour TOUTES les variantes
+      queryClient.setQueriesData(
+        { queryKey: ['activities'], exact: false },
+        (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.filter(a => a.id !== activityId)
+          }
         }
-      })
+      )
       
       queryClient.removeQueries({ queryKey: ['activity', activityId] })
       
-      return { previousActivity, previousActivities }
+      return { previousQueries, previousActivity }
     },
     onSuccess: () => {
       toast.success('Activité supprimée')
-      queryClient.invalidateQueries({ queryKey: ['activities'], refetchType: 'active' })
+      // Invalider en arrière-plan (sans bloquer l'UI) - seulement pour synchronisation finale
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ['activities'], exact: false, refetchType: 'active' })
+      }, 500)
       navigate('/activities')
     },
     onError: (error, variables, context) => {
       // Restaurer les valeurs précédentes en cas d'erreur
+      if (context?.previousQueries) {
+        context.previousQueries.forEach(([queryKey, data]) => {
+          queryClient.setQueryData(queryKey, data)
+        })
+      }
       if (context?.previousActivity) {
         queryClient.setQueryData(['activity', id], context.previousActivity)
-      }
-      if (context?.previousActivities) {
-        queryClient.setQueryData(['activities'], context.previousActivities)
       }
       
       const errorMessage = error.response?.data?.error || 

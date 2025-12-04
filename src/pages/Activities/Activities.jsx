@@ -95,7 +95,7 @@ export default function Activities() {
   })
 
   const { data: petsData } = useQuery({
-    queryKey: ['pets', 'my'],
+    queryKey: ['pets', { user_id: user?.id }],
     queryFn: () => petApi.getAll({ user_id: user?.id }),
     enabled: !!user,
     staleTime: 10 * 1000, // 10 secondes - pets changent peu

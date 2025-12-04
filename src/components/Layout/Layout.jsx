@@ -515,15 +515,19 @@ export default function Layout() {
               <div className="topbar-user-menu">
                 <div className="user-avatar">
                   {user?.profile_picture_url ? (
+                    <NavLink to="/profile" className="sidebar-link" title="Profil">
                     <LazyImage 
                       src={getImageUrl(user.profile_picture_url)} 
                       alt={`${user.first_name} ${user.last_name}`}
                       placeholder={`${user?.first_name?.[0]?.toUpperCase() || ''}${user?.last_name?.[0]?.toUpperCase() || ''}`}
                     />
+                    </NavLink>
                   ) : (
+                    <NavLink to="/profile" className="sidebar-link" title="Profil">
                     <span className="avatar-placeholder">
                       {user?.first_name?.[0]?.toUpperCase() || '👤'}
                     </span>
+                    </NavLink>
                   )}
                 </div>
               <span className="user-name">

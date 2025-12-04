@@ -18,7 +18,7 @@ class SecurityService {
     }
     
     /**
-     * Vérifie un token CSRF - AUDIT 2025 : Validation renforcée
+     * Vérifie un token CSRF - AUDIT 2025 : Validation renforcée avec vérification d'origine
      */
     public static function verifyCsrfToken($token) {
         // Vérifier que le token est présent
@@ -52,6 +52,54 @@ class SecurityService {
                 ]);
             }
             return false;
+        }
+        
+        // AUDIT 2025 : Vérifier l'origine (Origin header) pour renforcer la sécurité
+        $origin = $_SERVER['HTTP_ORIGIN'] ?? $_SERVER['HTTP_REFERER'] ?? '';
+        if (!empty($origin)) {
+            try {
+                $config = require __DIR__ . '/../config/config.php';
+                $cors = $config['cors'] ?? [];
+                $allowedOrigins = $cors['allowed_origins'] ?? [];
+            } catch (Exception $e) {
+                // Si config.php échoue, utiliser des valeurs par défaut
+                $allowedOrigins = !empty($_ENV['CORS_ORIGINS']) 
+                    ? explode(',', $_ENV['CORS_ORIGINS']) 
+                    : ['https://mattingmatch.simacogroup.com'];
+            }
+            
+            // Extraire le host depuis l'origine
+            $originHost = parse_url($origin, PHP_URL_HOST);
+            $requestHost = $_SERVER['HTTP_HOST'] ?? '';
+            
+            // Vérifier si l'origine est autorisée
+            $isOriginValid = false;
+            if ($originHost && $requestHost) {
+                // Vérifier si l'origine correspond au host de la requête
+                if ($originHost === $requestHost) {
+                    $isOriginValid = true;
+                }
+                // Vérifier si l'origine est dans la liste des origines autorisées
+                foreach ($allowedOrigins as $allowedOrigin) {
+                    $allowedHost = parse_url($allowedOrigin, PHP_URL_HOST);
+                    if ($originHost === $allowedHost) {
+                        $isOriginValid = true;
+                        break;
+                    }
+                }
+            }
+            
+            if (!$isOriginValid) {
+                if (class_exists('Logger')) {
+                    Logger::warning('CSRF token validation failed: invalid origin', [
+                        'origin' => $origin,
+                        'origin_host' => $originHost,
+                        'request_host' => $requestHost,
+                        'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown'
+                    ]);
+                }
+                return false;
+            }
         }
         
         // Comparaison timing-safe pour éviter les attaques par timing

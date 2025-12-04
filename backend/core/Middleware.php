@@ -315,33 +315,56 @@ class Middleware {
         // Déterminer si l'utilisateur est authentifié
         $isAuthenticated = isset($GLOBALS['current_user_id']);
         
-        // Vérifier les limites spécifiques par route
+        // AUDIT 2025 : Limites granulaire par endpoint pour meilleure sécurité
+        // Définir les limites par défaut selon l'endpoint
+        $defaultLimits = [
+            '/auth/login' => ['limit' => 5, 'window' => 900, 'burst' => 3], // 5 tentatives / 15 min
+            '/auth/register' => ['limit' => 3, 'window' => 3600, 'burst' => 2], // 3 tentatives / heure
+            '/api/matching' => ['limit' => 100, 'window' => 60, 'burst' => 20], // 100 requêtes / minute
+            '/api/likes' => ['limit' => 50, 'window' => 60, 'burst' => 10], // 50 requêtes / minute
+            'default' => ['limit' => 200, 'window' => 60, 'burst' => 30], // 200 requêtes / minute par défaut
+        ];
+        
+        // Vérifier les limites spécifiques par route (depuis config)
         $routeLimits = $rateLimitConfig['route_limits'] ?? [];
         $routeLimit = null;
         
         if ($path) {
+            // D'abord vérifier dans la config
             foreach ($routeLimits as $routePattern => $limits) {
                 if (strpos($path, $routePattern) !== false) {
                     $routeLimit = $limits;
                     break;
                 }
             }
+            
+            // Sinon, utiliser les limites par défaut selon l'endpoint
+            if (!$routeLimit) {
+                foreach ($defaultLimits as $endpoint => $limits) {
+                    if ($endpoint !== 'default' && strpos($path, $endpoint) !== false) {
+                        $routeLimit = $limits;
+                        break;
+                    }
+                }
+            }
         }
         
         // Utiliser les limites de route si disponibles, sinon les limites générales
         if ($routeLimit) {
-            $maxRequests = $routeLimit['max_requests'] ?? 100;
+            $maxRequests = $routeLimit['limit'] ?? $routeLimit['max_requests'] ?? 100;
             $window = $routeLimit['window'] ?? 3600;
             $burstLimit = $routeLimit['burst'] ?? 10;
         } else {
+            // Utiliser les limites par défaut pour l'endpoint ou les limites générales
+            $defaultLimit = $defaultLimits['default'];
             if ($isAuthenticated) {
                 $limits = $rateLimitConfig['authenticated'] ?? ['max_requests' => 1000, 'window' => 3600, 'burst' => 50];
             } else {
                 $limits = $rateLimitConfig['unauthenticated'] ?? ['max_requests' => 100, 'window' => 3600, 'burst' => 10];
             }
-            $maxRequests = $limits['max_requests'] ?? 100;
-            $window = $limits['window'] ?? 3600;
-            $burstLimit = $limits['burst'] ?? 10;
+            $maxRequests = $limits['max_requests'] ?? $defaultLimit['limit'] ?? 100;
+            $window = $limits['window'] ?? $defaultLimit['window'] ?? 3600;
+            $burstLimit = $limits['burst'] ?? $defaultLimit['burst'] ?? 10;
         }
         
         $burstWindow = 60; // 1 minute pour le burst
