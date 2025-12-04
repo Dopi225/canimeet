@@ -38,8 +38,10 @@ export const tileLayerOptions = {
   crossOrigin: true,
 }
 
-// URL des tuiles OpenStreetMap
+// URL des tuiles OpenStreetMap avec fallback
 export const osmTileUrl = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
+// Fallback alternatif si OpenStreetMap ne répond pas
+export const osmTileUrlFallback = 'https://tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png'
 
 // Créer une icône personnalisée CaniMeet
 export const createCaniMeetIcon = (color = '#FFD700') => {
@@ -160,7 +162,7 @@ export const checkLocationPermission = async () => {
         denied: result.state === 'denied',
         state: result.state,
       }
-    } catch (e) {
+    } catch {
       // Fallback si l'API n'est pas supportée
       return { available: true, granted: null, message: 'Impossible de vérifier les permissions' }
     }

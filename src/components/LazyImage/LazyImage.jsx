@@ -22,7 +22,13 @@ export default function LazyImage({
 }) {
   const [isLoaded, setIsLoaded] = useState(false)
   const [hasError, setHasError] = useState(false)
-  const [isInView, setIsInView] = useState(false)
+  // CRITIQUE PWA : Détecter si on est en mode PWA au chargement
+  const isPWA = typeof window !== 'undefined' && (
+    window.matchMedia('(display-mode: standalone)').matches || 
+    window.navigator.standalone || 
+    document.referrer.includes('android-app://')
+  )
+  const [isInView, setIsInView] = useState(isPWA) // CRITIQUE PWA : Charger immédiatement en PWA
   const [optimizedSrc, setOptimizedSrc] = useState(src || null)
   const imgRef = useRef(null)
   const observerRef = useRef(null)
@@ -119,6 +125,25 @@ export default function LazyImage({
     const currentImgRef = imgRef.current
     if (!currentImgRef) return
 
+    // CRITIQUE PWA : Détecter si on est en mode PWA (standalone)
+    const isPWA = window.matchMedia('(display-mode: standalone)').matches || 
+                  window.navigator.standalone || 
+                  document.referrer.includes('android-app://')
+
+    // CRITIQUE PWA : En mode PWA, charger les images immédiatement sans lazy loading
+    // pour éviter les problèmes de chargement
+    if (isPWA) {
+      setIsInView(true)
+      return
+    }
+
+    // Vérifier si IntersectionObserver est disponible
+    if (typeof IntersectionObserver === 'undefined') {
+      // Fallback : charger immédiatement si IntersectionObserver n'est pas disponible
+      setIsInView(true)
+      return
+    }
+
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -138,7 +163,20 @@ export default function LazyImage({
     observerRef.current = observer
     observer.observe(currentImgRef)
 
+    // CRITIQUE PWA : Timeout de sécurité pour charger l'image même si l'observer ne se déclenche pas
+    // Cela garantit que les images se chargent même en PWA avec des problèmes d'observer
+    const safetyTimeout = setTimeout(() => {
+      if (!isInView) {
+        setIsInView(true)
+        if (observerRef.current) {
+          observerRef.current.disconnect()
+          observerRef.current = null
+        }
+      }
+    }, 500) // Charger après 500ms maximum même si l'observer ne se déclenche pas
+
     return () => {
+      clearTimeout(safetyTimeout)
       if (observerRef.current && currentImgRef) {
         try {
           observerRef.current.unobserve(currentImgRef)
@@ -149,7 +187,7 @@ export default function LazyImage({
         observerRef.current = null
       }
     }
-  }, [])
+  }, [isInView])
 
   const handleLoad = () => {
     setIsLoaded(true)
@@ -209,6 +247,9 @@ export default function LazyImage({
           className={`lazy-image ${isLoaded ? 'loaded' : ''}`}
           onClick={onClick}
           onLoad={handleLoad}
+          loading={isPWA ? 'eager' : 'lazy'} // CRITIQUE PWA : Charger immédiatement en PWA
+          decoding="async"
+          fetchpriority={isPWA ? 'high' : 'auto'} // CRITIQUE PWA : Priorité haute en PWA
           onError={(e) => {
             // CRITIQUE : Empêcher TOUTE propagation de l'erreur pour éviter les 404 dans la console
             try {
@@ -244,8 +285,6 @@ export default function LazyImage({
             // Retourner false pour empêcher l'erreur de remonter
             return false
           }}
-          loading="lazy"
-          decoding="async"
           width={width}
           height={height}
           style={{

@@ -66,6 +66,62 @@ export async function reverseGeocode(latitude, longitude) {
 }
 
 /**
+ * Convertit un nom de ville en coordonnées GPS (géocodage direct)
+ * @param {string} city - Nom de la ville
+ * @param {string} country - Code pays optionnel (ex: 'FR')
+ * @returns {Promise<{latitude: number, longitude: number, displayName: string}>}
+ */
+export async function geocodeCity(city, country = '') {
+  try {
+    if (!city || city.trim() === '') {
+      throw new Error('Le nom de la ville est requis')
+    }
+
+    // Construire la requête de recherche
+    const query = country ? `${city}, ${country}` : city
+    const encodedQuery = encodeURIComponent(query)
+    
+    // Utiliser OpenStreetMap Nominatim pour le géocodage direct
+    const response = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&q=${encodedQuery}&limit=1&addressdetails=1&accept-language=fr`,
+      {
+        headers: {
+          'User-Agent': 'CaniMeet/1.0' // Requis par Nominatim
+        }
+      }
+    )
+
+    if (!response.ok) {
+      throw new Error('Erreur lors de la récupération des coordonnées de la ville')
+    }
+
+    const data = await response.json()
+    
+    if (!data || !Array.isArray(data) || data.length === 0) {
+      throw new Error(`Ville "${city}" introuvable`)
+    }
+
+    const result = data[0]
+    const lat = parseFloat(result.lat)
+    const lon = parseFloat(result.lon)
+
+    // Vérifier que les coordonnées sont valides
+    if (isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      throw new Error('Coordonnées GPS invalides pour cette ville')
+    }
+
+    return {
+      latitude: lat,
+      longitude: lon,
+      displayName: result.display_name || city,
+    }
+  } catch (error) {
+    logger.error('Erreur de géocodage direct:', error)
+    throw error
+  }
+}
+
+/**
  * Récupère la position GPS de l'utilisateur et la convertit en adresse
  * @returns {Promise<{latitude: number, longitude: number, address: string, city: string}>}
  */

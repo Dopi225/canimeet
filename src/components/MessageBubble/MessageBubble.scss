@@ -1,5 +1,191 @@
-// Styles pour MessageBubble - extraits de ChatConversation.scss pour réutilisabilité
+@import '@/styles/variables';
+
+// Styles pour MessageBubble
 .message-bubble {
-  // Styles seront hérités de ChatConversation.scss ou définis ici si nécessaire
+  display: flex;
+  gap: $spacing-sm;
+  margin-bottom: $spacing-md;
+  max-width: 70%;
+  min-width: 0;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  word-break: break-word;
+
+  &.own {
+    align-self: flex-end;
+    flex-direction: row-reverse;
+
+    .message-content {
+      background-color: $primary-color;
+      color: white;
+      border-radius: $border-radius-lg $border-radius-lg $border-radius $border-radius-lg;
+
+      .message-time {
+        color: rgba(255, 255, 255, 0.8);
+      }
+
+      .message-status {
+        color: rgba(255, 255, 255, 0.7);
+      }
+    }
+  }
+
+  &.other {
+    align-self: flex-start;
+    flex-direction: row;
+
+    .message-content {
+      background-color: $bg-secondary;
+      color: $text-primary;
+      border-radius: $border-radius-lg $border-radius-lg $border-radius-lg $border-radius;
+
+      .message-time {
+        color: $text-light;
+      }
+
+      .message-status {
+        color: $text-secondary;
+      }
+    }
+  }
+
+  &.temp {
+    opacity: 0.7;
+  }
+
+  .message-avatar {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    overflow: hidden;
+    background-color: $bg-secondary;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .avatar-placeholder {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      background-color: $bg-secondary;
+    }
+  }
+
+  .message-content {
+    flex: 1;
+    padding: $spacing-md;
+    border-radius: $border-radius-lg;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    min-width: 0;
+
+    .message-sender {
+      font-weight: 600;
+      font-size: $font-size-sm;
+      margin-bottom: $spacing-xs;
+      color: inherit;
+      opacity: 0.9;
+    }
+
+    .message-text {
+      margin-bottom: $spacing-xs;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: break-word;
+      max-width: 100%;
+      line-height: 1.5;
+      color: inherit;
+    }
+
+    .message-image {
+      margin: $spacing-xs 0;
+      border-radius: $border-radius;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.2s, opacity 0.2s;
+      max-width: 100%;
+      max-height: 300px;
+      display: block;
+      position: relative;
+
+      &:hover {
+        transform: scale(1.02);
+        opacity: 0.9;
+      }
+
+      // Styles pour LazyImage
+      .lazy-image-container {
+        max-width: 100%;
+        max-height: 300px;
+        width: auto;
+        height: auto;
+        display: block;
+        position: relative;
+        background-color: transparent;
+        min-height: auto;
+      }
+
+      img,
+      .lazy-image {
+        max-width: 100%;
+        max-height: 300px;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        border-radius: $border-radius;
+        display: block;
+        visibility: visible;
+        opacity: 1;
+      }
+
+      .lazy-image-placeholder {
+        display: none; // Cacher le placeholder si l'image est chargée
+      }
+
+      // S'assurer que l'image est visible même pendant le chargement
+      .lazy-image-container .lazy-image.loaded {
+        opacity: 1;
+        visibility: visible;
+      }
+    }
+
+    .message-time {
+      font-size: $font-size-xs;
+      display: block;
+      margin-top: $spacing-xs;
+      opacity: 0.8;
+    }
+
+    .message-status {
+      font-size: $font-size-xs;
+      font-style: italic;
+      margin-top: $spacing-xs;
+    }
+  }
+}
+
+// Responsive
+@media (max-width: $breakpoint-md) {
+  .message-bubble {
+    max-width: 85%;
+
+    .message-content {
+      padding: $spacing-sm $spacing-md;
+      font-size: $font-size-sm;
+    }
+
+    .message-avatar {
+      width: 32px;
+      height: 32px;
+    }
+  }
 }
 

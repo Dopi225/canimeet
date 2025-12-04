@@ -6,6 +6,7 @@ import { useAuthStore } from '@/store/authStore'
 import { useActivityParticipationStore } from '@/store/activityParticipationStore'
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
 import { defaultMapOptions, tileLayerOptions, osmTileUrl, createCaniMeetIcon } from '@/lib/leafletConfig'
+import 'leaflet/dist/leaflet.css'
 import { useActivityActions } from '@/hooks/useActivityActions'
 import toast from 'react-hot-toast'
 import { getImageUrl } from '@/lib/imageUtils'
@@ -316,36 +317,55 @@ export default function ActivityDetail() {
             </div>
           </div>
 
-          {activity.location_latitude && activity.location_longitude && (
-            <div className="activity-map-section">
-              <h3>Localisation</h3>
-              <MapContainer
-                center={[activity.location_latitude, activity.location_longitude]}
-                zoom={13}
-                style={{ height: '300px', width: '100%', borderRadius: '12px' }}
-                {...defaultMapOptions}
-              >
-                <TileLayer
-                  url={osmTileUrl}
-                  {...tileLayerOptions}
-                />
-                <Marker
-                  position={[activity.location_latitude, activity.location_longitude]}
-                  icon={createCaniMeetIcon('#FF6B35')}
+          {activity.location_latitude && activity.location_longitude && (() => {
+            const lat = Number(activity.location_latitude)
+            const lon = Number(activity.location_longitude)
+            // Vérifier que les coordonnées sont valides
+            if (isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+              return null
+            }
+            return (
+              <div className="activity-map-section">
+                <h3>Localisation</h3>
+                {activity.location_name && (
+                  <p className="location-name">{activity.location_name}</p>
+                )}
+                <MapContainer
+                  key={`activity-map-${activity.id}-${lat}-${lon}`}
+                  center={[lat, lon]}
+                  zoom={13}
+                  style={{ height: '300px', width: '100%', borderRadius: '12px' }}
+                  {...defaultMapOptions}
                 >
-                  <Popup>
-                    <strong>{activity.title}</strong>
-                    {activity.location_name && (
-                      <>
-                        <br />
-                        {activity.location_name}
-                      </>
-                    )}
-                  </Popup>
-                </Marker>
-              </MapContainer>
-            </div>
-          )}
+                  <TileLayer
+                    url={osmTileUrl}
+                    {...tileLayerOptions}
+                    errorTileUrl="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Crect fill='%23ddd' width='256' height='256'/%3E%3Ctext x='50%25' y='50%25' text-anchor='middle' dy='.3em' fill='%23999'%3ETuile non disponible%3C/text%3E%3C/svg%3E"
+                  />
+                  <Marker
+                    position={[lat, lon]}
+                    icon={createCaniMeetIcon('#FF6B35')}
+                  >
+                    <Popup>
+                      <strong>{activity.title}</strong>
+                      {activity.location_name && (
+                        <>
+                          <br />
+                          {activity.location_name}
+                        </>
+                      )}
+                      {activity.location_address && (
+                        <>
+                          <br />
+                          <small>{activity.location_address}</small>
+                        </>
+                      )}
+                    </Popup>
+                  </Marker>
+                </MapContainer>
+              </div>
+            )
+          })()}
 
           <div className="activity-owner-section">
             <h3>Organisateur</h3>

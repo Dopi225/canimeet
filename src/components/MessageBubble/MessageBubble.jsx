@@ -8,7 +8,8 @@ const MessageBubble = memo(function MessageBubble({
   message, 
   isOwnMessage,
   senderName,
-  senderPicture 
+  senderPicture,
+  onImageClick
 }) {
   const messageDate = new Date(message.created_at)
   const isToday = messageDate.toDateString() === new Date().toDateString()
@@ -54,9 +55,9 @@ const MessageBubble = memo(function MessageBubble({
               alt="Image du message"
               placeholder="🖼️"
               onClick={() => {
-                // Permettre l'ouverture en lightbox si nécessaire
-                if (window.setLightboxImage) {
-                  window.setLightboxImage(getImageUrl(message.image_url || message.media_url))
+                // Ouvrir l'image en lightbox
+                if (onImageClick) {
+                  onImageClick(getImageUrl(message.image_url || message.media_url))
                 }
               }}
               style={{ cursor: 'pointer' }}
@@ -81,7 +82,8 @@ const MessageBubble = memo(function MessageBubble({
     prevProps.message.is_temp === nextProps.message.is_temp &&
     prevProps.isOwnMessage === nextProps.isOwnMessage &&
     prevProps.senderName === nextProps.senderName &&
-    prevProps.senderPicture === nextProps.senderPicture
+    prevProps.senderPicture === nextProps.senderPicture &&
+    prevProps.onImageClick === nextProps.onImageClick
   )
 })
 

@@ -442,6 +442,7 @@ export default function ChatConversation() {
                       isOwnMessage={msg.sender_user_id === user?.id}
                       senderName={conversationInfo?.other_user_first_name || 'Utilisateur'}
                       senderPicture={conversationInfo?.other_user_picture}
+                      onImageClick={setLightboxImage}
                     />
                   </div>
                 )}
@@ -454,6 +455,7 @@ export default function ChatConversation() {
                   isOwnMessage={msg.sender_user_id === user?.id}
                   senderName={conversationInfo?.other_user_first_name || 'Utilisateur'}
                   senderPicture={conversationInfo?.other_user_picture}
+                  onImageClick={setLightboxImage}
                 />
               ))
             )}

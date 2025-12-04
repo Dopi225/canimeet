@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query'
 import { activityApi, petApi, locationApi } from '@/services/api'
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
 import { defaultMapOptions, tileLayerOptions, osmTileUrl, createCaniMeetIcon, createUserIcon } from '@/lib/leafletConfig'
+import { geocodeCity } from '@/lib/geocoding'
+import 'leaflet/dist/leaflet.css'
 import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
 import ActivityCard from '@/components/ActivityCard/ActivityCard'
 import { useAuthStore } from '@/store/authStore'
@@ -13,31 +15,71 @@ import toast from 'react-hot-toast'
 import './Activities.scss'
 
 // Composant pour ajuster automatiquement les bounds de la carte
-function MapBounds({ activities, userLocation }) {
+function MapBounds({ activities, userLocation, activitiesGeocodedCoords }) {
   const map = useMap()
   
   useEffect(() => {
-    if (activities.length === 0) return
+    // CRITIQUE : S'assurer que la carte est initialisée
+    if (!map) return
     
     const bounds = []
     
-    // Ajouter la position de l'utilisateur si disponible
+    // Ajouter la position de l'utilisateur si disponible (avec validation des coordonnées)
     if (userLocation?.latitude && userLocation?.longitude) {
-      bounds.push([userLocation.latitude, userLocation.longitude])
+      const lat = Number(userLocation.latitude)
+      const lon = Number(userLocation.longitude)
+      // Vérifier que les coordonnées sont valides
+      if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+        bounds.push([lat, lon])
+      }
     }
     
-    // Ajouter toutes les positions des activités
+    // Ajouter toutes les positions des activités (avec validation)
     activities.forEach(activity => {
+      let lat, lon
+      
+      // PRIORITÉ 1 : Coordonnées GPS directes
       if (activity.location_latitude && activity.location_longitude) {
-        bounds.push([activity.location_latitude, activity.location_longitude])
+        lat = Number(activity.location_latitude)
+        lon = Number(activity.location_longitude)
+      }
+      // PRIORITÉ 2 : Coordonnées géocodées (pour activités sans GPS)
+      else if (activitiesGeocodedCoords && activitiesGeocodedCoords.has(activity.id)) {
+        const geocoded = activitiesGeocodedCoords.get(activity.id)
+        lat = Number(geocoded.latitude)
+        lon = Number(geocoded.longitude)
+      }
+      
+      // Vérifier que les coordonnées sont valides
+      if (lat !== undefined && lon !== undefined && !isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+        bounds.push([lat, lon])
       }
     })
     
     if (bounds.length > 0) {
-      // Ajuster la vue pour inclure tous les points avec un padding
-      map.fitBounds(bounds, { padding: [50, 50], maxZoom: 13 })
+      // Utiliser setTimeout pour s'assurer que la carte est complètement chargée
+      setTimeout(() => {
+        try {
+          // Ajuster la vue pour inclure tous les points avec un padding
+          map.fitBounds(bounds, { padding: [50, 50], maxZoom: 13, animate: true })
+        } catch {
+          // En cas d'erreur, centrer sur le premier point
+          if (bounds.length > 0) {
+            map.setView(bounds[0], 11, { animate: true })
+          }
+        }
+      }, 100)
+    } else if (userLocation?.latitude && userLocation?.longitude) {
+      // Si pas d'activités mais position utilisateur, centrer sur l'utilisateur
+      const lat = Number(userLocation.latitude)
+      const lon = Number(userLocation.longitude)
+      if (!isNaN(lat) && !isNaN(lon)) {
+        setTimeout(() => {
+          map.setView([lat, lon], 11, { animate: true })
+        }, 100)
+      }
     }
-  }, [map, activities, userLocation])
+  }, [map, activities, userLocation, activitiesGeocodedCoords])
   
   return null
 }
@@ -50,6 +92,8 @@ export default function Activities() {
   const [radiusKm, setRadiusKm] = useState(50)
   const [cityFilter, setCityFilter] = useState(null)
   const [cityFilterInput, setCityFilterInput] = useState('') // État local pour l'input
+  const [cityCoordinates, setCityCoordinates] = useState(null) // Coordonnées de la ville de l'utilisateur
+  const [activitiesGeocodedCoords, setActivitiesGeocodedCoords] = useState(new Map()) // Cache des coordonnées géocodées pour les activités sans GPS
   const { joinActivity, leaveActivity, isJoining, isLeaving } = useActivityActions()
   
   // Debounce pour la recherche de ville (500ms)
@@ -58,7 +102,7 @@ export default function Activities() {
       setCityFilter(value)
     }, 500)
   ).current
-  
+
   // Handler pour l'input avec debounce
   const handleCityFilterChange = useCallback((e) => {
     const value = e.target.value.trim() || null
@@ -164,6 +208,48 @@ export default function Activities() {
   const userLocation = locationData?.data
   const myPets = petsData?.data || []
 
+  // Géocoder la ville de l'utilisateur pour obtenir les coordonnées exactes
+  useEffect(() => {
+    let cancelled = false
+
+    const fetchCityCoordinates = async () => {
+      if (!userLocation) {
+        if (!cancelled) setCityCoordinates(null)
+        return
+      }
+
+      // Si on a déjà les coordonnées GPS de l'utilisateur, les utiliser directement
+      if (userLocation.latitude && userLocation.longitude) {
+        const lat = Number(userLocation.latitude)
+        const lon = Number(userLocation.longitude)
+        if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+          if (!cancelled) setCityCoordinates({ latitude: lat, longitude: lon })
+          return
+        }
+      }
+
+      // Sinon, si on a la ville mais pas les coordonnées, géocoder la ville
+      if (userLocation.city && !userLocation.latitude && !userLocation.longitude) {
+        try {
+          const coords = await geocodeCity(userLocation.city, userLocation.country || 'FR')
+          if (!cancelled) setCityCoordinates({ latitude: coords.latitude, longitude: coords.longitude })
+        } catch (error) {
+          // En cas d'erreur, ne pas définir de coordonnées (fallback sur Paris)
+          console.warn('Impossible de géocoder la ville:', error)
+          if (!cancelled) setCityCoordinates(null)
+        }
+      } else if (!cancelled) {
+        setCityCoordinates(null)
+      }
+    }
+
+    fetchCityCoordinates()
+
+    return () => {
+      cancelled = true
+    }
+  }, [userLocation])
+
   const haversineKm = (lat1, lon1, lat2, lon2) => {
     const toRad = (v) => (v * Math.PI) / 180
     const R = 6371
@@ -221,6 +307,55 @@ export default function Activities() {
     
     return filtered
   }, [activitiesWithDistance, userLocation, viewMode, radiusKm, cityFilter])
+
+  // Géocoder les activités sans coordonnées GPS mais avec une ville/adresse
+  useEffect(() => {
+    const geocodeActivities = async () => {
+      const activitiesToGeocode = filteredActivities.filter(activity => {
+        // Ne géocoder que les activités sans coordonnées GPS mais avec une ville/adresse
+        const hasNoGPS = !activity.location_latitude || !activity.location_longitude
+        const hasLocation = activity.location_name || activity.location_address
+        const notAlreadyGeocoded = !activitiesGeocodedCoords.has(activity.id)
+        return hasNoGPS && hasLocation && notAlreadyGeocoded
+      })
+
+      if (activitiesToGeocode.length === 0) return
+
+      // Géocoder chaque activité de manière asynchrone
+      const geocodePromises = activitiesToGeocode.map(async (activity) => {
+        try {
+          // Utiliser location_name en priorité, sinon location_address
+          const locationQuery = activity.location_name || activity.location_address
+          if (!locationQuery || locationQuery.trim() === '') return null
+
+          const coords = await geocodeCity(locationQuery.trim(), 'FR')
+          return {
+            activityId: activity.id,
+            coordinates: { latitude: coords.latitude, longitude: coords.longitude }
+          }
+        } catch (error) {
+          // En cas d'erreur, ne pas afficher l'activité sur la carte
+          console.warn(`Impossible de géocoder l'activité ${activity.id} (${activity.location_name || activity.location_address}):`, error)
+          return null
+        }
+      })
+
+      const results = await Promise.all(geocodePromises)
+      const newCoords = new Map(activitiesGeocodedCoords)
+      
+      results.forEach(result => {
+        if (result) {
+          newCoords.set(result.activityId, result.coordinates)
+        }
+      })
+
+      if (newCoords.size !== activitiesGeocodedCoords.size) {
+        setActivitiesGeocodedCoords(newCoords)
+      }
+    }
+
+    geocodeActivities()
+  }, [filteredActivities, activitiesGeocodedCoords])
 
   const getActivityTypeLabel = (type) => {
     const labels = {
@@ -362,68 +497,172 @@ export default function Activities() {
         {viewMode === 'map' && (
           <div className="activities-map">
             <MapContainer
-              center={
-                userLocation
-                  ? [userLocation.latitude, userLocation.longitude]
-                  : filteredActivities.length > 0 && filteredActivities[0].location_latitude
-                  ? [filteredActivities[0].location_latitude, filteredActivities[0].location_longitude]
-                  : [48.8566, 2.3522]
-              }
-              zoom={userLocation ? 11 : filteredActivities.length > 0 ? 10 : 5}
+              key={`map-${filteredActivities.length}-${cityCoordinates?.latitude || userLocation?.latitude || 'no-loc'}`}
+              center={(() => {
+                // PRIORITÉ 1 : Utiliser les coordonnées de la ville géocodée (plus précises)
+                if (cityCoordinates?.latitude && cityCoordinates?.longitude) {
+                  const lat = Number(cityCoordinates.latitude)
+                  const lon = Number(cityCoordinates.longitude)
+                  if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+                    return [lat, lon] // Leaflet utilise [latitude, longitude]
+                  }
+                }
+                // PRIORITÉ 2 : Utiliser les coordonnées GPS directes de l'utilisateur
+                if (userLocation?.latitude && userLocation?.longitude) {
+                  const lat = Number(userLocation.latitude)
+                  const lon = Number(userLocation.longitude)
+                  if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+                    return [lat, lon] // Leaflet utilise [latitude, longitude]
+                  }
+                }
+                // PRIORITÉ 3 : Utiliser la première activité valide (avec GPS ou géocodée)
+                const firstActivity = filteredActivities.find(a => {
+                  if (a.location_latitude && a.location_longitude) return true
+                  return activitiesGeocodedCoords.has(a.id)
+                })
+                if (firstActivity) {
+                  let lat, lon
+                  if (firstActivity.location_latitude && firstActivity.location_longitude) {
+                    lat = Number(firstActivity.location_latitude)
+                    lon = Number(firstActivity.location_longitude)
+                  } else {
+                    const geocoded = activitiesGeocodedCoords.get(firstActivity.id)
+                    if (geocoded) {
+                      lat = Number(geocoded.latitude)
+                      lon = Number(geocoded.longitude)
+                    }
+                  }
+                  if (lat !== undefined && lon !== undefined && !isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+                    return [lat, lon] // Leaflet utilise [latitude, longitude]
+                  }
+                }
+                // Fallback : Paris
+                return [48.8566, 2.3522] // [latitude, longitude] - Paris, France
+              })()}
+              zoom={cityCoordinates || userLocation ? 11 : filteredActivities.length > 0 ? 10 : 5}
               style={{ height: '400px', width: '100%', borderRadius: '12px' }}
               {...defaultMapOptions}
             >
               <TileLayer
                 url={osmTileUrl}
                 {...tileLayerOptions}
+                errorTileUrl="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Crect fill='%23ddd' width='256' height='256'/%3E%3Ctext x='50%25' y='50%25' text-anchor='middle' dy='.3em' fill='%23999'%3ETuile non disponible%3C/text%3E%3C/svg%3E"
               />
-              <MapBounds activities={filteredActivities.filter(a => a.location_latitude && a.location_longitude)} userLocation={userLocation} />
-              {userLocation && (
-                <Marker
-                  position={[userLocation.latitude, userLocation.longitude]}
-                  icon={createUserIcon()}
-                >
-                  <Popup>
-                    <strong>Vous êtes ici</strong>
-                    {userLocation.city && (
-                      <>
-                        <br />
-                        {userLocation.city}
-                      </>
-                    )}
-                  </Popup>
-                </Marker>
-              )}
+              <MapBounds 
+                activities={filteredActivities.filter(a => {
+                  // Inclure les activités avec coordonnées GPS
+                  if (a.location_latitude && a.location_longitude) {
+                    const lat = Number(a.location_latitude)
+                    const lon = Number(a.location_longitude)
+                    return !isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
+                  }
+                  // Inclure aussi les activités géocodées
+                  const geocoded = activitiesGeocodedCoords.get(a.id)
+                  if (geocoded) {
+                    const lat = Number(geocoded.latitude)
+                    const lon = Number(geocoded.longitude)
+                    return !isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
+                  }
+                  return false
+                })} 
+                userLocation={cityCoordinates || userLocation}
+                activitiesGeocodedCoords={activitiesGeocodedCoords}
+              />
+              {(() => {
+                // Afficher le marqueur utilisateur avec les coordonnées de la ville ou de l'utilisateur
+                const userCoords = cityCoordinates || (userLocation?.latitude && userLocation?.longitude ? {
+                  latitude: Number(userLocation.latitude),
+                  longitude: Number(userLocation.longitude)
+                } : null)
+                
+                if (userCoords) {
+                  const lat = Number(userCoords.latitude)
+                  const lon = Number(userCoords.longitude)
+                  if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+                    return (
+                      <Marker
+                        position={[lat, lon]} // Leaflet utilise [latitude, longitude]
+                        icon={createUserIcon()}
+                      >
+                        <Popup>
+                          <strong>Vous êtes ici</strong>
+                          {userLocation?.city && (
+                            <>
+                              <br />
+                              {userLocation.city}
+                            </>
+                          )}
+                        </Popup>
+                      </Marker>
+                    )
+                  }
+                }
+                return null
+              })()}
               {filteredActivities
-                .filter((a) => a.location_latitude && a.location_longitude)
-                .map((activity) => (
-                  <Marker
-                    key={activity.id}
-                    position={[
-                      activity.location_latitude,
-                      activity.location_longitude,
-                    ]}
-                    icon={createCaniMeetIcon('#FF6B35')}
-                  >
-                    <Popup>
-                      <strong>{activity.title}</strong>
-                      <br />
-                      {getActivityTypeLabel(activity.activity_type)}
-                      <br />
-                      {activity.location_name && (
-                        <>
-                          {activity.location_name}
-                          <br />
-                        </>
-                      )}
-                      {activity.distance_km !== null && (
-                        <span>
-                          ~ {Math.round(activity.distance_km)} km
-                        </span>
-                      )}
-                    </Popup>
-                  </Marker>
-                ))}
+                .map((activity) => {
+                  let lat = null
+                  let lon = null
+                  
+                  // PRIORITÉ 1 : Coordonnées GPS directes
+                  if (activity.location_latitude && activity.location_longitude) {
+                    lat = Number(activity.location_latitude)
+                    lon = Number(activity.location_longitude)
+                  }
+                  // PRIORITÉ 2 : Coordonnées géocodées (pour activités sans GPS)
+                  else {
+                    const geocoded = activitiesGeocodedCoords.get(activity.id)
+                    if (geocoded) {
+                      lat = Number(geocoded.latitude)
+                      lon = Number(geocoded.longitude)
+                    }
+                  }
+
+                  // Validation des coordonnées
+                  if (lat === null || lon === null || isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+                    return null
+                  }
+
+                  return (
+                    <Marker
+                      key={activity.id}
+                      position={[lat, lon]} // Leaflet utilise [latitude, longitude] - NE PAS INVERSER
+                      icon={createCaniMeetIcon('#FF6B35')}
+                    >
+                      <Popup>
+                        <strong>{activity.title}</strong>
+                        <br />
+                        {getActivityTypeLabel(activity.activity_type)}
+                        <br />
+                        {activity.location_name && (
+                          <>
+                            {activity.location_name}
+                            <br />
+                          </>
+                        )}
+                        {activity.location_address && !activity.location_latitude && (
+                          <>
+                            <small>{activity.location_address}</small>
+                            <br />
+                          </>
+                        )}
+                        {!activity.location_latitude && (
+                          <small style={{ fontStyle: 'italic', color: '#666' }}>
+                            📍 Position approximative (géocodée)
+                          </small>
+                        )}
+                        {activity.distance_km !== null && (
+                          <>
+                            <br />
+                            <span>~ {Math.round(activity.distance_km)} km</span>
+                          </>
+                        )}
+                      </Popup>
+                    </Marker>
+                  )
+                })
+                .filter(Boolean) // Filtrer les null si validation échoue
+              }
             </MapContainer>
             {!userLocation && (
               <div className="map-hint">
