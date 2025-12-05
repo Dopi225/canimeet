@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { safeImage } from '@/lib/imageUtils'
 import './LazyImage.scss'
 
 /** 
@@ -29,7 +30,9 @@ export default function LazyImage({
     document.referrer.includes('android-app://')
   )
   const [isInView, setIsInView] = useState(isPWA) // CRITIQUE PWA : Charger immédiatement en PWA
-  const [optimizedSrc, setOptimizedSrc] = useState(src || null)
+  // CRITIQUE : Normaliser src avec safeImage pour éviter les problèmes avec null/undefined
+  const normalizedSrcRef = useRef(safeImage(src))
+  const [optimizedSrc, setOptimizedSrc] = useState(normalizedSrcRef.current)
   const imgRef = useRef(null)
   const observerRef = useRef(null)
 
@@ -96,25 +99,39 @@ export default function LazyImage({
   // Initialiser avec la première variante (WebP si disponible)
   // Le fallback gérera automatiquement les autres variantes si nécessaire
   useEffect(() => {
-    if (src) {
-      const variants = getImageVariants(src)
-      const firstVariant = variants[0] || src
-      if (optimizedSrc !== firstVariant) {
-        // Utiliser requestAnimationFrame pour éviter les cascading renders
-        requestAnimationFrame(() => {
-          setOptimizedSrc(firstVariant)
-          setIsLoaded(false)
-          setHasError(false)
-        })
+    // CRITIQUE : Utiliser safeImage pour normaliser src et éviter les boucles infinies
+    const normalizedSrc = safeImage(src)
+    
+    // CRITIQUE : Éviter les mises à jour inutiles si src n'a pas vraiment changé
+    // Comparer avec la valeur précédente stockée dans le ref
+    if (normalizedSrc === normalizedSrcRef.current) {
+      return // Pas de changement, éviter le re-render
+    }
+    
+    // Mettre à jour la référence
+    normalizedSrcRef.current = normalizedSrc
+    
+    if (normalizedSrc) {
+      const variants = getImageVariants(normalizedSrc)
+      const firstVariant = variants[0] || normalizedSrc
+      // Ne mettre à jour que si vraiment différent pour éviter les boucles
+      if (optimizedSrc !== firstVariant && optimizedSrc !== normalizedSrc) {
+        setOptimizedSrc(firstVariant)
+        setIsLoaded(false)
+        setHasError(false)
       }
     } else {
-      // Si src est null/undefined, réinitialiser l'état
-      setOptimizedSrc(null)
-      setIsLoaded(false)
-      setHasError(true) // Afficher le placeholder si pas d'image
+      // Si src est null, réinitialiser l'état UNIQUEMENT si nécessaire
+      // Éviter les mises à jour inutiles qui causent des boucles
+      // CRITIQUE : Ne mettre à jour que si l'état actuel n'est pas déjà correct
+      if (optimizedSrc !== null || !hasError) {
+        setOptimizedSrc(null)
+        setIsLoaded(false)
+        setHasError(true) // Afficher le placeholder si pas d'image
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [src]) // optimizedSrc est intentionnellement exclu pour éviter les boucles infinies
+  }, [src]) // optimizedSrc et hasError sont intentionnellement exclus pour éviter les boucles infinies
 
   useEffect(() => {
     // Nettoyer l'observer précédent s'il existe
@@ -199,7 +216,10 @@ export default function LazyImage({
     if (onError) onError()
   }
 
-  if (!src) {
+  // CRITIQUE : Utiliser safeImage pour normaliser src et éviter les problèmes avec null/undefined
+  const normalizedSrc = safeImage(src)
+  
+  if (!normalizedSrc) {
     return (
       <div className={`lazy-image-placeholder ${className}`} ref={imgRef}>
         <span>{placeholder}</span>
@@ -222,12 +242,12 @@ export default function LazyImage({
       ref={imgRef}
       style={containerStyle}
     >
-      {!src && (
+      {!normalizedSrc && (
         <div className="lazy-image-placeholder" style={containerStyle}>
           <span>{placeholder}</span>
         </div>
       )}
-      {src && !isLoaded && !hasError && (
+      {normalizedSrc && !isLoaded && !hasError && (
         <div className="lazy-image-placeholder" style={containerStyle}>
           <span>{placeholder}</span>
           <div className="lazy-image-skeleton" />
@@ -266,7 +286,7 @@ export default function LazyImage({
             }
             
             // Ne pas logger l'erreur dans la console - c'est normal qu'une variante échoue
-            const variants = getImageVariants(src)
+            const variants = getImageVariants(normalizedSrc)
             const currentIndex = variants.indexOf(optimizedSrc)
             
             if (currentIndex < variants.length - 1) {

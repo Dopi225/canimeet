@@ -2,18 +2,18 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useCallback } from 'react'
 
 /**
- * Hook global d'invalidation avec throttle de 500ms
+ * Hook global d'invalidation INSTANTANÉE
  * 
  * Règles :
- * - Throttle : max 1 invalidation toutes les 500ms
- * - Batch les invalidations multiples dans cette fenêtre
+ * - Invalidation immédiate (pas de throttle pour l'instantanéité)
+ * - Batch les invalidations multiples dans une même frame
+ * - Force le refetch immédiat avec refetchType: 'active'
  * - Ne bloque jamais l'UI
- * - Refetch en arrière-plan uniquement
  */
 let globalInvalidationQueue = new Set()
 let globalThrottleTimeout = null
 let lastInvalidationTime = 0
-const THROTTLE_DELAY = 500 // 500ms comme demandé
+const THROTTLE_DELAY = 0 // 0ms = invalidation immédiate pour instantanéité
 
 /**
  * Fonction globale pour gérer l'invalidation throttlée avec refetch immédiat
@@ -88,17 +88,12 @@ export function useGlobalInvalidation() {
       globalInvalidationQueue.add(queryKey)
     }
 
-    // Si on peut invalider immédiatement (plus de 500ms depuis la dernière)
-    if (timeSinceLastInvalidation >= THROTTLE_DELAY && !globalThrottleTimeout) {
-      processInvalidationQueue(queryClient)
-    } else {
-      // Sinon, programmer l'invalidation
-      if (!globalThrottleTimeout) {
-        const delay = Math.max(0, THROTTLE_DELAY - timeSinceLastInvalidation)
-        globalThrottleTimeout = setTimeout(() => {
-          processInvalidationQueue(queryClient)
-        }, delay)
-      }
+    // Invalidation immédiate (THROTTLE_DELAY = 0)
+    // Utiliser requestAnimationFrame pour batch les invalidations dans la même frame
+    if (!globalThrottleTimeout) {
+      globalThrottleTimeout = requestAnimationFrame(() => {
+        processInvalidationQueue(queryClient)
+      })
     }
   }, [queryClient])
 

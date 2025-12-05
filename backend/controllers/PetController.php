@@ -1,5 +1,9 @@
 <?php
 
+require_once __DIR__ . '/../core/Cache.php';
+require_once __DIR__ . '/../core/CacheService.php';
+require_once __DIR__ . '/../core/CacheKeyBuilder.php';
+
 class PetController {
     private $db;
     private $permissionChecker;
@@ -41,171 +45,38 @@ class PetController {
                 }
             }
 
-            // Optimisation : sélectionner uniquement les colonnes nécessaires au lieu de SELECT *
-            // Gestion des colonnes optionnelles (is_matching_active peut ne pas exister)
-            $sqlWithMatching = "SELECT id, user_id, name, type, gender, breed, age, weight, height, color, description, 
-                            is_sterilized, has_vaccines, is_dominant, is_active, is_pedigree, 
-                            profile_picture_url, created_at, updated_at, 
-                            COALESCE(is_matching_active, 0) as is_matching_active 
-                     FROM pets WHERE $where ORDER BY created_at DESC LIMIT ? OFFSET ?";
-            $sqlWithoutMatching = "SELECT id, user_id, name, type, gender, breed, age, weight, height, color, description, 
-                            is_sterilized, has_vaccines, is_dominant, is_active, is_pedigree, 
-                            profile_picture_url, created_at, updated_at 
-                     FROM pets WHERE $where ORDER BY created_at DESC LIMIT ? OFFSET ?";
-            
-            $pets = $this->db->fetchAllSafe(
-                $sqlWithMatching,
-                $sqlWithoutMatching,
-                array_merge($queryParams, [$limit, $offset]),
-                'pets',
-                'is_matching_active'
+            // Cache avec TTL très court (2 secondes) pour quasi temps réel
+            $cacheParams = array_merge(
+                ['user_id' => $_GET['user_id'] ?? null, 'type' => $_GET['type'] ?? null],
+                $userId ? ['blocked_users' => md5(json_encode($blockedUserIds ?? []))] : []
             );
+            $cacheKey = CacheKeyBuilder::petList($cacheParams, $page, $limit);
             
-            // Ajouter is_matching_active avec valeur par défaut si la colonne n'existe pas
-            foreach ($pets as &$pet) {
-                if (!isset($pet['is_matching_active'])) {
-                    $pet['is_matching_active'] = false;
-                }
-            }
-            unset($pet);
-
-            $totalResult = $this->db->fetchOne(
-                "SELECT COUNT(*) as total FROM pets WHERE $where",
-                $queryParams
-            );
-            
-            if (!$totalResult || !isset($totalResult['total'])) {
-                Logger::error("PetController::getAll - Failed to get total count", [
-                    'where' => $where,
-                    'params' => $queryParams
-                ]);
-                $total = 0;
-            } else {
-                $total = (int)$totalResult['total'];
-            }
-
-            // OPTIMISATION : Récupérer toutes les images et préférences en une seule requête (évite N+1)
-            $allImages = [];
-            $allPreferences = [];
-            if (!empty($pets)) {
-                $petIds = array_column($pets, 'id');
-                if (!empty($petIds)) {
+            // S'assurer que toutes les variables sont bien capturées dans le closure
+            $blockedUserIdsForCache = $blockedUserIds ?? [];
+            $result = CacheService::remember($cacheKey, function() use ($where, $queryParams, $limit, $offset, $blockedUserIdsForCache) {
                     try {
-                        $placeholders = implode(',', array_fill(0, count($petIds), '?'));
-                        
-                        // Récupérer toutes les images en une requête
-                        try {
-                            $imagesData = $this->db->fetchAll(
-                                "SELECT id, pet_id, image_url, is_primary, created_at 
-                                 FROM pet_images 
-                                 WHERE pet_id IN ($placeholders) 
-                                 ORDER BY is_primary DESC, created_at ASC",
-                                $petIds
-                            );
-                            // Grouper les images par pet_id pour un accès rapide
-                            foreach ($imagesData as $img) {
-                                $allImages[$img['pet_id']][] = [
-                                    'id' => $img['id'],
-                                    'pet_id' => $img['pet_id'],
-                                    'image_url' => $img['image_url'],
-                                    'is_primary' => (bool)$img['is_primary'],
-                                    'created_at' => $img['created_at']
-                                ];
-                            }
+                    return $this->fetchPetsList($where, $queryParams, $limit, $offset);
                         } catch (Exception $e) {
-                            Logger::warning("PetController::getAll - Error fetching images", [
+                    Logger::error("PetController::getAll - Error in cache callback", [
                                 'error' => $e->getMessage(),
-                                'pet_ids' => $petIds
-                            ]);
-                            // Continuer sans images en cas d'erreur
-                        }
-                        
-                        // Récupérer toutes les préférences en une requête
-                        try {
-                            $sqlPrefsWithActivities = "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, preferred_type, 
-                                        preferred_gender, preferred_breeds, preferred_activities, created_at 
-                                 FROM pet_preferences WHERE pet_id IN ($placeholders)";
-                            $sqlPrefsWithoutActivities = "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, preferred_type, 
-                                        preferred_gender, preferred_breeds, created_at 
-                                 FROM pet_preferences WHERE pet_id IN ($placeholders)";
-                            
-                            $preferencesData = $this->db->fetchAllSafe(
-                                $sqlPrefsWithActivities,
-                                $sqlPrefsWithoutActivities,
-                                $petIds,
-                                'pet_preferences',
-                                'preferred_activities'
-                            );
-                            // Grouper les préférences par pet_id pour un accès rapide
-                            foreach ($preferencesData as $pref) {
-                                $allPreferences[$pref['pet_id']] = $pref;
-                            }
-                        } catch (Exception $e) {
-                            Logger::warning("PetController::getAll - Error fetching preferences", [
-                                'error' => $e->getMessage(),
-                                'pet_ids' => $petIds
-                            ]);
-                            // Continuer sans préférences en cas d'erreur
-                        }
-                    } catch (Exception $e) {
-                        Logger::error("PetController::getAll - Error in optimization block", [
-                            'error' => $e->getMessage(),
-                            'trace' => $e->getTraceAsString()
-                        ]);
-                        // Continuer sans optimisations en cas d'erreur critique
-                    }
+                        'trace' => $e->getTraceAsString()
+                    ]);
+                    throw $e; // Re-lancer pour que CacheService puisse gérer
                 }
-            }
+            }, 'pet_list');
             
-            // Ajouter les images et préférences pour chaque animal
-            foreach ($pets as &$pet) {
-                // Convertir les booléens MySQL (0/1) en booléens PHP
-                $pet['is_sterilized'] = (bool)$pet['is_sterilized'];
-                $pet['has_vaccines'] = (bool)$pet['has_vaccines'];
-                $pet['is_dominant'] = (bool)$pet['is_dominant'];
-                $pet['is_active'] = (bool)$pet['is_active'];
-                $pet['is_matching_active'] = isset($pet['is_matching_active']) ? (bool)$pet['is_matching_active'] : false;
-                
-                // OPTIMISATION : Utiliser les images déjà chargées (évite N+1)
-                $pet['images'] = $allImages[$pet['id']] ?? [];
-                
-                // Définir profile_picture_url depuis l'image principale ou la première image
-                if (!empty($pet['images'])) {
-                    $primaryImage = null;
-                    foreach ($pet['images'] as $img) {
-                        if ($img['is_primary']) {
-                            $primaryImage = $img;
-                            break;
-                        }
+            // Vérifier que le résultat est valide
+            if (!is_array($result) || !isset($result['pets']) || !isset($result['total'])) {
+                Logger::error("PetController::getAll - Invalid cache result", [
+                    'result' => $result,
+                    'cache_key' => $cacheKey
+                ]);
+                // Fallback : récupérer directement depuis la DB
+                $result = $this->fetchPetsList($where, $queryParams, $limit, $offset);
                     }
-                    if (!$primaryImage) {
-                        $primaryImage = $pet['images'][0];
-                    }
-                    $pet['profile_picture_url'] = $primaryImage['image_url'];
-                } else {
-                    $pet['profile_picture_url'] = null;
-                }
-                
-                // OPTIMISATION : Utiliser les préférences déjà chargées (évite N+1)
-                $pet['preferences'] = $allPreferences[$pet['id']] ?? null;
-                
-                // Ajouter preferred_activities avec valeur par défaut si la colonne n'existe pas
-                if ($pet['preferences'] && !isset($pet['preferences']['preferred_activities'])) {
-                    $pet['preferences']['preferred_activities'] = [];
-                }
-                
-                // Décoder les champs JSON de préférences si ce sont des chaînes
-                if ($pet['preferences']) {
-                    if (isset($pet['preferences']['preferred_breeds']) && is_string($pet['preferences']['preferred_breeds'])) {
-                        $pet['preferences']['preferred_breeds'] = json_decode($pet['preferences']['preferred_breeds'], true) ?: [];
-                    }
-                    if (isset($pet['preferences']['preferred_activities']) && is_string($pet['preferences']['preferred_activities'])) {
-                        $pet['preferences']['preferred_activities'] = json_decode($pet['preferences']['preferred_activities'], true) ?: [];
-                    }
-                }
-            }
-
-            Response::paginated($pets, $page, $limit, $total);
+            
+            Response::paginated($result['pets'] ?? [], $page, $limit, $result['total'] ?? 0);
         } catch (Exception $e) {
             Logger::error("PetController::getAll - Exception", [
                 'message' => $e->getMessage(),
@@ -226,17 +97,12 @@ class PetController {
         
         $userId = $GLOBALS['current_user_id'] ?? null;
 
-        $pet = $this->db->fetchOne(
-            "SELECT p.*, 
-                    u.first_name AS owner_first_name,
-                    u.last_name AS owner_last_name,
-                    u.city AS owner_city,
-                    u.profile_picture_url AS owner_profile_picture_url
-             FROM pets p
-             JOIN users u ON p.user_id = u.id
-             WHERE p.id = ? AND p.is_active = 1",
-            [$petId]
-        );
+        // Cache avec TTL très court (2 secondes) pour quasi temps réel
+        $cacheKey = CacheKeyBuilder::petDetails($petId);
+        
+        $pet = CacheService::remember($cacheKey, function() use ($petId) {
+            return $this->fetchPetDetails($petId);
+        }, 'pet_details');
 
         if (!$pet) {
             Response::error('Pet not found', 404);
@@ -247,14 +113,7 @@ class PetController {
             Response::error('Pet not found', 404);
         }
 
-        // Convertir les booléens MySQL (0/1) en booléens PHP
-        $pet['is_sterilized'] = (bool)$pet['is_sterilized'];
-        $pet['has_vaccines'] = (bool)$pet['has_vaccines'];
-        $pet['is_dominant'] = (bool)$pet['is_dominant'];
-        $pet['is_active'] = (bool)$pet['is_active'];
-        $pet['is_pedigree'] = isset($pet['is_pedigree']) ? (bool)$pet['is_pedigree'] : false;
-
-        // Enregistrer la vue
+        // Enregistrer la vue (hors cache car c'est une action)
         if ($userId) {
             $viewerPet = $this->db->fetchOne(
                 "SELECT id FROM pets WHERE user_id = ? LIMIT 1",
@@ -269,43 +128,6 @@ class PetController {
                 );
             }
         }
-
-        $pet['images'] = $this->db->fetchAll(
-            "SELECT id, pet_id, image_url, is_primary, created_at 
-             FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC",
-            [$petId]
-        );
-        
-        // Convertir les booléens des images
-        foreach ($pet['images'] as &$img) {
-            $img['is_primary'] = (bool)$img['is_primary'];
-        }
-        unset($img);
-        
-        // Définir profile_picture_url depuis l'image principale ou la première image
-        if (!empty($pet['images'])) {
-            $primaryImage = null;
-            foreach ($pet['images'] as $img) {
-                if ($img['is_primary']) {
-                    $primaryImage = $img;
-                    break;
-                }
-            }
-            if (!$primaryImage) {
-                $primaryImage = $pet['images'][0];
-            }
-            $pet['profile_picture_url'] = $primaryImage['image_url'];
-        } else {
-            $pet['profile_picture_url'] = null;
-        }
-        
-        $pet['preferences'] = $this->db->fetchOne(
-            "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, 
-                    preferred_type, preferred_gender, preferred_breeds, 
-                    preferred_activities, created_at 
-             FROM pet_preferences WHERE pet_id = ?",
-            [$petId]
-        );
         
         // Décoder les champs JSON de préférences si ce sont des chaînes
         if ($pet['preferences']) {
@@ -449,6 +271,15 @@ class PetController {
         
         $pet['heat_period'] = null;
         
+        // Invalider le cache des animaux de l'utilisateur
+        CacheService::invalidatePet($pet['id'], $userId);
+        CacheService::invalidateUser($userId);
+        
+        // Si c'est le premier animal ou si is_matching_active est true, invalider le cache de l'animal actif
+        if (isset($data['is_matching_active']) && $data['is_matching_active'] === true) {
+            CacheService::invalidateActivePet($userId);
+        }
+        
         Response::success($pet, 'Animal créé', 201);
     }
 
@@ -501,11 +332,26 @@ class PetController {
         $updateValues = [];
 
         // Si is_matching_active est défini à true, désactiver les autres animaux de l'utilisateur
-        if (isset($data['is_matching_active']) && $data['is_matching_active'] === true) {
+        $isMatchingActiveChanged = isset($data['is_matching_active']);
+        $isActivatingMatching = $isMatchingActiveChanged && $data['is_matching_active'] === true;
+        
+        if ($isActivatingMatching) {
+            // Récupérer les IDs des autres animaux qui seront désactivés (pour invalidation cache)
+            $otherPets = $this->db->fetchAll(
+                "SELECT id FROM pets WHERE user_id = ? AND id != ? AND COALESCE(is_matching_active, 0) = 1",
+                [$userId, $petId]
+            );
+            
+            // Désactiver les autres animaux
             $this->db->query(
                 "UPDATE pets SET is_matching_active = 0 WHERE user_id = ? AND id != ?",
                 [$userId, $petId]
             );
+            
+            // Invalider le cache des autres animaux désactivés
+            foreach ($otherPets as $otherPet) {
+                CacheService::invalidatePet($otherPet['id'], $userId);
+            }
         }
 
         foreach ($allowedFields as $field) {
@@ -529,6 +375,19 @@ class PetController {
         $updateValues[] = $petId;
         $sql = "UPDATE pets SET " . implode(', ', $updateFields) . " WHERE id = ?";
         $this->db->query($sql, $updateValues);
+        
+        // Invalider le cache de l'animal et de l'utilisateur
+        CacheService::invalidatePet($petId, $userId);
+        CacheService::invalidateUser($userId);
+        
+        // Si is_matching_active a changé, invalider le cache de l'animal actif et les matches potentiels
+        if ($isMatchingActiveChanged) {
+            // Invalider le cache de l'animal actif (utilisé dans getPotentialMatches)
+            CacheService::invalidateActivePet($userId);
+            
+            // Invalider les matches potentiels pour cet animal (car l'animal actif change)
+            CacheService::invalidatePotentialMatches($petId);
+        }
 
         // Si le sexe a été modifié, s'assurer que les périodes de chaleurs restent biologiquement cohérentes
         if (isset($data['gender'])) {
@@ -569,9 +428,12 @@ class PetController {
             [$petId]
         );
         
-        // Convertir les booléens des images
+        // Convertir les booléens des images et normaliser les URLs
         foreach ($pet['images'] as &$img) {
             $img['is_primary'] = (bool)$img['is_primary'];
+            // CRITIQUE : Normaliser les chaînes vides en null pour éviter les problèmes frontend
+            $imgUrl = $img['image_url'] ?? null;
+            $img['image_url'] = ($imgUrl && trim($imgUrl) !== '') ? $imgUrl : null;
         }
         unset($img);
         
@@ -587,7 +449,9 @@ class PetController {
             if (!$primaryImage) {
                 $primaryImage = $pet['images'][0];
             }
-            $pet['profile_picture_url'] = $primaryImage['image_url'];
+            // CRITIQUE : Normaliser les chaînes vides en null pour éviter les problèmes frontend
+            $imageUrl = $primaryImage['image_url'] ?? null;
+            $pet['profile_picture_url'] = ($imageUrl && trim($imageUrl) !== '') ? $imageUrl : null;
         } else {
             $pet['profile_picture_url'] = null;
         }
@@ -632,6 +496,8 @@ class PetController {
             $pet['heat_period']['is_tracking'] = (bool)$pet['heat_period']['is_tracking'];
         }
         
+        // Cache désactivé - pas besoin d'invalidation
+        
         // Émettre un événement en temps réel
         $realtimeService = RealtimeService::getInstance();
         $realtimeService->emit($userId, 'pet_updated', [
@@ -666,7 +532,22 @@ class PetController {
             Response::error($userStatus['reason'], 403);
         }
 
+        // Récupérer l'utilisateur propriétaire avant suppression
+        $pet = $this->db->fetchOne("SELECT user_id, is_matching_active FROM pets WHERE id = ?", [$petId]);
+
         $this->db->query("UPDATE pets SET is_active = 0 WHERE id = ?", [$petId]);
+        
+        // Invalider le cache de l'animal et de l'utilisateur
+        if ($pet) {
+            $petUserId = $pet['user_id'];
+            CacheService::invalidatePet($petId, $petUserId);
+            CacheService::invalidateUser($petUserId);
+            
+            // Si l'animal supprimé était actif, invalider le cache de l'animal actif
+            if (isset($pet['is_matching_active']) && $pet['is_matching_active']) {
+                CacheService::invalidateActivePet($petUserId);
+            }
+        }
         
         // Émettre un événement en temps réel
         $realtimeService = RealtimeService::getInstance();
@@ -721,7 +602,21 @@ class PetController {
             $image['is_primary'] = (bool)$image['is_primary'];
         }
 
-        Response::success($image, 'Image ajoutée', 201);
+        // Invalider le cache du pet AVANT de récupérer les nouvelles données
+        CacheService::invalidatePet($petId);
+        CacheService::invalidateUser($userId);
+        
+        // Invalider aussi les listes de pets car l'image peut être la photo principale
+        CacheService::deleteByPattern(CacheKeyBuilder::pattern(CacheKeyBuilder::PREFIX_PET, 'list'));
+
+        // Récupérer les données complètes du pet avec toutes les images pour synchronisation frontend
+        $petComplete = $this->fetchPetDetails($petId);
+        
+        // Retourner l'image ET les données complètes du pet pour synchronisation instantanée
+        Response::success([
+            'image' => $image,
+            'pet' => $petComplete // Données complètes pour mise à jour frontend
+        ], 'Image ajoutée', 201);
     }
 
     public function deleteImage($params) {
@@ -748,7 +643,22 @@ class PetController {
         $fileUpload->delete($image['image_url']);
 
         $this->db->query("DELETE FROM pet_images WHERE id = ?", [$imageId]);
-        Response::success(null, 'Image supprimée');
+        
+        // Invalider le cache du pet et de l'utilisateur pour instantanéité
+        $petId = $image['pet_id'];
+        CacheService::invalidatePet($petId);
+        CacheService::invalidateUser($userId);
+        
+        // Invalider aussi les listes de pets car l'image peut être la photo principale
+        CacheService::deleteByPattern(CacheKeyBuilder::pattern(CacheKeyBuilder::PREFIX_PET, 'list'));
+        
+        // Récupérer les données complètes du pet avec toutes les images pour synchronisation frontend
+        $petComplete = $this->fetchPetDetails($petId);
+        
+        // Retourner les données complètes du pet pour synchronisation instantanée
+        Response::success([
+            'pet' => $petComplete // Données complètes pour mise à jour frontend
+        ], 'Image supprimée');
     }
 
     public function updatePreferences($params) {
@@ -894,6 +804,8 @@ class PetController {
             }
         }
 
+        // Cache désactivé - pas besoin d'invalidation
+
         Response::success($preferences, 'Préférences mises à jour');
     }
 
@@ -992,7 +904,270 @@ class PetController {
             $heatPeriod['is_tracking'] = (bool)$heatPeriod['is_tracking'];
         }
         
+        // Invalider le cache de l'animal
+        CacheService::invalidatePet($petId);
+        
         Response::success($heatPeriod, 'Période de chaleurs mise à jour');
+    }
+    
+    /**
+     * Récupère la liste des animaux depuis la DB (méthode séparée pour le cache)
+     */
+    private function fetchPetsList($where, $queryParams, $limit, $offset) {
+        // Optimisation : sélectionner uniquement les colonnes nécessaires
+        $sqlWithMatching = "SELECT id, user_id, name, type, gender, breed, age, weight, height, color, description, 
+                        is_sterilized, has_vaccines, is_dominant, is_active, is_pedigree, 
+                        profile_picture_url, created_at, updated_at, 
+                        COALESCE(is_matching_active, 0) as is_matching_active 
+                 FROM pets WHERE $where ORDER BY created_at DESC LIMIT ? OFFSET ?";
+        $sqlWithoutMatching = "SELECT id, user_id, name, type, gender, breed, age, weight, height, color, description, 
+                        is_sterilized, has_vaccines, is_dominant, is_active, is_pedigree, 
+                        profile_picture_url, created_at, updated_at 
+                 FROM pets WHERE $where ORDER BY created_at DESC LIMIT ? OFFSET ?";
+        
+        $pets = $this->db->fetchAllSafe(
+            $sqlWithMatching,
+            $sqlWithoutMatching,
+            array_merge($queryParams, [$limit, $offset]),
+            'pets',
+            'is_matching_active'
+        );
+        
+        // Ajouter is_matching_active avec valeur par défaut si la colonne n'existe pas
+        foreach ($pets as &$pet) {
+            if (!isset($pet['is_matching_active'])) {
+                $pet['is_matching_active'] = false;
+            }
+        }
+        unset($pet);
+
+        $totalResult = $this->db->fetchOne(
+            "SELECT COUNT(*) as total FROM pets WHERE $where",
+            $queryParams
+        );
+        
+        if (!$totalResult || !isset($totalResult['total'])) {
+            Logger::error("PetController::fetchPetsList - Failed to get total count", [
+                'where' => $where,
+                'params' => $queryParams
+            ]);
+            $total = 0;
+        } else {
+            $total = (int)$totalResult['total'];
+        }
+
+        // OPTIMISATION : Récupérer toutes les images et préférences en une seule requête
+        $allImages = [];
+        $allPreferences = [];
+        if (!empty($pets)) {
+            $petIds = array_column($pets, 'id');
+            if (!empty($petIds)) {
+                try {
+                    $placeholders = implode(',', array_fill(0, count($petIds), '?'));
+                    
+                    // Récupérer toutes les images en une requête
+                    try {
+                        $imagesData = $this->db->fetchAll(
+                            "SELECT id, pet_id, image_url, is_primary, created_at 
+                             FROM pet_images 
+                             WHERE pet_id IN ($placeholders) 
+                             ORDER BY is_primary DESC, created_at ASC",
+                            $petIds
+                        );
+                        foreach ($imagesData as $img) {
+                            $allImages[$img['pet_id']][] = [
+                                'id' => $img['id'],
+                                'pet_id' => $img['pet_id'],
+                                'image_url' => $img['image_url'],
+                                'is_primary' => (bool)$img['is_primary'],
+                                'created_at' => $img['created_at']
+                            ];
+                        }
+                    } catch (Exception $e) {
+                        Logger::warning("PetController::fetchPetsList - Error fetching images", [
+                            'error' => $e->getMessage()
+                        ]);
+                    }
+                    
+                    // Récupérer toutes les préférences en une requête
+                    try {
+                        $sqlPrefsWithActivities = "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, preferred_type, 
+                                    preferred_gender, preferred_breeds, preferred_activities, created_at 
+                             FROM pet_preferences WHERE pet_id IN ($placeholders)";
+                        $sqlPrefsWithoutActivities = "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, preferred_type, 
+                                    preferred_gender, preferred_breeds, created_at 
+                             FROM pet_preferences WHERE pet_id IN ($placeholders)";
+                        
+                        $preferencesData = $this->db->fetchAllSafe(
+                            $sqlPrefsWithActivities,
+                            $sqlPrefsWithoutActivities,
+                            $petIds,
+                            'pet_preferences',
+                            'preferred_activities'
+                        );
+                        foreach ($preferencesData as $pref) {
+                            $allPreferences[$pref['pet_id']] = $pref;
+                        }
+                    } catch (Exception $e) {
+                        Logger::warning("PetController::fetchPetsList - Error fetching preferences", [
+                            'error' => $e->getMessage()
+                        ]);
+                    }
+                } catch (Exception $e) {
+                    Logger::error("PetController::fetchPetsList - Error in optimization block", [
+                        'error' => $e->getMessage()
+                    ]);
+                }
+            }
+        }
+        
+        // Ajouter les images et préférences pour chaque animal
+        foreach ($pets as &$pet) {
+            $pet['is_sterilized'] = (bool)$pet['is_sterilized'];
+            $pet['has_vaccines'] = (bool)$pet['has_vaccines'];
+            $pet['is_dominant'] = (bool)$pet['is_dominant'];
+            $pet['is_active'] = (bool)$pet['is_active'];
+            $pet['is_matching_active'] = isset($pet['is_matching_active']) ? (bool)$pet['is_matching_active'] : false;
+            
+            $pet['images'] = $allImages[$pet['id']] ?? [];
+            
+            // CRITIQUE : Normaliser les image_url dans le tableau images pour cohérence
+            if (!empty($pet['images'])) {
+                foreach ($pet['images'] as &$img) {
+                    $imgUrl = $img['image_url'] ?? null;
+                    $img['image_url'] = ($imgUrl && trim($imgUrl) !== '') ? $imgUrl : null;
+                }
+                unset($img);
+            }
+            
+            if (!empty($pet['images'])) {
+                $primaryImage = null;
+                foreach ($pet['images'] as $img) {
+                    if ($img['is_primary']) {
+                        $primaryImage = $img;
+                        break;
+                    }
+                }
+                if (!$primaryImage) {
+                    $primaryImage = $pet['images'][0];
+                }
+                // CRITIQUE : Normaliser les chaînes vides en null pour éviter les problèmes frontend
+                $imageUrl = $primaryImage['image_url'] ?? null;
+                $pet['profile_picture_url'] = ($imageUrl && trim($imageUrl) !== '') ? $imageUrl : null;
+            } else {
+                $pet['profile_picture_url'] = null;
+            }
+            
+            $pet['preferences'] = $allPreferences[$pet['id']] ?? null;
+            
+            if ($pet['preferences'] && !isset($pet['preferences']['preferred_activities'])) {
+                $pet['preferences']['preferred_activities'] = [];
+            }
+            
+            if ($pet['preferences']) {
+                if (isset($pet['preferences']['preferred_breeds']) && is_string($pet['preferences']['preferred_breeds'])) {
+                    $pet['preferences']['preferred_breeds'] = json_decode($pet['preferences']['preferred_breeds'], true) ?: [];
+                }
+                if (isset($pet['preferences']['preferred_activities']) && is_string($pet['preferences']['preferred_activities'])) {
+                    $pet['preferences']['preferred_activities'] = json_decode($pet['preferences']['preferred_activities'], true) ?: [];
+                }
+            }
+        }
+        
+        return ['pets' => $pets, 'total' => $total];
+    }
+    
+    /**
+     * Récupère les détails d'un animal depuis la DB (méthode séparée pour le cache)
+     */
+    private function fetchPetDetails($petId) {
+        $pet = $this->db->fetchOne(
+            "SELECT p.*, 
+                    u.first_name AS owner_first_name,
+                    u.last_name AS owner_last_name,
+                    u.city AS owner_city,
+                    u.profile_picture_url AS owner_profile_picture_url
+             FROM pets p
+             JOIN users u ON p.user_id = u.id
+             WHERE p.id = ? AND p.is_active = 1",
+            [$petId]
+        );
+
+        if (!$pet) {
+            return null;
+        }
+
+        $pet['is_sterilized'] = (bool)$pet['is_sterilized'];
+        $pet['has_vaccines'] = (bool)$pet['has_vaccines'];
+        $pet['is_dominant'] = (bool)$pet['is_dominant'];
+        $pet['is_active'] = (bool)$pet['is_active'];
+        $pet['is_pedigree'] = isset($pet['is_pedigree']) ? (bool)$pet['is_pedigree'] : false;
+
+        $pet['images'] = $this->db->fetchAll(
+            "SELECT id, pet_id, image_url, is_primary, created_at 
+             FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC",
+            [$petId]
+        );
+        
+        foreach ($pet['images'] as &$img) {
+            $img['is_primary'] = (bool)$img['is_primary'];
+            // CRITIQUE : Normaliser les chaînes vides en null pour éviter les problèmes frontend
+            $imgUrl = $img['image_url'] ?? null;
+            $img['image_url'] = ($imgUrl && trim($imgUrl) !== '') ? $imgUrl : null;
+        }
+        unset($img);
+        
+        if (!empty($pet['images'])) {
+            $primaryImage = null;
+            foreach ($pet['images'] as $img) {
+                if ($img['is_primary']) {
+                    $primaryImage = $img;
+                    break;
+                }
+            }
+            if (!$primaryImage) {
+                $primaryImage = $pet['images'][0];
+            }
+            // CRITIQUE : Normaliser les chaînes vides en null pour éviter les problèmes frontend
+            $imageUrl = $primaryImage['image_url'] ?? null;
+            $pet['profile_picture_url'] = ($imageUrl && trim($imageUrl) !== '') ? $imageUrl : null;
+        } else {
+            $pet['profile_picture_url'] = null;
+        }
+        
+        $pet['preferences'] = $this->db->fetchOne(
+            "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, 
+                    preferred_type, preferred_gender, preferred_breeds, 
+                    preferred_activities, created_at 
+             FROM pet_preferences WHERE pet_id = ?",
+            [$petId]
+        );
+        
+        if ($pet['preferences']) {
+            if (isset($pet['preferences']['preferred_breeds']) && is_string($pet['preferences']['preferred_breeds'])) {
+                $pet['preferences']['preferred_breeds'] = json_decode($pet['preferences']['preferred_breeds'], true) ?: [];
+            }
+            if (isset($pet['preferences']['preferred_activities']) && is_string($pet['preferences']['preferred_activities'])) {
+                $pet['preferences']['preferred_activities'] = json_decode($pet['preferences']['preferred_activities'], true) ?: [];
+            }
+        }
+        
+        if ($pet['gender'] === 'female') {
+            $pet['heat_period'] = $this->db->fetchOne(
+                "SELECT id, pet_id, is_female, is_tracking, last_heat_period, next_heat_period, cycle_length, created_at, updated_at 
+                 FROM heat_periods WHERE pet_id = ?",
+                [$petId]
+            );
+            
+            if ($pet['heat_period']) {
+                $pet['heat_period']['is_female'] = (bool)$pet['heat_period']['is_female'];
+                $pet['heat_period']['is_tracking'] = (bool)$pet['heat_period']['is_tracking'];
+            }
+        } else {
+            $pet['heat_period'] = null;
+        }
+        
+        return $pet;
     }
 }
 

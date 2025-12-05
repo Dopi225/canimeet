@@ -8,6 +8,7 @@ import LazyImage from '@/components/LazyImage/LazyImage'
 import { useAdaptivePolling } from '@/hooks/useAdaptivePolling'
 import { useRealtime } from '@/hooks/useRealtime'
 import { useSyncStoreWithQuery } from '@/hooks/useSyncStoreWithQuery'
+import { useInitializeActivePet } from '@/hooks/useInitializeActivePet'
 import FeedbackModal from '@/components/FeedbackModal/FeedbackModal'
 import NotificationItem from '@/components/NotificationItem/NotificationItem'
 import './Layout.scss'
@@ -37,6 +38,10 @@ export default function Layout() {
   // Synchroniser les stores Zustand avec React Query cache
   useSyncStoreWithQuery()
   
+  // 🔥 CRITIQUE : Initialiser activePetId au chargement pour toutes les pages
+  // Cela évite les erreurs "activePetId is null" dans toutes les pages
+  useInitializeActivePet()
+  
   // Prefetching stratégique des pages probables
   useEffect(() => {
     if (isAuthenticated && user) {
@@ -49,7 +54,7 @@ export default function Layout() {
           queryClient.prefetchQuery({
             queryKey: ['matching'],
             queryFn: () => import('@/services/api').then(m => m.matchApi.getPotentialMatches({ limit: 20, page: 1 })),
-            staleTime: 10 * 1000, // 10 secondes
+            staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
           }).catch(() => {}) // Ignorer les erreurs de prefetch
         )
       }
@@ -60,7 +65,7 @@ export default function Layout() {
           queryClient.prefetchQuery({
             queryKey: ['conversations'],
             queryFn: () => import('@/services/api').then(m => m.chatApi.getConversations()),
-            staleTime: 5 * 1000, // 5 secondes
+            staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
           }).catch(() => {})
         )
       }
@@ -71,7 +76,7 @@ export default function Layout() {
           queryClient.prefetchQuery({
             queryKey: ['matches'],
             queryFn: () => import('@/services/api').then(m => m.matchApi.getMatches()),
-            staleTime: 10 * 1000, // 10 secondes
+            staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
           }).catch(() => {})
         )
       }
@@ -125,8 +130,8 @@ export default function Layout() {
     queryFn: () => chatApi.getConversations(),
     enabled: isAuthenticated && hasToken && location.pathname !== '/login' && location.pathname !== '/register',
     refetchInterval: conversationsInterval,
-    refetchOnWindowFocus: false, // Désactivé pour éviter refetch inutiles
-    staleTime: 5000, // 5s - données considérées fraîches
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
     gcTime: 60000, // Garder en cache 60s (correction: cacheTime → gcTime)
   })
 
@@ -140,8 +145,8 @@ export default function Layout() {
     queryFn: () => notificationApi.getAll({ limit: 50 }),
     enabled: isAuthenticated && hasToken && location.pathname !== '/login' && location.pathname !== '/register' && !shouldDisableQueries,
     refetchInterval: shouldDisableQueries ? false : notificationsInterval,
-    refetchOnWindowFocus: false, // Désactivé pour éviter refetch inutiles
-    staleTime: 8000, // 8s - données considérées fraîches
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
     gcTime: 60000, // Garder en cache 60s (correction: cacheTime → gcTime)
     retry: (failureCount, error) => {
       // Ne pas retry si erreur 401 ou 429 (évite les boucles)
@@ -185,8 +190,8 @@ export default function Layout() {
       }
       return unreadCountInterval;
     },
-    refetchOnWindowFocus: false, // Désactivé pour éviter refetch inutiles
-    staleTime: 5000, // 5s - données considérées fraîches
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
     gcTime: 60000, // Garder en cache 60s (correction: cacheTime → gcTime)
     retry: (failureCount, error) => {
       // Ne pas retry si erreur 401 ou 429 (évite les boucles)

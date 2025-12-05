@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { matchApi, petApi, locationApi, userApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { useActivePetStore } from '@/store/activePetStore'
-import { getImageUrl } from '@/lib/imageUtils'
 
 // Fonction spécifique pour Matching : retourne l'URL originale sans modification
 // LazyImage gérera automatiquement le fallback entre les formats (WebP, JPEG, PNG, JPG)
@@ -63,6 +62,10 @@ export default function Matching() {
   const [allLoadedPets, setAllLoadedPets] = useState([])
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const INITIAL_LIMIT = 50 // Augmenter la limite initiale
+  
+  // État pour suivre les profils récemment likés/passés pour éviter qu'ils réapparaissent
+  const [recentlyLikedPets, setRecentlyLikedPets] = useState(new Set())
+  const recentlyLikedTimeRef = useRef(new Map()) // Map<petId, timestamp>
 
   const [distanceFilter, setDistanceFilter] = useState(null)
   const [lightboxImage, setLightboxImage] = useState(null)
@@ -85,10 +88,10 @@ export default function Matching() {
       max_distance: allowAllProfiles ? undefined : (distanceFilter || undefined),
       allow_all_profiles: allowAllProfiles,
     }),
-    staleTime: 0, // Données toujours fraîches pour matching
-    refetchOnWindowFocus: true, // Refetch à chaque retour sur la fenêtre
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre (données fraîches)
     refetchOnReconnect: true,
-    refetchOnMount: 'always', // Toujours refetch pour données fraîches
+    refetchOnMount: 'always', // Toujours refetch au mount (garantit données à jour)
     retry: 1,
     refetchInterval: false,
     gcTime: 2 * 60 * 1000,
@@ -99,10 +102,10 @@ export default function Matching() {
     queryKey: ['pets', { user_id: user?.id }],
     queryFn: () => petApi.getAll({ user_id: user?.id }),
     enabled: !!user?.id,
-    staleTime: 10 * 1000, // 10 secondes - données utilisateur changent peu
-    refetchOnWindowFocus: false, // Géré par realtime
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
-    refetchOnMount: false, // Utiliser le cache si disponible
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
     refetchInterval: false,
     gcTime: 2 * 60 * 1000,
@@ -112,10 +115,10 @@ export default function Matching() {
   const { data: locationData, isLoading: isLoadingLocation } = useQuery({
     queryKey: ['location'],
     queryFn: () => locationApi.getLocation(),
-    staleTime: 30 * 1000, // 30 secondes - localisation change rarement
-    refetchOnWindowFocus: false,
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
-    refetchOnMount: false, // Utiliser le cache si disponible
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
     refetchInterval: false,
     gcTime: 2 * 60 * 1000,
@@ -126,10 +129,10 @@ export default function Matching() {
     queryKey: ['user-settings'],
     queryFn: () => userApi.getSettings(),
     enabled: !!user,
-    staleTime: 10 * 1000, // 10 secondes - paramètres changent peu
-    refetchOnWindowFocus: false, // Géré par realtime
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
-    refetchOnMount: false, // Utiliser le cache si disponible
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
     refetchInterval: false,
     gcTime: 2 * 60 * 1000,
@@ -155,23 +158,28 @@ export default function Matching() {
   }, [distanceFilter, allowAllProfiles])
 
   // Détecter si aucun profil trouvé et proposer élargissement
-  useEffect(() => {
+  // Utiliser useMemo pour calculer l'état dérivé au lieu de setState dans useEffect
+  const shouldShowExtendRadiusModal = useMemo(() => {
     const petsData = potentialData?.data?.data || potentialData?.data || []
     const isEmpty = Array.isArray(petsData) && petsData.length === 0
-    const metadata = potentialData?.data?.metadata
     const currentMaxDistance = distanceFilter || settingsData?.data?.max_distance || 50
-    
-    // Si aucun profil trouvé et qu'on n'a pas encore atteint 200km, proposer élargissement
-    if (isEmpty && !isLoadingMatches && !allowAllProfiles && currentMaxDistance < 200) {
+    return isEmpty && !isLoadingMatches && !allowAllProfiles && currentMaxDistance < 200
+  }, [potentialData, isLoadingMatches, distanceFilter, settingsData, allowAllProfiles])
+
+  useEffect(() => {
+    if (shouldShowExtendRadiusModal) {
       // Attendre un peu pour éviter d'afficher la modale trop rapidement
       const timer = setTimeout(() => {
         setShowExtendRadiusModal(true)
       }, 500)
       return () => clearTimeout(timer)
-    } else if (!isEmpty || allowAllProfiles) {
-      setShowExtendRadiusModal(false)
+    } else {
+      // Utiliser startTransition pour éviter les cascading renders
+      startTransition(() => {
+        setShowExtendRadiusModal(false)
+      })
     }
-  }, [potentialData, isLoadingMatches, distanceFilter, settingsData, allowAllProfiles])
+  }, [shouldShowExtendRadiusModal])
 
   // Fonction pour élargir le rayon progressivement
   const extendRadius = useCallback((newDistance) => {
@@ -205,22 +213,58 @@ export default function Matching() {
     if (potentialData?.data) {
       const newPets = potentialData.data.data || potentialData.data || []
       startTransition(() => {
+        // Filtrer les profils récemment likés/passés pour éviter qu'ils réapparaissent
+        const filteredByRecent = newPets.filter(pet => {
+          // Si le profil est dans la liste des récemment likés, l'exclure
+          return !recentlyLikedPets.has(pet.id)
+        })
+        
         if (page === 1) {
-          // Première page : remplacer
-          setAllLoadedPets(newPets)
+          // Première page : remplacer mais filtrer les likes/passes pour éviter qu'ils réapparaissent
+          // CRITIQUE : Filtrer immédiatement pour éviter que les profils likés réapparaissent
+          const filtered = filterLikedPets(filterPassedPets(filteredByRecent))
+          setAllLoadedPets(filtered)
         } else {
-          // Pages suivantes : ajouter (éviter les doublons)
+          // Pages suivantes : ajouter (éviter les doublons et filtrer les likes/passes)
           setAllLoadedPets(prev => {
             const existingIds = new Set(prev.map(p => p.id))
-            const uniqueNewPets = newPets.filter(p => !existingIds.has(p.id))
+            // Filtrer les nouveaux pets pour retirer les likes/passes
+            const filteredNewPets = filterLikedPets(filterPassedPets(filteredByRecent))
+            const uniqueNewPets = filteredNewPets.filter(p => !existingIds.has(p.id))
             return [...prev, ...uniqueNewPets]
           })
         }
         setIsLoadingMore(false)
       })
     }
-  }, [potentialData, page])
+  }, [potentialData, page, filterLikedPets, filterPassedPets, recentlyLikedPets])
 
+  // Nettoyer périodiquement les profils récemment likés (après 5 secondes)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = Date.now()
+      const toRemove = []
+      
+      recentlyLikedTimeRef.current.forEach((timestamp, petId) => {
+        if (now - timestamp > 5000) {
+          toRemove.push(petId)
+          recentlyLikedTimeRef.current.delete(petId)
+        }
+      })
+      
+      // Retirer les profils expirés de l'état
+      if (toRemove.length > 0) {
+        setRecentlyLikedPets(prev => {
+          const newSet = new Set(prev)
+          toRemove.forEach(petId => newSet.delete(petId))
+          return newSet
+        })
+      }
+    }, 1000) // Vérifier toutes les secondes
+    
+    return () => clearInterval(interval)
+  }, []) // Pas besoin de dépendances : on utilise seulement des refs et setState
+  
   // Mémoïsation des données avec filtrage optimisé (likes + passes)
   const pets = useMemo(() => {
     // Utiliser les chiens accumulés si disponibles, sinon les données de la query
@@ -235,13 +279,21 @@ export default function Matching() {
       }
     }
     
-    // Filtrer d'abord les passes (session actuelle)
-    let filtered = filterPassedPets(allPets)
+    // Filtrer d'abord les profils récemment likés/passés (protection temporelle)
+    let filtered = allPets.filter(pet => {
+      // Si le profil est dans la liste des récemment likés, l'exclure
+      // Le nettoyage se fait dans le useEffect ci-dessus
+      return !recentlyLikedPets.has(pet.id)
+    })
+    
+    // Filtrer ensuite les passes (session actuelle)
+    filtered = filterPassedPets(filtered)
     // Puis filtrer les likes (session actuelle + permanents déjà exclus par le backend)
+    // CRITIQUE : Ce filtrage garantit que les profils likés ne réapparaissent jamais
     filtered = filterLikedPets(filtered)
     
     return filtered
-  }, [allLoadedPets, potentialData, filterPassedPets, filterLikedPets])
+  }, [allLoadedPets, potentialData, filterPassedPets, filterLikedPets, recentlyLikedPets])
 
   // Hook pour likes instantanés avec passage immédiat au suivant
   const { like: handleLikeAction, pass: handlePassAction, isPending: isLikePending } = useInstantLike({
@@ -253,9 +305,14 @@ export default function Matching() {
       // Passage INSTANTANÉ au prochain profil (optimistic update)
       // Retirer le profil liké/passé de allLoadedPets pour mise à jour immédiate
       if (petIdToRemove) {
-        // Utiliser startTransition pour une mise à jour non-bloquante
-        startTransition(() => {
+        // Enregistrer le profil liké/passé pour éviter qu'il réapparaisse
+        setRecentlyLikedPets(prev => new Set([...prev, petIdToRemove]))
+        recentlyLikedTimeRef.current.set(petIdToRemove, Date.now())
+        
+        // MISE À JOUR SYNCHRONE pour garantir l'instantanéité
+        // Ne pas utiliser startTransition ici car on veut une mise à jour immédiate
         setAllLoadedPets(prev => {
+          // Retirer le profil liké/passé
           const filtered = prev.filter(pet => pet.id !== petIdToRemove)
           
           // Calculer immédiatement le nouvel index basé sur la nouvelle longueur
@@ -273,11 +330,29 @@ export default function Matching() {
             nextIndex = 0
           }
           
-            // Mettre à jour l'index IMMÉDIATEMENT dans la même transition
-            setCurrentIndex(nextIndex)
+          // Mettre à jour l'index IMMÉDIATEMENT de manière synchrone
+          setCurrentIndex(nextIndex)
           
           return filtered
-          })
+        })
+        
+        // CRITIQUE : S'assurer que le profil est aussi retiré du cache React Query
+        // pour éviter qu'il réapparaisse lors d'un refetch
+        queryClient.setQueryData(['matching', distanceFilter], (oldData) => {
+          if (!oldData) return oldData
+          const petsList = oldData.data?.data || oldData.data || []
+          const filteredPets = petsList.filter(pet => pet.id !== petIdToRemove)
+          return oldData.data?.data ? {
+            ...oldData,
+            data: {
+              data: filteredPets,
+              metadata: oldData.data.metadata || { total_found: filteredPets.length }
+            }
+          } : {
+            ...oldData,
+            data: filteredPets,
+            metadata: oldData.metadata || { total_found: filteredPets.length }
+          }
         })
       }
       
@@ -306,18 +381,31 @@ export default function Matching() {
   const matchingMetadata = useMemo(() => potentialData?.data?.metadata || null, [potentialData?.data])
   
   // Détecter si on affiche des profils d'autres villes et afficher une notification
+  // Utiliser useMemo pour calculer l'état dérivé au lieu de setState dans useEffect
+  const shouldShowOtherCitiesNotification = useMemo(() => {
+    return matchingMetadata?.fallback_to_radius && pets.length > 0
+  }, [matchingMetadata?.fallback_to_radius, pets.length])
+
   useEffect(() => {
-    if (matchingMetadata?.fallback_to_radius && pets.length > 0) {
-      setShowOtherCitiesNotification(true)
+    if (shouldShowOtherCitiesNotification) {
+      // Utiliser startTransition pour éviter les cascading renders
+      startTransition(() => {
+        setShowOtherCitiesNotification(true)
+      })
       // Masquer la notification après 10 secondes
       const timer = setTimeout(() => {
-        setShowOtherCitiesNotification(false)
+        startTransition(() => {
+          setShowOtherCitiesNotification(false)
+        })
       }, 10000)
       return () => clearTimeout(timer)
     } else {
-      setShowOtherCitiesNotification(false)
+      // Utiliser startTransition pour éviter les cascading renders
+      startTransition(() => {
+        setShowOtherCitiesNotification(false)
+      })
     }
-  }, [matchingMetadata?.fallback_to_radius, pets.length])
+  }, [shouldShowOtherCitiesNotification])
   
   const myPets = useMemo(() => myPetsData?.data || [], [myPetsData?.data])
   const userLocation = locationData?.data

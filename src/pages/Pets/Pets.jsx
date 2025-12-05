@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { petApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { useActivePetStore } from '@/store/activePetStore'
@@ -15,44 +15,144 @@ export default function Pets() {
   const { user } = useAuthStore()
   const { setActivePet, clearActivePet, activePetId } = useActivePetStore()
   const setActiveMutation = useSetActiveDog()
+  // État local pour empêcher les clics multiples
+  const [processingPetId, setProcessingPetId] = useState(null)
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['pets', { user_id: user?.id }],
     queryFn: async () => {
       if (!user?.id) {
-        throw new Error('User ID not available')
+        // Ne pas throw pour éviter l'ErrorBoundary, retourner une erreur gérée
+        logger.warn('User ID not available in Pets query')
+        return { data: [], success: false }
       }
       const response = await petApi.getAll({ user_id: user.id })
       return response
     },
     enabled: !!user && !!user?.id,
-    staleTime: 10 * 1000, // 10 secondes - pets changent peu
-    refetchOnWindowFocus: false, // Géré par realtime
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
-    refetchOnMount: false, // Utiliser le cache si disponible
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
     refetchInterval: false,
     gcTime: 2 * 60 * 1000,
   })
 
-  const handleSetActive = (petId, isActive) => {
-    // Protection contre les double-clicks
-    if (setActiveMutation.isPending) return
-    setActiveMutation.mutate({ petId, isActive })
-  }
+  const handleSetActive = useCallback((petId, isActive) => {
+    // Protection renforcée contre les clics multiples
+    if (setActiveMutation.isPending || processingPetId === petId) {
+      return
+    }
+    
+    // Désactiver immédiatement le bouton pour ce pet
+    setProcessingPetId(petId)
+    
+    // Mettre à jour le store INSTANTANÉMENT avant l'appel API
+    // Cela garantit que l'UI se met à jour immédiatement
+    if (isActive) {
+      const petsData = data?.data || []
+      const activePet = petsData.find(p => p.id === petId)
+      if (activePet) {
+        // Mise à jour INSTANTANÉE du store (l'UI se met à jour immédiatement)
+        setActivePet(petId, { ...activePet, is_matching_active: true })
+        // Enregistrer le pet activé et le timestamp pour éviter qu'il réapparaisse
+        lastActivatedPetIdRef.current = petId
+        lastActivationTimeRef.current = Date.now()
+      }
+    } else {
+      clearActivePet()
+      lastActivatedPetIdRef.current = null
+      lastActivationTimeRef.current = 0
+    }
+    
+    // Lancer la mutation (qui fera aussi une mise à jour optimiste)
+    setActiveMutation.mutate(
+      { petId, isActive },
+      {
+        onSettled: () => {
+          // Réactiver le bouton après la mutation (succès ou erreur)
+          setProcessingPetId(null)
+        }
+      }
+    )
+  }, [setActiveMutation, processingPetId, data?.data, setActivePet, clearActivePet])
 
+  // Ref pour suivre le dernier pet activé pour éviter qu'il réapparaisse
+  const lastActivatedPetIdRef = useRef(null)
+  const lastActivationTimeRef = useRef(0)
+  
   // Synchroniser le store avec les données React Query au chargement
+  // MAIS ne pas écraser si on vient de faire une mise à jour optimiste
   useEffect(() => {
+    // Ne pas synchroniser si une mutation est en cours (pour éviter d'écraser la mise à jour optimiste)
+    if (setActiveMutation.isPending || processingPetId) {
+      return
+    }
+    
+    // Ne pas synchroniser si on vient de faire une activation récente (dans les 2 dernières secondes)
+    // Cela évite qu'un refetch remette l'ancien chien actif
+    const timeSinceLastActivation = Date.now() - lastActivationTimeRef.current
+    if (timeSinceLastActivation < 2000 && lastActivatedPetIdRef.current === activePetId) {
+      return
+    }
+    
     if (data?.data && data.data.length > 0) {
       const activePet = data.data.find(pet => pet.is_matching_active === true)
       if (activePet) {
-        setActivePet(activePet.id, activePet)
+        // Ne mettre à jour que si le store n'a pas déjà ce pet comme actif
+        // ET que ce n'est pas le pet qu'on vient d'activer récemment
+        if (activePetId !== activePet.id && activePet.id !== lastActivatedPetIdRef.current) {
+          setActivePet(activePet.id, activePet)
+        }
       } else if (activePetId && !data.data.find(p => p.id === activePetId)) {
         // Si le chien actif du store n'existe plus dans les données, le réinitialiser
-        clearActivePet()
+        // SAUF si c'est celui qu'on vient d'activer récemment
+        if (activePetId !== lastActivatedPetIdRef.current || timeSinceLastActivation > 2000) {
+          clearActivePet()
+        }
       }
     }
-  }, [data, setActivePet, clearActivePet, activePetId])
+  }, [data, setActivePet, clearActivePet, activePetId, setActiveMutation.isPending, processingPetId])
+
+  // 🔥 OPTIMISATION : Utiliser le store pour l'affichage INSTANTANÉ du chien actif
+  // Le store est mis à jour immédiatement dans handleSetActive, donc l'UI est instantanée
+  // IMPORTANT : Ce hook doit être appelé AVANT les early returns
+  const pets = useMemo(() => {
+    const petsData = data?.data || []
+    if (!petsData.length) return []
+    
+    // Priorité absolue au store pour mise à jour INSTANTANÉE
+    // Le store est mis à jour AVANT l'appel API dans handleSetActive
+    // CRITIQUE : Utiliser activePetId du store pour forcer la mise à jour immédiate
+    if (activePetId) {
+      return petsData.map(pet => {
+        // Si c'est le chien actif du store, forcer is_matching_active à true INSTANTANÉMENT
+        // Cela garantit que l'UI se met à jour immédiatement même si le cache React Query n'est pas encore à jour
+        if (pet.id === activePetId) {
+          return { ...pet, is_matching_active: true }
+        }
+        // Sinon, s'assurer que les autres ne sont pas actifs
+        // Si un autre pet avait is_matching_active dans les données, on le désactive
+        return { ...pet, is_matching_active: false }
+      })
+    }
+    
+    // Si pas de chien actif dans le store, utiliser les données du cache
+    // Mais s'assurer qu'un seul pet est actif (au cas où)
+    const activePets = petsData.filter(pet => pet.is_matching_active === true)
+    if (activePets.length > 1) {
+      // Si plusieurs pets sont actifs, ne garder que le premier
+      return petsData.map((pet, index) => {
+        if (index === 0 && activePets[0].id === pet.id) {
+          return { ...pet, is_matching_active: true }
+        }
+        return { ...pet, is_matching_active: false }
+      })
+    }
+    
+    return petsData
+  }, [data?.data, activePetId])
 
   if (isLoading) {
     return (
@@ -64,28 +164,27 @@ export default function Pets() {
     )
   }
 
-  if (error) {
+  // Gérer l'erreur sans déclencher l'ErrorBoundary
+  if (error && !data?.data) {
     logger.error('Erreur lors du chargement des animaux:', error)
+    return (
+      <div className="pets-page">
+        <div className="container">
+          <div className="empty-state">
+            <div className="empty-icon">⚠️</div>
+            <h2>Erreur lors du chargement</h2>
+            <p>{error.response?.data?.error || error.message || 'Impossible de charger vos animaux'}</p>
+            <button 
+              onClick={() => window.location.reload()} 
+              className="btn btn-primary"
+            >
+              Recharger la page
+            </button>
+          </div>
+        </div>
+      </div>
+    )
   }
-
-  // 🔥 OPTIMISATION : Utiliser le store pour l'affichage instantané du chien actif
-  // Le cache React Query est mis à jour optimistement, mais on utilise aussi le store
-  // pour garantir un affichage instantané même si le cache n'est pas encore à jour
-  const pets = useMemo(() => {
-    const petsData = data?.data || []
-    // Si on a un chien actif dans le store, mettre à jour is_matching_active instantanément
-    if (activePetId && petsData.length > 0) {
-      return petsData.map(pet => {
-        // Si c'est le chien actif du store, forcer is_matching_active à true
-        if (pet.id === activePetId) {
-          return { ...pet, is_matching_active: true }
-        }
-        // Sinon, s'assurer que les autres ne sont pas actifs
-        return { ...pet, is_matching_active: false }
-      })
-    }
-    return petsData
-  }, [data?.data, activePetId])
 
   return (
     <div className="pets-page">
@@ -133,10 +232,10 @@ export default function Pets() {
                   <button
                     className={`btn btn-sm ${pet.is_matching_active ? 'btn-primary' : 'btn-outline'}`}
                     onClick={() => handleSetActive(pet.id, !pet.is_matching_active)}
-                    disabled={setActiveMutation.isPending}
+                    disabled={setActiveMutation.isPending || processingPetId === pet.id}
                     title={pet.is_matching_active ? 'Désactiver pour le matching' : 'Activer pour le matching'}
                   >
-                    {setActiveMutation.isPending ? (
+                    {(setActiveMutation.isPending && processingPetId === pet.id) ? (
                       <>
                         <span className="spinner-small"></span>
                         <span>Chargement...</span>

@@ -96,9 +96,10 @@ class Database {
                 throw new PDOException('Database connection not initialized');
             }
             
-            // PROTECTION SQL INJECTION - AUDIT 2025
-            // Détecter les tentatives de concaténation SQL dangereuse
-            // Vérifier qu'il n'y a pas de variables PHP interpolées dans le SQL
+            // PROTECTION SQL INJECTION RENFORCÉE - AUDIT 2025
+            // CRITIQUE : Détecter TOUTES les tentatives de concaténation SQL dangereuse
+            
+            // 1. Détecter les variables PHP interpolées (${var}, $var)
             if (preg_match('/\$\{[^}]+\}|\$[a-zA-Z_][a-zA-Z0-9_]*/', $sql)) {
                 if (class_exists('Logger')) {
                     Logger::error('SQL Injection risk detected: variable interpolation in SQL', [
@@ -109,16 +110,55 @@ class Database {
                 throw new PDOException('SQL injection risk: variable interpolation detected');
             }
             
-            // Vérifier les patterns SQL dangereux dans les paramètres
-            foreach ($params as $param) {
-                if (is_string($param) && SecurityService::detectSqlInjection($param)) {
-                    if (class_exists('Logger')) {
-                        Logger::error('SQL Injection attempt detected in parameters', [
-                            'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
-                            'param_preview' => substr($param, 0, 100)
-                        ]);
+            // 2. Détecter les concaténations avec . (point) dans le SQL
+            if (preg_match('/["\']\s*\.\s*\$|\$\s*\.\s*["\']/', $sql)) {
+                if (class_exists('Logger')) {
+                    Logger::error('SQL Injection risk detected: string concatenation in SQL', [
+                        'sql_preview' => substr($sql, 0, 200),
+                        'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown'
+                    ]);
+                }
+                throw new PDOException('SQL injection risk: string concatenation detected');
+            }
+            
+            // 3. Vérifier qu'il n'y a pas de requêtes multiples (séparées par ;)
+            // Sauf si c'est une procédure stockée autorisée
+            $sqlTrimmed = trim($sql);
+            if (preg_match('/;\s*(SELECT|INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|EXEC|EXECUTE)/i', $sqlTrimmed)) {
+                if (class_exists('Logger')) {
+                    Logger::error('SQL Injection risk detected: multiple statements', [
+                        'sql_preview' => substr($sql, 0, 200),
+                        'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown'
+                    ]);
+                }
+                throw new PDOException('SQL injection risk: multiple statements detected');
+            }
+            
+            // 4. Vérifier les patterns SQL dangereux dans les paramètres
+            foreach ($params as $index => $param) {
+                if (is_string($param)) {
+                    // Détection SQL injection dans les paramètres
+                    if (SecurityService::detectSqlInjection($param)) {
+                        if (class_exists('Logger')) {
+                            Logger::error('SQL Injection attempt detected in parameters', [
+                                'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
+                                'param_index' => $index,
+                                'param_preview' => substr($param, 0, 100)
+                            ]);
+                        }
+                        throw new PDOException('SQL injection attempt detected in parameter');
                     }
-                    throw new PDOException('SQL injection attempt detected');
+                    
+                    // Détection de tentatives d'échappement de guillemets
+                    if (preg_match('/(\\\\[\'"]|[\'"]\s*OR\s*[\'"]|[\'"]\s*AND\s*[\'"])/i', $param)) {
+                        if (class_exists('Logger')) {
+                            Logger::error('SQL Injection risk: quote escaping attempt', [
+                                'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
+                                'param_index' => $index
+                            ]);
+                        }
+                        throw new PDOException('SQL injection risk: quote escaping detected');
+                    }
                 }
             }
             

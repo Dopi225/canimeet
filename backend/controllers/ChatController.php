@@ -1,6 +1,8 @@
 <?php
 
 require_once __DIR__ . '/../core/SecurityService.php';
+require_once __DIR__ . '/../core/CacheService.php';
+require_once __DIR__ . '/../core/CacheKeyBuilder.php';
 
 class ChatController {
     private $db;
@@ -30,6 +32,10 @@ class ChatController {
                 $params = array_merge($params, $blockedUserIds, $blockedUserIds);
             }
             
+            // Cache avec TTL très court (30 secondes) pour les conversations
+            $cacheKey = CacheKeyBuilder::conversationList($userId);
+            
+            $allConversations = CacheService::remember($cacheKey, function() use ($userId, $blockedUserIds, $whereClause, $params) {
             // Récupérer les conversations de match
             $matchConversations = $this->db->fetchAll(
                 "SELECT c.*, m.id as match_id, m.pet1_id, m.pet2_id, m.user1_id, m.user2_id,
@@ -114,6 +120,9 @@ class ChatController {
                 $dateB = $b['last_message_at'] ?? $b['created_at'] ?? '1970-01-01';
                 return strtotime($dateB) - strtotime($dateA);
             });
+                
+                return $allConversations;
+            }, 'conversation_list');
 
             Response::success($allConversations);
         } catch (PDOException $e) {
@@ -211,6 +220,10 @@ class ChatController {
         $limit = $_GET['limit'] ?? 50;
         $offset = ($page - 1) * $limit;
 
+        // Cache avec TTL très court (15 secondes) pour les messages
+        $cacheKey = CacheKeyBuilder::messageList($conversationId, $page, $limit);
+        
+        $result = CacheService::remember($cacheKey, function() use ($conversationType, $conversationId, $limit, $offset, $userId) {
         if ($conversationType === 'match') {
             // Messages de match
             $messages = $this->db->fetchAll(
@@ -247,19 +260,6 @@ class ChatController {
             }
             unset($message);
 
-            // Marquer les messages comme lus
-            $this->db->query(
-                "UPDATE messages SET is_read = 1 
-                 WHERE conversation_id = ? AND sender_user_id != ? AND is_read = 0",
-                [$conversationId, $userId]
-            );
-
-            // Mettre à jour last_message_at
-            $this->db->query(
-                "UPDATE conversations SET last_message_at = NOW() WHERE id = ?",
-                [$conversationId]
-            );
-
             $total = $this->db->fetchOne(
                 "SELECT COUNT(*) as total FROM messages WHERE conversation_id = ?",
                 [$conversationId]
@@ -283,6 +283,12 @@ class ChatController {
                  WHERE c.id = ?",
                 [$userId, $userId, $conversationId]
             );
+                
+                return [
+                    'messages' => array_reverse($messages),
+                    'total' => $total,
+                    'conversation_info' => $conversationInfo
+                ];
         } else {
             // Messages d'activité
             $messages = $this->db->fetchAll(
@@ -295,40 +301,54 @@ class ChatController {
                 [$conversationId, $limit, $offset]
             );
 
-            // Marquer les messages comme lus
+                $total = $this->db->fetchOne(
+                    "SELECT COUNT(*) as total FROM activity_messages WHERE activity_conversation_id = ?",
+                    [$conversationId]
+                )['total'];
+                
+                $conversationInfo = null; // Pas d'infos pour les conversations d'activité pour l'instant
+                
+                return [
+                    'messages' => array_reverse($messages),
+                    'total' => $total,
+                    'conversation_info' => $conversationInfo
+                ];
+            }
+        }, 'message_list');
+        
+        // Marquer les messages comme lus (hors cache car c'est une action)
+        if ($conversationType === 'match') {
+            $this->db->query(
+                "UPDATE messages SET is_read = 1 
+                 WHERE conversation_id = ? AND sender_user_id != ? AND is_read = 0",
+                [$conversationId, $userId]
+            );
+            $this->db->query(
+                "UPDATE conversations SET last_message_at = NOW() WHERE id = ?",
+                [$conversationId]
+            );
+        } else {
             $this->db->query(
                 "UPDATE activity_messages SET is_read = 1 
                  WHERE activity_conversation_id = ? AND sender_user_id != ? AND is_read = 0",
                 [$conversationId, $userId]
             );
-
-            // Mettre à jour last_message_at
             $this->db->query(
                 "UPDATE activity_conversations SET last_message_at = NOW() WHERE id = ?",
                 [$conversationId]
             );
-
-            $total = $this->db->fetchOne(
-                "SELECT COUNT(*) as total FROM activity_messages WHERE activity_conversation_id = ?",
-                [$conversationId]
-            )['total'];
-            
-            $conversationInfo = null; // Pas d'infos pour les conversations d'activité pour l'instant
         }
-
-        // Retourner les messages avec les infos de conversation
-        $responseData = array_reverse($messages);
         
         // Ajouter les infos de conversation dans la réponse
         $response = [
             'success' => true,
-            'data' => $responseData,
-            'conversation_info' => $conversationInfo ?? null,
+            'data' => $result['messages'],
+            'conversation_info' => $result['conversation_info'] ?? null,
             'pagination' => [
                 'page' => (int)$page,
                 'limit' => (int)$limit,
-                'total' => (int)$total,
-                'pages' => (int)ceil($total / $limit)
+                'total' => (int)$result['total'],
+                'pages' => (int)ceil($result['total'] / $limit)
             ]
         ];
         
@@ -529,6 +549,10 @@ class ChatController {
                  WHERE m.id = ?",
                 [$this->db->lastInsertId()]
             );
+            
+            // Invalider le cache des messages de cette conversation
+            CacheService::invalidateMessages($conversationId);
+            CacheService::invalidateConversations($userId);
 
             // Déchiffrer le message avant de le retourner
             if (!empty($message['message_text'])) {
@@ -600,6 +624,10 @@ class ChatController {
                  WHERE am.id = ?",
                 [$this->db->lastInsertId()]
             );
+            
+            // Invalider le cache des messages de cette conversation
+            CacheService::invalidateMessages($conversationId);
+            CacheService::invalidateConversations($userId);
         }
 
             Response::success($message, 'Message envoyé', 201);

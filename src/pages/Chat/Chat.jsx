@@ -40,7 +40,7 @@ const ConversationItem = memo(function ConversationItem({
   
   let otherUserId = null
   let otherPetId = null
-  
+   
   if (conversation.conversation_type === 'match') {
     // Si on a directement other_user_id (dans certaines réponses)
     if (conversation.other_user_id) {
@@ -330,16 +330,13 @@ ConversationItem.displayName = 'ConversationItem'
 export default function Chat() {
   const queryClient = useQueryClient()
   
-  // Désactiver le polling si SSE est connecté
-  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
-  
   const { data, isLoading, error } = useQuery({
     queryKey: ['conversations'],
     queryFn: () => chatApi.getConversations(),
-    staleTime: 5 * 1000, // 5 secondes - conversations changent fréquemment
-    refetchOnWindowFocus: false, // Géré par realtime SSE
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
-    refetchOnMount: false, // Utiliser le cache si disponible (plus rapide)
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
     gcTime: 2 * 60 * 1000,
   })
@@ -540,6 +537,12 @@ export default function Chat() {
     reportMutation.mutate({ userId, petId, conversationId, reportData })
   }
 
+  // Calculer la hauteur de la liste AVANT les early returns (règle des hooks)
+  const listHeight = useMemo(() => {
+    if (typeof window === 'undefined') return 600
+    return Math.min(window.innerHeight - 200, 800)
+  }, [])
+
   if (isLoading) {
     return (
       <div className="chat-page">
@@ -569,10 +572,6 @@ export default function Chat() {
 
   // AUDIT 2025 : Virtualisation pour listes > 20 conversations
   const useVirtualization = conversations.length > 20
-  const listHeight = useMemo(() => {
-    if (typeof window === 'undefined') return 600
-    return Math.min(window.innerHeight - 200, 800)
-  }, [])
 
   return (
     <div className="chat-page">

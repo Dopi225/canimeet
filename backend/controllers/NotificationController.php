@@ -1,5 +1,9 @@
 <?php
 
+require_once __DIR__ . '/../core/Cache.php';
+require_once __DIR__ . '/../core/CacheService.php';
+require_once __DIR__ . '/../core/CacheKeyBuilder.php';
+
 class NotificationController {
     private $db;
 
@@ -29,6 +33,13 @@ class NotificationController {
             $where .= " AND is_read = 0";
         }
 
+        // Cache avec TTL très court (2 secondes) pour quasi temps réel
+        $cacheKey = CacheKeyBuilder::notificationList($userId, $page, $limit);
+        if ($unreadOnly) {
+            $cacheKey .= ':unread_only';
+        }
+        
+        $result = CacheService::remember($cacheKey, function() use ($where, $params, $limit, $offset) {
         $notifications = $this->db->fetchAll(
             "SELECT id, user_id, type, title, message, related_match_id, 
                     related_conversation_id, related_activity_id, is_read, created_at 
@@ -50,7 +61,10 @@ class NotificationController {
             $params
         )['total'];
 
-        Response::paginated($notifications, $page, $limit, $total);
+            return ['notifications' => $notifications, 'total' => $total];
+        }, 'notification_list');
+
+        Response::paginated($result['notifications'], $page, $limit, $result['total']);
     }
 
     /**
@@ -83,6 +97,9 @@ class NotificationController {
             [$notificationId]
         );
         
+        // Invalider le cache des notifications
+        CacheService::invalidateNotifications($userId);
+        
         // Émettre un événement en temps réel
         $realtimeService = RealtimeService::getInstance();
         $realtimeService->emit(
@@ -112,6 +129,9 @@ class NotificationController {
             [$userId]
         );
         
+        // Invalider le cache des notifications
+        CacheService::invalidateNotifications($userId);
+        
         // Émettre un événement en temps réel pour synchroniser toutes les notifications
         $realtimeService = RealtimeService::getInstance();
         $realtimeService->emit(
@@ -135,6 +155,8 @@ class NotificationController {
         if (!$userId) {
             Response::error('Unauthorized', 401);
         }
+
+        // Cache désactivé pour garantir l'instantanéité du compteur (données temps réel)
 
         $count = $this->db->fetchOne(
             "SELECT COUNT(*) as total FROM notifications WHERE user_id = ? AND is_read = 0",
@@ -173,6 +195,9 @@ class NotificationController {
             "DELETE FROM notifications WHERE id = ?",
             [$notificationId]
         );
+
+        // Invalider le cache des notifications
+        CacheService::invalidateNotifications($userId);
 
         Response::success(null, 'Notification supprimée');
     }

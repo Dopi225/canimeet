@@ -145,6 +145,11 @@ if (preg_match('#^/uploads/#', $path)) {
     }
 }
 
+// Charger l'autoloader Composer (pour Predis et autres dépendances)
+if (file_exists(__DIR__ . '/../vendor/autoload.php')) {
+    require_once __DIR__ . '/../vendor/autoload.php';
+}
+
 // MAINTENANT charger les fichiers core (seulement si ce n'est pas un fichier PHP direct)
 require_once __DIR__ . '/../core/Database.php';
 require_once __DIR__ . '/../core/JWT.php';

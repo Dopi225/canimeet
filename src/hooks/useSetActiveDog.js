@@ -17,7 +17,7 @@ import toast from 'react-hot-toast'
 export function useSetActiveDog() {
   const queryClient = useQueryClient()
   const { user } = useAuthStore()
-  const { setActivePet, clearActivePet } = useActivePetStore()
+  const { setActivePet, clearActivePet, activePetId } = useActivePetStore()
   const { invalidateActive } = useGlobalInvalidation()
 
   return useMutation({
@@ -78,10 +78,19 @@ export function useSetActiveDog() {
         }
       )
       
-      // Invalider matching et likedPets en arrière-plan (throttlé, non bloquant)
-      // L'UI utilise déjà les données optimistes, donc pas de latence
-      invalidateActive(['matching'])
-      invalidateActive(['likedPets']) // 🔥 CRITIQUE : Invalider les likes pour mise à jour instantanée
+      // NE PAS invalider 'matching' immédiatement car cela déclencherait un refetch
+      // qui pourrait remettre l'ancien chien actif dans la liste
+      // Invalider seulement avec délai pour éviter que l'ancien chien réapparaisse
+      setTimeout(() => {
+        invalidateActive(['matching'])
+      }, 2000) // Délai de 2 secondes pour laisser le temps au nouveau chien actif de s'afficher
+      
+      // Invalider likedPets avec activePetId si disponible, sinon toutes les variantes
+      if (activePetId) {
+        queryClient.invalidateQueries({ queryKey: ['likedPets', activePetId] })
+      } else {
+        invalidateActive(['likedPets']) // Invalider toutes les variantes si activePetId n'est pas défini
+      }
       
       return { previousPets, previousActivePetId }
     },
@@ -101,16 +110,31 @@ export function useSetActiveDog() {
       
       toast.success('Animal actif pour le matching mis à jour')
       
-      // Invalidations ciblées (throttlées)
+      // Invalidations ciblées (throttlées) - en arrière-plan pour ne pas bloquer l'UI
+      // NE PAS refetch immédiatement car cela pourrait écraser les mises à jour optimistes
+      // L'UI utilise déjà les données optimistes, donc pas besoin de refetch immédiat
       invalidateActive(['pets'])
       invalidateActive(['matching'])
-      invalidateActive(['likedPets']) // 🔥 CRITIQUE : Invalider les likes pour mise à jour instantanée
+      // Invalider likedPets avec activePetId si disponible
+      if (activePetId) {
+        queryClient.invalidateQueries({ queryKey: ['likedPets', activePetId] })
+      } else {
+        invalidateActive(['likedPets'])
+      }
       invalidateActive(['user'])
       
-      // Refetch pour garantir la synchronisation
-      await queryClient.refetchQueries({ queryKey: ['pets'], exact: false })
-      await queryClient.refetchQueries({ queryKey: ['matching'], exact: false })
-      await queryClient.refetchQueries({ queryKey: ['likedPets'], exact: false }) // Refetch les likes
+      // Refetch en arrière-plan avec délai pour ne pas écraser les mises à jour optimistes
+      // L'UI utilise déjà les données optimistes, donc le refetch peut attendre
+      setTimeout(() => {
+        queryClient.refetchQueries({ queryKey: ['pets'], exact: false }).catch(() => {})
+        queryClient.refetchQueries({ queryKey: ['matching'], exact: false }).catch(() => {})
+        // Refetch likedPets avec activePetId si disponible
+        if (activePetId) {
+          queryClient.refetchQueries({ queryKey: ['likedPets', activePetId] }).catch(() => {})
+        } else {
+          queryClient.refetchQueries({ queryKey: ['likedPets'], exact: false }).catch(() => {})
+        }
+      }, 500) // Délai de 500ms pour laisser l'UI se mettre à jour avec les données optimistes
     },
     onError: (error, variables, context) => {
       // Rollback du store en cas d'erreur
@@ -139,7 +163,12 @@ export function useSetActiveDog() {
       // Invalidations pour récupérer les bonnes données
       invalidateActive(['pets'])
       invalidateActive(['matching'])
-      invalidateActive(['likedPets']) // Invalider les likes en cas d'erreur aussi
+      // Invalider likedPets avec activePetId si disponible
+      if (activePetId) {
+        queryClient.invalidateQueries({ queryKey: ['likedPets', activePetId] })
+      } else {
+        invalidateActive(['likedPets'])
+      }
     },
   })
 }

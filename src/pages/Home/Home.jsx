@@ -1,17 +1,27 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { petApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
+import { useSmartLoader } from '@/hooks/useSmartLoader'
+import logger from '@/lib/logger'
 import './Home.scss'
 
 export default function Home() {
   const { user } = useAuthStore()
   const navigate = useNavigate()
+  const { showLoader, startLoading, stopLoading } = useSmartLoader()
 
-  const { data: petsData } = useQuery({
+  // Query optimisée pour les pets - Configuration selon AUDIT 2025
+  const {
+    data: petsData,
+    isLoading: isLoadingPets,
+    isFetching: isFetchingPets,
+    error: petsError,
+    refetch: refetchPets,
+  } = useQuery({
     queryKey: ['pets', { user_id: user?.id }],
     queryFn: async () => {
       if (!user?.id) { 
@@ -20,25 +30,114 @@ export default function Home() {
       return await petApi.getAll({ user_id: user.id })
     },
     enabled: !!user && !!user?.id,
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
+    refetchOnReconnect: true, // Refetch à la reconnexion (important)
+    refetchOnMount: 'always', // Toujours refetch au mount
+    retry: 1, // Retry intelligent configuré globalement
+    refetchInterval: false, // Pas de polling automatique (géré par realtime SSE)
+    gcTime: 5 * 60 * 1000, // Cache conservé 5 minutes (pour performance)
   })
 
-  // Mémoïsation : éviter les recalculs
+  // Mémoïsation optimisée : éviter les recalculs
   const pets = useMemo(() => petsData?.data || [], [petsData?.data])
+
+  // Gérer le loader intelligent - Prendre en compte isFetching pour le cache
+  useEffect(() => {
+    // Ne pas afficher le loader si la query n'est pas activée (pas d'utilisateur)
+    if (!user || !user?.id) {
+      stopLoading()
+      return
+    }
+
+    // Afficher le loader seulement si on charge vraiment (pas juste du cache)
+    // Si on a des données en cache, ne pas afficher le loader
+    const hasCachedData = !!petsData
+    const isActuallyLoading = isLoadingPets || (isFetchingPets && !hasCachedData)
+    
+    if (isActuallyLoading) {
+      startLoading()
+    } else {
+      stopLoading()
+    }
+  }, [user, isLoadingPets, isFetchingPets, petsData, startLoading, stopLoading])
 
   // Onboarding automatique lors de la première utilisation : 
   // si aucun animal et que le tutoriel n'a jamais été vu, on redirige vers /onboarding
+  // CRITIQUE : Attendre que les données soient disponibles (cache ou fetch) avant de vérifier
   useEffect(() => {
-    if (!user || !petsData) return
+    // Ne rien faire si pas d'utilisateur
+    if (!user) return
+    // Ne rien faire si on est en train de charger (sans cache)
+    if (isLoadingPets || (isFetchingPets && !petsData)) return
+    // Ne rien faire si on a des pets
     if (pets.length > 0) return
+    // Ne rien faire si pas de données (attendre qu'elles soient chargées)
+    if (!petsData) return
+    // Ne rien faire s'il y a une erreur
+    if (petsError) return
+    
     try {
       const hasSeen = localStorage.getItem('hasSeenOnboarding') === 'true'
       if (!hasSeen) {
-        navigate('/onboarding', { replace: true })
+        logger.debug('[Home] Redirection vers onboarding - premier animal')
+        // Utiliser setTimeout pour éviter les erreurs de navigation pendant le rendu
+        setTimeout(() => {
+          try {
+            navigate('/onboarding', { replace: true })
+          } catch (navError) {
+            logger.error('[Home] Erreur lors de la navigation vers onboarding:', navError)
+          }
+        }, 0)
       }
-    } catch {
+    } catch (error) {
       // Ignorer les erreurs de stockage
+      logger.warn('[Home] Erreur lors de la vérification onboarding:', error)
     }
-  }, [user, petsData, pets.length, navigate])
+  }, [user, petsData, pets.length, isLoadingPets, isFetchingPets, petsError, navigate])
+
+  // Gestion du retry en cas d'erreur
+  const handleRetry = useCallback(() => {
+    logger.debug('[Home] Tentative de rechargement des pets')
+    refetchPets()
+  }, [refetchPets])
+
+  // Afficher l'état de chargement avec loader intelligent
+  // Prendre en compte isFetching pour gérer le cache
+  // Ne pas afficher le loader si on a des données en cache (même si isFetched est false)
+  // Ne pas afficher le loader si la query n'est pas activée (pas d'utilisateur)
+  const hasCachedData = !!petsData
+  const queryEnabled = !!user && !!user?.id
+  const isActuallyLoading = queryEnabled && (isLoadingPets || (isFetchingPets && !hasCachedData))
+  
+  if (showLoader && isActuallyLoading) {
+    return (
+      <div className="home-page">
+        <div className="container">
+          <div className="loading-state">Chargement...</div>
+        </div>
+      </div>
+    )
+  }
+
+  // Afficher l'état d'erreur avec possibilité de retry
+  // Afficher l'erreur seulement si on n'a pas de données en cache
+  if (petsError && !petsData && !isLoadingPets && !isFetchingPets) {
+    return (
+      <div className="home-page">
+        <div className="container">
+          <div className="empty-state">
+            <div className="empty-icon">⚠️</div>
+            <h2>Erreur lors du chargement</h2>
+            <p>{petsError.response?.data?.error || petsError.message || 'Impossible de charger vos animaux'}</p>
+            <button onClick={handleRetry} className="btn btn-primary">
+              Réessayer
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="home-page">
@@ -98,18 +197,27 @@ export default function Home() {
           <div className="my-pets-section">
             <h2>Mes Animaux</h2>
             <div className="pets-grid">
-              {pets.map((pet) => (
-                <Link key={pet.id} to={`/pets/${pet.id}`} className="pet-card">
-                  <LazyImage
-                    src={getImageUrl(pet.profile_picture_url)}
-                    alt={pet.name}
-                    className="pet-image"
-                    placeholder="🐾"
-                  />
-                  <h3>{pet.name}</h3>
-                  <p>{pet.type} - {pet.breed}</p>
-                </Link>
-              ))}
+              {pets.map((pet) => {
+                const imageUrl = getImageUrl(pet.profile_picture_url)
+                return (
+                  <Link key={pet.id} to={`/pets/${pet.id}`} className="pet-card">
+                    {imageUrl ? (
+                      <LazyImage
+                        src={imageUrl}
+                        alt={pet.name}
+                        className="pet-image"
+                        placeholder="🐾"
+                      />
+                    ) : (
+                      <div className="pet-image pet-placeholder">
+                        <span>🐾</span>
+                      </div>
+                    )}
+                    <h3>{pet.name}</h3>
+                    <p>{pet.type} - {pet.breed}</p>
+                  </Link>
+                )
+              })}
             </div>
             <Link to="/pets/new" className="btn btn-primary">
               Ajouter un animal
@@ -117,7 +225,7 @@ export default function Home() {
           </div>
         )}
 
-        {pets.length === 0 && (
+        {pets.length === 0 && petsData && !isLoadingPets && !isFetchingPets && (
           <div className="empty-state">
             <div className="empty-icon">🐾</div>
             <h2>Commencez par créer un profil pour votre animal</h2>

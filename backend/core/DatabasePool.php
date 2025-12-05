@@ -31,12 +31,21 @@ class DatabasePool {
                         error_log("DatabasePool::init - Failed to load config: " . $e->getMessage());
                     }
                     // Config minimale pour éviter les erreurs fatales
+                    // CRITIQUE : En production, ne JAMAIS utiliser de valeurs par défaut pour les secrets
+                    $isProduction = ($_ENV['APP_ENV'] ?? 'development') === 'production';
+                    
+                    // CRITIQUE : Valider les secrets requis en production
+                    if ($isProduction && empty($_ENV['DB_PASS'])) {
+                        throw new Exception('DB_PASS requis en production. Configurez la variable d\'environnement.');
+                    }
+                    
                     self::$config = [
                         'database' => [
                             'host' => $_ENV['DB_HOST'] ?? 'localhost',
-                            'dbname' => $_ENV['DB_NAME'] ?? 'u403742144_mattingmatch',
-                            'username' => $_ENV['DB_USER'] ?? 'u403742144_dev',
-                            'password' => $_ENV['DB_PASS'] ?? '@Maxence2025',
+                            'dbname' => $_ENV['DB_NAME'] ?? ($isProduction ? null : 'u403742144_mattingmatch'),
+                            'username' => $_ENV['DB_USER'] ?? ($isProduction ? null : 'u403742144_dev'),
+                            // CRITIQUE : Pas de valeur par défaut pour le mot de passe
+                            'password' => $_ENV['DB_PASS'] ?? null,
                             'charset' => 'utf8mb4'
                         ]
                     ];

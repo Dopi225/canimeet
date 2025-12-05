@@ -2,7 +2,7 @@ import { useState, useEffect, lazy, Suspense } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { locationApi } from '@/services/api'
 import { getCurrentLocationWithAddress, reverseGeocode } from '@/lib/geocoding'
-import { requestLocationPermission, isGeolocationAvailable, checkLocationPermission } from '@/lib/leafletConfig'
+import { isGeolocationAvailable, checkLocationPermission } from '@/lib/leafletConfig'
 import logger from '@/lib/logger.js'
 import toast from 'react-hot-toast'
 import './Location.scss'
@@ -38,7 +38,7 @@ export default function Location() {
     }
     checkPermissions()
   }, [])
-
+ 
   useEffect(() => {
     if (locationData?.data) {
       const loadAddress = async () => {

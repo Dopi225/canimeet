@@ -6,7 +6,7 @@ import LazyImage from '@/components/LazyImage/LazyImage'
 import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
 import React, { useMemo } from 'react'
 import './Matches.scss'
-
+ 
 // Composant MatchCard mémorisé pour éviter les re-renders inutiles
 const MatchCard = React.memo(({ match }) => (
   <Link
@@ -89,13 +89,20 @@ function Matches() {
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['matches'],
     queryFn: () => matchApi.getMatches(),
-    staleTime: 30 * 1000, // 30 secondes - utiliser la config globale pour éviter les refetch inutiles
-    refetchOnWindowFocus: false, // Désactivé car géré par realtime SSE
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true, // Refetch à la reconnexion (important)
-    refetchOnMount: false, // Utiliser le cache si disponible (plus rapide)
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
     gcTime: 5 * 60 * 1000, // 5 minutes - augmenté pour meilleure performance
   })
+
+  // Calculer la hauteur de la liste AVANT les early returns (règle des hooks)
+  const listHeight = useMemo(() => {
+    // Calculer la hauteur dynamique selon le viewport
+    if (typeof window === 'undefined') return 600
+    return Math.min(window.innerHeight - 200, 800)
+  }, [])
 
   if (isLoading) {
     return (
@@ -129,11 +136,6 @@ function Matches() {
 
   // AUDIT 2025 : Virtualisation pour listes > 20 items
   const useVirtualization = matches.length > 20
-  const listHeight = useMemo(() => {
-    // Calculer la hauteur dynamique selon le viewport
-    if (typeof window === 'undefined') return 600
-    return Math.min(window.innerHeight - 200, 800)
-  }, [])
 
   return (
     <div className="matches-page">

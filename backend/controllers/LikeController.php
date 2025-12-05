@@ -1,5 +1,8 @@
 <?php
 
+require_once __DIR__ . '/../core/CacheService.php';
+require_once __DIR__ . '/../core/CacheKeyBuilder.php';
+
 class LikeController {
     private $db;
     private $matchingService;
@@ -127,13 +130,10 @@ class LikeController {
         );
 
         // Invalider le cache des matches potentiels pour cet animal
-        // IMPORTANT: On invalide TOUS les caches pour cet animal, peu importe les paramètres
-        require_once __DIR__ . '/../core/Cache.php';
+        CacheService::invalidatePotentialMatches($fromPet['id']);
         
-        // Invalider tous les caches de matching pour cet animal
-        // La méthode deleteByPrefix va chercher tous les caches de matching et les supprimer
-        $prefix = "potential_matches_{$fromPet['id']}_";
-        $deletedCount = Cache::deleteByPrefix($prefix);
+        // Invalider aussi les likes envoyés
+        CacheService::invalidateLikes($userId, $fromPet['id']);
 
         $matchData = null;
         $isMatch = false;
@@ -191,6 +191,11 @@ class LikeController {
                 );
                 $conversationId = $this->db->lastInsertId();
                 
+                // Invalider le cache des matches pour les deux utilisateurs
+                CacheService::invalidateMatches($userId);
+                CacheService::invalidateMatches($toPet['user_id']);
+                CacheService::invalidateMatch($matchId);
+                
                 // Émettre un événement en temps réel pour les deux utilisateurs
                 $realtimeService = RealtimeService::getInstance();
                 $realtimeService->emitToUsers(
@@ -237,6 +242,10 @@ class LikeController {
                 );
                 $notificationId2 = $this->db->lastInsertId();
                 
+                // Invalider le cache des notifications pour les deux utilisateurs
+                CacheService::invalidateNotifications($userId);
+                CacheService::invalidateNotifications($toPet['user_id']);
+                
                 // Émettre des événements en temps réel pour les notifications
                 $realtimeService = RealtimeService::getInstance();
                 $notification1 = $this->db->fetchOne(
@@ -265,9 +274,6 @@ class LikeController {
                     'compatibility_score' => $compatibilityScore
                 ];
                 
-                // Invalider le cache des matchs pour que le nouveau match apparaisse immédiatement
-                require_once __DIR__ . '/../core/Cache.php';
-                // Note: On pourrait aussi invalider le cache des matchs ici si on en avait un
             } else {
                 $matchData = [
                     'match_id' => $existingMatch['id'],
@@ -339,6 +345,10 @@ class LikeController {
         $limit = $_GET['limit'] ?? 20;
         $offset = ($page - 1) * $limit;
 
+        // Cache avec TTL court (3 secondes) pour les likes reçus
+        $cacheKey = CacheKeyBuilder::likesReceived($userId, $page, $limit);
+        
+        $result = CacheService::remember($cacheKey, function() use ($userId, $page, $limit, $offset) {
         // Exclure les likes des utilisateurs bloqués
         $blockedUserIds = BlockController::getBlockedUserIds($userId);
         $whereClause = "l.to_user_id = ? AND l.is_liked = 1";
@@ -369,7 +379,10 @@ class LikeController {
             [$userId]
         )['total'];
 
-        Response::paginated($receivedLikes, $page, $limit, $total);
+            return ['data' => $receivedLikes, 'total' => $total];
+        }, 'likes_received');
+        
+        Response::paginated($result['data'], $page, $limit, $result['total']);
     }
 
     /**
@@ -411,6 +424,10 @@ class LikeController {
         $limit = $_GET['limit'] ?? 20;
         $offset = ($page - 1) * $limit;
 
+        // Cache avec TTL court (3 secondes) pour les likes envoyés
+        $cacheKey = CacheKeyBuilder::likesSent($fromPet['id'], $page, $limit);
+        
+        $result = CacheService::remember($cacheKey, function() use ($fromPet, $userId, $page, $limit, $offset) {
         // Exclure les likes des utilisateurs bloqués
         $blockedUserIds = BlockController::getBlockedUserIds($userId);
         $whereClause = "l.from_pet_id = ? AND l.is_liked = 1";
@@ -475,7 +492,10 @@ class LikeController {
             [$fromPet['id']]
         )['total'];
 
-        Response::paginated($sentLikes, $page, $limit, $total);
+            return ['data' => $sentLikes, 'total' => $total];
+        }, 'likes_sent');
+        
+        Response::paginated($result['data'], $page, $limit, $result['total']);
     }
 }
 

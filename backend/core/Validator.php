@@ -101,12 +101,6 @@ class Validator {
             // Détecter les tentatives XSS
             if (SecurityService::detectXss($input)) {
                 Logger::warning('XSS attempt detected', ['input_length' => strlen($input)]);
-                throw new Exception('Entrée invalide détectée');
-            }
-            
-            // Détecter les tentatives XSS
-            if (SecurityService::detectXss($input)) {
-                Logger::warning('XSS attempt detected', ['input_length' => strlen($input)]);
                 throw new Exception('Contenu suspect détecté');
             }
             

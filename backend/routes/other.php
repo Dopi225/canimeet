@@ -15,3 +15,6 @@ $router->get('/csrf/token', 'CsrfController@getToken');
 $router->post('/realtime/setup', 'RealtimeController@setup', ['Middleware::auth']);
 $router->get('/realtime/events', 'RealtimeController@streamEvents');
 
+// Route pour les statistiques de cache (admin uniquement)
+$router->get('/cache/stats', 'CacheController@getStats', ['Middleware::auth']);
+

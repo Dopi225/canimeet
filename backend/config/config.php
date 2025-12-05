@@ -9,10 +9,10 @@ require_once __DIR__ . '/load_env.php';
 $isProduction = ($_ENV['APP_ENV'] ?? 'development') === 'production';
 
 // Fonction helper pour récupérer une variable d'environnement requise
-// ⚠️ SÉCURITÉ : En production, les valeurs par défaut ne sont JAMAIS utilisées pour les secrets
+// ⚠️ SÉCURITÉ CRITIQUE : En production, les valeurs par défaut ne sont JAMAIS utilisées pour les secrets
 // Protection contre la redéclaration si config.php est chargé plusieurs fois
 if (!function_exists('getRequiredEnv')) {
-function getRequiredEnv($key, $default = null) {
+function getRequiredEnv($key, $default = null, $isSecret = false) {
     $isProduction = ($_ENV['APP_ENV'] ?? 'development') === 'production';
     
     // Toujours vérifier $_ENV d'abord
@@ -20,29 +20,76 @@ function getRequiredEnv($key, $default = null) {
     
     // Si la valeur existe et n'est pas vide, la retourner
     if (!empty($value)) {
+        // Si c'est un secret, valider sa complexité
+        if ($isSecret && !validateSecret($value, $key)) {
+            throw new Exception("Secret '{$key}' ne respecte pas les critères de sécurité requis");
+        }
         return $value;
     }
     
-    // En production, ne JAMAIS utiliser de valeur par défaut pour les secrets
-    if ($isProduction && $default !== null) {
-        // En mode debug (si on est dans debug_env.php), ne pas lancer d'exception
-        // mais retourner une valeur par défaut pour permettre le diagnostic
-        if (defined('DEBUG_MODE') && DEBUG_MODE) {
-            return $default;
-        }
-        // En production, logger l'erreur mais utiliser la valeur par défaut pour éviter les crashes
-        // Cela permet à l'application de démarrer même si certaines variables manquent
-        // L'erreur sera loggée et l'application pourra gérer l'erreur de manière plus gracieuse
+    // CRITIQUE : En production, pour les secrets, TOUJOURS lancer une exception
+    if ($isProduction && $isSecret) {
         if (function_exists('error_log')) {
-            error_log("Variable d'environnement requise manquante: {$key}");
+            error_log("CRITIQUE: Secret '{$key}' manquant en production - Application ne peut pas démarrer");
         }
-        // Retourner la valeur par défaut au lieu de null pour éviter les erreurs
+        throw new Exception("Secret '{$key}' requis mais non défini en production. Configurez la variable d'environnement.");
+    }
+    
+    // En production pour non-secrets, logger mais permettre le fallback
+    if ($isProduction && $default !== null) {
+        if (function_exists('error_log')) {
+            error_log("Variable d'environnement '{$key}' manquante, utilisation de la valeur par défaut");
+        }
         return $default;
     }
     
     // En développement, utiliser la valeur par défaut si disponible
     return $default;
 }
+
+// Fonction de validation des secrets
+if (!function_exists('validateSecret')) {
+function validateSecret($secret, $key) {
+    if (empty($secret) || !is_string($secret)) {
+        return false;
+    }
+    
+    // Validation selon le type de secret
+    if (strpos($key, 'JWT_SECRET') !== false || strpos($key, 'SECRET') !== false) {
+        // JWT secret doit faire au moins 32 caractères
+        if (strlen($secret) < 32) {
+            if (function_exists('error_log')) {
+                error_log("Secret '{$key}' trop court: minimum 32 caractères requis");
+            }
+            return false;
+        }
+    }
+    
+    if (strpos($key, 'ENCRYPTION_KEY') !== false) {
+        // Clé de chiffrement doit faire exactement 32 bytes (64 caractères en hex) ou 32 caractères
+        $isHex = ctype_xdigit($secret) && strlen($secret) === 64;
+        $isBinary = strlen($secret) === 32;
+        if (!$isHex && !$isBinary) {
+            if (function_exists('error_log')) {
+                error_log("Clé de chiffrement '{$key}' invalide: doit être 32 bytes (64 hex) ou 32 caractères");
+            }
+            return false;
+        }
+    }
+    
+    if (strpos($key, 'PASS') !== false || strpos($key, 'PASSWORD') !== false) {
+        // Mot de passe doit faire au moins 12 caractères
+        if (strlen($secret) < 12) {
+            if (function_exists('error_log')) {
+                error_log("Mot de passe '{$key}' trop court: minimum 12 caractères requis");
+            }
+            return false;
+        }
+    }
+    
+    return true;
+}
+} // Fin validateSecret
 } // Fin de la protection function_exists
 
 return [
@@ -51,11 +98,13 @@ return [
         'port' => getRequiredEnv('DB_PORT', '3306'),
         'dbname' => getRequiredEnv('DB_NAME', $isProduction ? null : 'u403742144_mattingmatch'),
         'username' => getRequiredEnv('DB_USER', $isProduction ? null : 'u403742144_dev'),
-        'password' => getRequiredEnv('DB_PASS', $isProduction ? null : '@Maxence2025'),
+        // CRITIQUE : Pas de valeur par défaut pour le mot de passe en production
+        'password' => getRequiredEnv('DB_PASS', $isProduction ? null : null, true),
         'charset' => 'utf8mb4'
     ],
     'jwt' => [
-        'secret' => getRequiredEnv('JWT_SECRET', $isProduction ? null : 'DRLOPgUbbrungPdzNH5mgyQ172ltp0Tgx8OiKbq5bKg='),
+        // CRITIQUE : Pas de valeur par défaut pour le secret JWT en production
+        'secret' => getRequiredEnv('JWT_SECRET', $isProduction ? null : null, true),
         'algorithm' => 'HS256',
         'expiration' => 900, // 15 minutes (expiration courte pour sécurité)
         'refresh_expiration' => 604800 // 7 jours pour refresh token (peut être étendu à 30 jours si nécessaire)
@@ -64,7 +113,8 @@ return [
         // ⚠️ IMPORTANT : La clé doit être FIXE et identique entre toutes les requêtes
         // Si la clé change, les messages existants ne pourront plus être déchiffrés
         // Générer une clé avec : openssl rand -hex 32
-        'key' => getRequiredEnv('ENCRYPTION_KEY', $isProduction ? null : 'CHANGEZ_CETTE_CLE_EN_PRODUCTION_GENEREZ_AVEC_OPENSSL_RAND_HEX_32')
+        // CRITIQUE : Pas de valeur par défaut pour la clé de chiffrement en production
+        'key' => getRequiredEnv('ENCRYPTION_KEY', $isProduction ? null : null, true)
     ],
     'cors' => [
         'allowed_origins' => !empty($_ENV['CORS_ORIGINS']) 
@@ -118,7 +168,16 @@ return [
     'cache' => [
         'path' => __DIR__ . '/../cache',
         'default_ttl' => 3600, // 1 heure par défaut
-        'enabled' => true
+        'enabled' => true,
+        'debug' => $_ENV['CACHE_DEBUG'] ?? false // Logs de cache (HIT/MISS)
+    ],
+    'redis' => [
+        'host' => $_ENV['REDIS_HOST'] ?? '127.0.0.1',
+        'port' => $_ENV['REDIS_PORT'] ?? 6379,
+        'password' => $_ENV['REDIS_PASSWORD'] ?? null,
+        'timeout' => 1, // 1 seconde timeout pour Redis operations
+        'database' => $_ENV['REDIS_DB'] ?? 0,
+        'enabled' => ($_ENV['REDIS_ENABLED'] ?? 'true') === 'true', // Enable/disable Redis
     ],
     'email' => [
         'from_email' => $_ENV['EMAIL_FROM'] ?? 'noreply@canimeet.com',

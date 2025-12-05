@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/authStore'
 import logger from '@/lib/logger.js'
@@ -19,18 +19,20 @@ export function useRealtime() {
   const refetchTimeoutRef = useRef(null)
   
   // Debounced refetch pour éviter les race conditions
-  const debouncedRefetchActivity = useRef(
-    debounce(async (activityId) => {
+  // Utiliser useMemo pour éviter les warnings de dépendances
+  const debouncedRefetchActivity = useMemo(
+    () => debounce(async (activityId) => {
       if (activityId) {
         await Promise.all([
           queryClient.refetchQueries({ queryKey: ['activity', activityId] }),
           queryClient.refetchQueries({ queryKey: ['activities'], exact: false })
         ])
       }
-    }, 2000)
-  ).current
+    }, 2000),
+    [queryClient]
+  )
   
-  // Exposer l'état de connexion pour désactiver le polling
+  // Exposer l'état de connexion pour désactiver le polling 
   useEffect(() => {
     // Mettre à jour la variable globale quand la connexion change
     const updateConnectionStatus = () => {
@@ -146,7 +148,7 @@ export function useRealtime() {
                     return
                   }
                 }
-              } catch (e) {
+              } catch {
                 // Ignorer les erreurs de parsing pour les messages SSE bruts
               }
             }
@@ -190,7 +192,7 @@ export function useRealtime() {
           try {
             const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
             logger.log('[Realtime] Connecté:', data)
-          } catch (e) {
+          } catch {
             logger.log('[Realtime] Connecté')
           }
         })
@@ -314,7 +316,7 @@ export function useRealtime() {
           if (data) handleLikeSent(data)
         })
 
-        eventSource.onerror = (error) => {
+        eventSource.onerror = () => {
           const readyState = eventSource.readyState
           
           // Analyser le type d'erreur
@@ -507,11 +509,11 @@ export function useRealtime() {
       }
       
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['matches'] })
-      queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
-      queryClient.invalidateQueries({ queryKey: ['sent-likes'] })
-      queryClient.invalidateQueries({ queryKey: ['likes'] })
+      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['sent-likes'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['likes'], refetchType: 'active' })
     }
 
     const handleMatchDeleted = (data) => {
@@ -528,13 +530,13 @@ export function useRealtime() {
       )
       
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['matches'] })
-      queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
     }
 
     const handleConversationCreated = () => {
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
     }
 
     const handleConversationDeleted = (data) => {
@@ -548,8 +550,8 @@ export function useRealtime() {
       })
       // Invalider aussi les messages de cette conversation
       queryClient.removeQueries({ queryKey: ['messages', data.conversation_id] })
-      queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      queryClient.invalidateQueries({ queryKey: ['matches'] })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
     }
 
     const handleMessageSent = (data) => {
@@ -569,8 +571,8 @@ export function useRealtime() {
         })
         
         // Invalider pour synchronisation complète
-        queryClient.invalidateQueries({ queryKey: ['messages', data.conversation_id] })
-        queryClient.invalidateQueries({ queryKey: ['conversations'] })
+        queryClient.invalidateQueries({ queryKey: ['messages', data.conversation_id], refetchType: 'active' })
+        queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
       }
     }
 
@@ -583,8 +585,8 @@ export function useRealtime() {
           data: [data.notification, ...oldData.data]
         }
       })
-      queryClient.invalidateQueries({ queryKey: ['notifications'] })
-      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
+      queryClient.invalidateQueries({ queryKey: ['notifications'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'], refetchType: 'active' })
     }
 
     const handleNotificationUpdated = (data) => {
@@ -621,32 +623,32 @@ export function useRealtime() {
       }
       
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['notifications'] })
-      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
+      queryClient.invalidateQueries({ queryKey: ['notifications'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'], refetchType: 'active' })
     }
 
     const handleUserBlocked = () => {
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['blocks'] })
-      queryClient.invalidateQueries({ queryKey: ['matches'] })
-      queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      queryClient.invalidateQueries({ queryKey: ['pets'] })
-      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+      queryClient.invalidateQueries({ queryKey: ['blocks'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
     }
 
     const handleUserUnblocked = () => {
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['blocks'] })
-      queryClient.invalidateQueries({ queryKey: ['matches'] })
-      queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+      queryClient.invalidateQueries({ queryKey: ['blocks'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
     }
 
     const handleReportCreated = () => {
       // Invalider les queries car un signalement peut affecter matches/conversations
-      queryClient.invalidateQueries({ queryKey: ['matches'] })
-      queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      queryClient.invalidateQueries({ queryKey: ['blocks'] })
+      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['blocks'], refetchType: 'active' })
     }
 
     const handlePetUpdated = (data) => {
@@ -670,9 +672,11 @@ export function useRealtime() {
             }
           })
         }
-        queryClient.invalidateQueries({ queryKey: ['pet', data.pet_id] })
-        queryClient.invalidateQueries({ queryKey: ['pets'] })
-        queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+        // Invalider ET refetch immédiatement pour forcer la mise à jour
+        queryClient.invalidateQueries({ queryKey: ['pet', data.pet_id], refetchType: 'active' })
+        queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active' })
+        queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
+        queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active' })
       }
     }
 
@@ -687,9 +691,10 @@ export function useRealtime() {
           }
         })
       }
-      queryClient.invalidateQueries({ queryKey: ['user-profile'] })
-      queryClient.invalidateQueries({ queryKey: ['user-settings'] })
-      queryClient.invalidateQueries({ queryKey: ['profile'] })
+      // Invalider ET refetch immédiatement pour forcer la mise à jour
+      queryClient.invalidateQueries({ queryKey: ['user-profile'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['user-settings'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['profile'], refetchType: 'active' })
     }
 
     const handleActivityCreated = (data) => {
@@ -708,7 +713,7 @@ export function useRealtime() {
         }
       )
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['activities'], exact: false })
+      queryClient.invalidateQueries({ queryKey: ['activities'], exact: false, refetchType: 'active' })
     }
 
     const handleActivityUpdated = (data) => {
@@ -733,8 +738,8 @@ export function useRealtime() {
         }
       })
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['activities'], exact: false })
-      queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id] })
+      queryClient.invalidateQueries({ queryKey: ['activities'], exact: false, refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id], refetchType: 'active' })
     }
 
     const handleActivityDeleted = (data) => {
@@ -751,8 +756,8 @@ export function useRealtime() {
       )
       queryClient.removeQueries({ queryKey: ['activity', data.activity_id] })
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['activities'], exact: false })
-      queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.invalidateQueries({ queryKey: ['activities'], exact: false, refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
     }
 
     const handleActivityJoined = (data) => {
@@ -872,7 +877,7 @@ export function useRealtime() {
       // On refetch seulement en arrière-plan après un délai pour garantir la synchronisation
       // Invalider seulement les conversations si une nouvelle a été créée
       if (data.conversation_id) {
-        queryClient.invalidateQueries({ queryKey: ['conversations'] })
+        queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
         queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
       }
       
@@ -952,7 +957,7 @@ export function useRealtime() {
       // Les mises à jour optimistes dans useActivityActions sont déjà en place
       // On refetch seulement en arrière-plan après un délai pour garantir la synchronisation
       // Invalider seulement les conversations si une a été supprimée
-      queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
       queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
       
       // Refetch en arrière-plan après un délai pour garantir la synchronisation finale
@@ -1002,9 +1007,9 @@ export function useRealtime() {
       }
       
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['activities'] })
-      queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id] })
-      queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.invalidateQueries({ queryKey: ['activities'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
     }
 
     const handlePetCreated = (data) => {
@@ -1016,8 +1021,8 @@ export function useRealtime() {
           data: [data.pet, ...oldData.data]
         }
       })
-      queryClient.invalidateQueries({ queryKey: ['pets'] })
-      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+      queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
     }
 
     const handlePetDeleted = (data) => {
@@ -1030,8 +1035,8 @@ export function useRealtime() {
         }
       })
       queryClient.removeQueries({ queryKey: ['pet', data.pet_id] })
-      queryClient.invalidateQueries({ queryKey: ['pets'] })
-      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+      queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
     }
 
     const handleLikeCreated = (data) => {
@@ -1066,12 +1071,12 @@ export function useRealtime() {
       // et laisser React Query refetch uniquement si des vues sont actives.
       // Cela évite les refetch multiples qui peuvent écraser les mises à jour optimistes.
       if (data?.is_liked) {
-        queryClient.invalidateQueries({ queryKey: ['likes'] })
-        queryClient.invalidateQueries({ queryKey: ['likedPets'] })
-        queryClient.invalidateQueries({ queryKey: ['matches'] })
-        queryClient.invalidateQueries({ queryKey: ['conversations'] })
-        queryClient.invalidateQueries({ queryKey: ['matching'] })
-        queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+        queryClient.invalidateQueries({ queryKey: ['likes'], refetchType: 'active' })
+        queryClient.invalidateQueries({ queryKey: ['likedPets'], refetchType: 'active' })
+        queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
+        queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+        queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active' })
+        queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
       }
     }
 
@@ -1177,12 +1182,12 @@ export function useRealtime() {
       }
       
       // OPTIMISATION : Invalider en arrière-plan (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['sent-likes'] })
-      queryClient.invalidateQueries({ queryKey: ['likedPets'] })
-      queryClient.invalidateQueries({ queryKey: ['matches'] })
-      queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      queryClient.invalidateQueries({ queryKey: ['matching'] })
-      queryClient.invalidateQueries({ queryKey: ['potential-matches'] })
+      queryClient.invalidateQueries({ queryKey: ['sent-likes'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['likedPets'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
     }
 
     // Connecter au démarrage
@@ -1227,6 +1232,7 @@ export function useRealtime() {
       reconnectAttemptsRef.current = 0
       lastEventIdRef.current = null
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated, token, queryClient])
 }
 

@@ -31,22 +31,41 @@ class ConfigLoader {
             }
             
             // Config minimale pour éviter les erreurs fatales
+            // CRITIQUE : En production, ne JAMAIS utiliser de valeurs par défaut pour les secrets
+            $isProduction = ($_ENV['APP_ENV'] ?? 'development') === 'production';
+            
+            // CRITIQUE : Valider les secrets requis en production
+            if ($isProduction) {
+                if (empty($_ENV['DB_PASS'])) {
+                    throw new Exception('DB_PASS requis en production. Configurez la variable d\'environnement.');
+                }
+                if (empty($_ENV['JWT_SECRET'])) {
+                    throw new Exception('JWT_SECRET requis en production. Configurez la variable d\'environnement.');
+                }
+                if (empty($_ENV['ENCRYPTION_KEY'])) {
+                    throw new Exception('ENCRYPTION_KEY requis en production. Configurez la variable d\'environnement.');
+                }
+            }
+            
             self::$config = [
                 'database' => [
                     'host' => $_ENV['DB_HOST'] ?? 'localhost',
-                    'dbname' => $_ENV['DB_NAME'] ?? 'u403742144_mattingmatch',
-                    'username' => $_ENV['DB_USER'] ?? 'u403742144_dev',
-                    'password' => $_ENV['DB_PASS'] ?? '@Maxence2025',
+                    'dbname' => $_ENV['DB_NAME'] ?? ($isProduction ? null : 'u403742144_mattingmatch'),
+                    'username' => $_ENV['DB_USER'] ?? ($isProduction ? null : 'u403742144_dev'),
+                    // CRITIQUE : Pas de valeur par défaut pour le mot de passe
+                    'password' => $_ENV['DB_PASS'] ?? null,
                     'charset' => 'utf8mb4'
                 ],
                 'jwt' => [
-                    'secret' => $_ENV['JWT_SECRET'] ?? 'DRLOPgUbbrungPdzNH5mgyQ172ltp0Tgx8OiKbq5bKg=',
+                    // CRITIQUE : Pas de valeur par défaut pour le secret JWT
+                    'secret' => $_ENV['JWT_SECRET'] ?? null,
                     'algorithm' => 'HS256',
                     'expiration' => 900,
                     'refresh_expiration' => 604800
                 ],
                 'encryption' => [
-                    'key' => $_ENV['ENCRYPTION_KEY'] ?? 'CHANGEZ_CETTE_CLE_EN_PRODUCTION_GENEREZ_AVEC_OPENSSL_RAND_HEX_32'
+                    // CRITIQUE : Pas de valeur par défaut pour la clé de chiffrement
+                    'key' => $_ENV['ENCRYPTION_KEY'] ?? null
                 ],
                 'cors' => [
                     'allowed_origins' => !empty($_ENV['CORS_ORIGINS']) 

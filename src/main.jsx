@@ -208,19 +208,20 @@ if ('serviceWorker' in navigator) {
   })
 }
 
-// Configuration optimisée de React Query pour PWA - AUDIT 2025
-// - staleTime: 30s pour réduire refetch inutiles (SSE gère les mises à jour)
-// - refetchOnWindowFocus: false car SSE gère les mises à jour en temps réel
-// - refetchOnMount: false pour utiliser le cache si disponible
+// Configuration optimisée de React Query pour PWA - INSTANTANÉ
+// - staleTime: 0 pour forcer le refetch immédiat après invalidation
+// - Le cache backend (3-5s) gère la performance, React Query doit toujours refetch après invalidation
+// - refetchOnWindowFocus: true pour données toujours fraîches
+// - refetchOnMount: 'always' pour garantir données à jour au mount
 // - refetchOnReconnect: true pour refetch à la reconnexion (important)
-// Note: Les queries spécifiques peuvent override ces valeurs si nécessaire
+// Note: staleTime: 0 garantit que les invalidations forcent toujours un refetch immédiat
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 30 * 1000, // 30 secondes - données fraîches pendant 30s (réduit refetch inutiles)
-      refetchOnWindowFocus: false, // Désactivé car SSE gère les mises à jour en temps réel
+      staleTime: 0, // 0 = toujours considéré comme stale, refetch immédiat après invalidation
+      refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre (données fraîches)
       refetchOnReconnect: true, // Refetch à la reconnexion (important)
-      refetchOnMount: false, // Utiliser le cache si disponible (améliore performance)
+      refetchOnMount: 'always', // Toujours refetch au mount (garantit données à jour)
       retry: (failureCount, error) => {
         // Retry intelligent : seulement pour erreurs réseau, pas pour 4xx
         if (error?.response?.status >= 400 && error?.response?.status < 500) {
@@ -231,16 +232,12 @@ const queryClient = new QueryClient({
       refetchInterval: false, // Pas de polling automatique (géré par realtime SSE)
       gcTime: 5 * 60 * 1000, // Cache conservé 5 minutes (pour performance)
       // AUDIT 2025 : Gestion d'erreurs globale pour queries
+      // NOTE: onError est appelé pour chaque erreur, même pendant les retries
+      // On n'affiche pas d'erreur ici car les composants gèrent leurs propres erreurs
+      // et on ne veut pas spammer l'utilisateur avec des toasts à chaque rechargement
       onError: (error) => {
-        // Logger l'erreur
+        // Logger l'erreur seulement (pas de toast pour éviter le spam)
         logger.error('Query error:', error)
-        
-        // Si erreur réseau (pas de response), afficher un toast
-        if (!error?.response) {
-          toast.error('Problème de connexion. Vérifiez votre réseau.', {
-            duration: 5000,
-          })
-        }
       },
     },
     mutations: {

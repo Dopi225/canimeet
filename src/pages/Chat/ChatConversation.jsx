@@ -3,7 +3,6 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { chatApi, blockApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
-import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
 import MessageBubble from '@/components/MessageBubble/MessageBubble'
@@ -38,10 +37,10 @@ export default function ChatConversation() {
   const { data, isLoading } = useQuery({
     queryKey: ['messages', id, conversationType],
     queryFn: () => chatApi.getMessages(Number(id), { type: conversationType }),
-    staleTime: 5 * 1000, // 5 secondes - messages changent fréquemment mais pas besoin de refetch constant
-    refetchOnWindowFocus: false, // Géré par realtime SSE
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
-    refetchOnMount: false, // Utiliser le cache si disponible (plus rapide)
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
     refetchInterval: messagesInterval, // Utiliser l'intervalle adaptatif ou false si SSE connecté
     gcTime: 2 * 60 * 1000,
@@ -234,16 +233,36 @@ export default function ChatConversation() {
   const [uploadProgress, setUploadProgress] = useState(0)
   const fileInputRef = useRef(null)
   const [lightboxImage, setLightboxImage] = useState(null)
+  const progressIntervalRef = useRef(null) // AUDIT 2025: Ref pour nettoyer l'intervalle
+
+  // AUDIT 2025: Nettoyer l'intervalle au démontage
+  useEffect(() => {
+    return () => {
+      if (progressIntervalRef.current) {
+        clearInterval(progressIntervalRef.current)
+        progressIntervalRef.current = null
+      }
+    }
+  }, [])
 
   const handleSubmit = (e) => {
     e.preventDefault()
     if (message.trim() || selectedImage) {
+      // Nettoyer l'intervalle précédent s'il existe
+      if (progressIntervalRef.current) {
+        clearInterval(progressIntervalRef.current)
+        progressIntervalRef.current = null
+      }
+      
       // Simuler la progression de l'upload
       setUploadProgress(0)
-      const progressInterval = setInterval(() => {
+      progressIntervalRef.current = setInterval(() => {
         setUploadProgress(prev => {
           if (prev >= 90) {
-            clearInterval(progressInterval)
+            if (progressIntervalRef.current) {
+              clearInterval(progressIntervalRef.current)
+              progressIntervalRef.current = null
+            }
             return 90
           }
           return prev + 10
@@ -257,7 +276,10 @@ export default function ChatConversation() {
         },
         {
           onSuccess: () => {
-            clearInterval(progressInterval)
+            if (progressIntervalRef.current) {
+              clearInterval(progressIntervalRef.current)
+              progressIntervalRef.current = null
+            }
             setUploadProgress(100)
             setTimeout(() => {
               setMessage('')
@@ -269,7 +291,10 @@ export default function ChatConversation() {
             }, 300)
           },
           onError: () => {
-            clearInterval(progressInterval)
+            if (progressIntervalRef.current) {
+              clearInterval(progressIntervalRef.current)
+              progressIntervalRef.current = null
+            }
             setUploadProgress(0)
           }
         }
@@ -317,10 +342,10 @@ export default function ChatConversation() {
     queryKey: ['blocks'],
     queryFn: () => blockApi.getAll(),
     enabled: !!otherUserId,
-    staleTime: 10 * 1000, // 10 secondes - blocks changent peu
-    refetchOnWindowFocus: false, // Géré par realtime
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
-    refetchOnMount: false, // Utiliser le cache si disponible
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
     gcTime: 2 * 60 * 1000,
   })

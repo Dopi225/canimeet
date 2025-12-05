@@ -1,5 +1,9 @@
 <?php
 
+require_once __DIR__ . '/../core/Cache.php';
+require_once __DIR__ . '/../core/CacheService.php';
+require_once __DIR__ . '/../core/CacheKeyBuilder.php';
+
 class ActivityController {
     private $db;
     private $permissionChecker;
@@ -55,6 +59,17 @@ class ActivityController {
             $queryParams[] = '%' . trim($_GET['city']) . '%';
         }
 
+        // Cache avec TTL très court (2 secondes) pour quasi temps réel
+        $cacheParams = [
+            'type' => $_GET['type'] ?? null,
+            'upcoming' => $_GET['upcoming'] ?? null,
+            'user_id' => $_GET['user_id'] ?? null,
+            'pet_id' => $_GET['pet_id'] ?? null,
+            'city' => $_GET['city'] ?? null
+        ];
+        $cacheKey = CacheKeyBuilder::activityList($cacheParams, $page, $limit);
+        
+        $result = CacheService::remember($cacheKey, function() use ($where, $queryParams, $limit, $offset) {
         $activities = $this->db->fetchAll(
             "SELECT a.*, 
                     u.first_name as owner_first_name, u.last_name as owner_last_name,
@@ -114,7 +129,10 @@ class ActivityController {
             $activity['participants'] = $allParticipants[$activity['id']] ?? [];
         }
 
-        Response::paginated($activities, $page, $limit, $total);
+            return ['activities' => $activities, 'total' => $total];
+        }, 'activity_list');
+
+        Response::paginated($result['activities'], $page, $limit, $result['total']);
     }
 
     public function getOne($params) {
@@ -125,6 +143,10 @@ class ActivityController {
 
         $activityId = $params['id'];
 
+        // Cache avec TTL très court (3 secondes) pour quasi temps réel
+        $cacheKey = CacheKeyBuilder::activityDetails($activityId);
+
+        $activity = CacheService::remember($cacheKey, function() use ($activityId, $userId) {
         $activity = $this->db->fetchOne(
             "SELECT a.*, 
                     u.first_name as owner_first_name, u.last_name as owner_last_name,
@@ -138,7 +160,7 @@ class ActivityController {
         );
 
         if (!$activity) {
-            Response::error('Activity not found', 404);
+                return null;
         }
 
         // Ajouter les participants
@@ -158,7 +180,6 @@ class ActivityController {
         // Ajouter les conversations d'activités pour l'utilisateur actuel
         if ($userId) {
             $isOwner = ($activity['user_id'] == $userId);
-            // Récupérer la conversation avec le créateur (si l'utilisateur est participant)
             if (!$isOwner) {
                 $activityConversation = $this->db->fetchOne(
                     "SELECT id FROM activity_conversations 
@@ -170,7 +191,6 @@ class ActivityController {
                 }
             }
             
-            // Si l'utilisateur est le créateur, récupérer toutes ses conversations avec les participants
             if ($isOwner) {
                 $activityConversations = $this->db->fetchAll(
                     "SELECT id, participant_user_id FROM activity_conversations 
@@ -179,6 +199,13 @@ class ActivityController {
                 );
                 $activity['conversations'] = $activityConversations;
             }
+        }
+
+            return $activity;
+        }, 'activity_details');
+        
+        if (!$activity) {
+            Response::error('Activity not found', 404);
         }
 
         Response::success($activity);
@@ -272,6 +299,9 @@ class ActivityController {
         );
 
         $activityId = $this->db->lastInsertId();
+        
+        // Invalider le cache des activités
+        CacheService::invalidateActivity($activityId);
 
         // Ajouter le créateur comme participant accepté
         $this->db->query(
@@ -310,6 +340,8 @@ class ActivityController {
         $activity['participants_count'] = count(array_filter($activity['participants'], function($p) {
             return $p['status'] === 'accepted';
         }));
+        
+        // Cache désactivé - pas besoin d'invalidation
         
         // Émettre un événement en temps réel pour tous les utilisateurs (nouvelle activité disponible)
         $realtimeService = RealtimeService::getInstance();
@@ -472,6 +504,9 @@ class ActivityController {
             $updateValues[] = $activityId;
             $sql = "UPDATE activities SET " . implode(', ', $updateFields) . " WHERE id = ?";
             $this->db->query($sql, $updateValues);
+            
+            // Invalider le cache de l'activité
+            CacheService::invalidateActivity($activityId);
 
             // Récupérer l'activité complète avec les informations du créateur et de l'animal
             $activity = $this->db->fetchOne(
@@ -516,6 +551,8 @@ class ActivityController {
             $participantIds = array_column($participants, 'user_id');
             $participantIds[] = $userId; // Ajouter le créateur
             
+            // Cache désactivé - pas besoin d'invalidation
+            
             // Émettre un événement en temps réel pour tous les participants
             $realtimeService = RealtimeService::getInstance();
             $realtimeService->emitToUsers(array_unique($participantIds), 'activity_updated', [
@@ -557,6 +594,9 @@ class ActivityController {
 
         $this->db->query("UPDATE activities SET is_active = 0 WHERE id = ?", [$activityId]);
         
+        // Invalider le cache de l'activité
+        CacheService::invalidateActivity($activityId);
+        
         // Récupérer tous les participants pour leur envoyer l'événement
         $participants = $this->db->fetchAll(
             "SELECT DISTINCT user_id FROM activity_participants WHERE activity_id = ?",
@@ -564,6 +604,8 @@ class ActivityController {
         );
         $participantIds = array_column($participants, 'user_id');
         $participantIds[] = $userId; // Ajouter le créateur
+        
+        // Cache désactivé - pas besoin d'invalidation
         
         // Émettre un événement en temps réel pour tous les participants
         $realtimeService = RealtimeService::getInstance();
@@ -694,6 +736,8 @@ class ActivityController {
         if ($activityCreator && $activityCreator['user_id']) {
             $participantIds[] = $activityCreator['user_id'];
         }
+        
+        // Cache désactivé - pas besoin d'invalidation
         
         // Émettre un événement en temps réel pour tous les participants
         $realtimeService = RealtimeService::getInstance();
@@ -862,6 +906,8 @@ class ActivityController {
         if ($activityCreator && $activityCreator['user_id']) {
             $participantIds[] = $activityCreator['user_id'];
         }
+        
+        // Cache désactivé - pas besoin d'invalidation
         
         // Émettre un événement en temps réel pour tous les participants
         $realtimeService = RealtimeService::getInstance();

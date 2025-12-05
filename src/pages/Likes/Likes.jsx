@@ -1,29 +1,56 @@
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { likeApi } from '@/services/api'
+import { likeApi, petApi } from '@/services/api'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import { useActivePetStore } from '@/store/activePetStore'
+import { useAuthStore } from '@/store/authStore'
 import { useEffect } from 'react'
+import logger from '@/lib/logger'
 import './Likes.scss'
 
 export default function Likes() {
   const queryClient = useQueryClient()
-  // Désactiver le polling si SSE est connecté
-  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
+  const { user } = useAuthStore()
+  const { activePetId, setActivePet } = useActivePetStore()
+   
+  // Charger les pets pour définir un actif si nécessaire
+  const { data: petsData, isFetched: isPetsFetched } = useQuery({
+    queryKey: ['pets', { user_id: user?.id }],
+    queryFn: async () => {
+      if (!user?.id) {
+        throw new Error('User ID not available')
+      }
+      return await petApi.getAll({ user_id: user.id })
+    },
+    enabled: !!user && !!user?.id,
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
+    refetchOnReconnect: true,
+    refetchOnMount: 'always', // Toujours refetch au mount
+    retry: 1,
+    gcTime: 5 * 60 * 1000,
+  })
+
+  // Définir un chien actif si aucun n'est défini et qu'on a des pets
+  useEffect(() => {
+    if (!activePetId && isPetsFetched && petsData?.data && petsData.data.length > 0) {
+      const activePet = petsData.data.find(pet => pet.is_matching_active === true) || petsData.data[0]
+      if (activePet) {
+        logger.debug('[Likes] Définition du chien actif:', activePet.id)
+        setActivePet(activePet.id, activePet)
+      }
+    }
+  }, [activePetId, isPetsFetched, petsData, setActivePet])
   
-  // 🔥 CRITIQUE : Utiliser le chien actif du store pour la queryKey
-  // Cela garantit que la query se met à jour instantanément quand le chien actif change
-  const { activePetId } = useActivePetStore()
-  
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['likedPets', activePetId], // Inclure activePetId dans la queryKey
     queryFn: () => likeApi.getSentLikes(),
-    enabled: !!activePetId, // Attendre qu'un chien actif soit défini
-    staleTime: 5 * 1000, // 5 secondes - likes changent fréquemment
-    refetchOnWindowFocus: false, // Géré par realtime SSE
+    enabled: !!activePetId && !!user?.id, // Attendre qu'un chien actif soit défini
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
-    refetchOnMount: false, // Utiliser le cache si disponible (plus rapide)
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
     gcTime: 2 * 60 * 1000,
   })
@@ -37,11 +64,57 @@ export default function Likes() {
     }
   }, [activePetId, queryClient])
 
+  // Gérer le cas où aucun chien actif n'est défini
+  if (!activePetId && isPetsFetched) {
+    if (!petsData?.data || petsData.data.length === 0) {
+      return (
+        <div className="likes-page">
+          <div className="container">
+            <div className="empty-state">
+              <div className="empty-icon">🐾</div>
+              <h2>Aucun animal trouvé</h2>
+              <p>Créez d'abord un profil animal pour voir vos likes</p>
+              <Link to="/pets/new" className="btn btn-primary">
+                Créer un profil animal
+              </Link>
+            </div>
+          </div>
+        </div>
+      )
+    }
+    // En attente de définition du chien actif
+    return (
+      <div className="likes-page">
+        <div className="container">
+          <div className="loading-state">Chargement...</div>
+        </div>
+      </div>
+    )
+  }
+
   if (isLoading) {
     return (
       <div className="likes-page">
         <div className="container">
           <div className="loading-state">Chargement...</div>
+        </div>
+      </div>
+    )
+  }
+
+  // Gestion d'erreur
+  if (error) {
+    return (
+      <div className="likes-page">
+        <div className="container">
+          <div className="empty-state">
+            <div className="empty-icon">⚠️</div>
+            <h2>Erreur lors du chargement</h2>
+            <p>{error.response?.data?.error || error.message || 'Impossible de charger vos likes'}</p>
+            <button onClick={() => refetch()} className="btn btn-primary">
+              Réessayer
+            </button>
+          </div>
         </div>
       </div>
     )

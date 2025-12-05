@@ -6,15 +6,51 @@
 
 class SecurityService {
     private static $csrfTokens = [];
+    private static $csrfRotationInterval = 1800; // 30 minutes - rotation automatique
+    private static $attackAttempts = []; // Suivi des tentatives d'attaque par IP
     
     /**
-     * Génère un token CSRF
+     * Génère un token CSRF avec rotation automatique
+     * AUDIT 2025 : Rotation automatique des tokens pour sécurité renforcée
      */
     public static function generateCsrfToken() {
-        $token = bin2hex(random_bytes(32));
-        $_SESSION['csrf_token'] = $token;
-        $_SESSION['csrf_token_time'] = time();
-        return $token;
+        // Démarrer la session si nécessaire
+        if (session_status() === PHP_SESSION_NONE) {
+            @session_start();
+        }
+        
+        // Vérifier si le token existe et s'il doit être renouvelé
+        $shouldRotate = false;
+        if (isset($_SESSION['csrf_token_time'])) {
+            $tokenAge = time() - $_SESSION['csrf_token_time'];
+            // Rotation automatique après 30 minutes ou si le token est expiré
+            if ($tokenAge > self::$csrfRotationInterval || $tokenAge > 3600) {
+                $shouldRotate = true;
+            }
+        } else {
+            $shouldRotate = true;
+        }
+        
+        // Générer un nouveau token si nécessaire
+        if ($shouldRotate || !isset($_SESSION['csrf_token'])) {
+            $token = bin2hex(random_bytes(32));
+            $_SESSION['csrf_token'] = $token;
+            $_SESSION['csrf_token_time'] = time();
+            $_SESSION['csrf_token_rotated'] = true; // Flag pour indiquer la rotation
+            
+            // Logger la rotation en production
+            if (class_exists('Logger') && ($_ENV['APP_ENV'] ?? 'production') === 'production') {
+                Logger::info('CSRF token rotated', [
+                    'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
+                    'user_agent' => substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 100)
+                ]);
+            }
+            
+            return $token;
+        }
+        
+        // Retourner le token existant s'il est encore valide
+        return $_SESSION['csrf_token'];
     }
     
     /**
@@ -105,15 +141,92 @@ class SecurityService {
         // Comparaison timing-safe pour éviter les attaques par timing
         $isValid = hash_equals($_SESSION['csrf_token'], $token);
         
-        if (!$isValid && class_exists('Logger')) {
-            Logger::warning('CSRF token validation failed: token mismatch', [
-                'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
-                'expected_length' => strlen($_SESSION['csrf_token'] ?? ''),
-                'provided_length' => strlen($token)
-            ]);
+        // AUDIT 2025 : Monitoring des tentatives d'attaque CSRF
+        if (!$isValid) {
+            $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+            $userAgent = substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 100);
+            
+            // Suivre les tentatives d'attaque par IP
+            if (!isset(self::$attackAttempts[$ip])) {
+                self::$attackAttempts[$ip] = [
+                    'count' => 0,
+                    'first_attempt' => time(),
+                    'last_attempt' => time()
+                ];
+            }
+            
+            self::$attackAttempts[$ip]['count']++;
+            self::$attackAttempts[$ip]['last_attempt'] = time();
+            
+            // Logger avec niveau d'alerte selon le nombre de tentatives
+            if (class_exists('Logger')) {
+                $attemptCount = self::$attackAttempts[$ip]['count'];
+                $logLevel = $attemptCount >= 10 ? 'error' : ($attemptCount >= 5 ? 'warning' : 'info');
+                
+                Logger::$logLevel('CSRF token validation failed: token mismatch', [
+                    'ip' => $ip,
+                    'user_agent' => $userAgent,
+                    'attempt_count' => $attemptCount,
+                    'expected_length' => strlen($_SESSION['csrf_token'] ?? ''),
+                    'provided_length' => strlen($token),
+                    'origin' => $origin ?? 'unknown',
+                    'is_suspicious' => $attemptCount >= 5
+                ]);
+            }
+            
+            // Bloquer temporairement les IPs avec trop de tentatives (rate limiting)
+            if (self::$attackAttempts[$ip]['count'] >= 20) {
+                // Logger comme tentative d'attaque sérieuse
+                if (class_exists('Logger')) {
+                    Logger::error('CSRF attack detected - IP blocked temporarily', [
+                        'ip' => $ip,
+                        'attempt_count' => self::$attackAttempts[$ip]['count'],
+                        'time_window' => time() - self::$attackAttempts[$ip]['first_attempt']
+                    ]);
+                }
+                // Retourner false immédiatement sans vérification supplémentaire
+                return false;
+            }
+        } else {
+            // Réinitialiser le compteur en cas de succès
+            $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+            if (isset(self::$attackAttempts[$ip])) {
+                // Réinitialiser après 1 heure sans tentative
+                if (time() - self::$attackAttempts[$ip]['last_attempt'] > 3600) {
+                    unset(self::$attackAttempts[$ip]);
+                }
+            }
         }
         
         return $isValid;
+    }
+    
+    /**
+     * Nettoie les tentatives d'attaque anciennes (appelé périodiquement)
+     * AUDIT 2025 : Nettoyage automatique des logs d'attaque
+     */
+    public static function cleanupAttackAttempts($maxAge = 3600) {
+        $now = time();
+        foreach (self::$attackAttempts as $ip => $data) {
+            if ($now - $data['last_attempt'] > $maxAge) {
+                unset(self::$attackAttempts[$ip]);
+            }
+        }
+    }
+    
+    /**
+     * Récupère les statistiques de tentatives d'attaque (pour monitoring admin)
+     * AUDIT 2025 : API de monitoring pour dashboard admin
+     */
+    public static function getAttackStats() {
+        self::cleanupAttackAttempts();
+        return [
+            'total_ips' => count(self::$attackAttempts),
+            'suspicious_ips' => array_filter(self::$attackAttempts, function($data) {
+                return $data['count'] >= 5;
+            }),
+            'attack_attempts' => self::$attackAttempts
+        ];
     }
     
     /**

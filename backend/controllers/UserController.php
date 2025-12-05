@@ -1,5 +1,9 @@
 <?php
 
+require_once __DIR__ . '/../core/Cache.php';
+require_once __DIR__ . '/../core/CacheService.php';
+require_once __DIR__ . '/../core/CacheKeyBuilder.php';
+
 class UserController {
     private $db;
 
@@ -24,13 +28,18 @@ class UserController {
                     Response::error('User not found', 404);
                 }
             }
-            
-            $user = $this->db->fetchOne(
+
+            // Cache avec TTL court pour garantir l'instantanéité (5 minutes)
+            $cacheKey = CacheKeyBuilder::userProfile($requestedUserId);
+
+            $user = CacheService::remember($cacheKey, function() use ($requestedUserId) {
+                return $this->db->fetchOne(
                 "SELECT id, email, first_name, last_name, phone_number, city, profile_picture_url, 
                         user_type, is_verified, created_at, is_active 
                  FROM users WHERE id = ?",
                 [$requestedUserId]
             );
+            }, 'user_profile');
 
             if (!$user) {
                 Response::error('User not found', 404);
@@ -135,6 +144,13 @@ class UserController {
                 [$userId]
             );
 
+            // Vérifier si la ville a changé (affecte les matches potentiels)
+            $cityChanged = isset($data['city']);
+            
+            // Invalider le cache du profil utilisateur pour garantir l'instantanéité
+            // Si la ville change, invalider aussi les matches potentiels
+            CacheService::invalidateUser($userId, $cityChanged);
+
             Response::success($user, 'Profil mis à jour');
         } catch (PDOException $e) {
             Logger::error('UserController::updateProfile - Database error', [
@@ -180,6 +196,9 @@ class UserController {
             [$userId]
         );
         
+        // Invalider le cache du profil utilisateur
+        CacheService::invalidateUser($userId);
+        
         // Émettre un événement en temps réel
         $realtimeService = RealtimeService::getInstance();
         $realtimeService->emit($userId, 'profile_updated', [
@@ -209,6 +228,10 @@ class UserController {
             Response::error('Unauthorized', 401);
         }
 
+        // Cache avec TTL modéré (10 minutes) car les settings changent rarement
+        $cacheKey = CacheKeyBuilder::userSettings($userId);
+        
+        $settings = CacheService::remember($cacheKey, function() use ($userId) {
         $settings = $this->db->fetchOne(
             "SELECT id, user_id, notifications_enabled, location_services_enabled, 
                     dark_mode_enabled, auto_match_enabled, max_distance, 
@@ -228,6 +251,9 @@ class UserController {
                 [$userId]
             );
         }
+            
+            return $settings;
+        }, 'user_settings');
         
         // Convertir les booléens MySQL (0/1) en booléens PHP
         if ($settings) {
@@ -314,6 +340,9 @@ class UserController {
             $settings['auto_match_enabled'] = (bool)$settings['auto_match_enabled'];
         }
 
+        // Invalider le cache des settings
+        CacheService::invalidateUser($userId);
+
         Response::success($settings, 'Paramètres mis à jour');
     }
 
@@ -327,6 +356,20 @@ class UserController {
             Response::error('Unauthorized', 401);
         }
 
+        // Cache avec TTL court (3 minutes) car les stats changent modérément
+        $cacheKey = CacheKeyBuilder::userStats($userId);
+        
+        $stats = CacheService::remember($cacheKey, function() use ($userId) {
+            return $this->calculateStats($userId);
+        }, 'user_stats');
+        
+        Response::success($stats);
+    }
+    
+    /**
+     * Calcule les statistiques utilisateur (méthode séparée pour le cache)
+     */
+    private function calculateStats($userId) {
         $views = $this->db->fetchOne(
             "SELECT COUNT(*) as total 
              FROM pet_views 
@@ -365,13 +408,13 @@ class UserController {
             [$userId, $userId, $userId]
         )['total'] ?? 0;
 
-        Response::success([
+        return [
             'profile_views' => (int)$views,
             'likes_received' => (int)$likes,
             'active_matches' => (int)$matches,
             'messages_sent' => (int)$sentMessages,
             'messages_received' => (int)$receivedMessages,
-        ]);
+        ];
     }
 
     /**

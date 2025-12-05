@@ -25,10 +25,10 @@ export default function ActivityDetail() {
   const { data: activityData, isLoading, isFetching } = useQuery({
     queryKey: ['activity', id],
     queryFn: () => activityApi.getOne(id),
-    staleTime: 5 * 1000, // 5 secondes - activité change fréquemment
-    refetchOnWindowFocus: false, // Géré par realtime SSE
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
-    refetchOnMount: false, // Utiliser le cache si disponible (plus rapide)
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
     refetchInterval: false,
     gcTime: 2 * 60 * 1000,
@@ -54,10 +54,10 @@ export default function ActivityDetail() {
     queryKey: ['pets', { user_id: user?.id }],
     queryFn: () => petApi.getAll({ user_id: user?.id }),
     enabled: !!user,
-    staleTime: 10 * 1000, // 10 secondes - pets changent peu
-    refetchOnWindowFocus: false, // Géré par realtime
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
-    refetchOnMount: false, // Utiliser le cache si disponible
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
     refetchInterval: false,
     gcTime: 2 * 60 * 1000,

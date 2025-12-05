@@ -23,10 +23,10 @@ export default function Profile() {
     queryKey: ['user'],
     queryFn: () => userApi.getProfile(),
     enabled: !!user,
-    staleTime: 10 * 1000, // 10 secondes - profil change peu
-    refetchOnWindowFocus: false, // Géré par realtime
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
-    refetchOnMount: false, // Utiliser le cache si disponible
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
     gcTime: 2 * 60 * 1000,
   })
@@ -35,10 +35,10 @@ export default function Profile() {
     queryKey: ['user-stats'],
     queryFn: () => userApi.getStats(),
     enabled: !!user,
-    staleTime: 10 * 1000, // 10 secondes - profil change peu
-    refetchOnWindowFocus: false, // Géré par realtime
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
-    refetchOnMount: false, // Utiliser le cache si disponible
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
     gcTime: 2 * 60 * 1000,
   })

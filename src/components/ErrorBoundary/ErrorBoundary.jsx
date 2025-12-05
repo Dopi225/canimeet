@@ -12,16 +12,38 @@ class ErrorBoundary extends React.Component {
     this.state = { 
       hasError: false, 
       error: null,
-      errorInfo: null
+      errorInfo: null,
+      errorCount: 0
     }
+    this.resetTimeout = null
   }
 
   static getDerivedStateFromError(error) {
+    // Filtrer les erreurs qui ne devraient pas déclencher l'ErrorBoundary
+    // Erreurs de chargement de chunks (lazy loading) - réessayer automatiquement
+    if (error?.message?.includes('ChunkLoadError') || 
+        error?.message?.includes('Loading chunk') ||
+        error?.message?.includes('Failed to fetch dynamically imported module') ||
+        error?.name === 'ChunkLoadError') {
+      // Ne pas déclencher l'ErrorBoundary pour ces erreurs
+      // Elles seront gérées par le Suspense boundary
+      return null
+    }
+    
     // Mettre à jour l'état pour afficher l'UI de fallback
     return { hasError: true }
   }
 
   componentDidCatch(error, errorInfo) {
+    // Filtrer les erreurs qui ne devraient pas être loggées
+    if (error?.message?.includes('ChunkLoadError') || 
+        error?.message?.includes('Loading chunk') ||
+        error?.message?.includes('Failed to fetch dynamically imported module') ||
+        error?.name === 'ChunkLoadError') {
+      // Ces erreurs sont normales lors du lazy loading, ne pas les logger
+      return
+    }
+
     // Logger l'erreur pour le debugging
     logger.error('ErrorBoundary caught an error:', error, errorInfo)
     
@@ -33,17 +55,45 @@ class ErrorBoundary extends React.Component {
       // }
     }
     
+    const errorCount = this.state.errorCount + 1
+    
     this.setState({
       error,
-      errorInfo
+      errorInfo,
+      errorCount
     })
+    // Le timer sera créé dans componentDidUpdate après la mise à jour de l'état
+  }
+
+  componentDidUpdate(prevProps, prevState) {
+    // Si l'erreur vient d'être détectée et qu'on n'a pas encore de timer, en créer un
+    if (this.state.hasError && !prevState.hasError && !this.resetTimeout) {
+      this.resetTimeout = setTimeout(() => {
+        logger.info('ErrorBoundary: Auto-resetting after timeout')
+        this.handleReset()
+      }, 10000) // 10 secondes
+    }
+  }
+
+  componentWillUnmount() {
+    // Nettoyer le timeout
+    if (this.resetTimeout) {
+      clearTimeout(this.resetTimeout)
+      this.resetTimeout = null
+    }
   }
 
   handleReset = () => {
+    if (this.resetTimeout) {
+      clearTimeout(this.resetTimeout)
+      this.resetTimeout = null
+    }
+    
     this.setState({ 
       hasError: false, 
       error: null,
-      errorInfo: null 
+      errorInfo: null,
+      errorCount: 0
     })
   }
 

@@ -15,18 +15,28 @@ export function useSmartLoader(initialState = false) {
   const timeoutRef = useRef(null)
   const MIN_DISPLAY_TIME = 250 // 250ms minimum avant d'afficher le loader (200-300ms pour instantanéité)
 
+  // CRITIQUE : Utiliser une ref pour isLoading pour éviter les dépendances instables
+  const isLoadingRef = useRef(initialState)
+  
+  // Synchroniser la ref avec l'état
+  useEffect(() => {
+    isLoadingRef.current = isLoading
+  }, [isLoading])
+
   const startLoading = useCallback(() => {
     setIsLoading(true)
+    isLoadingRef.current = true
     startTimeRef.current = Date.now()
     
     // Programmer l'affichage du loader après 250ms (200-300ms pour instantanéité)
     timeoutRef.current = setTimeout(() => {
       const elapsed = Date.now() - (startTimeRef.current || 0)
-      if (elapsed >= MIN_DISPLAY_TIME && isLoading) {
+      // Utiliser la ref au lieu de l'état pour éviter les dépendances
+      if (elapsed >= MIN_DISPLAY_TIME && isLoadingRef.current) {
         setShowLoader(true)
       }
     }, MIN_DISPLAY_TIME)
-  }, [isLoading])
+  }, []) // Plus de dépendance sur isLoading
 
   const stopLoading = useCallback(() => {
     setIsLoading(false)

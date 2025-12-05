@@ -5,9 +5,8 @@ import { format } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import FeedbackModal from '@/components/FeedbackModal/FeedbackModal'
 import { getErrorMessage } from '@/lib/errorUtils'
-import toast from 'react-hot-toast'
 import './Feedback.scss'
-
+ 
 const getFeedbackTypeLabel = (type) => {
   const labels = {
     bug: '🐛 Bug',
@@ -45,9 +44,10 @@ export default function Feedback() {
   } = useQuery({
     queryKey: ['user-feedback', filters],
     queryFn: () => feedbackApi.getAll(filters),
-    staleTime: 10 * 1000,
-    refetchOnWindowFocus: false,
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
   })
 

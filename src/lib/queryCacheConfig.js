@@ -17,10 +17,10 @@ export const STATIC_DATA_CACHE = {
 
 /**
  * Configuration de cache pour données utilisateur (profil, settings)
- * Ces données changent occasionnellement
+ * staleTime: 0 pour refetch immédiat après invalidation (le cache backend gère la performance)
  */
 export const USER_DATA_CACHE = {
-  staleTime: 5 * 60 * 1000, // 5 minutes
+  staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
   gcTime: 30 * 60 * 1000, // 30 minutes
   refetchOnWindowFocus: false, // Géré par realtime
   refetchOnMount: false,
@@ -29,10 +29,10 @@ export const USER_DATA_CACHE = {
 
 /**
  * Configuration de cache pour données dynamiques (messages, matches, etc.)
- * Ces données changent fréquemment
+ * Ces données changent fréquemment - staleTime: 0 pour refetch immédiat après invalidation
  */
 export const DYNAMIC_DATA_CACHE = {
-  staleTime: 30 * 1000, // 30 secondes
+  staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
   gcTime: 5 * 60 * 1000, // 5 minutes
   refetchOnWindowFocus: false, // Géré par realtime
   refetchOnMount: false,

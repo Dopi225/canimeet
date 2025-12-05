@@ -117,10 +117,10 @@ export default function Activities() {
       upcoming: 'true',
       city: cityFilter || undefined,
     }),
-    staleTime: 5 * 1000, // 5 secondes - activités changent fréquemment
-    refetchOnWindowFocus: false, // Géré par realtime SSE
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
-    refetchOnMount: false, // Utiliser le cache si disponible (plus rapide)
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
     refetchInterval: false,
     gcTime: 2 * 60 * 1000,
@@ -129,10 +129,10 @@ export default function Activities() {
   const { data: locationData } = useQuery({
     queryKey: ['location'],
     queryFn: () => locationApi.getLocation(),
-    staleTime: 30 * 1000, // 30 secondes - localisation change rarement
-    refetchOnWindowFocus: false,
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
-    refetchOnMount: false, // Utiliser le cache si disponible
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
     refetchInterval: false,
     gcTime: 2 * 60 * 1000,
@@ -142,10 +142,10 @@ export default function Activities() {
     queryKey: ['pets', { user_id: user?.id }],
     queryFn: () => petApi.getAll({ user_id: user?.id }),
     enabled: !!user,
-    staleTime: 10 * 1000, // 10 secondes - pets changent peu
-    refetchOnWindowFocus: false, // Géré par realtime
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
-    refetchOnMount: false, // Utiliser le cache si disponible
+    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
     refetchInterval: false,
     gcTime: 2 * 60 * 1000,

@@ -12,7 +12,8 @@
  * @returns {string|null} URL complète ou null si aucune image
  */
 export function getImageUrl(imageUrl, preferWebP = true) {
-  if (!imageUrl) return null
+  // CRITIQUE : Gérer null, undefined, et chaînes vides
+  if (!imageUrl || (typeof imageUrl === 'string' && !imageUrl.trim())) return null
   
   let processedUrl = imageUrl
   
@@ -78,5 +79,63 @@ export function getPetMainImage(pet) {
 export function getUserProfileImage(user) {
   if (!user || !user.profile_picture_url) return null
   return getImageUrl(user.profile_picture_url)
+}
+
+/**
+ * Fonction utilitaire centralisée pour gérer les images manquantes
+ * Retourne toujours une URL valide ou null (jamais undefined)
+ * Évite les boucles infinies et les re-renders causés par null/undefined/chaînes vides
+ * @param {string|null|undefined} imageUrl - URL de l'image à valider
+ * @returns {string|null} URL valide ou null (toujours null, jamais undefined)
+ */
+export function safeImage(imageUrl) {
+  // Normaliser toutes les valeurs invalides à null
+  if (!imageUrl || imageUrl === "" || imageUrl === "null" || imageUrl === null || imageUrl === undefined) {
+    return null
+  }
+  
+  // Si c'est une chaîne, vérifier qu'elle n'est pas vide après trim
+  if (typeof imageUrl === 'string' && !imageUrl.trim()) {
+    return null
+  }
+  
+  // Retourner l'URL telle quelle si elle est valide
+  return imageUrl
+}
+
+/**
+ * Récupère l'URL sécurisée d'une image d'animal avec fallback
+ * @param {object} pet - Objet animal
+ * @returns {string|null} URL sécurisée de l'image ou null
+ */
+export function getPetImage(pet) {
+  if (!pet) return null
+  
+  // Essayer profile_picture_url en premier
+  const profileUrl = safeImage(pet.profile_picture_url)
+  if (profileUrl) {
+    return getImageUrl(profileUrl)
+  }
+  
+  // Essayer imageUrl si présent
+  const imageUrl = safeImage(pet.imageUrl)
+  if (imageUrl) {
+    return getImageUrl(imageUrl)
+  }
+  
+  // Essayer images array
+  if (pet.images && Array.isArray(pet.images) && pet.images.length > 0) {
+    const primaryImage = pet.images.find(img => img.is_primary)
+    const firstImage = primaryImage || pet.images[0]
+    if (firstImage && firstImage.image_url) {
+      const url = safeImage(firstImage.image_url)
+      if (url) {
+        return getImageUrl(url)
+      }
+    }
+  }
+  
+  // Aucune image valide trouvée
+  return null
 }
 

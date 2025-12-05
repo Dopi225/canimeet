@@ -99,63 +99,87 @@ export default function PetDetail() {
       const fileName = variables.file.name
       setUploadProgress(prev => ({ ...prev, [fileName]: 100 }))
       
-      // Remplacer l'image optimiste par la vraie image du serveur avec versioning
+      // Utiliser les données complètes du pet retournées par le backend pour synchronisation instantanée
       if (response.success && response.data) {
-        const imageData = {
-          ...response.data,
-          image_url: response.data.image_url 
-            ? `${response.data.image_url}?v=${Date.now()}`
-            : response.data.image_url
-        }
-        
-        queryClient.setQueryData(['pet', id], (oldData) => {
-          if (!oldData?.data) return oldData
-          const images = oldData.data.images || []
-          const updatedImages = images.map(img => 
-            img._isOptimistic && img.id === context.tempImage.id
-              ? { ...imageData, _isOptimistic: false }
-              : img
-          )
-          return {
-            ...oldData,
-            data: {
-              ...oldData.data,
-              images: updatedImages,
-              profile_picture_url: imageData.is_primary 
-                ? imageData.image_url 
-                : oldData.data.profile_picture_url
+        // Si le backend retourne les données complètes du pet, les utiliser directement
+        if (response.data.pet) {
+          // Mettre à jour avec les données complètes du serveur (source de vérité)
+          queryClient.setQueryData(['pet', id], {
+            success: true,
+            data: response.data.pet
+          })
+          
+          // Mettre à jour aussi dans la liste des pets
+          queryClient.setQueriesData(
+            { queryKey: ['pets'], exact: false },
+            (oldData) => {
+              if (!oldData?.data) return oldData
+              return {
+                ...oldData,
+                data: oldData.data.map(pet => 
+                  pet.id === Number(id) ? response.data.pet : pet
+                )
+              }
             }
+          )
+        } else if (response.data.image) {
+          // Fallback : si le backend retourne seulement l'image (ancien format)
+          const imageData = {
+            ...response.data.image,
+            image_url: response.data.image.image_url 
+              ? `${response.data.image.image_url}?v=${Date.now()}`
+              : response.data.image.image_url
           }
-        })
-        
-        // Mettre à jour aussi dans la liste des pets
-        queryClient.setQueriesData(
-          { queryKey: ['pets'], exact: false },
-          (oldData) => {
+          
+          queryClient.setQueryData(['pet', id], (oldData) => {
             if (!oldData?.data) return oldData
+            const images = oldData.data.images || []
+            const updatedImages = images.map(img => 
+              img._isOptimistic && img.id === context.tempImage.id
+                ? { ...imageData, _isOptimistic: false }
+                : img
+            )
             return {
               ...oldData,
-              data: oldData.data.map(pet => {
-                if (pet.id === Number(id)) {
-                  const images = pet.images || []
-                  const updatedImages = images.map(img => 
-                    img._isOptimistic && img.id === context.tempImage.id
-                      ? { ...imageData, _isOptimistic: false }
-                      : img
-                  )
-                  return {
-                    ...pet,
-                    images: updatedImages,
-                    profile_picture_url: imageData.is_primary 
-                      ? imageData.image_url 
-                      : pet.profile_picture_url
-                  }
-                }
-                return pet
-              })
+              data: {
+                ...oldData.data,
+                images: updatedImages,
+                profile_picture_url: imageData.is_primary 
+                  ? imageData.image_url 
+                  : oldData.data.profile_picture_url
+              }
             }
-          }
-        )
+          })
+          
+          // Mettre à jour aussi dans la liste des pets
+          queryClient.setQueriesData(
+            { queryKey: ['pets'], exact: false },
+            (oldData) => {
+              if (!oldData?.data) return oldData
+              return {
+                ...oldData,
+                data: oldData.data.map(pet => {
+                  if (pet.id === Number(id)) {
+                    const images = pet.images || []
+                    const updatedImages = images.map(img => 
+                      img._isOptimistic && img.id === context.tempImage.id
+                        ? { ...imageData, _isOptimistic: false }
+                        : img
+                    )
+                    return {
+                      ...pet,
+                      images: updatedImages,
+                      profile_picture_url: imageData.is_primary 
+                        ? imageData.image_url 
+                        : pet.profile_picture_url
+                    }
+                  }
+                  return pet
+                })
+              }
+            }
+          )
+        }
       }
       
       setUploadProgress(prev => {
@@ -165,16 +189,19 @@ export default function PetDetail() {
       })
       setPreviewImages(prev => prev.filter(img => img.name !== fileName))
       toast.success('Image ajoutée avec succès')
-      
-      // Invalider en arrière-plan pour synchroniser (sans bloquer l'UI)
-      queryClient.invalidateQueries({ queryKey: ['pet', id] })
-      queryClient.invalidateQueries({ queryKey: ['pets'] })
       setUploading(false)
       
       // Libérer l'URL temporaire
       if (context?.tempUrl) {
         URL.revokeObjectURL(context.tempUrl)
       }
+      
+      // NE PAS invalider immédiatement - les données sont déjà à jour
+      // Invalider seulement après un délai pour synchroniser en arrière-plan
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ['pet', id], refetchType: 'none' })
+        queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'none' })
+      }, 1000)
     },
     onError: (error, variables, context) => {
       const fileName = variables.file.name
@@ -270,11 +297,38 @@ export default function PetDetail() {
       
       return { previousPet, imageToDelete }
     },
-    onSuccess: () => {
+    onSuccess: (response) => {
       toast.success('Image supprimée')
-      // Invalider en arrière-plan pour synchroniser (sans bloquer l'UI)
-      queryClient.invalidateQueries({ queryKey: ['pet', id] })
-      queryClient.invalidateQueries({ queryKey: ['pets'] })
+      
+      // Utiliser les données complètes du pet retournées par le backend pour synchronisation instantanée
+      if (response.success && response.data?.pet) {
+        // Mettre à jour avec les données complètes du serveur (source de vérité)
+        queryClient.setQueryData(['pet', id], {
+          success: true,
+          data: response.data.pet
+        })
+        
+        // Mettre à jour aussi dans la liste des pets
+        queryClient.setQueriesData(
+          { queryKey: ['pets'], exact: false },
+          (oldData) => {
+            if (!oldData?.data) return oldData
+            return {
+              ...oldData,
+              data: oldData.data.map(pet => 
+                pet.id === Number(id) ? response.data.pet : pet
+              )
+            }
+          }
+        )
+      }
+      
+      // NE PAS invalider immédiatement - les données sont déjà à jour
+      // Invalider seulement après un délai pour synchroniser en arrière-plan
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ['pet', id], refetchType: 'none' })
+        queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'none' })
+      }, 1000)
     },
     onError: (error, variables, context) => {
       // Rollback : restaurer les données précédentes

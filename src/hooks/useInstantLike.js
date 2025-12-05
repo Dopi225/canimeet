@@ -87,11 +87,9 @@ export function useInstantLike(options = {}) {
         })
         
         // Appeler le callback pour passer au suivant immédiatement
-        // Utiliser requestAnimationFrame pour garantir que la mise à jour UI est instantanée
+        // Appel SYNCHRONE pour garantir l'instantanéité maximale
         if (onNextProfile) {
-          requestAnimationFrame(() => {
-            onNextProfile(0, currentPetId) // Passer à l'index 0 (prochain profil) avec l'ID du profil à retirer
-          })
+          onNextProfile(0, currentPetId) // Passer à l'index 0 (prochain profil) avec l'ID du profil à retirer
         }
       }
       
@@ -156,11 +154,9 @@ export function useInstantLike(options = {}) {
         }
         
         // Passer au suivant IMMÉDIATEMENT (sans attendre la réponse du backend)
-        // Utiliser requestAnimationFrame pour garantir que la mise à jour UI est instantanée
+        // Appel SYNCHRONE pour garantir l'instantanéité maximale
         if (onNextProfile) {
-          requestAnimationFrame(() => {
-            onNextProfile(0, currentPetId) // Passer à l'index 0 (prochain profil) avec l'ID du profil à retirer
-          })
+          onNextProfile(0, currentPetId) // Passer à l'index 0 (prochain profil) avec l'ID du profil à retirer
         }
         
         // Stocker pour rollback en cas d'erreur
@@ -213,15 +209,17 @@ export function useInstantLike(options = {}) {
 
       // Pour PASS : c'est déjà fait dans onMutate (instantané)
       if (isPass) {
-        // Invalider en arrière-plan (throttlé)
-        invalidateActive(['matching'])
+        // Invalider en arrière-plan avec délai plus long pour éviter que le profil réapparaisse
+        setTimeout(() => {
+          invalidateActive(['matching'])
+        }, 3000) // Délai de 3 secondes pour éviter la réapparition
         return
       }
 
       // Pour LIKE : le profil a déjà été retiré et on est passé au suivant
-      // Juste invalider en arrière-plan pour synchroniser (sans refetch immédiat pour likedPets
-      // car on a déjà fait un optimistic update)
-      invalidateActive(['matching'])
+      // NE PAS invalider 'matching' immédiatement car cela déclencherait un refetch
+      // qui pourrait remettre le profil liké dans la liste
+      // On invalide seulement 'matches' et 'likedPets' en arrière-plan
       invalidateActive(['matches'])
       
       // Refetch likedPets en arrière-plan pour remplacer le like optimiste par les vraies données
@@ -229,6 +227,13 @@ export function useInstantLike(options = {}) {
       setTimeout(() => {
         queryClient.refetchQueries({ queryKey: ['likedPets'], exact: false }).catch(() => {})
       }, 100)
+      
+      // Invalider 'matching' seulement après un délai plus long pour éviter qu'il réapparaisse
+      // Le profil est déjà retiré de allLoadedPets, donc même si le refetch arrive,
+      // il ne sera pas affiché grâce au filtrage et à la protection temporelle
+      setTimeout(() => {
+        invalidateActive(['matching'])
+      }, 3000) // Délai de 3 secondes pour laisser le temps au profil suivant de s'afficher et éviter la réapparition
       
       // Retirer de la queue de rollback (succès)
       rollbackQueueRef.current = rollbackQueueRef.current.filter(

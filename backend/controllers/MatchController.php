@@ -1,5 +1,9 @@
 <?php
 
+require_once __DIR__ . '/../core/Cache.php';
+require_once __DIR__ . '/../core/CacheService.php';
+require_once __DIR__ . '/../core/CacheKeyBuilder.php';
+
 class MatchController {
     private $db;
     private $matchingService;
@@ -20,6 +24,9 @@ class MatchController {
             // Récupérer l'animal actif pour le matching (is_matching_active = 1)
             // Si aucun n'est actif, prendre le premier animal actif par défaut
             // IMPORTANT : Un seul animal actif à la fois par utilisateur
+            // Cache de l'animal actif (TTL 2 secondes)
+            $petCacheKey = 'pet:active:' . $userId;
+            $pet = CacheService::remember($petCacheKey, function() use ($userId) {
             $pet = $this->db->fetchOne(
                 "SELECT id FROM pets 
                  WHERE user_id = ? AND is_active = 1 
@@ -39,6 +46,9 @@ class MatchController {
                     [$userId]
                 );
             }
+                
+                return $pet;
+            }, 'pet_list', 2);
 
             if (!$pet) {
                 Response::error('Aucun animal trouvé. Créez d\'abord un profil animal.', 404);
@@ -51,7 +61,19 @@ class MatchController {
             $maxDistanceFilter = isset($_GET['max_distance']) ? (int)$_GET['max_distance'] : null; // Filtre de distance optionnel
             $allowAllProfiles = isset($_GET['allow_all_profiles']) ? filter_var($_GET['allow_all_profiles'], FILTER_VALIDATE_BOOLEAN) : false; // Fallback national après 200km
 
-            $result = $this->matchingService->findPotentialMatches($pet['id'], $limit, $offset, $cityFilter, $maxDistanceFilter, false, $allowAllProfiles);
+            // Cache avec TTL très court (3 secondes) pour garantir l'instantanéité
+            $cacheParams = [
+                'page' => $page,
+                'limit' => $limit,
+                'city' => $cityFilter,
+                'max_distance' => $maxDistanceFilter,
+                'allow_all_profiles' => $allowAllProfiles
+            ];
+            $cacheKey = CacheKeyBuilder::potentialMatches($pet['id'], $cacheParams);
+            
+            $result = CacheService::remember($cacheKey, function() use ($pet, $limit, $offset, $cityFilter, $maxDistanceFilter, $allowAllProfiles) {
+                return $this->matchingService->findPotentialMatches($pet['id'], $limit, $offset, $cityFilter, $maxDistanceFilter, false, $allowAllProfiles);
+            }, 'potential_matches');
 
             // Gérer la nouvelle structure avec métadonnées
             $matches = is_array($result) && isset($result['pets']) ? $result['pets'] : $result;
@@ -114,7 +136,44 @@ class MatchController {
                 $whereClause .= " AND m.user1_id NOT IN ($placeholders) AND m.user2_id NOT IN ($placeholders)";
                 $params = array_merge($params, $blockedUserIds, $blockedUserIds);
             }
+
+            // Cache avec TTL très court (2 secondes) pour garantir l'instantanéité
+            $cacheKey = CacheKeyBuilder::matchList($userId, $page, $limit);
             
+            $matches = CacheService::remember($cacheKey, function() use ($userId, $blockedUserIds, $whereClause, $params, $limit, $offset) {
+                return $this->fetchMatches($userId, $blockedUserIds, $whereClause, $params, $limit, $offset);
+            }, 'match_list');
+            
+            // Cache du total (TTL 2 secondes) pour éviter requête DB supplémentaire
+            $totalCacheKey = 'match:total:' . $userId;
+            $total = CacheService::remember($totalCacheKey, function() use ($userId) {
+                return $this->db->fetchOne(
+                "SELECT COUNT(*) as total FROM matches 
+                 WHERE (user1_id = ? OR user2_id = ?) AND is_active = 1",
+                [$userId, $userId]
+            )['total'];
+            }, 'match_list', 2);
+
+            Response::paginated($matches, $page, $limit, $total);
+        } catch (PDOException $e) {
+            Logger::error('MatchController::getMatches - Database error', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::error('Erreur lors de la récupération des matches', 500);
+        } catch (Exception $e) {
+            Logger::error('MatchController::getMatches - Exception', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::exception($e, 500);
+        }
+    }
+    
+    /**
+     * Récupère les matches depuis la DB (méthode séparée pour le cache)
+     */
+    private function fetchMatches($userId, $blockedUserIds, $whereClause, $params, $limit, $offset) {
             $matches = $this->db->fetchAll(
             "SELECT m.id, m.pet1_id, m.pet2_id, m.user1_id, m.user2_id, m.compatibility_score, 
                     COALESCE(m.match_date, m.created_at) as match_date, 
@@ -157,26 +216,7 @@ class MatchController {
         }
         unset($match); // Important : libérer la référence
 
-            $total = $this->db->fetchOne(
-                "SELECT COUNT(*) as total FROM matches 
-                 WHERE (user1_id = ? OR user2_id = ?) AND is_active = 1",
-                [$userId, $userId]
-            )['total'];
-
-            Response::paginated($matches, $page, $limit, $total);
-        } catch (PDOException $e) {
-            Logger::error('MatchController::getMatches - Database error', [
-                'error' => $e->getMessage(),
-                'user_id' => $userId ?? null
-            ]);
-            Response::error('Erreur lors de la récupération des matches', 500);
-        } catch (Exception $e) {
-            Logger::error('MatchController::getMatches - Exception', [
-                'error' => $e->getMessage(),
-                'user_id' => $userId ?? null
-            ]);
-            Response::exception($e, 500);
-        }
+        return $matches;
     }
 
     public function getOne($params) {
@@ -194,6 +234,39 @@ class MatchController {
 
             $matchId = $params['id'];
 
+            // Cache avec TTL court (1 minute) pour les détails de match
+            $cacheKey = CacheKeyBuilder::matchDetails($matchId);
+            
+            $match = CacheService::remember($cacheKey, function() use ($matchId, $userId) {
+                return $this->fetchMatchDetails($matchId, $userId);
+            }, 'match_details');
+            
+            if (!$match) {
+                Response::error('Match not found', 404);
+            }
+            
+            Response::success($match);
+        } catch (PDOException $e) {
+            Logger::error('MatchController::getOne - Database error', [
+                'error' => $e->getMessage(),
+                'match_id' => $matchId ?? null,
+                'user_id' => $userId ?? null
+            ]);
+            Response::error('Erreur lors de la récupération du match', 500);
+        } catch (Exception $e) {
+            Logger::error('MatchController::getOne - Exception', [
+                'error' => $e->getMessage(),
+                'match_id' => $matchId ?? null,
+                'user_id' => $userId ?? null
+            ]);
+            Response::exception($e, 500);
+        }
+    }
+    
+    /**
+     * Récupère les détails d'un match depuis la DB (méthode séparée pour le cache)
+     */
+    private function fetchMatchDetails($matchId, $userId) {
         $match = $this->db->fetchOne(
             "SELECT m.id, m.pet1_id, m.pet2_id, m.user1_id, m.user2_id, m.compatibility_score, 
                     m.match_date, m.is_active, m.created_at,
@@ -219,7 +292,7 @@ class MatchController {
         );
 
         if (!$match) {
-            Response::error('Match not found', 404);
+            return null;
         }
         
         // Ajouter les images pour les deux pets
@@ -237,22 +310,7 @@ class MatchController {
         );
             $match['pet2_picture'] = !empty($pet2Images) ? $pet2Images[0]['image_url'] : null;
 
-            Response::success($match);
-        } catch (PDOException $e) {
-            Logger::error('MatchController::getOne - Database error', [
-                'error' => $e->getMessage(),
-                'match_id' => $matchId ?? null,
-                'user_id' => $userId ?? null
-            ]);
-            Response::error('Erreur lors de la récupération du match', 500);
-        } catch (Exception $e) {
-            Logger::error('MatchController::getOne - Exception', [
-                'error' => $e->getMessage(),
-                'match_id' => $matchId ?? null,
-                'user_id' => $userId ?? null
-            ]);
-            Response::exception($e, 500);
-        }
+        return $match;
     }
 }
 

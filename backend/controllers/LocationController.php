@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../core/SecurityService.php';
 require_once __DIR__ . '/../core/Logger.php';
+require_once __DIR__ . '/../core/CacheService.php';
 
 class LocationController {
     private $db;
@@ -126,6 +127,10 @@ class LocationController {
                 $location['longitude'] = null;
             }
         }
+        
+        // Invalider le cache car la localisation change affecte les matches potentiels
+        // Invalider le cache utilisateur avec matches potentiels
+        CacheService::invalidateUser($userId, true);
         
         Response::success($location, 'Localisation mise à jour');
     }
