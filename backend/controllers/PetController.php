@@ -167,6 +167,16 @@ class PetController {
             Response::error('Unauthorized', 401);
         }
 
+        // 🔥 LIMITE DE 2 ANIMAUX : Vérifier le nombre d'animaux existants
+        $petCount = $this->db->fetchOne(
+            "SELECT COUNT(*) as count FROM pets WHERE user_id = ? AND is_active = 1",
+            [$userId]
+        )['count'];
+        
+        if ($petCount >= 2) {
+            Response::error('Vous avez déjà atteint la limite de 2 animaux. Supprimez un animal existant pour en ajouter un nouveau.', 400);
+        }
+
         $data = json_decode(file_get_contents('php://input'), true);
         
         if (!$data || !is_array($data)) {
@@ -600,6 +610,23 @@ class PetController {
         // Convertir les booléens
         if ($image) {
             $image['is_primary'] = (bool)$image['is_primary'];
+        }
+
+        // Mettre à jour profile_picture_url dans la table pets si c'est l'image principale
+        // ou si c'est la première image (même si is_primary n'est pas défini)
+        if ($image) {
+            $existingImagesCount = $this->db->fetchOne(
+                "SELECT COUNT(*) as count FROM pet_images WHERE pet_id = ? AND id != ?",
+                [$petId, $image['id']]
+            )['count'];
+            
+            // Si c'est l'image principale OU si c'est la première image (pas d'autres images)
+            if ($isPrimary || $existingImagesCount == 0) {
+                $this->db->query(
+                    "UPDATE pets SET profile_picture_url = ? WHERE id = ?",
+                    [$filepath, $petId]
+                );
+            }
         }
 
         // Invalider le cache du pet AVANT de récupérer les nouvelles données

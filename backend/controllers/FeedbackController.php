@@ -66,29 +66,29 @@ class FeedbackController {
 
         // Vérifier le type d'utilisateur
         $user = $this->db->fetchOne(
-            "SELECT user_type FROM users WHERE id = ?",
+            "SELECT role FROM users WHERE id = ?",
             [$userId]
         );
 
-        $isAdmin = $user && $user['user_type'] === 'admin';
+        $isAdmin = $user && $user['role'] === 'admin';
 
-        $page = $_GET['page'] ?? 1;
-        $limit = $_GET['limit'] ?? 20;
+        $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
+        $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 20;
         $offset = ($page - 1) * $limit;
-        $status = $_GET['status'] ?? null;
-        $type = $_GET['type'] ?? null;
+        $status = !empty($_GET['status']) ? $_GET['status'] : null;
+        $type = !empty($_GET['type']) ? $_GET['type'] : null;
 
         $where = $isAdmin ? "1=1" : "f.user_id = ?";
-        $params = $isAdmin ? [] : [$userId];
+        $queryParams = $isAdmin ? [] : [$userId];
 
         if ($status) {
             $where .= " AND f.status = ?";
-            $params[] = $status;
+            $queryParams[] = $status;
         }
 
         if ($type) {
             $where .= " AND f.type = ?";
-            $params[] = $type;
+            $queryParams[] = $type;
         }
 
         $feedbacks = $this->db->fetchAll(
@@ -100,12 +100,12 @@ class FeedbackController {
              WHERE $where
              ORDER BY f.created_at DESC
              LIMIT ? OFFSET ?",
-            array_merge($params, [$limit, $offset])
+            array_merge($queryParams, [(int)$limit, (int)$offset])
         );
 
         $total = $this->db->fetchOne(
             "SELECT COUNT(*) as total FROM feedbacks f WHERE $where",
-            $params
+            $queryParams
         )['total'];
 
         Response::paginated($feedbacks, $page, $limit, $total);
@@ -123,11 +123,11 @@ class FeedbackController {
 
         // Vérifier que l'utilisateur est admin
         $user = $this->db->fetchOne(
-            "SELECT user_type FROM users WHERE id = ?",
+            "SELECT role FROM users WHERE id = ?",
             [$userId]
         );
 
-        if (!$user || $user['user_type'] !== 'admin') {
+        if (!$user || $user['role'] !== 'admin') {
             Response::error('Forbidden - Admin only', 403);
         }
 

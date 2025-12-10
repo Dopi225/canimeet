@@ -89,6 +89,18 @@ const NotificationItem = memo(function NotificationItem({
       </div>
       {!notification.is_read && <div className="notification-dot"></div>}
       <button
+        className="notification-close-btn"
+        onClick={(e) => {
+          e.stopPropagation()
+          onDelete(notification.id)
+        }}
+        disabled={isDeleting || isDeletingLocal}
+        aria-label="Fermer la notification"
+        title="Fermer"
+      >
+        ❌
+      </button>
+      <button
         className="notification-delete-btn"
         onClick={(e) => {
           e.stopPropagation()

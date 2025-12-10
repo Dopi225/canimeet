@@ -40,8 +40,8 @@ export default function Pets() {
   })
 
   const handleSetActive = useCallback((petId, isActive) => {
-    // Protection renforcée contre les clics multiples
-    if (setActiveMutation.isPending || processingPetId === petId) {
+    // Protection renforcée contre les clics multiples et les race conditions
+    if (setActiveMutation.isPending || processingPetId === petId || !petId) {
       return
     }
     
@@ -55,8 +55,14 @@ export default function Pets() {
       const activePet = petsData.find(p => p.id === petId)
       if (activePet) {
         // Mise à jour INSTANTANÉE du store (l'UI se met à jour immédiatement)
-        setActivePet(petId, { ...activePet, is_matching_active: true })
+        // setActivePet normalisera automatiquement les données
+        setActivePet(petId, activePet)
         // Enregistrer le pet activé et le timestamp pour éviter qu'il réapparaisse
+        lastActivatedPetIdRef.current = petId
+        lastActivationTimeRef.current = Date.now()
+      } else {
+        // Si le pet n'est pas dans les données, créer un objet minimal
+        setActivePet(petId, { id: petId, is_matching_active: true })
         lastActivatedPetIdRef.current = petId
         lastActivationTimeRef.current = Date.now()
       }
@@ -72,7 +78,10 @@ export default function Pets() {
       {
         onSettled: () => {
           // Réactiver le bouton après la mutation (succès ou erreur)
-          setProcessingPetId(null)
+          // Utiliser un timeout pour éviter les race conditions
+          setTimeout(() => {
+            setProcessingPetId(null)
+          }, 100)
         }
       }
     )
@@ -90,26 +99,31 @@ export default function Pets() {
       return
     }
     
-    // Ne pas synchroniser si on vient de faire une activation récente (dans les 2 dernières secondes)
-    // Cela évite qu'un refetch remette l'ancien chien actif
+    // Ne pas synchroniser si on vient de faire une activation récente (dans les 3 dernières secondes)
+    // Cela évite qu'un refetch remette l'ancien chien actif (augmenté à 3s pour plus de sécurité)
     const timeSinceLastActivation = Date.now() - lastActivationTimeRef.current
-    if (timeSinceLastActivation < 2000 && lastActivatedPetIdRef.current === activePetId) {
+    if (timeSinceLastActivation < 3000 && lastActivatedPetIdRef.current === activePetId) {
       return
     }
     
-    if (data?.data && data.data.length > 0) {
+    if (data?.data && Array.isArray(data.data) && data.data.length > 0) {
       const activePet = data.data.find(pet => pet.is_matching_active === true)
       if (activePet) {
         // Ne mettre à jour que si le store n'a pas déjà ce pet comme actif
         // ET que ce n'est pas le pet qu'on vient d'activer récemment
         if (activePetId !== activePet.id && activePet.id !== lastActivatedPetIdRef.current) {
           setActivePet(activePet.id, activePet)
+          // Mettre à jour les refs pour éviter les conflits futurs
+          lastActivatedPetIdRef.current = activePet.id
+          lastActivationTimeRef.current = Date.now()
         }
       } else if (activePetId && !data.data.find(p => p.id === activePetId)) {
         // Si le chien actif du store n'existe plus dans les données, le réinitialiser
         // SAUF si c'est celui qu'on vient d'activer récemment
-        if (activePetId !== lastActivatedPetIdRef.current || timeSinceLastActivation > 2000) {
+        if (activePetId !== lastActivatedPetIdRef.current || timeSinceLastActivation > 3000) {
           clearActivePet()
+          lastActivatedPetIdRef.current = null
+          lastActivationTimeRef.current = 0
         }
       }
     }
@@ -120,7 +134,7 @@ export default function Pets() {
   // IMPORTANT : Ce hook doit être appelé AVANT les early returns
   const pets = useMemo(() => {
     const petsData = data?.data || []
-    if (!petsData.length) return []
+    if (!Array.isArray(petsData) || petsData.length === 0) return []
     
     // Priorité absolue au store pour mise à jour INSTANTANÉE
     // Le store est mis à jour AVANT l'appel API dans handleSetActive
@@ -143,8 +157,8 @@ export default function Pets() {
     const activePets = petsData.filter(pet => pet.is_matching_active === true)
     if (activePets.length > 1) {
       // Si plusieurs pets sont actifs, ne garder que le premier
-      return petsData.map((pet, index) => {
-        if (index === 0 && activePets[0].id === pet.id) {
+      return petsData.map((pet) => {
+        if (pet.id === activePets[0].id) {
           return { ...pet, is_matching_active: true }
         }
         return { ...pet, is_matching_active: false }
@@ -186,14 +200,24 @@ export default function Pets() {
     )
   }
 
+  // 🔥 LIMITE DE 2 ANIMAUX : Vérifier si l'utilisateur a déjà 2 animaux
+  const hasMaxPets = pets.length >= 2
+
   return (
     <div className="pets-page">
       <div className="container">
         <div className="pets-header">
           <h1>Mes Animaux</h1>
-          <Link to="/pets/new" className="btn btn-primary">
-            + Ajouter un animal
-          </Link>
+          {hasMaxPets ? (
+            <div className="pets-limit-message" title="Limite de 2 animaux atteinte">
+              <span className="limit-icon">⚠️</span>
+              <span className="limit-text">Limite de 2 animaux atteinte</span>
+            </div>
+          ) : (
+            <Link to="/pets/new" className="btn btn-primary">
+              + Ajouter un animal
+            </Link>
+          )}
         </div>
 
         {pets.length === 0 ? (
@@ -205,7 +229,17 @@ export default function Pets() {
               Créer un profil
             </Link>
           </div>
-        ) : (
+        ) : hasMaxPets ? (
+          <div className="pets-limit-info">
+            <div className="limit-info-icon">ℹ️</div>
+            <p className="limit-info-text">
+              Vous avez atteint la limite de <strong>2 animaux</strong>. 
+              Supprimez un animal existant pour en ajouter un nouveau.
+            </p>
+          </div>
+        ) : null}
+        
+        {pets.length > 0 && (
           <div className="pets-grid">
             {pets.map((pet) => (
               <div key={pet.id} className="pet-card">

@@ -2,21 +2,25 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useCallback } from 'react'
 
 /**
- * Hook global d'invalidation INSTANTANÉE
+ * Hook global d'invalidation OPTIMISÉE - AUDIT 2025
  * 
  * Règles :
- * - Invalidation immédiate (pas de throttle pour l'instantanéité)
+ * - Invalidation immédiate avec déduplication (évite invalidations redondantes)
  * - Batch les invalidations multiples dans une même frame
  * - Force le refetch immédiat avec refetchType: 'active'
  * - Ne bloque jamais l'UI
- */
+ * - Déduplication intelligente pour éviter les invalidations multiples de la même query
+ */ 
 let globalInvalidationQueue = new Set()
 let globalThrottleTimeout = null
 let lastInvalidationTime = 0
 const THROTTLE_DELAY = 0 // 0ms = invalidation immédiate pour instantanéité
+const DEDUP_WINDOW = 100 // 100ms de fenêtre pour déduplication
+let recentInvalidations = new Map() // Map<queryKey, timestamp> pour déduplication
 
 /**
  * Fonction globale pour gérer l'invalidation throttlée avec refetch immédiat
+ * AUDIT 2025 : Optimisée avec déduplication pour éviter invalidations redondantes
  * Utilisée par tous les composants de l'application
  */
 function processInvalidationQueue(queryClient) {
@@ -25,12 +29,42 @@ function processInvalidationQueue(queryClient) {
     return
   }
 
+  const now = Date.now()
+  
+  // Nettoyer les invalidations anciennes (plus de DEDUP_WINDOW)
+  for (const [key, timestamp] of recentInvalidations.entries()) {
+    if (now - timestamp > DEDUP_WINDOW) {
+      recentInvalidations.delete(key)
+    }
+  }
+
   // Créer un objet d'options combiné pour toutes les invalidations
   const allQueryKeys = Array.from(globalInvalidationQueue)
   globalInvalidationQueue.clear()
 
-  // Invalider ET refetch immédiatement toutes les queries en une seule fois
-  allQueryKeys.forEach(queryKey => {
+  // Dédupliquer les invalidations (éviter d'invalider la même query plusieurs fois)
+  const uniqueQueryKeys = new Set()
+  allQueryKeys.forEach(queryKeyStr => {
+    // Vérifier si cette query a été invalidée récemment
+    const lastInvalidation = recentInvalidations.get(queryKeyStr)
+    if (lastInvalidation && (now - lastInvalidation) < DEDUP_WINDOW) {
+      // Déjà invalidée récemment, skip
+      return
+    }
+    
+    uniqueQueryKeys.add(queryKeyStr)
+    recentInvalidations.set(queryKeyStr, now)
+  })
+
+  // Invalider ET refetch immédiatement toutes les queries uniques en une seule fois
+  uniqueQueryKeys.forEach(queryKeyStr => {
+    let queryKey
+    try {
+      queryKey = JSON.parse(queryKeyStr)
+    } catch {
+      queryKey = queryKeyStr
+    }
+    
     if (Array.isArray(queryKey)) {
       // Invalider
       queryClient.invalidateQueries({ 
@@ -65,7 +99,7 @@ function processInvalidationQueue(queryClient) {
     }
   })
 
-  lastInvalidationTime = Date.now()
+  lastInvalidationTime = now
   globalThrottleTimeout = null
 }
 

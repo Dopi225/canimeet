@@ -208,20 +208,20 @@ if ('serviceWorker' in navigator) {
   })
 }
 
-// Configuration optimisée de React Query pour PWA - INSTANTANÉ
-// - staleTime: 0 pour forcer le refetch immédiat après invalidation
-// - Le cache backend (3-5s) gère la performance, React Query doit toujours refetch après invalidation
+// Configuration optimisée de React Query pour PWA - AUDIT 2025
+// - staleTime: 30s pour réduire les refetch inutiles tout en gardant l'instantanéité
+// - Le cache backend (3-5s) gère la performance, React Query utilise staleTime pour éviter refetch excessifs
 // - refetchOnWindowFocus: true pour données toujours fraîches
-// - refetchOnMount: 'always' pour garantir données à jour au mount
+// - refetchOnMount: true (par défaut) pour garantir données à jour au mount
 // - refetchOnReconnect: true pour refetch à la reconnexion (important)
-// Note: staleTime: 0 garantit que les invalidations forcent toujours un refetch immédiat
+// Note: staleTime: 30s permet d'éviter les refetch inutiles tout en gardant l'instantanéité via invalidations
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 0, // 0 = toujours considéré comme stale, refetch immédiat après invalidation
+      staleTime: 30 * 1000, // 30 secondes = données considérées fraîches, évite refetch inutiles
       refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre (données fraîches)
       refetchOnReconnect: true, // Refetch à la reconnexion (important)
-      refetchOnMount: 'always', // Toujours refetch au mount (garantit données à jour)
+      refetchOnMount: true, // Refetch au mount si stale (équilibre performance/fraîcheur)
       retry: (failureCount, error) => {
         // Retry intelligent : seulement pour erreurs réseau, pas pour 4xx
         if (error?.response?.status >= 400 && error?.response?.status < 500) {

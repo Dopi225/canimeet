@@ -1,0 +1,62 @@
+name: Canary Deployment
+
+on:
+  push:
+    branches:
+      - feature/vector-safe-rollout
+  workflow_dispatch:
+    inputs:
+      canary_percent:
+        description: 'Canary percentage (1-100)'
+        required: true
+        default: '1'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+      
+      - name: Run unit tests
+        run: |
+          # TODO: Configurer PHPUnit
+          # vendor/bin/phpunit backend/tests/unit/
+          echo "Unit tests placeholder"
+      
+      - name: Run E2E tests
+        run: |
+          # TODO: Configurer Playwright
+          # npm run test:e2e
+          echo "E2E tests placeholder"
+  
+  deploy-canary:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Deploy canary
+        run: |
+          CANARY_PERCENT=${{ github.event.inputs.canary_percent }}
+          echo "Deploying canary at ${CANARY_PERCENT}%"
+          # TODO: Déploiement réel (Kubernetes, etc.)
+          echo "export VECTOR_MATCHING_CANARY_PERCENT=${CANARY_PERCENT}" >> $GITHUB_ENV
+      
+      - name: Monitor canary
+        run: |
+          echo "Monitoring canary deployment..."
+          sleep 300 # 5 minutes
+          # TODO: Vérifier métriques Prometheus
+      
+      - name: Rollback if needed
+        if: failure()
+        run: |
+          echo "Rolling back canary..."
+          # TODO: Rollback automatique
+

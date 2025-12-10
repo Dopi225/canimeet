@@ -138,5 +138,53 @@
     padding: $spacing-2xl;
     color: $text-secondary;
   }
+
+  // 🔥 Styles pour la limite de 2 animaux
+  .pets-limit-message {
+    display: flex;
+    align-items: center;
+    gap: $spacing-sm;
+    padding: $spacing-md $spacing-lg;
+    background-color: #fff3cd;
+    border: 1px solid #ffc107;
+    border-radius: $border-radius;
+    color: #856404;
+    font-size: $font-size-sm;
+    font-weight: 500;
+
+    .limit-icon {
+      font-size: $font-size-lg;
+    }
+
+    .limit-text {
+      flex: 1;
+    }
+  }
+
+  .pets-limit-info {
+    display: flex;
+    align-items: flex-start;
+    gap: $spacing-md;
+    padding: $spacing-lg;
+    margin-bottom: $spacing-xl;
+    background-color: #e7f3ff;
+    border: 1px solid #2196f3;
+    border-radius: $border-radius-lg;
+    color: #0d47a1;
+
+    .limit-info-icon {
+      font-size: $font-size-xl;
+      flex-shrink: 0;
+    }
+
+    .limit-info-text {
+      margin: 0;
+      line-height: 1.6;
+
+      strong {
+        font-weight: 600;
+      }
+    }
+  }
 }
 

@@ -30,14 +30,22 @@ export default function Location() {
     queryFn: () => locationApi.getLocation(),
   })
 
-  // Vérifier les permissions au chargement
+  // CORRECTION UX : Vérifier les permissions au chargement et informer l'utilisateur
   useEffect(() => {
     const checkPermissions = async () => {
       const permission = await checkLocationPermission()
       setLocationPermission(permission)
+      
+      // Si la permission n'a pas été accordée et qu'il n'y a pas de localisation, informer l'utilisateur
+      if (permission && (permission.denied || permission.prompt)) {
+        if (!locationData?.data?.latitude || !locationData?.data?.longitude) {
+          // Le bouton "Utiliser ma position actuelle" redemandera automatiquement la permission
+          // On peut afficher un message informatif si nécessaire
+        }
+      }
     }
     checkPermissions()
-  }, [])
+  }, [locationData])
  
   useEffect(() => {
     if (locationData?.data) {
@@ -110,7 +118,20 @@ export default function Location() {
         throw new Error('La géolocalisation n\'est pas supportée par votre navigateur')
       }
 
+      // CORRECTION UX : Vérifier les permissions avant de demander la position
+      const permission = await checkLocationPermission()
+      if (permission && permission.denied) {
+        // Si la permission a été refusée, informer l'utilisateur qu'il doit l'activer dans les paramètres
+        toast.error('Permission de géolocalisation refusée. Veuillez l\'activer dans les paramètres de votre navigateur, puis réessayez.', {
+          duration: 8000,
+        })
+        setIsGettingLocation(false)
+        setIsGeocoding(false)
+        return
+      }
+
       // Récupérer la position GPS et l'adresse en une seule fois
+      // getCurrentLocationWithAddress() redemandera automatiquement la permission si nécessaire
       // getCurrentLocationWithAddress() fait déjà tout : GPS + géocodage inverse
       const result = await getCurrentLocationWithAddress()
       
@@ -377,11 +398,15 @@ export default function Location() {
                 )}
               </div>
 
-              {/* Message d'aide pour les permissions */}
-              {locationPermission && !locationPermission.granted && locationPermission.denied && (
+              {/* CORRECTION UX : Message d'aide pour les permissions - afficher aussi si prompt */}
+              {locationPermission && !locationPermission.granted && (locationPermission.denied || locationPermission.prompt) && (
                 <div className="permission-help">
                   <p className="help-text">
-                    ⚠️ La géolocalisation est désactivée. Activez-la dans les paramètres de votre navigateur pour utiliser la détection automatique.
+                    {locationPermission.denied ? (
+                      <>⚠️ La géolocalisation est désactivée. Activez-la dans les paramètres de votre navigateur, puis cliquez à nouveau sur "Utiliser ma position actuelle".</>
+                    ) : (
+                      <>📍 Cliquez sur "Utiliser ma position actuelle" pour autoriser la géolocalisation.</>
+                    )}
                   </p>
                   <p className="help-text-small">
                     Vous pouvez toujours saisir manuellement votre ville ci-dessus.

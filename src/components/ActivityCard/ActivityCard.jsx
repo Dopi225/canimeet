@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import './ActivityCard.scss'
@@ -15,7 +15,12 @@ const ActivityCard = memo(function ActivityCard({
   myPets,
   getActivityTypeLabel
 }) {
-  const isParticipating = activity.participants?.some(
+  const navigate = useNavigate()
+  // CORRECTION UX : Vérifier si on est le créateur
+  const isOwner = activity.user_id === user?.id
+  
+  // CORRECTION UX : Le créateur ne peut pas participer à sa propre activité
+  const isParticipating = !isOwner && activity.participants?.some(
     p => p.user_id === user?.id && p.status === 'accepted'
   )
   const participantPet = activity.participants?.find(
@@ -63,23 +68,39 @@ const ActivityCard = memo(function ActivityCard({
         <Link to={`/activities/${activity.id}`} className="btn btn-outline">
           Voir détails
         </Link>
-        {isParticipating ? (
-          <button
-            className="btn btn-danger"
-            onClick={() => onLeave(activity.id, participantPet?.pet_id)}
-            disabled={isLeaving}
-          >
-            Quitter
-          </button>
-        ) : (
-          <button
-            className="btn btn-primary"
-            onClick={() => onJoin(activity.id)}
-            disabled={isJoining || isFull || !myPets.length}
-            title={isFull ? 'Activité complète' : !myPets.length ? 'Ajoutez un animal' : ''}
-          >
-            {isFull ? 'Complet' : 'Rejoindre'}
-          </button>
+        {/* CORRECTION UX : Ne pas afficher les boutons de participation si on est le créateur */}
+        {!isOwner && (
+          <>
+            {isParticipating ? (
+              <button
+                className="btn btn-danger"
+                onClick={() => onLeave(activity.id, participantPet?.pet_id)}
+                disabled={isLeaving}
+              >
+                Quitter
+              </button>
+            ) : (
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  // CORRECTION UX : Rediriger vers la page de détail pour choisir le chien
+                  // Passer un état pour indiquer qu'on veut participer
+                  navigate(`/activities/${activity.id}`, {
+                    state: { action: 'join' }
+                  })
+                }}
+                disabled={isJoining || isFull || !myPets.length}
+                title={isFull ? 'Activité complète' : !myPets.length ? 'Ajoutez un animal' : 'Choisir un chien et participer'}
+              >
+                {isFull ? 'Complet' : 'Rejoindre'}
+              </button>
+            )}
+          </>
+        )}
+        {isOwner && (
+          <span className="activity-owner-badge" title="Vous êtes l'organisateur de cette activité">
+            👤 Organisateur
+          </span>
         )}
       </div>
     </div>

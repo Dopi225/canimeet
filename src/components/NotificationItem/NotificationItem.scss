@@ -24,5 +24,53 @@
     pointer-events: none;
     animation: fadeIn 0.2s ease-out;
   }
+
+  .notification-close-btn {
+    position: absolute;
+    top: $spacing-xs;
+    right: $spacing-xs;
+    background: none;
+    border: none;
+    font-size: $font-size-lg;
+    cursor: pointer;
+    padding: $spacing-xs;
+    line-height: 1;
+    opacity: 0.6;
+    transition: opacity 0.2s;
+    z-index: 10;
+
+    &:hover {
+      opacity: 1;
+    }
+
+    &:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+  }
+
+  .notification-delete-btn {
+    position: absolute;
+    top: $spacing-xs;
+    right: calc($spacing-xs + 32px);
+    background: none;
+    border: none;
+    font-size: $font-size-xl;
+    cursor: pointer;
+    padding: $spacing-xs;
+    line-height: 1;
+    opacity: 0.6;
+    transition: opacity 0.2s;
+    z-index: 10;
+
+    &:hover {
+      opacity: 1;
+    }
+
+    &:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+  }
 }
 

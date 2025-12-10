@@ -114,6 +114,163 @@ class MatchController {
         }
     }
 
+    /**
+     * Endpoint prefetch pour deck N+M (instantanéité)
+     * Retourne limit + buffer profils pour affichage immédiat après like/pass
+     */
+    public function getPotentialMatchesPrefetch() {
+        $userId = null;
+        try {
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if (!$userId) {
+                Response::error('Unauthorized', 401);
+            }
+
+            require_once __DIR__ . '/../services/HotdeckService.php';
+
+            // Récupérer l'animal actif
+            $pet = $this->db->fetchOne(
+                "SELECT id FROM pets 
+                 WHERE user_id = ? AND is_active = 1 
+                 AND COALESCE(is_matching_active, 0) = 1
+                 ORDER BY created_at ASC 
+                 LIMIT 1",
+                [$userId]
+            );
+            
+            if (!$pet) {
+                $pet = $this->db->fetchOne(
+                    "SELECT id FROM pets 
+                     WHERE user_id = ? AND is_active = 1 
+                     ORDER BY created_at ASC 
+                     LIMIT 1",
+                    [$userId]
+                );
+            }
+
+            if (!$pet) {
+                Response::error('Aucun animal trouvé. Créez d\'abord un profil animal.', 404);
+            }
+
+            $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 20;
+            $buffer = isset($_GET['buffer']) ? (int)$_GET['buffer'] : 10;
+            $totalNeeded = $limit + $buffer;
+
+            // Essayer de récupérer depuis hotdeck cache
+            $hotdeck = HotdeckService::getHotdeck($userId);
+            
+            if ($hotdeck && count($hotdeck) >= $totalNeeded) {
+                // Récupérer les profils complets depuis les IDs du hotdeck
+                $petIds = array_slice($hotdeck, 0, $totalNeeded);
+                $placeholders = implode(',', array_fill(0, count($petIds), '?'));
+                
+                $pets = $this->db->fetchAll(
+                    "SELECT p.id, p.user_id, p.name, p.type, p.gender, p.breed, p.age, p.weight, p.height, 
+                            p.color, p.description, p.is_sterilized, p.has_vaccines, p.is_dominant, 
+                            p.is_active, p.is_pedigree, p.profile_picture_url, p.created_at, p.updated_at,
+                            COALESCE(p.is_matching_active, 0) as is_matching_active,
+                            u.id as owner_user_id 
+                     FROM pets p 
+                     JOIN users u ON p.user_id = u.id 
+                     WHERE p.id IN ($placeholders) AND p.is_active = 1
+                     ORDER BY FIELD(p.id, $placeholders)",
+                    array_merge($petIds, $petIds)
+                );
+                
+                // Enrichir avec images et métadonnées
+                foreach ($pets as &$petData) {
+                    $petData['images'] = $this->db->fetchAll(
+                        "SELECT id, pet_id, image_url, is_primary, created_at FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC",
+                        [$petData['id']]
+                    );
+                    
+                    if (!empty($petData['images'])) {
+                        $primaryImage = null;
+                        foreach ($petData['images'] as $img) {
+                            if ($img['is_primary']) {
+                                $primaryImage = $img;
+                                break;
+                            }
+                        }
+                        $petData['profile_picture_url'] = $primaryImage ? $primaryImage['image_url'] : $petData['images'][0]['image_url'];
+                    }
+                }
+                unset($petData);
+                
+                Response::success([
+                    'data' => $pets,
+                    'source' => 'hotdeck',
+                    'has_more' => count($hotdeck) > $totalNeeded
+                ]);
+                return;
+            }
+
+            // Pas de hotdeck ou insuffisant, générer et retourner
+            $hotdeckIds = HotdeckService::generateHotdeck($userId, $pet['id'], $totalNeeded);
+            
+            if (empty($hotdeckIds)) {
+                // Fallback: utiliser matching service normal
+                $result = $this->matchingService->findPotentialMatches($pet['id'], $totalNeeded, 0, null, null, false, false);
+                $pets = is_array($result) && isset($result['pets']) ? $result['pets'] : (is_array($result) ? $result : []);
+                
+                Response::success([
+                    'data' => array_slice($pets, 0, $totalNeeded),
+                    'source' => 'matching_service',
+                    'has_more' => count($pets) > $totalNeeded
+                ]);
+                return;
+            }
+
+            // Récupérer les profils complets
+            $placeholders = implode(',', array_fill(0, count($hotdeckIds), '?'));
+            $pets = $this->db->fetchAll(
+                "SELECT p.id, p.user_id, p.name, p.type, p.gender, p.breed, p.age, p.weight, p.height, 
+                        p.color, p.description, p.is_sterilized, p.has_vaccines, p.is_dominant, 
+                        p.is_active, p.is_pedigree, p.profile_picture_url, p.created_at, p.updated_at,
+                        COALESCE(p.is_matching_active, 0) as is_matching_active,
+                        u.id as owner_user_id 
+                 FROM pets p 
+                 JOIN users u ON p.user_id = u.id 
+                 WHERE p.id IN ($placeholders) AND p.is_active = 1
+                 ORDER BY FIELD(p.id, $placeholders)",
+                array_merge($hotdeckIds, $hotdeckIds)
+            );
+            
+            // Enrichir avec images
+            foreach ($pets as &$petData) {
+                $petData['images'] = $this->db->fetchAll(
+                    "SELECT id, pet_id, image_url, is_primary, created_at FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC",
+                    [$petData['id']]
+                );
+                
+                if (!empty($petData['images'])) {
+                    $primaryImage = null;
+                    foreach ($petData['images'] as $img) {
+                        if ($img['is_primary']) {
+                            $primaryImage = $img;
+                            break;
+                        }
+                    }
+                    $petData['profile_picture_url'] = $primaryImage ? $primaryImage['image_url'] : $petData['images'][0]['image_url'];
+                }
+            }
+            unset($petData);
+
+            Response::success([
+                'data' => array_slice($pets, 0, $totalNeeded),
+                'source' => 'hotdeck_generated',
+                'has_more' => count($pets) > $totalNeeded
+            ]);
+
+        } catch (Exception $e) {
+            Logger::error('MatchController::getPotentialMatchesPrefetch - Error', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::error('Erreur lors de la récupération des profils', 500);
+        }
+    }
+
     public function getMatches() {
         $userId = null;
         try {

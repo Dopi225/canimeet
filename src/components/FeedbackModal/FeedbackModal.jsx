@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { feedbackApi } from '@/services/api'
 import toast from 'react-hot-toast'
 import './FeedbackModal.scss'
 
 export default function FeedbackModal({ isOpen, onClose }) {
+  const queryClient = useQueryClient()
   const [formData, setFormData] = useState({
     type: 'bug',
     title: '',
@@ -17,6 +18,9 @@ export default function FeedbackModal({ isOpen, onClose }) {
       if (response.success) {
         toast.success('Merci pour votre feedback ! Nous l\'examinerons rapidement.')
         setFormData({ type: 'bug', title: '', description: '' })
+        // Invalider les queries pour rafraîchir la liste des feedbacks
+        queryClient.invalidateQueries({ queryKey: ['user-feedback'], refetchType: 'active' })
+        queryClient.invalidateQueries({ queryKey: ['admin-feedback'], refetchType: 'active' })
         onClose()
       }
     },

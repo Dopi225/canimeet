@@ -171,14 +171,6 @@ return [
         'enabled' => true,
         'debug' => $_ENV['CACHE_DEBUG'] ?? false // Logs de cache (HIT/MISS)
     ],
-    'redis' => [
-        'host' => $_ENV['REDIS_HOST'] ?? '127.0.0.1',
-        'port' => $_ENV['REDIS_PORT'] ?? 6379,
-        'password' => $_ENV['REDIS_PASSWORD'] ?? null,
-        'timeout' => 1, // 1 seconde timeout pour Redis operations
-        'database' => $_ENV['REDIS_DB'] ?? 0,
-        'enabled' => ($_ENV['REDIS_ENABLED'] ?? 'true') === 'true', // Enable/disable Redis
-    ],
     'email' => [
         'from_email' => $_ENV['EMAIL_FROM'] ?? 'noreply@canimeet.com',
         'from_name' => $_ENV['EMAIL_FROM_NAME'] ?? 'CaniMeet'

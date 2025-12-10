@@ -252,19 +252,19 @@ class ReportController {
             Response::error('Forbidden: Admin access required', 403);
         }
 
-        $page = $_GET['page'] ?? 1;
-        $limit = $_GET['limit'] ?? 20;
+        $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
+        $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 20;
         $offset = ($page - 1) * $limit;
 
         $where = "1=1";
         $queryParams = [];
 
-        if (isset($_GET['status'])) {
+        if (!empty($_GET['status'])) {
             $where .= " AND status = ?";
             $queryParams[] = $_GET['status'];
         }
 
-        if (isset($_GET['type'])) {
+        if (!empty($_GET['type'])) {
             $where .= " AND type = ?";
             $queryParams[] = $_GET['type'];
         }
@@ -283,7 +283,7 @@ class ReportController {
              WHERE $where 
              ORDER BY r.created_at DESC 
              LIMIT ? OFFSET ?",
-            array_merge($queryParams, [$limit, $offset])
+            array_merge($queryParams, [(int)$limit, (int)$offset])
         );
 
         $total = $this->db->fetchOne(

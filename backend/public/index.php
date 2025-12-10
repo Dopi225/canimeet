@@ -145,7 +145,7 @@ if (preg_match('#^/uploads/#', $path)) {
     }
 }
 
-// Charger l'autoloader Composer (pour Predis et autres dépendances)
+// Charger l'autoloader Composer (pour les dépendances)
 if (file_exists(__DIR__ . '/../vendor/autoload.php')) {
     require_once __DIR__ . '/../vendor/autoload.php';
 }

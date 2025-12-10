@@ -555,23 +555,54 @@ export function useRealtime() {
     }
 
     const handleMessageSent = (data) => {
-      // Mettre à jour optimistement les messages
-      if (data.conversation_id) {
-        queryClient.setQueryData(['messages', data.conversation_id], (oldData) => {
-          if (!oldData) return oldData
+      // CORRECTION : Mettre à jour les messages instantanément pour toutes les conversations
+      if (data.conversation_id && data.message) {
+        const conversationId = data.conversation_id
+        const newMessage = data.message
+        
+        // CORRECTION : Mettre à jour pour les deux types de conversations (match et activity)
+        // La queryKey dans ChatConversation est ['messages', conversationId, conversationType]
+        const conversationTypes = ['match', 'activity']
+        
+        conversationTypes.forEach((conversationType) => {
+          const queryKey = ['messages', conversationId, conversationType]
+          const oldData = queryClient.getQueryData(queryKey)
           
-          // Vérifier si le message existe déjà
-          const exists = oldData.data?.some(msg => msg.id === data.message?.id)
-          if (exists) return oldData
-          
-          return {
-            ...oldData,
-            data: [...(oldData.data || []), data.message]
+          if (oldData) {
+            // CORRECTION : La structure est { success: true, data: { data: [...], conversation_info: {...} } }
+            const currentMessages = oldData.data?.data || oldData.data || []
+            
+            // Vérifier si le message existe déjà
+            const exists = currentMessages.some(msg => msg.id === newMessage.id)
+            if (exists) return
+            
+            // Ajouter le nouveau message
+            queryClient.setQueryData(queryKey, {
+              ...oldData,
+              data: {
+                ...oldData.data,
+                data: [...currentMessages, newMessage]
+              }
+            })
           }
         })
         
-        // Invalider pour synchronisation complète
-        queryClient.invalidateQueries({ queryKey: ['messages', data.conversation_id], refetchType: 'active' })
+        // CORRECTION : Toujours forcer un refetch pour garantir que les messages apparaissent
+        // Même si le cache a été mis à jour, on invalide ET on refetch pour synchronisation complète
+        // Cela garantit que les messages apparaissent même si la conversation n'est pas encore chargée
+        queryClient.invalidateQueries({ 
+          queryKey: ['messages', conversationId], 
+          refetchType: 'active',
+          exact: false 
+        })
+        
+        // CORRECTION : Toujours forcer un refetch immédiat pour garantir l'affichage instantané
+        // Même si le cache a été mis à jour, on refetch pour s'assurer que tout est synchronisé
+        queryClient.refetchQueries({ 
+          queryKey: ['messages', conversationId], 
+          exact: false 
+        })
+        
         queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
       }
     }

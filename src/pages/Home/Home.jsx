@@ -219,9 +219,16 @@ export default function Home() {
                 )
               })}
             </div>
+            {pets.length >= 2 ? (
+              <div className="pets-limit-message" title="Limite de 2 animaux atteinte">
+                <span className="limit-icon">⚠️</span>
+                <span className="limit-text">Limite de 2 animaux atteinte</span>
+              </div>
+            ) : (
             <Link to="/pets/new" className="btn btn-primary">
               Ajouter un animal
             </Link>
+            )}
           </div>
         )}
 

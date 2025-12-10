@@ -33,18 +33,55 @@ CaniMeet/
 │   ├── core/           # Classes de base (Database, JWT, Router, etc.)
 │   ├── routes/          # Définition des routes
 │   ├── services/       # Services métier
+│   │   ├── EmbeddingService.php      # Génération d'embeddings
+│   │   ├── VectorDBService.php       # Recherche vectorielle
+│   │   ├── RankerService.php         # Scoring ML
+│   │   ├── HotdeckService.php        # Cache de decks
+│   │   └── EventOutboxService.php    # Atomicité événements
+│   ├── workers/        # Workers asynchrones
+│   │   └── process_outbox.php        # Traitement événements
 │   └── public/          # Point d'entrée (index.php)
 │       └── uploads/     # Images uploadées
 ├── database/
-│   └── CANIMEET_DATABASE_FINAL.sql  # Script SQL complet (toutes les tables)
+│   ├── migrations/     # Migrations SQL
+│   │   ├── 001_add_embedding_v2.sql
+│   │   ├── 002_add_event_outbox.sql
+│   │   └── 003_add_indexes_embeddings.sql
+│   ├── scripts/        # Scripts utilitaires
+│   │   └── backfill_embeddings.php
+│   ├── CANIMEET_DATABASE_FINAL.sql  # Script SQL complet
+│   └── REINITIALISATION_COMPLETE.sql  # Script SQL de réinitialisation
 ├── public/
 │   ├── manifest.json   # Manifest PWA
 │   └── sw.js           # Service Worker
 ├── src/                # Code source React
+│   └── hooks/
+│       └── useHotdeckPrefetch.js  # Hook prefetch deck N+M
+├── tests/              # Tests
+│   ├── unit/           # Tests unitaires
+│   ├── integration/    # Tests d'intégration
+│   ├── e2e/            # Tests E2E
+│   └── load/           # Tests de charge (k6)
+├── scripts/            # Scripts de déploiement
+│   ├── dev_start.sh    # Démarrage environnement dev
+│   ├── deploy_canary.sh # Déploiement canary
+│   └── rollback.sh     # Rollback
 ├── uploads/            # Dossier uploads (à la racine, pour accès direct)
 ├── .htaccess           # Configuration Apache (routing SPA + API)
-└── README.md            # Ce fichier
+├── README.md            # Ce fichier
+├── README_VECTOR_MATCHING.md  # Documentation système de matching intelligent
+├── audit_report.md      # Rapport d'audit
+└── EXECUTION_PLAN.md    # Plan d'exécution
 ```
+
+## 🚀 Système de Matching Intelligent
+
+Le système de matching a été amélioré avec :
+- **Intelligence vectorielle** : Matching sémantique via embeddings
+- **Instantanéité** : Affichage immédiat du prochain profil (deck N+M)
+- **Sécurité** : Rollout progressif avec fallback automatique
+
+**Documentation complète :** Voir [README_VECTOR_MATCHING.md](README_VECTOR_MATCHING.md)
 
 ## 🚀 Déploiement sur Hostinger
 
@@ -197,6 +234,19 @@ openssl rand -base64 32
 
 Le script créera automatiquement toutes les tables nécessaires avec l'encodage UTF8MB4.
 
+#### Réinitialisation de la Base de Données
+
+Si vous devez vider toutes les tables et réinitialiser les auto-incréments (sans modifier la structure) :
+
+1. **Accédez à phpMyAdmin**
+2. **Sélectionnez votre base de données**
+3. **Onglet "SQL"**
+4. **Ouvrez le fichier** `database/REINITIALISATION_COMPLETE.sql`
+5. **Copiez-collez TOUT le contenu** dans la zone SQL
+6. **Cliquez sur "Exécuter"**
+
+⚠️ **Attention** : Ce script vide toutes les données de toutes les tables. La structure des tables est préservée, mais toutes les données seront supprimées.
+
 ### Étape 5 : Vérification
 
 #### Test de santé du Backend
@@ -245,31 +295,54 @@ Vous devriez voir l'application CaniMeet se charger.
 
 ### Tables Principales
 
+**Tables Utilisateurs & Authentification :**
 - `users` - Utilisateurs (avec suspensions, bannissements)
+- `user_settings` - Paramètres utilisateurs
+- `user_consents` - Consentements RGPD
+- `user_warnings` - Avertissements utilisateurs
+- `device_sessions` - Sessions d'appareils (single device login)
+- `refresh_tokens` - Tokens de rafraîchissement
+- `password_reset_tokens` - Tokens de réinitialisation
+- `jwt_blacklist` - Liste noire des tokens JWT
+
+**Tables Animaux :**
 - `pets` - Animaux (avec `is_pedigree`, `is_matching_active`)
+- `pet_images` - Images des animaux
+- `pet_preferences` - Préférences de matching
+- `pet_views` - Vues de profils d'animaux
+- `heat_periods` - Périodes de chaleur
+
+**Tables Matching & Interactions :**
 - `matches` - Matches entre animaux
+- `likes` - Likes entre animaux
 - `conversations` - Conversations de chat
 - `messages` - Messages dans les conversations (UTF8MB4)
-- `activity_conversations` - Conversations d'activités
-- `activity_messages` - Messages d'activités (UTF8MB4)
-- `likes` - Likes entre animaux
-- `pet_preferences` - Préférences de matching
-- `pet_images` - Images des animaux
-- `heat_periods` - Périodes de chaleur
-- `locations` - Localisations des utilisateurs
+- `notifications` - Notifications utilisateurs
+
+**Tables Activités :**
 - `activities` - Activités (promenades, saillies, rencontres)
 - `activity_participants` - Participants aux activités
-- `notifications` - Notifications utilisateurs
+- `activity_conversations` - Conversations d'activités
+- `activity_messages` - Messages d'activités (UTF8MB4)
+
+**Tables Sécurité & Modération :**
 - `reports` - Signalements
 - `blocks` - Blocages d'utilisateurs
-- `feedbacks` - Feedback et bug reports
-- `password_reset_tokens` - Tokens de réinitialisation
-- `device_sessions` - Sessions d'appareils (single device login)
-- `user_consents` - Consentements RGPD
-- `legal_logs` - Logs légaux
+- `moderation_violations` - Violations de modération
 - `audit_logs` - Logs d'audit (admin)
+- `behavior_logs` - Logs de comportement
+- `ip_blocks` - Blocages d'adresses IP
+- `captcha_challenges` - Défis CAPTCHA
 
-**📄 Fichier SQL complet :** `database/CANIMEET_DATABASE_FINAL.sql`
+**Tables Autres :**
+- `locations` - Localisations des utilisateurs
+- `feedbacks` - Feedback et bug reports
+- `legal_logs` - Logs légaux
+- `realtime_events` - Événements en temps réel (SSE)
+
+**📄 Fichiers SQL :**
+- `database/CANIMEET_DATABASE_FINAL.sql` - Création complète de toutes les tables
+- `database/REINITIALISATION_COMPLETE.sql` - Réinitialisation (vide toutes les tables et réinitialise les auto-incréments)
 
 ## 📝 Endpoints API Principaux
 
@@ -370,6 +443,14 @@ Vous devriez voir l'application CaniMeet se charger.
 2. Vérifiez que la base de données existe dans Hostinger
 3. Testez la connexion via phpMyAdmin
 
+### Réinitialisation de la Base de Données
+
+**Pour vider toutes les tables et réinitialiser les auto-incréments :**
+1. Utilisez le script `database/REINITIALISATION_COMPLETE.sql` dans phpMyAdmin
+2. Le script préserve la structure des tables (pas de DROP TABLE)
+3. Toutes les données seront supprimées
+4. Les auto-incréments seront réinitialisés à 1
+
 ### Frontend Ne Charge Pas
 
 **Solution :**
@@ -405,6 +486,31 @@ Pour toute question ou problème :
 2. **Testez l'API** : `https://votre-domaine.com/backend/public/healthz.php`
 3. **Vérifiez la console navigateur** (F12) pour les erreurs frontend
 4. **Consultez la documentation Hostinger** pour les problèmes serveur
+
+## 🗄️ Maintenance de la Base de Données
+
+### Scripts SQL Disponibles
+
+- **`CANIMEET_DATABASE_FINAL.sql`** : Création complète de toutes les tables avec leurs contraintes, index et encodage UTF8MB4
+- **`REINITIALISATION_COMPLETE.sql`** : Réinitialisation complète (vide toutes les tables et réinitialise les auto-incréments)
+
+### Réinitialisation Complète
+
+Le script `REINITIALISATION_COMPLETE.sql` :
+- ✅ Désactive les clés étrangères temporairement
+- ✅ Vide toutes les 33 tables avec `TRUNCATE TABLE` dans le bon ordre
+- ✅ Réinitialise tous les auto-incréments à 1
+- ✅ Réactive les clés étrangères
+- ✅ Préserve la structure des tables (aucun `DROP TABLE`)
+
+**Utilisation :**
+1. Ouvrez phpMyAdmin
+2. Sélectionnez votre base de données
+3. Onglet "SQL"
+4. Copiez-collez le contenu de `database/REINITIALISATION_COMPLETE.sql`
+5. Cliquez sur "Exécuter"
+
+⚠️ **Attention** : Toutes les données seront supprimées définitivement !
 
 ## 🎉 Déploiement Réussi !
 

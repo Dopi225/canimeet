@@ -30,25 +30,42 @@ export function useSetActiveDog() {
       // Snapshot des valeurs précédentes pour rollback en cas d'erreur
       const previousPets = queryClient.getQueryData(['pets', { user_id: user?.id }])
       const previousActivePetId = useActivePetStore.getState().activePetId
+      const previousActivePet = useActivePetStore.getState().activePet
       
-      // 🔥 CRITIQUE : MISE À JOUR INSTANTANÉE DU STORE AVANT TOUT
+      // 🔥 BUG 2 FIX : MISE À JOUR INSTANTANÉE DU STORE AVANT TOUT
       // Le store est mis à jour immédiatement, l'UI se met à jour instantanément
       // Cette mise à jour se fait AVANT l'appel API, donc l'UI est instantanée
       if (isActive) {
-        // Récupérer les données du pet depuis le cache
+        // Récupérer les données du pet depuis le cache (priorité au cache pets)
+        let activePet = null
         const petsData = queryClient.getQueryData(['pets', { user_id: user?.id }])
-        const activePet = petsData?.data?.find(p => p.id === petId)
+        if (petsData?.data) {
+          activePet = petsData.data.find(p => p.id === petId)
+        }
+        
+        // Si pas trouvé, essayer une query individuelle
+        if (!activePet) {
+          const petData = queryClient.getQueryData(['pet', petId])
+          if (petData?.data) {
+            activePet = petData.data
+          }
+        }
+        
+        // 🔥 BUG 2 FIX : Mettre à jour le store IMMÉDIATEMENT avec les données disponibles
+        // Si on a des données, les utiliser (setActivePet normalisera les données)
         if (activePet) {
-          // Mise à jour INSTANTANÉE du store (persisté dans localStorage)
-          // L'UI se met à jour immédiatement grâce à Zustand
-          setActivePet(petId, { ...activePet, is_matching_active: true })
+          setActivePet(petId, activePet)
         } else {
           // Si le pet n'est pas dans le cache, créer un objet minimal
           // Le store sera mis à jour avec les vraies données après le refetch
-          setActivePet(petId, { id: petId, is_matching_active: true })
+          // setActivePet normalisera automatiquement les données
+          setActivePet(petId, { 
+            id: petId, 
+            is_matching_active: true,
+          })
         }
       } else {
-        // Désactivation instantanée
+        // 🔥 BUG 2 FIX : Désactivation instantanée du store
         clearActivePet()
       }
       
@@ -78,12 +95,11 @@ export function useSetActiveDog() {
         }
       )
       
-      // NE PAS invalider 'matching' immédiatement car cela déclencherait un refetch
-      // qui pourrait remettre l'ancien chien actif dans la liste
-      // Invalider seulement avec délai pour éviter que l'ancien chien réapparaisse
-      setTimeout(() => {
+      // 🔥 INSTANTANÉ : Invalider immédiatement toutes les queries pour mise à jour instantanée
         invalidateActive(['matching'])
-      }, 2000) // Délai de 2 secondes pour laisser le temps au nouveau chien actif de s'afficher
+      invalidateActive(['activities'])
+      invalidateActive(['conversations'])
+      invalidateActive(['likedPets'])
       
       // Invalider likedPets avec activePetId si disponible, sinon toutes les variantes
       if (activePetId) {
@@ -92,61 +108,79 @@ export function useSetActiveDog() {
         invalidateActive(['likedPets']) // Invalider toutes les variantes si activePetId n'est pas défini
       }
       
-      return { previousPets, previousActivePetId }
+      return { 
+        previousPets, 
+        previousActivePetId,
+        previousActivePet: useActivePetStore.getState().activePet,
+      }
     },
     onSuccess: async (response, variables) => {
       const { petId, isActive } = variables
       
+      // Récupérer les données du pet depuis le cache pour le toast
+      const petsData = queryClient.getQueryData(['pets', { user_id: user?.id }])
+      const activePet = petsData?.data?.find(p => p.id === petId)
+      
       // Synchroniser le store avec les données du backend (au cas où)
-      if (isActive) {
-        const petsData = queryClient.getQueryData(['pets', { user_id: user?.id }])
-        const activePet = petsData?.data?.find(p => p.id === petId)
-        if (activePet) {
-          setActivePet(petId, activePet)
-        }
-      } else {
+      // Cela garantit que le store a toujours les données les plus récentes
+      if (isActive && activePet) {
+        // Mettre à jour le store avec les données du backend (setActivePet normalisera)
+        setActivePet(petId, activePet)
+        
+        toast.success(`✅ ${activePet.name || 'Animal'} est maintenant actif pour le matching`, {
+          icon: '⭐',
+          duration: 3000,
+        })
+      } else if (!isActive) {
         clearActivePet()
+        const petName = activePet?.name || previousActivePet?.name || 'Animal'
+        toast.success(`✅ ${petName} n'est plus actif pour le matching`, {
+          icon: '⭐',
+          duration: 3000,
+        })
       }
       
-      toast.success('Animal actif pour le matching mis à jour')
-      
-      // Invalidations ciblées (throttlées) - en arrière-plan pour ne pas bloquer l'UI
-      // NE PAS refetch immédiatement car cela pourrait écraser les mises à jour optimistes
-      // L'UI utilise déjà les données optimistes, donc pas besoin de refetch immédiat
+      // 🔥 INSTANTANÉ : Invalider toutes les queries immédiatement pour mise à jour instantanée
       invalidateActive(['pets'])
       invalidateActive(['matching'])
-      // Invalider likedPets avec activePetId si disponible
-      if (activePetId) {
-        queryClient.invalidateQueries({ queryKey: ['likedPets', activePetId] })
-      } else {
-        invalidateActive(['likedPets'])
-      }
+      invalidateActive(['activities'])
+      invalidateActive(['conversations'])
+      invalidateActive(['likedPets'])
       invalidateActive(['user'])
       
-      // Refetch en arrière-plan avec délai pour ne pas écraser les mises à jour optimistes
-      // L'UI utilise déjà les données optimistes, donc le refetch peut attendre
-      setTimeout(() => {
-        queryClient.refetchQueries({ queryKey: ['pets'], exact: false }).catch(() => {})
-        queryClient.refetchQueries({ queryKey: ['matching'], exact: false }).catch(() => {})
-        // Refetch likedPets avec activePetId si disponible
-        if (activePetId) {
-          queryClient.refetchQueries({ queryKey: ['likedPets', activePetId] }).catch(() => {})
-        } else {
-          queryClient.refetchQueries({ queryKey: ['likedPets'], exact: false }).catch(() => {})
-        }
-      }, 500) // Délai de 500ms pour laisser l'UI se mettre à jour avec les données optimistes
+      // Refetch en arrière-plan immédiatement (non bloquant)
+      // L'UI utilise déjà les données optimistes, donc le refetch ne bloque pas
+      queryClient.refetchQueries({ queryKey: ['pets'], exact: false }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['matching'], exact: false }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['activities'], exact: false }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false }).catch(() => {})
+      // Refetch likedPets avec le nouveau activePetId (petId)
+      if (isActive && petId) {
+        queryClient.refetchQueries({ queryKey: ['likedPets', petId] }).catch(() => {})
+      } else {
+        // Si désactivation, invalider toutes les variantes
+        queryClient.refetchQueries({ queryKey: ['likedPets'], exact: false }).catch(() => {})
+      }
     },
     onError: (error, variables, context) => {
       // Rollback du store en cas d'erreur
-      if (context?.previousActivePetId) {
-        const previousPets = context.previousPets
+      const { previousActivePetId, previousActivePet } = context || {}
+      
+      if (previousActivePetId && previousActivePet) {
+        // Restaurer le pet précédent
+        setActivePet(previousActivePetId, previousActivePet)
+      } else if (previousActivePetId) {
+        // Si on avait un ID mais pas les données, essayer de les récupérer
+        const previousPets = context?.previousPets
         if (previousPets?.data) {
-          const previousActivePet = previousPets.data.find(p => p.is_matching_active === true)
+          const previousActivePet = previousPets.data.find(p => p.id === previousActivePetId)
           if (previousActivePet) {
-            setActivePet(previousActivePet.id, previousActivePet)
+            setActivePet(previousActivePetId, previousActivePet)
           } else {
             clearActivePet()
           }
+        } else {
+          clearActivePet()
         }
       } else {
         clearActivePet()
@@ -157,15 +191,17 @@ export function useSetActiveDog() {
         queryClient.setQueryData(['pets', { user_id: user?.id }], context.previousPets)
       }
       
-      const errorMessage = error.response?.data?.error || 'Erreur lors de la mise à jour'
-      toast.error(errorMessage)
+      const errorMessage = error.response?.data?.error || 'Erreur lors de la mise à jour de l\'animal actif'
+      toast.error(`❌ ${errorMessage}`, {
+        duration: 4000,
+      })
       
       // Invalidations pour récupérer les bonnes données
       invalidateActive(['pets'])
       invalidateActive(['matching'])
-      // Invalider likedPets avec activePetId si disponible
-      if (activePetId) {
-        queryClient.invalidateQueries({ queryKey: ['likedPets', activePetId] })
+      // Invalider likedPets avec previousActivePetId si disponible
+      if (previousActivePetId) {
+        queryClient.invalidateQueries({ queryKey: ['likedPets', previousActivePetId] })
       } else {
         invalidateActive(['likedPets'])
       }

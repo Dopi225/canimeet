@@ -7,13 +7,13 @@
  * - Pattern cache-aside
  * - Invalidation ciblée
  * - Logs MISS/HIT
- * - Fallback automatique si Redis indisponible
+ * - Utilise MemoryCache (cache en mémoire PHP)
  * 
  * @package Core
  * @version 2.0
  */
 
-require_once __DIR__ . '/RedisCacheManager.php';
+require_once __DIR__ . '/MemoryCache.php';
 require_once __DIR__ . '/CacheKeyBuilder.php';
 require_once __DIR__ . '/Logger.php';
 
@@ -54,7 +54,7 @@ class CacheService {
      */
     public static function get($key, $type = null) {
         try {
-            return RedisCacheManager::get($key);
+            return MemoryCache::get($key);
         } catch (Exception $e) {
             // Si le cache échoue, retourner null (cache miss) pour ne pas bloquer
             Logger::warning('CacheService::get - Erreur, retour null', [
@@ -88,7 +88,7 @@ class CacheService {
                 $ttl = 300; // 5 minutes par défaut
             }
             
-            return RedisCacheManager::set($key, $value, $ttl);
+            return MemoryCache::set($key, $value, $ttl);
         } catch (Exception $e) {
             // Si le cache échoue, retourner false mais ne pas bloquer
             Logger::warning('CacheService::set - Erreur, ignoré', [
@@ -106,7 +106,8 @@ class CacheService {
      * @return bool true si supprimé
      */
     public static function delete($key) {
-        return RedisCacheManager::delete($key);
+        MemoryCache::delete($key);
+        return true;
     }
     
     /**
@@ -116,7 +117,7 @@ class CacheService {
      * @return int Nombre de clés supprimées
      */
     public static function deleteByPattern($pattern) {
-        return RedisCacheManager::deleteByPattern($pattern);
+        return MemoryCache::deleteByPattern($pattern);
     }
     
     /**
@@ -456,7 +457,7 @@ class CacheService {
      * @return array Statistiques
      */
     public static function getStats() {
-        return RedisCacheManager::getStats();
+        return MemoryCache::getStats();
     }
     
     /**

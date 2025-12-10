@@ -29,12 +29,12 @@ class AdminController {
         }
 
         $filters = [
-            'user_id' => $_GET['user_id'] ?? null,
-            'action' => $_GET['action'] ?? null,
-            'date_from' => $_GET['date_from'] ?? null,
-            'date_to' => $_GET['date_to'] ?? null,
-            'page' => $_GET['page'] ?? 1,
-            'limit' => $_GET['limit'] ?? 50
+            'user_id' => !empty($_GET['user_id']) ? $_GET['user_id'] : null,
+            'action' => !empty($_GET['action']) ? $_GET['action'] : null,
+            'date_from' => !empty($_GET['date_from']) ? $_GET['date_from'] : null,
+            'date_to' => !empty($_GET['date_to']) ? $_GET['date_to'] : null,
+            'page' => isset($_GET['page']) ? (int)$_GET['page'] : 1,
+            'limit' => isset($_GET['limit']) ? (int)$_GET['limit'] : 50
         ];
 
         // Nettoyer les filtres null

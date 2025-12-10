@@ -14,12 +14,35 @@
     color: $text-secondary;
     font-size: $font-size-base;
     margin-bottom: $spacing-xl;
+    line-height: 1.6;
+    
+    &::before {
+      content: "💡 ";
+      margin-right: $spacing-xs;
+    }
+  }
+  
+  .likes-active-pet-badge {
+    margin-bottom: $spacing-lg;
+    animation: slideDown 0.3s ease-out;
   }
 
   .likes-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
     gap: $spacing-lg;
+    
+    // Responsive mobile
+    @media (max-width: $breakpoint-md) {
+      grid-template-columns: 1fr;
+      gap: $spacing-md;
+    }
+    
+    // Responsive tablette
+    @media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {
+      grid-template-columns: repeat(2, 1fr);
+      gap: $spacing-md;
+    }
   }
 
   .like-card {
@@ -27,11 +50,25 @@
     border-radius: $border-radius-lg;
     overflow: hidden;
     box-shadow: $shadow;
-    transition: transform 0.2s, box-shadow 0.2s;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
 
     &:hover {
       transform: translateY(-4px);
       box-shadow: $shadow-lg;
+    }
+    
+    // Animation d'apparition
+    animation: fadeInUp 0.3s ease-out;
+    
+    @keyframes fadeInUp {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
     }
 
     .like-card-link {
@@ -149,6 +186,90 @@
     text-align: center;
     padding: $spacing-2xl;
     color: $text-secondary;
+  }
+
+  // 🔥 AFFICHAGE CHIEN ACTIF : Bannière avec le chien actif
+  .active-pet-banner {
+    display: flex;
+    align-items: center;
+    gap: $spacing-sm;
+    padding: $spacing-md;
+    margin-bottom: $spacing-lg;
+    background: linear-gradient(135deg, rgba($primary-color, 0.1), rgba($accent-color, 0.1));
+    border: 1px solid rgba($primary-color, 0.2);
+    border-radius: $border-radius-lg;
+    box-shadow: $shadow-sm;
+
+    .active-pet-avatar-small {
+      position: relative;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      overflow: hidden;
+      flex-shrink: 0;
+      border: 2px solid $primary-color;
+
+      img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .pet-avatar-placeholder {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: $font-size-xl;
+        background-color: $bg-secondary;
+      }
+
+      .active-badge-small {
+        position: absolute;
+        bottom: -2px;
+        right: -2px;
+        background-color: $primary-color;
+        color: white;
+        border-radius: 50%;
+        width: 16px;
+        height: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 10px;
+        border: 2px solid white;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+      }
+    }
+
+    .active-pet-info-small {
+      display: flex;
+      align-items: center;
+      gap: $spacing-xs;
+      flex-wrap: wrap;
+
+      .label {
+        color: $text-secondary;
+        font-size: $font-size-sm;
+      }
+
+      .value {
+        font-weight: 600;
+        color: $text-primary;
+        font-size: $font-size-base;
+      }
+
+      .pet-gender {
+        color: $text-secondary;
+        font-size: $font-size-sm;
+      }
+
+      .pet-age {
+        color: $text-secondary;
+        font-size: $font-size-sm;
+      }
+    }
   }
 }
 

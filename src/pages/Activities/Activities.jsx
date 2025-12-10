@@ -160,6 +160,13 @@ export default function Activities() {
     // Vérifier si l'activité est déjà pleine
     const activities = data?.data ?? []
     const activity = activities.find(a => a.id === activityId)
+    
+    // CORRECTION UX : Vérifier qu'on n'est pas le créateur
+    if (activity && activity.user_id === user?.id) {
+      toast.error('En tant que créateur, vous ne pouvez pas participer à votre propre activité')
+      return
+    }
+    
     if (activity && activity.participants_count >= activity.max_participants) {
       toast.error('Cette activité est déjà complète')
       return
@@ -183,10 +190,16 @@ export default function Activities() {
   }
 
   const handleLeave = (activityId, petId) => {
+    // CORRECTION UX : Vérifier qu'on n'est pas le créateur
+    const activities = data?.data ?? []
+    const activity = activities.find(a => a.id === activityId)
+    if (activity && activity.user_id === user?.id) {
+      toast.error('En tant que créateur, vous ne pouvez pas vous désinscrire. Supprimez l\'activité si nécessaire.')
+      return
+    }
+    
     if (!petId) {
       // Essayer de trouver le pet depuis les participants
-      const activities = data?.data ?? []
-          const activity = activities.find(a => a.id === activityId)
       if (activity) {
         const participant = activity.participants?.find(
           p => p.user_id === user?.id && p.status === 'accepted'
@@ -235,7 +248,8 @@ export default function Activities() {
           if (!cancelled) setCityCoordinates({ latitude: coords.latitude, longitude: coords.longitude })
         } catch (error) {
           // En cas d'erreur, ne pas définir de coordonnées (fallback sur Paris)
-          console.warn('Impossible de géocoder la ville:', error)
+          const { default: logger } = await import('@/lib/logger')
+          logger.warn('Impossible de géocoder la ville:', error)
           if (!cancelled) setCityCoordinates(null)
         }
       } else if (!cancelled) {
@@ -335,7 +349,8 @@ export default function Activities() {
           }
         } catch (error) {
           // En cas d'erreur, ne pas afficher l'activité sur la carte
-          console.warn(`Impossible de géocoder l'activité ${activity.id} (${activity.location_name || activity.location_address}):`, error)
+          const { default: logger } = await import('@/lib/logger')
+          logger.warn(`Impossible de géocoder l'activité ${activity.id} (${activity.location_name || activity.location_address}):`, error)
           return null
         }
       })

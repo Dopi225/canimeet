@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { chatApi, blockApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
+import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
 import MessageBubble from '@/components/MessageBubble/MessageBubble'
@@ -23,6 +24,10 @@ export default function ChatConversation() {
   const [message, setMessage] = useState('')
   const messagesEndRef = useRef(null)
   
+  // 🔥 BUG 3 FIX : Vérifier que l'ID est valide (mais après les hooks)
+  const conversationId = id ? Number(id) : null
+  const isValidId = conversationId && !isNaN(conversationId)
+  
   // Détecter le type de conversation depuis l'URL
   const searchParams = new URLSearchParams(window.location.search)
   const conversationType = searchParams.get('type') || 'match'
@@ -34,9 +39,32 @@ export default function ChatConversation() {
   const adaptiveInterval = useAdaptivePolling(isActive, 5000)
   const messagesInterval = !isRealtimeConnected ? adaptiveInterval : false
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['messages', id, conversationType],
-    queryFn: () => chatApi.getMessages(Number(id), { type: conversationType }),
+  // 🔥 BUG 3 FIX : Vérifier que l'ID est valide avant d'appeler l'API
+  const { data, isLoading, error: messagesError } = useQuery({
+    queryKey: ['messages', conversationId, conversationType],
+    queryFn: async () => {
+      if (!isValidId) {
+        throw new Error('ID de conversation invalide')
+      }
+      if (!user?.id) {
+        throw new Error('Utilisateur non authentifié')
+      }
+      try {
+        const response = await chatApi.getMessages(conversationId, { type: conversationType })
+        return response
+      } catch (error) {
+        // Logger l'erreur pour debugging (utiliser logger au lieu de console)
+        const { default: logger } = await import('@/lib/logger')
+        logger.error('[ChatConversation] Erreur lors de la récupération des messages:', {
+          conversationId,
+          conversationType,
+          error: error.response?.data || error.message,
+          status: error.response?.status
+        })
+        throw error
+      }
+    },
+    enabled: isValidId && !!user?.id, // Ne pas appeler si l'ID est invalide
     staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
     refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
@@ -49,7 +77,11 @@ export default function ChatConversation() {
   const sendMutation = useMutation({
     mutationFn: async (data) => {
       try {
-        return await chatApi.sendMessage(Number(id), data, conversationType)
+        // 🔥 BUG 3 FIX : Vérifier que l'ID est valide avant d'envoyer le message
+        if (!isValidId) {
+          throw new Error('ID de conversation invalide')
+        }
+        return await chatApi.sendMessage(conversationId, data, conversationType)
       } catch (error) {
         // Si erreur offline, mettre en queue
         if (error.isOffline || !navigator.onLine) {
@@ -77,12 +109,17 @@ export default function ChatConversation() {
       }
     },
     onMutate: async (data) => {
+      // 🔥 BUG 3 FIX : Vérifier que l'ID est valide avant de continuer
+      if (!isValidId) {
+        return { previousMessages: null, previousConversations: null, tempMessage: null }
+      }
+      
       // Annuler les requêtes en cours
-      await queryClient.cancelQueries({ queryKey: ['messages', id, conversationType] })
+      await queryClient.cancelQueries({ queryKey: ['messages', conversationId, conversationType] })
       await queryClient.cancelQueries({ queryKey: ['conversations'] })
       
       // Snapshot des valeurs précédentes
-      const previousMessages = queryClient.getQueryData(['messages', id, conversationType])
+      const previousMessages = queryClient.getQueryData(['messages', conversationId, conversationType])
       const previousConversations = queryClient.getQueryData(['conversations'])
       
       // MISE À JOUR OPTIMISTE IMMÉDIATE : Créer un message temporaire
@@ -97,12 +134,29 @@ export default function ChatConversation() {
         is_temp: true
       }
       
-      // Ajouter le message temporaire immédiatement
-      queryClient.setQueryData(['messages', id, conversationType], (oldData) => {
-        if (!oldData) return { data: [tempMessage] }
+      // 🔥 BUG 3 FIX : Vérifier que l'ID est valide avant de mettre à jour le cache
+      if (!isValidId) {
+        return { previousMessages, previousConversations, tempMessage: null }
+      }
+      
+      // 🔥 BUG 3 FIX : Ajouter le message temporaire immédiatement
+      // oldData a la structure : { success: true, data: { data: [...], conversation_info: {...} } }
+      queryClient.setQueryData(['messages', conversationId, conversationType], (oldData) => {
+        if (!oldData) {
+          return {
+            success: true,
+            data: {
+              data: [tempMessage],
+              conversation_info: null
+            }
+          }
+        }
+        
+        // Extraire les messages (peut être dans data.data ou data selon la structure)
+        const currentMessages = oldData.data?.data || oldData.data || []
         
         // Vérifier si le message n'existe pas déjà
-        const exists = oldData.data?.some(msg => 
+        const exists = currentMessages.some(msg => 
           msg.id === tempMessage.id || 
           (msg.message_text === tempMessage.message_text && msg.sender_user_id === tempMessage.sender_user_id)
         )
@@ -110,7 +164,10 @@ export default function ChatConversation() {
         
         return {
           ...oldData,
-          data: [...(oldData.data || []), tempMessage]
+          data: {
+            ...oldData.data,
+            data: [...currentMessages, tempMessage]
+          }
         }
       })
       
@@ -128,13 +185,31 @@ export default function ChatConversation() {
       if (response.success && response.data) {
         const newMessage = response.data
         
-        queryClient.setQueryData(['messages', id, conversationType], (oldData) => {
-          if (!oldData) return { data: [newMessage] }
+        // 🔥 BUG 3 FIX : Vérifier que l'ID est valide avant de mettre à jour le cache
+        if (!isValidId) {
+          return
+        }
+        
+        // 🔥 BUG 3 FIX : Remplacer le message temporaire par le vrai message
+        // oldData a la structure : { success: true, data: { data: [...], conversation_info: {...} } }
+        queryClient.setQueryData(['messages', conversationId, conversationType], (oldData) => {
+          if (!oldData) {
+            return {
+              success: true,
+              data: {
+                data: [newMessage],
+                conversation_info: null
+              }
+            }
+          }
+          
+          // Extraire les messages (peut être dans data.data ou data selon la structure)
+          const currentMessages = oldData.data?.data || oldData.data || []
           
           // Remplacer le message temporaire par le vrai message
-          const filteredData = oldData.data?.filter(msg => 
+          const filteredData = currentMessages.filter(msg => 
             !msg.is_temp || msg.id !== context?.tempMessage?.id
-          ) || []
+          )
           
           // Vérifier si le message n'existe pas déjà
           const exists = filteredData.some(msg => msg.id === newMessage.id)
@@ -144,7 +219,10 @@ export default function ChatConversation() {
           
           return {
             ...oldData,
-            data: [...filteredData, newMessage]
+            data: {
+              ...oldData.data,
+              data: [...filteredData, newMessage]
+            }
           }
         })
         
@@ -154,15 +232,17 @@ export default function ChatConversation() {
         }, 100)
       }
       
-      // Invalider selon les règles : conversations et conversation
+      // 🔥 BUG 3 FIX : Vérifier que l'ID est valide avant d'invalider
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      queryClient.invalidateQueries({ queryKey: ['messages', id, conversationType] })
+      if (isValidId) {
+        queryClient.invalidateQueries({ queryKey: ['messages', conversationId, conversationType] })
+      }
       queryClient.invalidateQueries({ refetchType: 'active' })
     },
     onError: (error, variables, context) => {
-      // Restaurer les valeurs précédentes en cas d'erreur
-      if (context?.previousMessages) {
-        queryClient.setQueryData(['messages', id, conversationType], context.previousMessages)
+      // 🔥 BUG 3 FIX : Vérifier que l'ID est valide avant de restaurer
+      if (context?.previousMessages && isValidId) {
+        queryClient.setQueryData(['messages', conversationId, conversationType], context.previousMessages)
       }
       if (context?.previousConversations) {
         queryClient.setQueryData(['conversations'], context.previousConversations)
@@ -184,8 +264,8 @@ export default function ChatConversation() {
   }, [data])
 
   // Afficher le rappel de modération une fois au chargement (avec possibilité de fermer)
-  const [reminderDismissed, setReminderDismissed] = useState(false)
   const reminderToastIdRef = useRef(null)
+  const hasShownReminderRef = useRef(false)
   
   useEffect(() => {
     // Ne pas afficher si tous les rappels sont désactivés
@@ -201,33 +281,90 @@ export default function ChatConversation() {
       return
     }
     
-    // Ne pas afficher si déjà fermé dans cette session (évite les doublons)
-    if (!reminderDismissed) {
+    // Ne pas afficher si déjà affiché dans cette session (évite les doublons)
+    if (hasShownReminderRef.current) {
+      return
+    }
+    
       // Créer un message avec bouton de fermeture
       const message = reminder.link 
         ? `${reminder.message}\n\n👉 ${reminder.linkText}`
         : reminder.message
       
-      const toastId = toast(message, {
-        duration: 10000, // 10 secondes
+    const handleClose = () => {
+      toast.dismiss(reminderToastIdRef.current)
+    }
+    
+    const handleDontShowAgain = () => {
+      // Désactiver ce rappel spécifique (utilise localStorage pour persister)
+      moderationReminders.disableReminder(reminder.key)
+      toast.dismiss(reminderToastIdRef.current)
+      hasShownReminderRef.current = true
+    }
+    
+    const toastId = toast((t) => (
+      <div style={{ 
+        display: 'flex', 
+        alignItems: 'flex-start', 
+        gap: '12px', 
+        maxWidth: '400px',
+        position: 'relative',
+        paddingRight: '24px'
+      }}>
+        <span style={{ flex: 1, lineHeight: '1.5' }}>{message}</span>
+        <button
+          onClick={(e) => {
+            e.stopPropagation()
+            handleClose()
+          }}
+          style={{
+            position: 'absolute',
+            top: '4px',
+            right: '4px',
+            background: 'none',
+            border: 'none',
+            cursor: 'pointer',
+            fontSize: '16px',
+            padding: '4px',
+            lineHeight: '1',
+            color: '#666',
+            flexShrink: 0,
+            transition: 'color 0.2s'
+          }}
+          onMouseEnter={(e) => e.target.style.color = '#333'}
+          onMouseLeave={(e) => e.target.style.color = '#666'}
+          title="Fermer"
+          aria-label="Fermer"
+        >
+          ❌
+        </button>
+      </div>
+    ), {
+      duration: Infinity, // Ne pas fermer automatiquement - l'utilisateur doit fermer manuellement
         position: 'top-right',
         icon: 'ℹ️',
+      style: {
+        cursor: 'default'
+      },
         action: {
           label: 'Ne plus afficher',
-          onClick: () => {
-            setReminderDismissed(true)
-            // Désactiver ce rappel spécifique (utilise localStorage pour persister)
-            moderationReminders.disableReminder(reminder.key)
-          }
+        onClick: handleDontShowAgain
         },
         onClick: reminder.link ? () => {
-          window.location.href = reminder.link
+        navigate(reminder.link)
         } : undefined
       })
       
       reminderToastIdRef.current = toastId
+    hasShownReminderRef.current = true
+    
+    // Nettoyer le toast au démontage
+    return () => {
+      if (reminderToastIdRef.current) {
+        toast.dismiss(reminderToastIdRef.current)
+      }
     }
-  }, [reminderDismissed])
+  }, [navigate]) // Se déclencher seulement au montage du composant
 
   const [selectedImage, setSelectedImage] = useState(null)
   const [uploadProgress, setUploadProgress] = useState(0)
@@ -321,9 +458,13 @@ export default function ChatConversation() {
     setSelectedImage(file)
   }
 
-  // Extraire les messages et les infos de conversation
-  const messages = data?.data || []
-  const conversationInfo = data?.conversation_info || null
+  // 🔥 BUG 3 FIX : Extraire les messages et les infos de conversation
+  // La réponse du backend est : { success: true, data: { data: [...], conversation_info: {...} } }
+  // chatApi.getMessages() retourne response.data, donc data = { success: true, data: {...} }
+  // Donc data.data = { data: [...], conversation_info: {...} }
+  // Et data.data.data = [...messages]
+  const messages = data?.data?.data || data?.data || []
+  const conversationInfo = data?.data?.conversation_info || data?.conversation_info || null
   const otherUserId = conversationInfo?.other_user_id || null
   const otherPetId = conversationInfo?.other_pet_id || null
 
@@ -333,6 +474,17 @@ export default function ChatConversation() {
     if (typeof window === 'undefined') return 600
     return Math.min(window.innerHeight - 300, 700)
   }, [])
+  
+  // CORRECTION : Scroll automatique quand un nouveau message arrive (via SSE ou autre)
+  const lastMessageId = messages.length > 0 ? messages[messages.length - 1]?.id : null
+  useEffect(() => {
+    if (messages.length > 0 && messagesEndRef.current) {
+      // Petit délai pour s'assurer que le DOM est mis à jour
+      setTimeout(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+      }, 100)
+    }
+  }, [messages.length, lastMessageId])
 
   const [showReportModal, setShowReportModal] = useState(false)
   const [isBlocked, setIsBlocked] = useState(false)
@@ -360,11 +512,22 @@ export default function ChatConversation() {
   }, [blocksData, otherUserId])
 
   const deleteConversationMutation = useMutation({
-    mutationFn: () => chatApi.deleteConversation(Number(id)),
+    mutationFn: () => {
+      // 🔥 BUG 3 FIX : Vérifier que l'ID est valide avant de supprimer
+      if (!isValidId) {
+        throw new Error('ID de conversation invalide')
+      }
+      return chatApi.deleteConversation(conversationId)
+    },
     onMutate: async () => {
+      // 🔥 BUG 3 FIX : Vérifier que l'ID est valide avant de continuer
+      if (!isValidId) {
+        return { previousConversations: null }
+      }
+      
       // Annuler les requêtes en cours pour éviter les conflits
       await queryClient.cancelQueries({ queryKey: ['conversations'] })
-      await queryClient.cancelQueries({ queryKey: ['messages', id] })
+      await queryClient.cancelQueries({ queryKey: ['messages', conversationId] })
       
       // Snapshot de la valeur précédente
       const previousConversations = queryClient.getQueryData(['conversations'])
@@ -374,12 +537,12 @@ export default function ChatConversation() {
         if (!oldData?.data) return oldData
         return {
           ...oldData,
-          data: oldData.data.filter(c => c.id !== Number(id))
+          data: oldData.data.filter(c => c.id !== conversationId)
         }
       })
       
       // Supprimer aussi les messages de cette conversation
-      queryClient.removeQueries({ queryKey: ['messages', id] })
+      queryClient.removeQueries({ queryKey: ['messages', conversationId] })
       
       return { previousConversations }
     },
@@ -403,6 +566,42 @@ export default function ChatConversation() {
     if (window.confirm('Êtes-vous sûr de vouloir supprimer définitivement cette conversation ?\n\nCette action supprimera également le match associé et ne pourra pas être annulée.')) {
       deleteConversationMutation.mutate()
     }
+  }
+
+  // 🔥 BUG 3 FIX : Afficher une erreur si l'ID est invalide ou si la requête a échoué
+  // (après tous les hooks pour respecter les règles de React)
+  if (!isValidId) {
+    return (
+      <div className="chat-conversation-page">
+        <div className="container">
+          <div className="empty-state">
+            <div className="empty-icon">⚠️</div>
+            <h2>Conversation introuvable</h2>
+            <p>L'identifiant de la conversation est invalide.</p>
+            <Link to="/chat" className="btn btn-primary">
+              Retour aux conversations
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (messagesError && !isLoading) {
+    return (
+      <div className="chat-conversation-page">
+        <div className="container">
+          <div className="empty-state">
+            <div className="empty-icon">⚠️</div>
+            <h2>Oups, une erreur s'est produite</h2>
+            <p>{messagesError.response?.data?.error || messagesError.message || 'Impossible de charger la conversation'}</p>
+            <Link to="/chat" className="btn btn-primary">
+              Retour aux conversations
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -447,6 +646,103 @@ export default function ChatConversation() {
         </div>
 
         <LegalDisclaimer type="chat" />
+
+        {/* AFFICHAGE INFOS INTERLOCUTEUR : Pour les conversations d'activité */}
+        {conversationType === 'activity' && conversationInfo && (
+          <div className="conversation-participant-info">
+            <h3>Discussion avec</h3>
+            <div className="participant-header-info">
+              {conversationInfo.other_user_picture && (
+                <LazyImage
+                  src={getImageUrl(conversationInfo.other_user_picture)}
+                  alt={conversationInfo.other_user_name || 'Utilisateur'}
+                  className="participant-avatar-large"
+                  placeholder={conversationInfo.other_user_name?.[0] || 'U'}
+                />
+              )}
+              <div className="participant-details">
+                <p className="participant-name-large">
+                  {conversationInfo.other_user_name || 'Utilisateur'}
+                </p>
+                {conversationInfo.other_pet_name && (
+                  <div className="participant-pet-info">
+                    {conversationInfo.other_pet_picture && (
+                      <LazyImage
+                        src={getImageUrl(conversationInfo.other_pet_picture)}
+                        alt={conversationInfo.other_pet_name}
+                        className="pet-avatar-medium"
+                        placeholder="🐾"
+                      />
+                    )}
+                    <span className="pet-name-label">{conversationInfo.other_pet_name}</span>
+                  </div>
+                )}
+                {conversationInfo.activity_title && (
+                  <p className="activity-title-label">Activité : {conversationInfo.activity_title}</p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 🔥 AFFICHAGE CHIENS : Afficher les chiens concernés par la conversation */}
+        {conversationInfo?.other_pet_id && conversationType === 'match' && (
+          <div className="conversation-pet-info">
+            {conversationInfo.my_pet_name && conversationInfo.other_pet_name ? (
+              <>
+                <div className="conversation-pet-item">
+                  <div className="conversation-pet-avatar">
+                    <span className="pet-avatar-placeholder">🐾</span>
+                  </div>
+                  <div className="conversation-pet-details">
+                    <span className="conversation-pet-label">Mon chien :</span>
+                    <span className="conversation-pet-name">{conversationInfo.my_pet_name}</span>
+                  </div>
+                </div>
+                <div className="conversation-pet-separator">↔</div>
+                <div className="conversation-pet-item">
+                  <div className="conversation-pet-avatar">
+                    {conversationInfo.other_pet_picture ? (
+                      <LazyImage 
+                        src={getImageUrl(conversationInfo.other_pet_picture)} 
+                        alt="Chien de l'autre utilisateur"
+                        placeholder="🐾"
+                      />
+                    ) : (
+                      <span className="pet-avatar-placeholder">🐾</span>
+                    )}
+                  </div>
+                  <div className="conversation-pet-details">
+                    <span className="conversation-pet-label">Leur chien :</span>
+                    <span className="conversation-pet-name">
+                      {conversationInfo.other_pet_name || 'Chien'}
+                    </span>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="conversation-pet-item">
+                <div className="conversation-pet-avatar">
+                  {conversationInfo.other_pet_picture ? (
+                    <LazyImage 
+                      src={getImageUrl(conversationInfo.other_pet_picture)} 
+                      alt="Chien concerné"
+                      placeholder="🐾"
+                    />
+                  ) : (
+                    <span className="pet-avatar-placeholder">🐾</span>
+                  )}
+                </div>
+                <div className="conversation-pet-details">
+                  <span className="conversation-pet-label">Conversation concernant :</span>
+                  <span className="conversation-pet-name">
+                    {conversationInfo.other_pet_name || 'Chien'}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="chat-container">
           <div className="messages-list">

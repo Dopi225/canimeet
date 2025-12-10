@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useState, useEffect, useRef } from 'react'
+import { useParams, useNavigate, Link, useLocation } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { activityApi, petApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
@@ -16,11 +16,17 @@ import './Activities.scss'
 export default function ActivityDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const { user } = useAuthStore()
   const queryClient = useQueryClient()
-  const [selectedPetId, setSelectedPetId] = useState(null)
+  const [selectedPetId, setSelectedPetId] = useState(null) // Peut être un ID unique ou un tableau d'IDs
   const [_forceUpdate, setForceUpdate] = useState(0)
   const { joinActivity, leaveActivity, isJoining, isLeaving } = useActivityActions()
+  const petSelectRef = useRef(null)
+  const joinSectionRef = useRef(null)
+  
+  // CORRECTION UX : Détecter si on vient de la liste avec l'intention de participer
+  const shouldAutoFocusJoin = location.state?.action === 'join'
 
   const { data: activityData, isLoading, isFetching } = useQuery({
     queryKey: ['activity', id],
@@ -101,12 +107,50 @@ export default function ActivityDetail() {
   const { isParticipating: storeIsParticipating } = useActivityParticipationStore()
   const storeParticipation = storeIsParticipating(Number(id))
   
-  // CRITIQUE : Vérifier isParticipating en excluant les participants avec status 'cancelled'
-  // pour que l'UI se mette à jour immédiatement après l'annulation
-  // Priorité au store (mise à jour instantanée), puis aux données React Query
-  const isParticipating = storeParticipation || participants.some(
+  // CORRECTION UX : Vérifier isParticipating en excluant les participants avec status 'cancelled'
+  // et en excluant le créateur (le créateur ne peut pas participer à sa propre activité)
+  // Priorité aux données serveur (plus fiable), puis au store (mise à jour instantanée)
+  // CRITIQUE : Si on est le créateur, on ne peut jamais participer
+  // CORRECTION : Vérifier d'abord dans les données serveur, puis dans le store
+  const serverParticipation = participants.some(p => p.user_id === user?.id && p.status === 'accepted')
+  const isParticipating = !isOwner && (serverParticipation || storeParticipation)
+  
+  // Trouver le participant actuel (pour le bouton de désinscription)
+  const currentParticipant = participants.find(
     p => p.user_id === user?.id && p.status === 'accepted'
   )
+  
+  // CORRECTION UX : Auto-focus sur le select du chien si on vient de la liste avec action='join'
+  useEffect(() => {
+    // Attendre que l'activité soit chargée et que les conditions soient remplies
+    if (shouldAutoFocusJoin && activity && !isOwner && !isParticipating && myPets.length > 0 && !isLoading) {
+      // Attendre que le DOM soit prêt
+      const timer = setTimeout(() => {
+        // Scroll vers la section de participation
+        if (joinSectionRef.current) {
+          joinSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        }
+        // Focus sur le select après un petit délai pour permettre le scroll
+        setTimeout(() => {
+          if (petSelectRef.current) {
+            petSelectRef.current.focus()
+            // Sur mobile, le focus peut ouvrir le select automatiquement
+          }
+        }, 500)
+        
+        // Nettoyer l'état pour éviter de refocus à chaque re-render
+        setTimeout(() => {
+          if (location.state?.action) {
+            navigate(location.pathname, { replace: true, state: {} })
+          }
+        }, 1000)
+      }, 300)
+      
+      return () => {
+        clearTimeout(timer)
+      }
+    }
+  }, [shouldAutoFocusJoin, activity, isOwner, isParticipating, myPets.length, isLoading, location.state, navigate])
 
   const deleteMutation = useMutation({
     mutationFn: (id) => activityApi.delete(id),
@@ -165,27 +209,72 @@ export default function ActivityDetail() {
   })
 
   const handleJoin = () => {
-    if (!selectedPetId) {
-      toast.error('Veuillez sélectionner un animal')
+    // CORRECTION UX : Vérifier qu'on n'est pas le créateur
+    if (isOwner) {
+      toast.error('En tant que créateur, vous ne pouvez pas participer à votre propre activité')
       return
     }
     
-    if (acceptedParticipants.length >= activity.max_participants) {
-      toast.error('Cette activité est déjà complète')
+    // Gérer la sélection multiple ou unique
+    const petIds = Array.isArray(selectedPetId) ? selectedPetId : selectedPetId ? [selectedPetId] : []
+    
+    if (petIds.length === 0) {
+      toast.error('Veuillez sélectionner au moins un animal')
       return
     }
     
-    joinActivity({ activityId: id, petId: selectedPetId })
+    // Vérifier qu'il reste assez de places pour tous les chiens sélectionnés
+    const remainingSpots = activity.max_participants - acceptedParticipants.length
+    if (petIds.length > remainingSpots) {
+      toast.error(`Il ne reste que ${remainingSpots} place${remainingSpots > 1 ? 's' : ''} disponible${remainingSpots > 1 ? 's' : ''}`)
+      return
+    }
+    
+    // CORRECTION : S'assurer que id est bien un nombre
+    const activityId = Number(id)
+    if (isNaN(activityId)) {
+      toast.error('Erreur: identifiant d\'activité invalide')
+      return
+    }
+    
+    // Participer avec le premier chien, puis les autres si plusieurs
+    const joinWithPets = async () => {
+      for (let i = 0; i < petIds.length; i++) {
+        const petId = Number(petIds[i])
+        if (isNaN(petId)) {
+          toast.error(`Erreur: identifiant de chien invalide pour ${petIds[i]}`)
+          continue
+        }
+        
+        try {
+          await joinActivity({ activityId, petId })
+          if (i < petIds.length - 1) {
+            // Attendre un peu entre chaque participation pour éviter les conflits
+            await new Promise(resolve => setTimeout(resolve, 500))
+          }
+        } catch (err) {
+          toast.error(`Erreur lors de la participation avec le chien ${petIds[i]}: ${err.message || 'Erreur inconnue'}`)
+        }
+      }
+    }
+    
+    joinWithPets()
   }
 
   const handleLeave = () => {
-    const participant = participants.find(p => p.user_id === user?.id && p.status === 'accepted')
-    if (!participant) {
+    // CORRECTION UX : Utiliser currentParticipant calculé plus haut
+    if (!currentParticipant) {
       toast.error('Vous ne participez pas à cette activité')
       return
     }
     
-    leaveActivity({ activityId: id, petId: participant.pet_id })
+    // CORRECTION UX : Vérifier qu'on n'est pas le créateur (le créateur ne peut pas se désinscrire)
+    if (isOwner) {
+      toast.error('En tant que créateur, vous ne pouvez pas vous désinscrire. Supprimez l\'activité si nécessaire.')
+      return
+    }
+    
+    leaveActivity({ activityId: id, petId: currentParticipant.pet_id })
   }
 
   const handleDelete = () => {
@@ -382,19 +471,19 @@ export default function ActivityDetail() {
                 <p className="owner-name">
                   {activity.owner_first_name} {activity.owner_last_name}
                 </p>
-                {!isOwner && (
+                {!isOwner && activity?.pet_id && (
                   <Link
-                    to={`/users/${activity.user_id}`}
+                    to={`/pets/${activity.pet_id}`}
                     className="btn btn-ghost btn-sm"
                   >
-                    Voir le profil
+                    Voir le chien
                   </Link>
                 )}
               </div>
             </div>
           </div>
 
-          {isOwner && acceptedParticipants.length > 0 && (
+          {acceptedParticipants.length > 0 && (
             <div className="participants-section">
               <h3>Participants ({acceptedParticipants.length})</h3>
               <div className="participants-list">
@@ -427,13 +516,16 @@ export default function ActivityDetail() {
                       </div>
                     </div>
                     <div className="participant-actions">
+                      {/* Bouton pour voir le chien participant - visible pour tous */}
                       <Link
                         to={`/pets/${participant.pet_id}`}
                         className="btn btn-outline btn-sm"
                       >
                         Voir le chien
                       </Link>
-                      {(() => {
+                      {/* Le bouton "Voir le chien" est déjà présent et suffit */}
+                      {/* Actions réservées à l'organisateur */}
+                      {isOwner && (() => {
                         // Trouver la conversation avec ce participant
                         const conversation = activity?.conversations?.find(
                           c => c.participant_user_id === participant.user_id
@@ -454,20 +546,16 @@ export default function ActivityDetail() {
             </div>
           )}
 
+          {/* CORRECTION UX : Section participation - seulement si on n'est pas le créateur */}
           {!isOwner && (
             <div className="activity-participation-section">
-              {isParticipating ? (
+              {isParticipating && currentParticipant ? (
                 <div className="already-participating">
                   <div className="participation-status">
                     <div className="status-icon">✅</div>
                     <div className="status-content">
                       <h3>Vous participez à cette activité</h3>
-                      <p>Vous êtes inscrit avec {(() => {
-                        const myParticipant = participants.find(
-                          p => p.user_id === user?.id && p.status === 'accepted'
-                        )
-                        return myParticipant?.pet_name || 'votre animal'
-                      })()}</p>
+                      <p>Vous êtes inscrit avec {currentParticipant.pet_name || 'votre animal'}</p>
                     </div>
                   </div>
                   <div className="participation-actions">
@@ -483,7 +571,7 @@ export default function ActivityDetail() {
                     <button
                       onClick={handleLeave}
                       className={`btn btn-outline btn-danger ${isLeaving ? 'processing' : ''}`}
-                      disabled={isLeaving}
+                      disabled={isLeaving || isJoining}
                     >
                       {isLeaving ? (
                         <>
@@ -500,7 +588,7 @@ export default function ActivityDetail() {
                   </div>
                 </div>
               ) : (
-                <div className="join-section">
+                <div className="join-section" ref={joinSectionRef}>
                   <div className="join-header">
                     <h3>Participer à cette activité</h3>
                     <p className="join-subtitle">
@@ -520,29 +608,81 @@ export default function ActivityDetail() {
                   {myPets.length > 0 ? (
                     <div className="join-form">
                       <div className="form-group">
-                        <label htmlFor="pet-select">
+                        <label>
                           <span className="label-icon">🐾</span>
-                          Sélectionner un animal
+                          Sélectionner les animaux participants
                         </label>
-                        <select
-                          id="pet-select"
-                          value={selectedPetId || ''}
-                          onChange={(e) => setSelectedPetId(Number(e.target.value))}
-                          className="pet-select"
-                          disabled={acceptedParticipants.length >= activity.max_participants || isJoining}
-                        >
-                          <option value="">Choisir un animal...</option>
-                          {myPets.map((pet) => (
-                            <option key={pet.id} value={pet.id}>
-                              {pet.name}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="pets-selection">
+                          {myPets.map((pet) => {
+                            const isSelected = selectedPetId === pet.id || (Array.isArray(selectedPetId) && selectedPetId.includes(pet.id))
+                            return (
+                              <label 
+                                key={pet.id} 
+                                className={`pet-checkbox-label ${isSelected ? 'selected' : ''}`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      // Ajouter le chien à la sélection
+                                      const newSelection = Array.isArray(selectedPetId) 
+                                        ? [...selectedPetId, pet.id]
+                                        : selectedPetId 
+                                          ? [selectedPetId, pet.id]
+                                          : [pet.id]
+                                      setSelectedPetId(newSelection)
+                                    } else {
+                                      // Retirer le chien de la sélection
+                                      const newSelection = Array.isArray(selectedPetId)
+                                        ? selectedPetId.filter(id => id !== pet.id)
+                                        : selectedPetId === pet.id
+                                          ? null
+                                          : selectedPetId
+                                      setSelectedPetId(newSelection)
+                                    }
+                                  }}
+                                  disabled={acceptedParticipants.length >= activity.max_participants || isJoining}
+                                />
+                                <div className="pet-checkbox-content">
+                                  {pet.profile_picture_url ? (
+                                    <div className="pet-checkbox-avatar">
+                                      <LazyImage
+                                        src={getImageUrl(pet.profile_picture_url)}
+                                        alt={pet.name}
+                                        placeholder="🐾"
+                                      />
+                                    </div>
+                                  ) : (
+                                    <div className="pet-checkbox-avatar" style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      backgroundColor: '#f0f0f0',
+                                      fontSize: '2rem'
+                                    }}>
+                                      🐾
+                                    </div>
+                                  )}
+                                  <span className="pet-checkbox-text">{pet.name}</span>
+                                </div>
+                              </label>
+                            )
+                          })}
+                        </div>
+                        <small style={{ color: '#666', fontSize: '0.875rem', display: 'block', marginTop: '0.5rem' }}>
+                          Vous pouvez sélectionner plusieurs animaux pour participer à cette activité.
+                        </small>
                       </div>
                       <button
-                        onClick={handleJoin}
+                        onClick={(e) => {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          handleJoin()
+                        }}
                         className={`btn btn-primary btn-large ${isJoining ? 'processing' : ''} ${acceptedParticipants.length >= activity.max_participants ? 'btn-disabled' : ''}`}
-                        disabled={isJoining || !selectedPetId || acceptedParticipants.length >= activity.max_participants}
+                        disabled={isJoining || isLeaving || (!selectedPetId && (!Array.isArray(selectedPetId) || selectedPetId.length === 0)) || acceptedParticipants.length >= activity.max_participants || serverParticipation}
+                        title={(!selectedPetId && (!Array.isArray(selectedPetId) || selectedPetId.length === 0)) ? 'Veuillez sélectionner au moins un animal' : acceptedParticipants.length >= activity.max_participants ? 'Activité complète' : serverParticipation ? 'Vous participez déjà' : ''}
                       >
                         {isJoining ? (
                           <>

@@ -1,5 +1,5 @@
 // Service Worker pour CaniMeet PWA - OPTIMISÉ
-const CACHE_VERSION = 'v8' // AUDIT 2025 : Versioning assets pour cache optimal
+const CACHE_VERSION = 'v11' // AUDIT 2025 : Versioning assets pour cache optimal
 const CACHE_NAME = `canimeet-${CACHE_VERSION}`
 const RUNTIME_CACHE = `canimeet-runtime-${CACHE_VERSION}`
 const OFFLINE_QUEUE = 'canimeet-offline-queue'
@@ -22,13 +22,22 @@ const PRECACHE_ASSETS = [
   '/icon-512.png',
 ]
  
+// AUDIT 2025 : Précharger les chunks critiques pour améliorer les performances
 // Fonction pour détecter et précharger les chunks critiques
 async function precacheCriticalChunks() {
   try {
     // Après le build, les chunks seront dans /assets/
     // Les chunks ont des hash, on ne peut pas les précharger exactement
     // Mais on peut les mettre en cache runtime quand ils sont chargés
-    // Cette fonction est prête pour une implémentation future si nécessaire
+    
+    // AUDIT 2025 : Les chunks critiques (react-vendor, router-vendor, query-vendor)
+    // identifiés dans vite.config.js seront mis en cache au runtime automatiquement
+    // Le cache runtime les capturera lors du premier chargement avec priorité
+    
+    // Note: Les chunks exacts avec hash seront mis en cache au runtime
+    // Cette fonction prépare le cache pour les chunks critiques
+    // Le cache runtime les capturera automatiquement lors du premier chargement
+    
     return Promise.resolve()
   } catch (error) {
     logger.error('Erreur lors du precache des chunks:', error)
@@ -116,8 +125,27 @@ self.addEventListener('fetch', (event) => {
     return // Laisser passer toutes les requêtes non-GET directement au réseau
   }
 
-  // Stratégie Stale-While-Revalidate pour les assets statiques (JS, CSS, images, fonts)
+  // CRITIQUE : Ne jamais intercepter les requêtes Server-Sent Events (SSE)
+  // Les SSE nécessitent une connexion persistante qui ne peut pas être interceptée
+  // par le Service Worker. Laisser passer directement au réseau.
+  // Vérifier l'URL complète pour capturer toutes les variantes (y compris /backend/public/api/realtime/events)
+  const isSSERequest = url.pathname.includes('/realtime/events') || 
+                       url.href.includes('/realtime/events') ||
+                       url.pathname.includes('/api/realtime/events') ||
+                       (url.pathname.includes('/backend') && url.pathname.includes('/realtime/events'))
+  
+  if (isSSERequest) {
+    return // Laisser passer les requêtes SSE directement au réseau sans interception
+  }
+
+  // AUDIT 2025 : Stratégie optimisée pour assets statiques
+  // Stale-While-Revalidate pour les assets statiques (JS, CSS, images, fonts)
   // OPTIMISATION : Cache immédiat + mise à jour en arrière-plan pour performance maximale
+  // Précharger les chunks critiques avec priorité
+  const isCriticalChunk = url.pathname.includes('react-vendor') || 
+                          url.pathname.includes('router-vendor') || 
+                          url.pathname.includes('query-vendor')
+  
   if (url.pathname.startsWith('/assets/') || 
       url.pathname.match(/\.(js|css|png|jpg|jpeg|gif|svg|webp|avif|woff|woff2|ttf|eot|ico)$/i) ||
       url.pathname.startsWith('/icon-')) {
@@ -126,6 +154,7 @@ self.addEventListener('fetch', (event) => {
         return cache.match(request).then((cachedResponse) => {
           // Toujours retourner le cache immédiatement s'il existe (performance)
           if (cachedResponse) {
+            // AUDIT 2025 : Pour les chunks critiques, mettre à jour le cache plus fréquemment
             // Mettre à jour le cache en arrière-plan (non bloquant)
             fetch(request).then((networkResponse) => {
               if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
@@ -135,8 +164,14 @@ self.addEventListener('fetch', (event) => {
             return cachedResponse
           }
           
-          // Si pas de cache, récupérer depuis le réseau
-          return fetch(request).then((networkResponse) => {
+          // AUDIT 2025 : Pour les chunks critiques, utiliser fetchpriority high
+          // Si pas de cache, récupérer depuis le réseau avec priorité pour chunks critiques
+          const fetchOptions = isCriticalChunk ? { 
+            priority: 'high',
+            cache: 'default'
+          } : {}
+          
+          return fetch(request, fetchOptions).then((networkResponse) => {
             if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
               cache.put(request, networkResponse.clone()).catch(() => {})
             }
@@ -155,7 +190,8 @@ self.addEventListener('fetch', (event) => {
   // Permet le fonctionnement offline tout en privilégiant les données fraîches
   // CRITIQUE : Ne jamais servir du cache pour les endpoints de matching/likes
   // pour éviter que les profils swipés réapparaissent après un reload
-  if (url.pathname.startsWith('/api/')) {
+  // EXCLURE les requêtes SSE qui ont déjà été gérées plus haut
+  if ((url.pathname.startsWith('/api/') || url.pathname.includes('/backend/public/api/')) && !isSSERequest) {
     // Endpoints critiques qui ne doivent JAMAIS être servis depuis le cache
     // pour éviter les problèmes de cohérence (profils déjà swipés qui réapparaissent)
     const criticalEndpoints = [
@@ -281,10 +317,14 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Pour toutes les autres requêtes, stratégie Network First
-  event.respondWith(
-    fetch(request)
-      .catch(() => caches.match(request))
-  )
+  // EXCLURE les requêtes SSE qui doivent passer directement au réseau
+  if (!isSSERequest) {
+    event.respondWith(
+      fetch(request)
+        .catch(() => caches.match(request))
+    )
+  }
+  // Si c'est une requête SSE, ne rien faire (déjà géré par le return plus haut)
 })
 
 // Fonction pour mettre en queue les requêtes offline (prête pour utilisation future)

@@ -3,15 +3,12 @@
   overflow: hidden;
   // Prévenir le layout shift avec dimensions fixes
   display: block;
+  width: 100%;
+  height: 100%;
+  background-color: #f5f5f5;
   
   // S'assurer que le conteneur garde sa taille même si l'image n'est pas chargée
   min-height: 100px;
-  background-color: rgba(0, 0, 0, 0.02);
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background-color: #f5f5f5;
 }
 
 .lazy-image-placeholder {
@@ -57,7 +54,9 @@
 .lazy-image {
   width: 100%;
   height: 100%;
+  image-orientation: from-image;
   object-fit: cover;
+  object-position: center;
   opacity: 0;
   transition: opacity 0.3s ease-in-out;
   

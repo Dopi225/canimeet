@@ -5,14 +5,15 @@ import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import { useActivePetStore } from '@/store/activePetStore'
 import { useAuthStore } from '@/store/authStore'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import logger from '@/lib/logger'
+import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
 import './Likes.scss'
 
 export default function Likes() {
   const queryClient = useQueryClient()
   const { user } = useAuthStore()
-  const { activePetId, setActivePet } = useActivePetStore()
+  const { activePetId, setActivePet, getActivePetSafe } = useActivePetStore()
    
   // Charger les pets pour définir un actif si nécessaire
   const { data: petsData, isFetched: isPetsFetched } = useQuery({
@@ -35,32 +36,69 @@ export default function Likes() {
   // Définir un chien actif si aucun n'est défini et qu'on a des pets
   useEffect(() => {
     if (!activePetId && isPetsFetched && petsData?.data && petsData.data.length > 0) {
-      const activePet = petsData.data.find(pet => pet.is_matching_active === true) || petsData.data[0]
-      if (activePet) {
-        logger.debug('[Likes] Définition du chien actif:', activePet.id)
-        setActivePet(activePet.id, activePet)
+      const petToActivate = petsData.data.find(pet => pet.is_matching_active === true) || petsData.data[0]
+      if (petToActivate) {
+        logger.debug('[Likes] Définition du chien actif:', petToActivate.id)
+        setActivePet(petToActivate.id, petToActivate)
       }
     }
   }, [activePetId, isPetsFetched, petsData, setActivePet])
   
+  // 🔥 AFFICHAGE CHIEN ACTIF : Utiliser getActivePetSafe() pour garantir des données non-null
+  // IMPORTANT : Ce hook doit être appelé AVANT les early returns pour respecter les règles des hooks
+  // Note: getActivePetSafe() est appelé pour garantir que le store est initialisé
+  getActivePetSafe() // Initialiser le store si nécessaire
+  
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['likedPets', activePetId], // Inclure activePetId dans la queryKey
+    queryKey: ['likedPets', activePetId], // Inclure activePetId dans la queryKey pour forcer le refetch
     queryFn: () => likeApi.getSentLikes(),
     enabled: !!activePetId && !!user?.id, // Attendre qu'un chien actif soit défini
     staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
     refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
     refetchOnMount: 'always', // Toujours refetch au mount
-    retry: 1,
+    retry: (failureCount, error) => {
+      // Ne pas retry si c'est une erreur de changement d'animal actif (404, 400, etc.)
+      // ou si la requête a été annulée
+      if (error?.response?.status === 404 || 
+          error?.response?.status === 400 || 
+          error?.name === 'CanceledError' ||
+          error?.message?.includes('canceled')) {
+        return false
+      }
+      // Retry une seule fois pour les autres erreurs
+      return failureCount < 1
+    },
     gcTime: 2 * 60 * 1000,
+    // Gérer les erreurs silencieusement pendant les changements d'animal actif
+    throwOnError: false,
   })
   
-  // 🔥 OPTIMISATION : Invalider instantanément quand le chien actif change
-  // Cela force un refetch immédiat avec le nouveau chien actif
+  // 🔥 INSTANTANÉ : Annuler les requêtes en cours et invalider quand le chien actif change
+  // Cela évite les erreurs et force un refetch immédiat avec le nouveau chien actif
+  const previousActivePetIdRef = useRef(activePetId)
   useEffect(() => {
-    if (activePetId) {
-      // Invalider la query pour forcer le refetch avec le nouveau chien actif
-      queryClient.invalidateQueries({ queryKey: ['likedPets', activePetId], refetchType: 'active' })
+    // Seulement si activePetId a vraiment changé (pas au premier render)
+    if (activePetId && previousActivePetIdRef.current !== activePetId) {
+      // Annuler TOUTES les requêtes likedPets en cours pour éviter les conflits
+      queryClient.cancelQueries({ queryKey: ['likedPets'], exact: false })
+      
+      // Supprimer les données obsolètes du cache pour éviter les erreurs
+      queryClient.removeQueries({ queryKey: ['likedPets', previousActivePetIdRef.current] })
+      
+      // Invalider toutes les variantes de likedPets pour forcer le refetch avec le nouveau chien actif
+      queryClient.invalidateQueries({ queryKey: ['likedPets'], exact: false })
+      
+      // Mettre à jour la référence
+      previousActivePetIdRef.current = activePetId
+    } else if (!activePetId && previousActivePetIdRef.current) {
+      // Si activePetId devient null, nettoyer le cache
+      queryClient.cancelQueries({ queryKey: ['likedPets'], exact: false })
+      queryClient.removeQueries({ queryKey: ['likedPets', previousActivePetIdRef.current] })
+      previousActivePetIdRef.current = null
+    } else if (!previousActivePetIdRef.current && activePetId) {
+      // Premier render avec activePetId
+      previousActivePetIdRef.current = activePetId
     }
   }, [activePetId, queryClient])
 
@@ -102,8 +140,16 @@ export default function Likes() {
     )
   }
 
-  // Gestion d'erreur
-  if (error) {
+  // Gestion d'erreur (ignorer les erreurs de changement d'animal actif)
+  // Si l'erreur est due à un changement d'animal actif (404, 400, ou requête annulée), afficher un état vide
+  const isErrorFromActivePetChange = error && (
+    error?.response?.status === 404 || 
+    error?.response?.status === 400 || 
+    error?.name === 'CanceledError' ||
+    error?.message?.includes('canceled')
+  )
+  
+  if (error && !isErrorFromActivePetChange) {
     return (
       <div className="likes-page">
         <div className="container">
@@ -119,6 +165,18 @@ export default function Likes() {
       </div>
     )
   }
+  
+  // Si l'erreur est due à un changement d'animal actif, afficher un état de chargement
+  // (la requête sera automatiquement relancée avec le nouveau activePetId)
+  if (isErrorFromActivePetChange && isLoading) {
+    return (
+      <div className="likes-page">
+        <div className="container">
+          <div className="loading-state">Chargement...</div>
+        </div>
+      </div>
+    )
+  }
 
   const likes = data?.data || []
 
@@ -126,7 +184,10 @@ export default function Likes() {
     <div className="likes-page">
       <div className="container">
         <h1>Mes Likes</h1>
-        <p className="page-subtitle">Les chiens que vous avez likés</p>
+        <ActivePetBadge variant="banner" className="likes-active-pet-badge" />
+        <p className="page-subtitle">
+          Les chiens que vous avez likés pour votre chien actif
+        </p>
 
         {likes.length === 0 ? (
           <div className="empty-state">

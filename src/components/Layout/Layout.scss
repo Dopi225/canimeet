@@ -258,6 +258,86 @@
     gap: $spacing-sm;
     flex-shrink: 0;
   }
+
+  // 🔥 AFFICHAGE CHIEN ACTIF : Badge dans le header
+  &-active-pet {
+    display: flex;
+    align-items: center;
+    gap: $spacing-sm;
+    padding: $spacing-xs $spacing-sm;
+    background-color: rgba($primary-color, 0.1);
+    border-radius: $border-radius-lg;
+    border: 1px solid rgba($primary-color, 0.2);
+    margin-right: $spacing-sm;
+
+    @media (max-width: $breakpoint-sm) {
+      display: none; // Cacher sur mobile pour économiser l'espace
+    }
+
+    .active-pet-avatar {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      overflow: hidden;
+      flex-shrink: 0;
+      border: 2px solid $primary-color;
+
+      img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .pet-avatar-placeholder {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: $font-size-lg;
+        background-color: $bg-secondary;
+      }
+
+      .active-pet-badge {
+        position: absolute;
+        bottom: -2px;
+        right: -2px;
+        background-color: $primary-color;
+        color: white;
+        border-radius: 50%;
+        width: 16px;
+        height: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 10px;
+        border: 2px solid white;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+      }
+    }
+
+    .active-pet-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+
+      .active-pet-name {
+        font-size: $font-size-sm;
+        font-weight: 600;
+        color: $text-primary;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .active-pet-details {
+        font-size: $font-size-xs;
+        color: $text-secondary;
+      }
+    }
+  }
 }
 
 .mobile-menu-toggle {

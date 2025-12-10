@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { userApi } from '@/services/api'
+import { userApi, petApi, activityApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
@@ -8,6 +9,13 @@ import toast from 'react-hot-toast'
 import './Profile.scss'
 
 export default function Profile() {
+  const [searchParams] = useSearchParams()
+  const userIdParam = searchParams.get('user_id')
+  const activityPetIdParam = searchParams.get('activity_pet_id')
+  const activityIdParam = searchParams.get('activity_id')
+  const hasUserIdParam = userIdParam !== null && userIdParam !== undefined
+  const parsedUserId = hasUserIdParam ? Number(userIdParam) : null
+  const targetUserId = hasUserIdParam && Number.isFinite(parsedUserId) ? parsedUserId : null
   const { user, updateUser } = useAuthStore()
   const queryClient = useQueryClient()
   const [isEditing, setIsEditing] = useState(false)
@@ -19,22 +27,104 @@ export default function Profile() {
     city: user?.city || '',
   })
 
-  const { data: profileData } = useQuery({
-    queryKey: ['user'],
-    queryFn: () => userApi.getProfile(),
-    enabled: !!user,
+  const activityPetId = activityPetIdParam ? Number(activityPetIdParam) : null
+  const activityId = activityIdParam ? Number(activityIdParam) : null
+  const isViewingOtherProfile = targetUserId !== null && targetUserId !== user?.id
+
+  // Charger les chiens de l'utilisateur si on regarde un autre profil
+  const { data: petsData, error: petsError } = useQuery({
+    queryKey: ['pets', { user_id: targetUserId }],
+    queryFn: () => petApi.getAll({ user_id: targetUserId }),
+    enabled: !!isViewingOtherProfile && !!targetUserId,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    refetchOnMount: 'always',
+    retry: 1,
+    useErrorBoundary: false,
+    throwOnError: false,
+    gcTime: 2 * 60 * 1000,
+  })
+
+  // Charger les données de l'activité si activity_id est fourni
+  const { data: activityData, error: activityError } = useQuery({
+    queryKey: ['activity', activityId],
+    queryFn: async () => {
+      if (!activityId || !Number.isFinite(activityId)) {
+        throw new Error('Invalid activity ID')
+      }
+      return activityApi.getOne(activityId)
+    },
+    enabled: !!activityId && Number.isFinite(activityId) && !!isViewingOtherProfile && !!targetUserId,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchOnMount: 'always',
+    retry: 1,
+    useErrorBoundary: false,
+    throwOnError: false,
+    gcTime: 2 * 60 * 1000,
+  })
+
+  // Filtrer les chiens selon le contexte
+  const displayedPets = useMemo(() => {
+    try {
+      const pets = petsData?.data
+      if (!pets || !Array.isArray(pets)) return []
+      
+      // Si on a un activity_pet_id, ne montrer que ce chien spécifique
+      if (activityPetId && Number.isFinite(activityPetId)) {
+        const filtered = pets.filter(pet => pet.id === activityPetId)
+        return filtered
+      }
+      
+      // Si on a un activity_id, filtrer pour ne montrer que les chiens participants
+      if (activityId && Number.isFinite(activityId) && activityData?.data) {
+        const activity = activityData.data
+        const participants = activity.participants || []
+        
+        // Récupérer tous les pet_id des participants acceptés pour cet utilisateur
+        const participatingPetIds = participants
+          .filter(p => p.user_id === targetUserId && p.status === 'accepted')
+          .map(p => p.pet_id)
+          .filter(id => id !== null && id !== undefined)
+        
+        // Si on a des chiens participants, ne montrer que ceux-là
+        if (participatingPetIds.length > 0) {
+          return pets.filter(pet => participatingPetIds.includes(pet.id))
+        }
+        
+        // Si aucun chien participant trouvé, retourner un tableau vide
+        return []
+      }
+      
+      // Sinon, montrer tous les chiens
+      return pets
+    } catch (error) {
+      console.error('Erreur lors du filtrage des chiens:', error)
+      // En cas d'erreur, retourner un tableau vide pour éviter de casser l'UI
+      return []
+    }
+  }, [petsData, activityPetId, activityId, activityData, targetUserId])
+
+  const { data: profileData, isLoading: isLoadingProfile, error: profileError } = useQuery({
+    queryKey: ['user', targetUserId ?? 'current'],
+    queryFn: () => userApi.getProfile(targetUserId || undefined),
+    enabled: !!user && (!hasUserIdParam || targetUserId !== null), // Si param invalide, ne pas requêter
     staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
     refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
     refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
+    useErrorBoundary: false,
+    throwOnError: false,
     gcTime: 2 * 60 * 1000,
   })
 
   const { data: statsData } = useQuery({
-    queryKey: ['user-stats'],
+    queryKey: ['user-stats', targetUserId],
     queryFn: () => userApi.getStats(),
-    enabled: !!user,
+    enabled: !!user && !isViewingOtherProfile, // Pas de stats pour les autres profils
     staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
     refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
@@ -177,13 +267,91 @@ export default function Profile() {
     pictureMutation.mutate(file)
   }
 
-  const profile = profileData?.data || user
+  const profile = profileData?.data || (isViewingOtherProfile ? null : user)
   const stats = statsData?.data
+
+  // ID invalide dans l'URL
+  if (hasUserIdParam && targetUserId === null) {
+    return (
+      <div className="profile-page">
+        <div className="container">
+          <div className="empty-state">
+            <h2>Profil introuvable</h2>
+            <p>Identifiant utilisateur invalide.</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Afficher un message d'erreur si la requête a échoué
+  if (profileError || petsError || activityError) {
+    // Logger les erreurs pour le débogage
+    if (profileError) {
+      console.error('Profile error:', profileError)
+    }
+    if (petsError) {
+      console.error('Pets error:', petsError)
+    }
+    if (activityError) {
+      console.error('Activity error:', activityError)
+    }
+    
+    const errMsg = profileError?.response?.data?.error || profileError?.message
+      || petsError?.response?.data?.error || petsError?.message
+      || activityError?.response?.data?.error || activityError?.message
+      || 'Impossible de charger le profil'
+    return (
+      <div className="profile-page">
+        <div className="container">
+          <div className="empty-state">
+            <h2>Erreur de chargement</h2>
+            <p>{errMsg}</p>
+            {import.meta.env.DEV && (
+              <details style={{ marginTop: '1rem', textAlign: 'left' }}>
+                <summary>Détails (dev uniquement)</summary>
+                <pre style={{ fontSize: '0.75rem', overflow: 'auto' }}>
+                  {JSON.stringify({ profileError, petsError, activityError }, null, 2)}
+                </pre>
+              </details>
+            )}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Afficher un état de chargement
+  if (isLoadingProfile && isViewingOtherProfile) {
+    return (
+      <div className="profile-page">
+        <div className="container">
+          <div className="empty-state">
+            <h2>Chargement...</h2>
+            <p>Chargement du profil en cours...</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (isViewingOtherProfile && !profile && !isLoadingProfile) {
+    return (
+      <div className="profile-page">
+        <div className="container">
+          <div className="empty-state">
+            <h2>Profil introuvable</h2>
+            <p>L'utilisateur demandé n'existe pas ou n'est plus accessible.</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="profile-page">
       <div className="container">
-        {!profile?.profile_picture_url && (
+        {!isViewingOtherProfile && !profile?.profile_picture_url && (
           <div className="card profile-warning-card">
             <div className="card-body">
               <h3>Ajoutez une photo de profil</h3>
@@ -218,6 +386,7 @@ export default function Profile() {
             </h1>
             <p className="profile-email">{profile?.email}</p>
             <p className="profile-city">{profile?.city || 'Ville non renseignée'}</p>
+            {!isViewingOtherProfile && (
             <div className="profile-picture-upload">
               <label className="btn btn-outline btn-sm">
                 {profile?.profile_picture_url ? 'Changer la photo' : 'Ajouter une photo'}
@@ -231,7 +400,9 @@ export default function Profile() {
               </label>
               {isUploadingPicture && <span className="upload-hint">Téléversement en cours...</span>}
             </div>
+            )}
           </div>
+          {!isViewingOtherProfile && (
           <button
             onClick={() => {
               if (!isEditing && profile) {
@@ -249,9 +420,10 @@ export default function Profile() {
           >
             {isEditing ? 'Annuler' : 'Modifier'}
           </button>
+          )}
         </div>
 
-        {isEditing ? (
+        {!isViewingOtherProfile && isEditing ? (
           <div className="card">
             <form onSubmit={handleSubmit} className="profile-form">
               <div className="form-group">
@@ -347,6 +519,76 @@ export default function Profile() {
                   <span className="stat-label"> Messages reçus</span>
                 </div>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Afficher les chiens de l'utilisateur si on regarde un autre profil */}
+        {isViewingOtherProfile && (
+          <div className="card profile-pets">
+            <div className="card-body">
+              <h3>
+                {activityPetId 
+                  ? 'Chien de l\'activité' 
+                  : activityId 
+                    ? displayedPets.length > 1 
+                      ? `Chiens participants (${displayedPets.length})` 
+                      : displayedPets.length === 1
+                        ? 'Chien participant'
+                        : 'Chiens participants'
+                    : 'Ses chiens'}
+              </h3>
+              {displayedPets.length === 0 ? (
+                <div className="empty-state small">
+                  <p>
+                    {activityId 
+                      ? 'Aucun chien participant trouvé pour cette activité.' 
+                      : 'Cet utilisateur n\'a pas encore de chiens enregistrés.'}
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="pets-grid">
+                    {displayedPets
+                      .filter(pet => pet && pet.id && Number.isFinite(pet.id))
+                      .map((pet) => (
+                        <Link
+                          key={pet.id}
+                          to={`/pets/${pet.id}`}
+                          className="pet-card-link"
+                        >
+                          <div className="pet-card">
+                            {pet.profile_picture_url ? (
+                              <LazyImage
+                                src={getImageUrl(pet.profile_picture_url)}
+                                alt={pet.name || 'Chien'}
+                                className="pet-card-image"
+                                placeholder="🐾"
+                              />
+                            ) : (
+                              <div className="pet-card-placeholder">🐾</div>
+                            )}
+                            <div className="pet-card-info">
+                              <h4>{pet.name || 'Sans nom'}</h4>
+                              {pet.breed && <p className="pet-breed">{pet.breed}</p>}
+                              {pet.age && <p className="pet-age">{pet.age} ans</p>}
+                              {activityId && (
+                                <p className="pet-activity-badge">✓ Participant</p>
+                              )}
+                            </div>
+                          </div>
+                        </Link>
+                      ))}
+                  </div>
+                  {!activityPetId && !activityId && (
+                    <div style={{ marginTop: '1rem', textAlign: 'center' }}>
+                      <Link to={`/pets?user_id=${targetUserId}`} className="btn btn-outline btn-sm">
+                        Voir tous les chiens
+                      </Link>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           </div>
         )}

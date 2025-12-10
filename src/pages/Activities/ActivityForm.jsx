@@ -5,6 +5,8 @@ import { activityApi, petApi, locationApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { reverseGeocode } from '@/lib/geocoding'
 import { moderationReminders } from '@/services/moderationReminders'
+import { getImageUrl } from '@/lib/imageUtils'
+import LazyImage from '@/components/LazyImage/LazyImage'
 import logger from '@/lib/logger.js'
 import toast from 'react-hot-toast'
 import './Activities.scss'
@@ -35,6 +37,7 @@ export default function ActivityForm() {
 
   const [formData, setFormData] = useState({
     pet_id: '',
+    pet_ids: [], // Pour la sélection multiple
     activity_type: 'walk',
     title: '',
     description: '',
@@ -415,9 +418,9 @@ export default function ActivityForm() {
       }
     }
     
-    // Validation : pet_id requis seulement en mode création
-    if (!isEditMode && !formData.pet_id) {
-      toast.error('Veuillez sélectionner un animal organisateur')
+    // Validation : au moins un pet_id requis seulement en mode création
+    if (!isEditMode && (!formData.pet_id && (!formData.pet_ids || formData.pet_ids.length === 0))) {
+      toast.error('Veuillez sélectionner au moins un animal organisateur')
       return
     }
     
@@ -596,7 +599,11 @@ export default function ActivityForm() {
       updateMutation.mutate(updatePayload)
     } else {
       // En mode création, pet_id est requis et tous les champs sont acceptés
-      payload.pet_id = Number(formData.pet_id)
+      // Utiliser le premier chien sélectionné (ou pet_id si un seul)
+      const selectedPetId = formData.pet_ids && formData.pet_ids.length > 0 
+        ? formData.pet_ids[0] 
+        : formData.pet_id
+      payload.pet_id = Number(selectedPetId)
       createMutation.mutate(payload)
     }
   }
@@ -695,18 +702,65 @@ export default function ActivityForm() {
           <form onSubmit={handleSubmit} className="activities-form">
             {!isEditMode && (
               <div className="form-group">
-                <label>Animal organisateur *</label>
-                <select
-                  value={formData.pet_id}
-                  onChange={(e) => setFormData({ ...formData, pet_id: e.target.value })}
-                >
-                  <option value="">Sélectionner un animal</option>
-                  {myPets.map((pet) => (
-                    <option key={pet.id} value={pet.id}>
-                      {pet.name}
-                    </option>
-                  ))}
-                </select>
+                <label>Animaux organisateurs *</label>
+                <div className="pets-selection">
+                  {myPets.map((pet) => {
+                    const isSelected = formData.pet_ids.includes(pet.id) || formData.pet_id === String(pet.id)
+                    return (
+                      <label 
+                        key={pet.id} 
+                        className={`pet-checkbox-label ${isSelected ? 'selected' : ''}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              const newPetIds = [...formData.pet_ids, pet.id]
+                              setFormData({ 
+                                ...formData, 
+                                pet_ids: newPetIds,
+                                pet_id: newPetIds.length === 1 ? String(pet.id) : formData.pet_id
+                              })
+                            } else {
+                              const newPetIds = formData.pet_ids.filter(id => id !== pet.id)
+                              setFormData({ 
+                                ...formData, 
+                                pet_ids: newPetIds,
+                                pet_id: newPetIds.length === 1 ? String(newPetIds[0]) : ''
+                              })
+                            }
+                          }}
+                        />
+                        <div className="pet-checkbox-content">
+                          {pet.profile_picture_url ? (
+                            <div className="pet-checkbox-avatar">
+                              <LazyImage
+                                src={getImageUrl(pet.profile_picture_url)}
+                                alt={pet.name}
+                                placeholder="🐾"
+                              />
+                            </div>
+                          ) : (
+                            <div className="pet-checkbox-avatar" style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              backgroundColor: '#f0f0f0',
+                              fontSize: '2rem'
+                            }}>
+                              🐾
+                            </div>
+                          )}
+                          <span className="pet-checkbox-text">{pet.name}</span>
+                        </div>
+                      </label>
+                    )
+                  })}
+                </div>
+                <small style={{ color: '#666', fontSize: '0.875rem', display: 'block', marginTop: '0.5rem' }}>
+                  Vous pouvez sélectionner plusieurs animaux. Le premier sera utilisé comme organisateur principal.
+                </small>
               </div>
             )}
             {isEditMode && activityData?.data && (

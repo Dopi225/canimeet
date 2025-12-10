@@ -40,6 +40,7 @@ import { usePassedPets } from '@/hooks/usePassedPets'
 import { useLikedPets } from '@/hooks/useLikedPets'
 import { useInstantLike } from '@/hooks/useInstantLike'
 import { useSmartLoader } from '@/hooks/useSmartLoader'
+import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
 import './Matching.scss'
 
 export default function Matching() {
@@ -219,18 +220,20 @@ export default function Matching() {
           return !recentlyLikedPets.has(pet.id)
         })
         
+        // 🔥 BUG 1 FIX : Filtrer systématiquement les likes et passes AVANT d'ajouter à allLoadedPets
+        // Cela garantit que les profils likés/passés ne réapparaissent jamais
+        const filtered = filterLikedPets(filterPassedPets(filteredByRecent))
+        
         if (page === 1) {
           // Première page : remplacer mais filtrer les likes/passes pour éviter qu'ils réapparaissent
           // CRITIQUE : Filtrer immédiatement pour éviter que les profils likés réapparaissent
-          const filtered = filterLikedPets(filterPassedPets(filteredByRecent))
           setAllLoadedPets(filtered)
         } else {
           // Pages suivantes : ajouter (éviter les doublons et filtrer les likes/passes)
           setAllLoadedPets(prev => {
             const existingIds = new Set(prev.map(p => p.id))
             // Filtrer les nouveaux pets pour retirer les likes/passes
-            const filteredNewPets = filterLikedPets(filterPassedPets(filteredByRecent))
-            const uniqueNewPets = filteredNewPets.filter(p => !existingIds.has(p.id))
+            const uniqueNewPets = filtered.filter(p => !existingIds.has(p.id))
             return [...prev, ...uniqueNewPets]
           })
         }
@@ -279,6 +282,7 @@ export default function Matching() {
       }
     }
     
+    // 🔥 BUG 1 FIX : Filtrer systématiquement AVANT l'affichage
     // Filtrer d'abord les profils récemment likés/passés (protection temporelle)
     let filtered = allPets.filter(pet => {
       // Si le profil est dans la liste des récemment likés, l'exclure
@@ -336,12 +340,17 @@ export default function Matching() {
           return filtered
         })
         
-        // CRITIQUE : S'assurer que le profil est aussi retiré du cache React Query
+        // 🔥 BUG 1 FIX : S'assurer que le profil est aussi retiré du cache React Query
         // pour éviter qu'il réapparaisse lors d'un refetch
+        // ET filtrer aussi les likes/passes du cache pour garantir la cohérence
         queryClient.setQueryData(['matching', distanceFilter], (oldData) => {
           if (!oldData) return oldData
           const petsList = oldData.data?.data || oldData.data || []
-          const filteredPets = petsList.filter(pet => pet.id !== petIdToRemove)
+          // Retirer le profil liké/passé
+          let filteredPets = petsList.filter(pet => pet.id !== petIdToRemove)
+          // 🔥 BUG 1 FIX : Filtrer aussi les autres profils likés/passés du cache
+          // pour garantir qu'ils ne réapparaissent jamais
+          filteredPets = filterLikedPets(filterPassedPets(filteredPets))
           return oldData.data?.data ? {
             ...oldData,
             data: {
@@ -411,24 +420,48 @@ export default function Matching() {
   const userLocation = locationData?.data
   
   // Utiliser le store pour le chien actif (avec fallback sur les données React Query)
-  const { activePetId, setActivePet } = useActivePetStore()
+  const { activePetId, setActivePet, getActivePetSafe } = useActivePetStore()
   
-  // Calculer le chien actif : priorité au store (INSTANTANÉ), puis aux données React Query
+  // 🔥 INSTANTANÉ : Utiliser getActivePetSafe() pour garantir des données non-null
+  const storeActivePet = getActivePetSafe()
+  
+  // Calculer le chien actif : priorité absolue au store (INSTANTANÉ), puis aux données React Query
   const mainPet = useMemo(() => {
     if (!myPets.length) return null
     
     // 🔥 CRITIQUE : Priorité absolue au store pour mise à jour INSTANTANÉE
     // Le store est mis à jour immédiatement dans useSetActiveDog, donc on l'utilise en premier
+    if (activePetId && storeActivePet && storeActivePet.id === activePetId) {
+      // Si on a les données du store, les utiliser directement (INSTANTANÉ)
+      // getActivePetSafe() garantit que les données sont normalisées et sûres
+      return { 
+        ...storeActivePet, 
+        is_matching_active: true,
+      }
+    }
+    
+    // Si le store n'a pas de données complètes, chercher dans le cache React Query
     if (activePetId) {
-      // Chercher d'abord dans le cache React Query avec le flag is_matching_active
+      // Chercher dans le cache React Query avec le flag is_matching_active
       const storePet = myPets.find(pet => pet.id === activePetId && pet.is_matching_active === true)
-      if (storePet) return storePet
+      if (storePet) {
+        // Synchroniser le store avec les données React Query pour les prochaines fois
+        setActivePet(storePet.id, storePet)
+        return storePet
+      }
       
       // Si pas trouvé avec le flag, utiliser quand même le pet du store (mise à jour optimiste)
       const petById = myPets.find(pet => pet.id === activePetId)
       if (petById) {
         // Mise à jour optimiste : forcer is_matching_active à true si c'est le pet du store
+        // Synchroniser le store avec les données complètes
+        setActivePet(petById.id, petById)
         return { ...petById, is_matching_active: true }
+      }
+      
+      // Si le pet n'est pas dans myPets mais qu'on a les données du store, utiliser le store
+      if (storeActivePet && storeActivePet.id === activePetId) {
+        return { ...storeActivePet, is_matching_active: true }
       }
     }
     
@@ -442,25 +475,33 @@ export default function Matching() {
     
     // Fallback : premier chien
     return myPets[0]
-  }, [myPets, activePetId, setActivePet])
+  }, [myPets, activePetId, storeActivePet, setActivePet])
   
   // Synchroniser le store quand les données changent (en arrière-plan)
+  // CRITIQUE : Éviter la boucle infinie en vérifiant si les données ont vraiment changé
+  const previousMainPetIdForSyncRef = useRef(null)
   useEffect(() => {
-    if (mainPet && mainPet.is_matching_active) {
-      setActivePet(mainPet.id, mainPet)
+    if (mainPet && mainPet.is_matching_active && mainPet.id !== previousMainPetIdForSyncRef.current) {
+      previousMainPetIdForSyncRef.current = mainPet.id
+      // Seulement mettre à jour si les données sont différentes
+      // Utiliser getActivePetSafe() pour éviter les comparaisons avec null/undefined
+      const currentStorePet = getActivePetSafe()
+      if (!currentStorePet || currentStorePet.id !== mainPet.id || currentStorePet.name !== mainPet.name) {
+        setActivePet(mainPet.id, mainPet)
+      }
     }
-  }, [mainPet, setActivePet])
+  }, [mainPet?.id, mainPet?.name, mainPet?.is_matching_active, getActivePetSafe, setActivePet])
   
   // 🔥 OPTIMISATION : Refetch en arrière-plan quand le chien actif change
   // L'UI utilise déjà les données du cache, donc pas de latence visible
-  const previousMainPetIdRef = useRef(mainPet?.id)
+  const previousMainPetIdForRefetchRef = useRef(mainPet?.id)
   useEffect(() => {
     const currentMainPetId = mainPet?.id
-    const previousMainPetId = previousMainPetIdRef.current
+    const previousMainPetId = previousMainPetIdForRefetchRef.current
     
     // Si le chien actif a changé, invalider et refetch en arrière-plan
     if (currentMainPetId && currentMainPetId !== previousMainPetId && !isLoadingMatches) {
-      previousMainPetIdRef.current = currentMainPetId
+      previousMainPetIdForRefetchRef.current = currentMainPetId
       
       // Réinitialiser l'état de pagination instantanément
       startTransition(() => {
@@ -494,13 +535,22 @@ export default function Matching() {
     }
   }, [currentIndex, pets.length, isLoadingMore, isLoadingMatches, potentialData])
 
-  // Handlers pour like/pass - INSTANTANÉS
+  // Handlers pour like/pass - INSTANTANÉS avec confirmations visuelles
   const handleLike = useCallback(() => {
     if (currentPet && !isLikePending) {
       // Démarrer le loader (masqué si < 400ms)
       startLoading()
       // Action instantanée : passage au suivant + like en arrière-plan
       handleLikeAction(currentPet.id, currentPet.id)
+      
+      // Animation de succès sur le bouton
+      const likeButton = document.querySelector('.btn-like')
+      if (likeButton) {
+        likeButton.classList.add('success')
+        setTimeout(() => {
+          likeButton.classList.remove('success')
+        }, 600)
+      }
     }
   }, [currentPet, isLikePending, startLoading, handleLikeAction])
 
@@ -580,7 +630,25 @@ export default function Matching() {
     )
   }
 
-  if (!mainPet || !mainPet.preferences) {
+  // Protection contre undefined - vérifier que mainPet existe et a les propriétés nécessaires
+  if (!mainPet) {
+    return (
+      <div className="matching-page">
+        <div className="container">
+          <div className="empty-state">
+            <div className="empty-icon">🐾</div>
+            <h2>Aucun animal actif</h2>
+            <p>Veuillez définir un animal actif pour le matching.</p>
+            <Link to="/pets" className="btn btn-primary">
+              Gérer mes animaux
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+  
+  if (!mainPet.preferences) {
     return (
       <div className="matching-page">
         <div className="container">
@@ -589,13 +657,11 @@ export default function Matching() {
             <h2>Définissez les préférences de votre animal</h2>
             <p>
               Pour proposer des profils pertinents, MattingMatch a besoin des préférences de{' '}
-              {mainPet?.name || 'votre animal'}.
+              {mainPet.name || 'votre animal'}.
             </p>
-            {mainPet && (
-              <Link to={`/pets/${mainPet.id}/preferences`} className="btn btn-primary">
-                Définir mes préférences
-              </Link>
-            )}
+            <Link to={`/pets/${mainPet.id}/preferences`} className="btn btn-primary">
+              Définir mes préférences
+            </Link>
           </div>
         </div>
       </div>
@@ -781,15 +847,14 @@ export default function Matching() {
         {mainPet && (
           <div className="matching-filters-card">
             <div className="matching-filters-header">
-              <span className="label">Matching pour </span>
-              <span className="value">{mainPet.name}</span>
+              <ActivePetBadge variant="default" className="matching-active-pet" />
               {mainPet.is_matching_active && (
-                <span className="active-indicator" title="Animal actif pour le matching">⭐</span>
+                <span className="active-indicator" title="Animal actif pour le matching">⭐ Actif</span>
               )}
             </div>
             <div className="matching-filters-body">
-              <p>
-                Ajustez la distance maximale pour affiner les profils proposés pour {mainPet.name}.
+              <p className="matching-filters-hint">
+                Ajustez la distance maximale pour affiner les profils proposés pour votre chien actif.
                 Les profils sont recherchés dans toutes les villes selon votre distance maximale.
               </p>
 

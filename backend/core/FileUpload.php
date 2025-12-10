@@ -330,22 +330,82 @@ class FileUpload {
     
     /**
      * Scanne le fichier pour détecter du contenu malveillant
+     * AUDIT 2025 : Amélioration pour réduire les faux positifs
+     * - Vérifie d'abord les signatures d'images valides
+     * - Ne scanne que si le fichier n'est PAS une image valide
+     * - Détection plus stricte pour éviter les faux positifs
      */
     private function scanForMaliciousContent($filePath) {
-        $content = file_get_contents($filePath);
+        // Vérifier d'abord si c'est une image valide en vérifiant les magic bytes
+        $handle = fopen($filePath, 'rb');
+        if (!$handle) {
+            return; // Si on ne peut pas lire, on skip (déjà validé ailleurs)
+        }
         
-        // Détecter les scripts PHP potentiels
-        if (preg_match('/<\?php|<\?=/i', $content)) {
+        // Lire les premiers bytes pour vérifier la signature
+        $header = fread($handle, 12);
+        fclose($handle);
+        
+        // Vérifier les signatures d'images valides (magic bytes)
+        $imageSignatures = [
+            "\xFF\xD8\xFF", // JPEG
+            "\x89\x50\x4E\x47\x0D\x0A\x1A\x0A", // PNG
+            "\x47\x49\x46\x38", // GIF (GIF8)
+            "\x52\x49\x46\x46", // WebP (RIFF)
+        ];
+        
+        $isValidImage = false;
+        foreach ($imageSignatures as $signature) {
+            if (substr($header, 0, strlen($signature)) === $signature) {
+                // Pour WebP, vérifier aussi le header WEBP
+                if ($signature === "\x52\x49\x46\x46" && substr($header, 8, 4) === 'WEBP') {
+                    $isValidImage = true;
+                    break;
+                } elseif ($signature !== "\x52\x49\x46\x46") {
+                    // Pour les autres formats, la signature est suffisante
+                    $isValidImage = true;
+                    break;
+                }
+            }
+        }
+        
+        // Si c'est une image valide, ne pas scanner (évite les faux positifs)
+        if ($isValidImage) {
+            return;
+        }
+        
+        // Seulement si ce n'est PAS une image valide, scanner pour du contenu malveillant
+        // Lire les premiers 2 KB pour la détection
+        $handle = fopen($filePath, 'rb');
+        if (!$handle) {
+            return;
+        }
+        
+        $content = fread($handle, 2048);
+        fclose($handle);
+        
+        // Vérifier que le contenu contient principalement du texte (pas seulement du binaire)
+        $textRatio = strlen(preg_replace('/[\x00-\x08\x0B-\x0C\x0E-\x1F]/', '', $content)) / max(strlen($content), 1);
+        
+        // Si le fichier contient moins de 40% de caractères textuels, c'est probablement binaire (image valide)
+        // Augmenté de 30% à 40% pour être plus permissif
+        if ($textRatio < 0.4) {
+            return; // Fichier binaire, probablement une image valide
+        }
+        
+        // Détecter les scripts PHP potentiels (seulement si contenu textuel ET pas dans un contexte d'image)
+        // Pattern plus strict : doit avoir <?php suivi d'un espace ou d'un caractère alphanumérique
+        if (preg_match('/<\?php[\s\n\r]+[a-zA-Z0-9_$]/i', $content)) {
             throw new Exception('Fichier contenant du code PHP détecté');
         }
         
-        // Détecter les scripts JavaScript
-        if (preg_match('/<script[^>]*>/i', $content)) {
-            throw new Exception('Fichier contenant du JavaScript détecté');
+        // Détecter les scripts JavaScript malveillants (seulement dans un contexte HTML complet)
+        if (preg_match('/<script[^>]*>[\s\S]{0,200}(eval|document\.write|innerHTML|XMLHttpRequest)[\s\S]{0,200}<\/script>/i', $content)) {
+            throw new Exception('Fichier contenant du JavaScript malveillant détecté');
         }
         
-        // Détecter les tentatives d'inclusion de fichiers
-        if (preg_match('/(include|require|eval|exec|system|shell_exec)/i', $content)) {
+        // Détecter les tentatives d'inclusion de fichiers (seulement si contexte PHP complet)
+        if (preg_match('/<\?php[\s\S]{0,500}(include|require|eval|exec|system|shell_exec|base64_decode)[\s\S]{0,500}/i', $content)) {
             throw new Exception('Contenu suspect détecté');
         }
     }

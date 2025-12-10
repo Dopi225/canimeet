@@ -6,13 +6,13 @@ Le système de cache de CaniMeet est conçu pour **accélérer l'instantanéité
 
 ### Caractéristiques Principales
 
-- ✅ **Cache in-memory rapide** : Redis (si disponible) avec fallback automatique vers MemoryCache
+- ✅ **Cache in-memory rapide** : MemoryCache (cache en mémoire PHP, < 1ms de latence)
 - ✅ **Pattern cache-aside** : Récupération depuis le cache, calcul depuis la DB si miss
 - ✅ **TTL adaptatif dynamique** : Durée de vie ajustée selon la volatilité des données
 - ✅ **Granularité fine** : Cache par ressource et par ID
 - ✅ **Invalidation ciblée** : Invalidation immédiate lors des écritures
 - ✅ **Logs MISS/HIT** : Monitoring des performances du cache
-- ✅ **Non-bloquant** : Ne ralentit jamais l'application, même si Redis est down
+- ✅ **Non-bloquant** : Ne ralentit jamais l'application
 - ✅ **Fallback DB** : En cas d'erreur cache, utilisation directe de la DB
 
 ---
@@ -36,11 +36,12 @@ Le système de cache de CaniMeet est conçu pour **accélérer l'instantanéité
                           │
                           ▼
 ┌─────────────────────────────────────────────────────────┐
-│            RedisCacheManager                             │
-│  ┌──────────────────┐      ┌──────────────────┐       │
-│  │   Redis (si      │      │  MemoryCache      │       │
-│  │   disponible)    │      │  (fallback)       │       │
-│  └──────────────────┘      └──────────────────┘       │
+│                    MemoryCache                           │
+│  ┌──────────────────────────────────────────────┐     │
+│  │  Cache en mémoire PHP (< 1ms de latence)      │     │
+│  │  - TTL automatique                            │     │
+│  │  - Nettoyage périodique                        │     │
+│  └──────────────────────────────────────────────┘     │
 └─────────────────────────────────────────────────────────┘
                           │
                           ▼
@@ -53,65 +54,15 @@ Le système de cache de CaniMeet est conçu pour **accélérer l'instantanéité
 
 ## 📦 Installation
 
-### Option 1 : Avec Redis (Recommandé pour Production)
+Le système utilise **MemoryCache** (cache en mémoire PHP) par défaut. Aucune installation ou configuration supplémentaire n'est nécessaire.
 
-#### 1. Installer Redis
+### Avantages de MemoryCache
 
-**Sur Ubuntu/Debian :**
-```bash
-sudo apt update
-sudo apt install redis-server
-sudo systemctl start redis-server
-sudo systemctl enable redis-server
-```
-
-**Sur Windows (avec XAMPP) :**
-- Télécharger Redis pour Windows : https://github.com/microsoftarchive/redis/releases
-- Ou utiliser WSL2 avec Redis
-
-#### 2. Installer l'extension PHP Redis
-
-**Sur Ubuntu/Debian :**
-```bash
-sudo apt install php-redis
-sudo systemctl restart apache2  # ou php-fpm
-```
-
-**Sur Windows (XAMPP) :**
-- Télécharger `php_redis.dll` pour votre version PHP
-- Ajouter dans `php.ini` : `extension=redis`
-- Redémarrer Apache
-
-**Alternative : Utiliser Predis (Composer)**
-```bash
-composer require predis/predis
-```
-
-#### 3. Configurer Redis dans `backend/config/config.php`
-
-```php
-'redis' => [
-    'enabled' => true,  // Activer Redis
-    'host' => '127.0.0.1',
-    'port' => 6379,
-    'password' => null,  // Optionnel
-    'database' => 0,
-    'timeout' => 2
-]
-```
-
-**Ou via variables d'environnement :**
-```env
-REDIS_ENABLED=true
-REDIS_HOST=127.0.0.1
-REDIS_PORT=6379
-REDIS_PASSWORD=
-REDIS_DATABASE=0
-```
-
-### Option 2 : Sans Redis (Fallback Automatique)
-
-Si Redis n'est pas disponible, le système utilise automatiquement **MemoryCache** (cache en mémoire PHP). Aucune configuration supplémentaire n'est nécessaire.
+- ✅ **Ultra-rapide** : Latence < 1ms
+- ✅ **Aucune dépendance externe** : Fonctionne immédiatement
+- ✅ **Simple et fiable** : Pas de service externe à maintenir
+- ✅ **Optimisé** : Cache du timestamp, nettoyage périodique intelligent
+- ✅ **Adapté aux applications PHP** : Parfait pour la plupart des cas d'usage
 
 ---
 

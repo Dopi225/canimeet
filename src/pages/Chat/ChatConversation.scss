@@ -1,3 +1,27 @@
+// Style pour le toast de rappel de modération
+:global(.moderation-reminder-toast) {
+  position: relative;
+  
+  button[aria-label="Fermer"] {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 16px;
+    padding: 4px;
+    line-height: 1;
+    color: #666;
+    z-index: 10;
+    transition: color 0.2s;
+    
+    &:hover {
+      color: #333;
+    }
+  }
+}
+
 .chat-conversation-page {
   .chat-header-actions {
     display: flex;
@@ -44,6 +68,148 @@
     margin-bottom: $spacing-lg;
     color: $primary-color;
     font-weight: 500;
+  }
+
+  // AFFICHAGE INTERLOCUTEUR : Pour les conversations d'activité
+  .conversation-participant-info {
+    padding: $spacing-lg;
+    margin-bottom: $spacing-lg;
+    background: linear-gradient(135deg, rgba($primary-color, 0.08), rgba($accent-color, 0.08));
+    border: 1px solid rgba($primary-color, 0.2);
+    border-radius: $border-radius-lg;
+    box-shadow: $shadow-sm;
+
+    h3 {
+      font-size: $font-size-base;
+      color: $text-secondary;
+      margin-bottom: $spacing-md;
+      font-weight: 500;
+    }
+
+    .participant-header-info {
+      display: flex;
+      align-items: center;
+      gap: $spacing-md;
+
+      .participant-avatar-large {
+        width: 60px;
+        height: 60px;
+        border-radius: 50%;
+        border: 2px solid $primary-color;
+        flex-shrink: 0;
+      }
+
+      .participant-details {
+        flex: 1;
+        min-width: 0;
+
+        .participant-name-large {
+          font-size: $font-size-lg;
+          font-weight: 600;
+          color: $text-primary;
+          margin-bottom: $spacing-xs;
+        }
+
+        .participant-pet-info {
+          display: flex;
+          align-items: center;
+          gap: $spacing-sm;
+          margin-bottom: $spacing-xs;
+
+          .pet-avatar-medium {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            border: 1px solid $border-color;
+          }
+
+          .pet-name-label {
+            font-size: $font-size-sm;
+            color: $text-secondary;
+            font-weight: 500;
+          }
+        }
+
+        .activity-title-label {
+          font-size: $font-size-xs;
+          color: $text-light;
+          font-style: italic;
+        }
+      }
+    }
+  }
+
+  // 🔥 AFFICHAGE CHIEN CONCERNÉ : Info sur le chien de la conversation
+  .conversation-pet-info {
+    display: flex;
+    align-items: center;
+    gap: $spacing-md;
+    padding: $spacing-md;
+    margin-bottom: $spacing-lg;
+    background: linear-gradient(135deg, rgba($primary-color, 0.1), rgba($accent-color, 0.1));
+    border: 1px solid rgba($primary-color, 0.2);
+    border-radius: $border-radius-lg;
+    box-shadow: $shadow-sm;
+    flex-wrap: wrap;
+    justify-content: center;
+
+    .conversation-pet-item {
+      display: flex;
+      align-items: center;
+      gap: $spacing-sm;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .conversation-pet-separator {
+      font-size: $font-size-xl;
+      color: $primary-color;
+      font-weight: bold;
+      flex-shrink: 0;
+    }
+
+    .conversation-pet-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      overflow: hidden;
+      flex-shrink: 0;
+      border: 2px solid $primary-color;
+
+      img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .pet-avatar-placeholder {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: $font-size-lg;
+        background-color: $bg-secondary;
+      }
+    }
+
+    .conversation-pet-details {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+
+      .conversation-pet-label {
+        color: $text-secondary;
+        font-size: $font-size-xs;
+      }
+
+      .conversation-pet-name {
+        font-weight: 600;
+        color: $text-primary;
+        font-size: $font-size-base;
+      }
+    }
   }
 
   .chat-container {

@@ -199,6 +199,27 @@ class Database {
     }
 
     /**
+     * Démarre une transaction
+     */
+    public function beginTransaction() {
+        return $this->connection->beginTransaction();
+    }
+
+    /**
+     * Valide une transaction
+     */
+    public function commit() {
+        return $this->connection->commit();
+    }
+
+    /**
+     * Annule une transaction
+     */
+    public function rollBack() {
+        return $this->connection->rollBack();
+    }
+
+    /**
      * Vérifie si une colonne existe dans une table
      * @param string $table Nom de la table
      * @param string $column Nom de la colonne

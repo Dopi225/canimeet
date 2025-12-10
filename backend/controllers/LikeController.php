@@ -77,50 +77,87 @@ class LikeController {
             Response::error('Cannot like your own pet', 400);
         }
 
-        // Vérifier si le like existe déjà
-        $existingLike = $this->db->fetchOne(
-            "SELECT id, from_pet_id, to_pet_id, is_liked FROM likes WHERE from_pet_id = ? AND to_pet_id = ?",
-            [$fromPet['id'], $toPetId]
-        );
+        // Démarrage transaction pour atomicité DB + event outbox
+        require_once __DIR__ . '/../services/EventOutboxService.php';
+        require_once __DIR__ . '/../services/HotdeckService.php';
+        
+        $this->db->beginTransaction();
+        
+        try {
+            // Vérifier si le like existe déjà (idempotence)
+            $existingLike = $this->db->fetchOne(
+                "SELECT id, from_pet_id, to_pet_id, is_liked FROM likes WHERE from_pet_id = ? AND to_pet_id = ?",
+                [$fromPet['id'], $toPetId]
+            );
 
-        $likeId = null;
-        if ($existingLike) {
-            // Mettre à jour le like
-            $this->db->query(
-                "UPDATE likes SET is_liked = ? WHERE id = ?",
-                [$data['is_liked'] ?? true, $existingLike['id']]
-            );
-            $likeId = $existingLike['id'];
-        } else {
-            // Créer le like
-            $this->db->query(
-                "INSERT INTO likes (from_pet_id, to_pet_id, from_user_id, to_user_id, is_liked) 
-                 VALUES (?, ?, ?, ?, ?)",
-                [$fromPet['id'], $toPetId, $userId, $toPet['user_id'], $data['is_liked'] ?? true]
-            );
-            $likeId = $this->db->lastInsertId();
+            $likeId = null;
+            $isNewLike = false;
+            
+            if ($existingLike) {
+                // Like existe déjà - idempotence: mettre à jour si nécessaire
+                $this->db->query(
+                    "UPDATE likes SET is_liked = ? WHERE id = ?",
+                    [$data['is_liked'] ?? true, $existingLike['id']]
+                );
+                $likeId = $existingLike['id'];
+            } else {
+                // Créer le like
+                try {
+                    $this->db->query(
+                        "INSERT INTO likes (from_pet_id, to_pet_id, from_user_id, to_user_id, is_liked) 
+                         VALUES (?, ?, ?, ?, ?)",
+                        [$fromPet['id'], $toPetId, $userId, $toPet['user_id'], $data['is_liked'] ?? true]
+                    );
+                    $likeId = $this->db->lastInsertId();
+                    $isNewLike = true;
+                } catch (PDOException $e) {
+                    // Gestion idempotence: si duplicate key, récupérer le like existant
+                    if ($e->getCode() === '23000') {
+                        $existingLike = $this->db->fetchOne(
+                            "SELECT id, from_pet_id, to_pet_id, is_liked FROM likes WHERE from_pet_id = ? AND to_pet_id = ?",
+                            [$fromPet['id'], $toPetId]
+                        );
+                        if ($existingLike) {
+                            $likeId = $existingLike['id'];
+                        } else {
+                            throw $e;
+                        }
+                    } else {
+                        throw $e;
+                    }
+                }
+            }
+            
+            // Écrire dans event outbox (même transaction - atomicité garantie)
+            EventOutboxService::publish('like', $fromPet['id'], [
+                'like_id' => $likeId,
+                'from_pet_id' => $fromPet['id'],
+                'to_pet_id' => $toPetId,
+                'from_user_id' => $userId,
+                'to_user_id' => $toPet['user_id'],
+                'is_liked' => $data['is_liked'] ?? true,
+                'is_new' => $isNewLike
+            ]);
+            
+            // Valider la transaction
+            $this->db->commit();
+            
+            // Invalider hotdeck cache (après commit)
+            HotdeckService::invalidateHotdeck($userId);
+            
+        } catch (Exception $e) {
+            // Rollback en cas d'erreur
+            $this->db->rollBack();
+            Logger::error('Failed to process like', [
+                'from_pet_id' => $fromPet['id'],
+                'to_pet_id' => $toPetId,
+                'error' => $e->getMessage()
+            ]);
+            throw $e;
         }
         
-        // Émettre un événement en temps réel pour l'utilisateur qui a reçu le like
-        $realtimeService = RealtimeService::getInstance();
-        $realtimeService->emit($toPet['user_id'], 'like_created', [
-            'like_id' => $likeId,
-            'from_user_id' => $userId,
-            'from_pet_id' => $fromPet['id'],
-            'to_user_id' => $toPet['user_id'],
-            'to_pet_id' => $toPetId,
-            'is_liked' => $data['is_liked'] ?? true
-        ]);
-        
-        // Émettre aussi pour l'utilisateur qui a liké (pour mettre à jour sa liste de likes envoyés)
-        $realtimeService->emit($userId, 'like_sent', [
-            'like_id' => $likeId,
-            'from_user_id' => $userId,
-            'from_pet_id' => $fromPet['id'],
-            'to_user_id' => $toPet['user_id'],
-            'to_pet_id' => $toPetId,
-            'is_liked' => $data['is_liked'] ?? true
-        ]);
+        // Émettre événements temps réel (hors transaction, via outbox worker)
+        // Les événements seront traités par EventOutboxService::processPending()
 
         // Vérifier si c'est un match (like mutuel)
         $mutualLike = $this->db->fetchOne(
@@ -196,7 +233,17 @@ class LikeController {
                 CacheService::invalidateMatches($toPet['user_id']);
                 CacheService::invalidateMatch($matchId);
                 
-                // Émettre un événement en temps réel pour les deux utilisateurs
+                // Écrire événement match dans outbox (atomicité)
+                EventOutboxService::publish('match', $matchId, [
+                    'match_id' => $matchId,
+                    'conversation_id' => $conversationId,
+                    'user1_id' => $userId,
+                    'user2_id' => $toPet['user_id'],
+                    'pet1_id' => $fromPet['id'],
+                    'pet2_id' => $toPetId
+                ]);
+                
+                // Émettre événement temps réel (sera aussi fait par outbox worker)
                 $realtimeService = RealtimeService::getInstance();
                 $realtimeService->emitToUsers(
                     [$userId, $toPet['user_id']],

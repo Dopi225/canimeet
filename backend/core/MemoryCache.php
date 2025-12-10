@@ -147,5 +147,55 @@ class MemoryCache {
         
         return true;
     }
+    
+    /**
+     * Supprime toutes les clés correspondant à un pattern
+     * Supporte les wildcards * à la fin (ex: "user:profile:*")
+     * 
+     * @param string $pattern Pattern à rechercher
+     * @return int Nombre de clés supprimées
+     */
+    public static function deleteByPattern($pattern) {
+        $count = 0;
+        
+        // Convertir le pattern en regex simple
+        // Ex: "user:profile:*" devient "user:profile:"
+        $patternPrefix = rtrim($pattern, '*');
+        
+        // Si le pattern se termine par *, chercher toutes les clés qui commencent par le préfixe
+        if (strpos($pattern, '*') !== false) {
+            foreach (array_keys(self::$cache) as $key) {
+                if (strpos($key, $patternPrefix) === 0) {
+                    unset(self::$cache[$key], self::$ttl[$key]);
+                    $count++;
+                }
+            }
+        } else {
+            // Pattern exact
+            if (isset(self::$cache[$pattern])) {
+                unset(self::$cache[$pattern], self::$ttl[$pattern]);
+                $count = 1;
+            }
+        }
+        
+        return $count;
+    }
+    
+    /**
+     * Récupère les statistiques du cache
+     * 
+     * @return array Statistiques
+     */
+    public static function getStats() {
+        return [
+            'hits' => 0, // MemoryCache ne track pas les hits/misses
+            'misses' => 0,
+            'sets' => 0,
+            'deletes' => 0,
+            'errors' => 0,
+            'size' => count(self::$cache),
+            'max_size' => self::$maxSize
+        ];
+    }
 }
 

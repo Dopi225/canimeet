@@ -1,14 +1,15 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState, useRef, useMemo } from 'react'
 import { Outlet, NavLink, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/authStore'
-import { chatApi, notificationApi } from '@/services/api'
+import { chatApi, notificationApi, petApi } from '@/services/api'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import { useAdaptivePolling } from '@/hooks/useAdaptivePolling'
 import { useRealtime } from '@/hooks/useRealtime'
 import { useSyncStoreWithQuery } from '@/hooks/useSyncStoreWithQuery'
 import { useInitializeActivePet } from '@/hooks/useInitializeActivePet'
+import { useActivePetStore } from '@/store/activePetStore'
 import FeedbackModal from '@/components/FeedbackModal/FeedbackModal'
 import NotificationItem from '@/components/NotificationItem/NotificationItem'
 import './Layout.scss'
@@ -41,6 +42,48 @@ export default function Layout() {
   // 🔥 CRITIQUE : Initialiser activePetId au chargement pour toutes les pages
   // Cela évite les erreurs "activePetId is null" dans toutes les pages
   useInitializeActivePet()
+  
+  // 🔥 AFFICHAGE CHIEN ACTIF : Récupérer le chien actif pour l'afficher dans le header
+  // Utiliser getActivePetSafe() pour garantir des données non-null et éviter les requêtes inutiles
+  const { activePetId, getActivePetSafe } = useActivePetStore()
+  const storeActivePet = getActivePetSafe()
+  
+  // Query pour récupérer les données complètes du chien actif (seulement si le store n'a pas toutes les données)
+  // Le store est mis à jour instantanément dans useSetActiveDog, donc on l'utilise en priorité
+  // Optimisé : staleTime augmenté et refetchOnMount désactivé pour éviter les requêtes inutiles
+  const { data: activePetData } = useQuery({
+    queryKey: ['pets', { user_id: user?.id }],
+    queryFn: () => petApi.getAll({ user_id: user?.id }),
+    enabled: !!user?.id && !!activePetId && (!storeActivePet || !storeActivePet.name || !storeActivePet.profile_picture_url),
+    staleTime: 5 * 60 * 1000, // 5 minutes - éviter les refetch inutiles
+    refetchOnWindowFocus: false, // Désactiver pour éviter les requêtes inutiles
+    refetchOnReconnect: false, // Désactiver pour éviter les requêtes inutiles
+    refetchOnMount: false, // Désactiver pour éviter les requêtes inutiles
+    select: (data) => {
+      if (!data?.data || !activePetId) return null
+      return data.data.find(pet => pet.id === activePetId) || null
+    }
+  })
+  
+  // 🔥 CRITIQUE : Priorité absolue au store pour mise à jour INSTANTANÉE
+  // Le store est mis à jour AVANT l'appel API, donc l'UI se met à jour instantanément
+  // getActivePetSafe() garantit que les données sont normalisées et sûres
+  const activePet = useMemo(() => {
+    if (!activePetId) return null
+    
+    // Si le store a des données complètes, les utiliser directement
+    if (storeActivePet && storeActivePet.name && storeActivePet.id === activePetId) {
+      return storeActivePet
+    }
+    
+    // Sinon, utiliser les données de la query si disponibles
+    if (activePetData && activePetData.id === activePetId) {
+      return activePetData
+    }
+    
+    // Sinon, utiliser le store même si incomplet (mieux que rien)
+    return storeActivePet
+  }, [activePetId, storeActivePet, activePetData])
   
   // Prefetching stratégique des pages probables
   useEffect(() => {
@@ -517,6 +560,30 @@ export default function Layout() {
                 </NavLink>
               )}
               
+              {/* 🔥 AFFICHAGE CHIEN ACTIF : Badge dans le header */}
+              {activePet && activePet.id && (
+                <div className="topbar-active-pet" title={`Chien actif : ${activePet.name || `Chien ${activePet.id}`}`}>
+                  <div className="active-pet-avatar">
+                    {activePet.profile_picture_url ? (
+                      <LazyImage 
+                        src={getImageUrl(activePet.profile_picture_url)} 
+                        alt={activePet.name || `Chien ${activePet.id}`}
+                        placeholder="🐾"
+                      />
+                    ) : (
+                      <span className="pet-avatar-placeholder">🐾</span>
+                    )}
+                    <span className="active-pet-badge">⭐</span>
+                  </div>
+                  <div className="active-pet-info">
+                    <span className="active-pet-name">{activePet.name || `Chien ${activePet.id}`}</span>
+                    {activePet.age && (
+                      <span className="active-pet-details">{activePet.age}</span>
+                    )}
+                  </div>
+                </div>
+              )}
+              
               <div className="topbar-user-menu">
                 <div className="user-avatar">
                   {user?.profile_picture_url ? (
@@ -709,9 +776,9 @@ export default function Layout() {
             <span className="bottom-nav-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
           )}
         </NavLink>
-        <NavLink to="/profile" className="bottom-nav-item" title="Profil">
-          <span className="bottom-nav-icon">👤</span>
-          <span className="bottom-nav-label">Profil</span>
+        <NavLink to="/pets" className="bottom-nav-item" title="Mes animaux">
+          <span className="bottom-nav-icon">🐶</span>
+          <span className="bottom-nav-label">Mes animaux</span>
         </NavLink>
       </nav>
 

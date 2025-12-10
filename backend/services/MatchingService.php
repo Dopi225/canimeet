@@ -805,6 +805,207 @@ class MatchingService {
     }
 
     /**
+     * Trouve les animaux potentiellement compatibles avec vector DB (V2)
+     * 
+     * Version améliorée avec vector DB et fallback automatique vers heuristique.
+     * 
+     * @param int $petId ID de l'animal pour lequel chercher des matches
+     * @param int $limit Nombre maximum de résultats à retourner
+     * @param int $offset Offset pour la pagination
+     * @param string|null $cityFilter Nom de la ville pour filtrer
+     * @param int|null $maxDistanceFilter Distance maximale en km
+     * @param bool $forceRefresh Forcer le refresh du cache
+     * @param bool $allowAllProfiles Si true, ignore la distance
+     * @return array Liste des animaux potentiels avec leur score de compatibilité
+     */
+    public function findPotentialMatchesV2($petId, $limit = 20, $offset = 0, $cityFilter = null, $maxDistanceFilter = null, $forceRefresh = false, $allowAllProfiles = false) {
+        // Feature flag canary
+        if (!$this->shouldUseVectorMatching($petId)) {
+            return $this->findPotentialMatches($petId, $limit, $offset, $cityFilter, $maxDistanceFilter, $forceRefresh, $allowAllProfiles);
+        }
+        
+        try {
+            require_once __DIR__ . '/VectorDBService.php';
+            require_once __DIR__ . '/RankerService.php';
+            require_once __DIR__ . '/EmbeddingService.php';
+            
+            // Récupérer l'embedding du pet
+            $pet = $this->db->fetchOne(
+                "SELECT embedding_v2 FROM pets WHERE id = ?",
+                [$petId]
+            );
+            
+            if (!$pet || !$pet['embedding_v2']) {
+                // Pas d'embedding, fallback heuristique
+                Logger::info('No embedding for pet, using heuristic fallback', ['pet_id' => $petId]);
+                return $this->findPotentialMatches($petId, $limit, $offset, $cityFilter, $maxDistanceFilter, $forceRefresh, $allowAllProfiles);
+            }
+            
+            $embedding = json_decode($pet['embedding_v2'], true);
+            if (!is_array($embedding) || empty($embedding)) {
+                return $this->findPotentialMatches($petId, $limit, $offset, $cityFilter, $maxDistanceFilter, $forceRefresh, $allowAllProfiles);
+            }
+            
+            // Vérifier si vector DB est disponible
+            if (!VectorDBService::isAvailable()) {
+                Logger::info('Vector DB not available, using heuristic fallback', ['pet_id' => $petId]);
+                return $this->findPotentialMatches($petId, $limit, $offset, $cityFilter, $maxDistanceFilter, $forceRefresh, $allowAllProfiles);
+            }
+            
+            // Récupérer les IDs exclus (likés, bloqués, etc.)
+            $excludedIds = $this->getExcludedPetIds($petId);
+            
+            // Query vector DB
+            $vectorResults = VectorDBService::searchSimilar(
+                $embedding,
+                $limit * 2, // Récupérer plus pour filtres
+                $excludedIds
+            );
+            
+            if (empty($vectorResults)) {
+                // Pas de résultats vector DB, fallback heuristique
+                return $this->findPotentialMatches($petId, $limit, $offset, $cityFilter, $maxDistanceFilter, $forceRefresh, $allowAllProfiles);
+            }
+            
+            // Récupérer les profils complets depuis la DB
+            $petIds = array_column($vectorResults, 'id');
+            if (empty($petIds)) {
+                return $this->findPotentialMatches($petId, $limit, $offset, $cityFilter, $maxDistanceFilter, $forceRefresh, $allowAllProfiles);
+            }
+            
+            $placeholders = implode(',', array_fill(0, count($petIds), '?'));
+            $candidates = $this->db->fetchAll(
+                "SELECT p.id, p.user_id, p.name, p.type, p.gender, p.breed, p.age, p.weight, p.height, 
+                        p.color, p.description, p.is_sterilized, p.has_vaccines, p.is_dominant, 
+                        p.is_active, p.is_pedigree, p.profile_picture_url, p.created_at, p.updated_at,
+                        COALESCE(p.is_matching_active, 0) as is_matching_active,
+                        u.id as owner_user_id 
+                 FROM pets p 
+                 JOIN users u ON p.user_id = u.id 
+                 WHERE p.id IN ($placeholders) AND p.is_active = 1
+                 ORDER BY FIELD(p.id, $placeholders)",
+                array_merge($petIds, $petIds)
+            );
+            
+            // Enrichir avec distance et autres métadonnées
+            $userLocation = $this->db->fetchOne(
+                "SELECT latitude, longitude FROM locations WHERE user_id = ?",
+                [$this->db->fetchOne("SELECT user_id FROM pets WHERE id = ?", [$petId])['user_id']]
+            );
+            
+            foreach ($candidates as &$candidate) {
+                // Calculer distance
+                if ($userLocation) {
+                    $otherLocation = $this->db->fetchOne(
+                        "SELECT latitude, longitude FROM locations WHERE user_id = ?",
+                        [$candidate['owner_user_id']]
+                    );
+                    
+                    if ($otherLocation && isset($otherLocation['latitude'], $otherLocation['longitude'])) {
+                        require_once __DIR__ . '/../utils/Geo.php';
+                        $candidate['distance_km'] = haversineDistanceKm(
+                            (float)$userLocation['latitude'],
+                            (float)$userLocation['longitude'],
+                            (float)$otherLocation['latitude'],
+                            (float)$otherLocation['longitude']
+                        );
+                    }
+                }
+                
+                // Images
+                $candidate['images'] = $this->db->fetchAll(
+                    "SELECT id, pet_id, image_url, is_primary, created_at FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC",
+                    [$candidate['id']]
+                );
+                
+                if (!empty($candidate['images'])) {
+                    $primaryImage = null;
+                    foreach ($candidate['images'] as $img) {
+                        if ($img['is_primary']) {
+                            $primaryImage = $img;
+                            break;
+                        }
+                    }
+                    $candidate['profile_picture_url'] = $primaryImage ? $primaryImage['image_url'] : $candidate['images'][0]['image_url'];
+                }
+            }
+            unset($candidate);
+            
+            // Ranker les résultats
+            $ranked = RankerService::scoreBatch($petId, $candidates);
+            
+            // Appliquer offset et limit
+            $ranked = array_slice($ranked, $offset, $limit);
+            
+            return [
+                'pets' => $ranked,
+                'metadata' => [
+                    'source' => 'vector',
+                    'total_found' => count($ranked),
+                    'vector_db_used' => true
+                ]
+            ];
+            
+        } catch (Exception $e) {
+            Logger::error('Vector matching failed, falling back to heuristic', [
+                'pet_id' => $petId,
+                'error' => $e->getMessage()
+            ]);
+            return $this->findPotentialMatches($petId, $limit, $offset, $cityFilter, $maxDistanceFilter, $forceRefresh, $allowAllProfiles);
+        }
+    }
+    
+    /**
+     * Détermine si on doit utiliser le vector matching (canary rollout)
+     * 
+     * @param int $petId ID du pet
+     * @return bool
+     */
+    private function shouldUseVectorMatching($petId) {
+        try {
+            $config = require __DIR__ . '/../config/config.php';
+            $canaryPercent = $config['features']['vector_matching_canary_percent'] ?? 0;
+            
+            if ($canaryPercent === 0) {
+                return false;
+            }
+            
+            // Hash pet_id pour déterminer si utiliser vector (canary)
+            $hash = crc32((string)$petId);
+            return ($hash % 100) < $canaryPercent;
+            
+        } catch (Exception $e) {
+            return false;
+        }
+    }
+    
+    /**
+     * Récupère les IDs de pets exclus (likés, bloqués, etc.)
+     * 
+     * @param int $petId ID du pet
+     * @return array Liste des IDs exclus
+     */
+    private function getExcludedPetIds($petId) {
+        $excluded = [];
+        
+        // Pets déjà likés
+        $liked = $this->db->fetchAll(
+            "SELECT to_pet_id FROM likes WHERE from_pet_id = ? AND is_liked = 1",
+            [$petId]
+        );
+        $excluded = array_merge($excluded, array_column($liked, 'to_pet_id'));
+        
+        // Pets de l'utilisateur
+        $userPets = $this->db->fetchAll(
+            "SELECT id FROM pets WHERE user_id = (SELECT user_id FROM pets WHERE id = ?)",
+            [$petId]
+        );
+        $excluded = array_merge($excluded, array_column($userPets, 'id'));
+        
+        return array_unique($excluded);
+    }
+
+    /**
      * Extrait l'âge numérique depuis une chaîne de caractères
      * 
      * Exemples :

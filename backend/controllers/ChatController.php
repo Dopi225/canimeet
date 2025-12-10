@@ -52,6 +52,22 @@ class ChatController {
                             WHEN m.user1_id = ? THEN p2.profile_picture_url
                             ELSE p1.profile_picture_url
                         END as other_pet_picture,
+                        CASE 
+                            WHEN m.user1_id = ? THEN p2.name
+                            ELSE p1.name
+                        END as other_pet_name,
+                        CASE 
+                            WHEN m.user1_id = ? THEN p2.id
+                            ELSE p1.id
+                        END as other_pet_id,
+                        CASE 
+                            WHEN m.user1_id = ? THEN p1.name
+                            ELSE p2.name
+                        END as my_pet_name,
+                        CASE 
+                            WHEN m.user1_id = ? THEN p1.id
+                            ELSE p2.id
+                        END as my_pet_id,
                         (SELECT message_text FROM messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) as last_message,
                         (SELECT COUNT(*) FROM messages WHERE conversation_id = c.id AND sender_user_id != ? AND is_read = 0) as unread_count
                  FROM conversations c
@@ -62,7 +78,7 @@ class ChatController {
                  JOIN pets p2 ON m.pet2_id = p2.id
                  WHERE $whereClause
                  ORDER BY c.last_message_at DESC",
-                array_merge([$userId, $userId, $userId, $userId], $params)
+                array_merge([$userId, $userId, $userId, $userId, $userId, $userId, $userId, $userId], $params)
             );
 
             // Récupérer les conversations d'activités
@@ -149,11 +165,17 @@ class ChatController {
                 Response::error('Unauthorized', 401);
             }
 
+            // 🔥 BUG 3 FIX : Vérifier que l'ID est bien présent dans les paramètres
             if (empty($params['id']) || !is_numeric($params['id'])) {
+                Logger::error('ChatController::getMessages - Invalid conversation ID', [
+                    'params' => $params,
+                    'user_id' => $userId,
+                    'get_params' => $_GET
+                ]);
                 Response::error('Invalid conversation ID', 400);
             }
 
-            $conversationId = $params['id'];
+            $conversationId = (int)$params['id'];
             $conversationType = $_GET['type'] ?? null; // 'match' ou 'activity'
 
         // Déterminer le type de conversation si non spécifié
@@ -273,15 +295,45 @@ class ChatController {
                             ELSE p1.id
                         END as other_pet_id,
                         CASE 
+                            WHEN m.user1_id = ? THEN p2.name
+                            ELSE p1.name
+                        END as other_pet_name,
+                        CASE 
+                            WHEN m.user1_id = ? THEN p2.profile_picture_url
+                            ELSE p1.profile_picture_url
+                        END as other_pet_picture,
+                        CASE 
+                            WHEN m.user1_id = ? THEN p1.id
+                            ELSE p2.id
+                        END as my_pet_id,
+                        CASE 
+                            WHEN m.user1_id = ? THEN p1.name
+                            ELSE p2.name
+                        END as my_pet_name,
+                        CASE 
                             WHEN m.user1_id = ? THEN m.user2_id
                             ELSE m.user1_id
-                        END as other_user_id
+                        END as other_user_id,
+                        CASE 
+                            WHEN m.user1_id = ? THEN u2.first_name
+                            ELSE u1.first_name
+                        END as other_user_first_name,
+                        CASE 
+                            WHEN m.user1_id = ? THEN u2.last_name
+                            ELSE u1.last_name
+                        END as other_user_last_name,
+                        CASE 
+                            WHEN m.user1_id = ? THEN u2.profile_picture_url
+                            ELSE u1.profile_picture_url
+                        END as other_user_picture
                  FROM conversations c
                  JOIN matches m ON c.match_id = m.id
                  JOIN pets p1 ON m.pet1_id = p1.id
                  JOIN pets p2 ON m.pet2_id = p2.id
+                 JOIN users u1 ON m.user1_id = u1.id
+                 JOIN users u2 ON m.user2_id = u2.id
                  WHERE c.id = ?",
-                [$userId, $userId, $conversationId]
+                [$userId, $userId, $userId, $userId, $userId, $userId, $userId, $userId, $userId, $conversationId]
             );
                 
                 return [
@@ -306,7 +358,44 @@ class ChatController {
                     [$conversationId]
                 )['total'];
                 
-                $conversationInfo = null; // Pas d'infos pour les conversations d'activité pour l'instant
+                // Récupérer les infos de la conversation d'activité
+                $conversationInfo = $this->db->fetchOne(
+                    "SELECT ac.*, 
+                            a.title as activity_title,
+                            CASE 
+                                WHEN ac.creator_user_id = ? THEN u2.id
+                                ELSE u1.id
+                            END as other_user_id,
+                            CASE 
+                                WHEN ac.creator_user_id = ? THEN CONCAT(u2.first_name, ' ', u2.last_name)
+                                ELSE CONCAT(u1.first_name, ' ', u1.last_name)
+                            END as other_user_name,
+                            CASE 
+                                WHEN ac.creator_user_id = ? THEN u2.profile_picture_url
+                                ELSE u1.profile_picture_url
+                            END as other_user_picture,
+                            CASE 
+                                WHEN ac.creator_user_id = ? THEN ap2.pet_id
+                                ELSE a.pet_id
+                            END as other_pet_id,
+                            CASE 
+                                WHEN ac.creator_user_id = ? THEN p2.name
+                                ELSE p1.name
+                            END as other_pet_name,
+                            CASE 
+                                WHEN ac.creator_user_id = ? THEN p2.profile_picture_url
+                                ELSE p1.profile_picture_url
+                            END as other_pet_picture
+                     FROM activity_conversations ac
+                     JOIN activities a ON ac.activity_id = a.id
+                     JOIN users u1 ON ac.creator_user_id = u1.id
+                     JOIN users u2 ON ac.participant_user_id = u2.id
+                     JOIN pets p1 ON a.pet_id = p1.id
+                     LEFT JOIN activity_participants ap2 ON ap2.activity_id = a.id AND ap2.user_id = ac.participant_user_id AND ap2.status = 'accepted'
+                     LEFT JOIN pets p2 ON ap2.pet_id = p2.id
+                     WHERE ac.id = ?",
+                    [$userId, $userId, $userId, $userId, $userId, $userId, $conversationId]
+                );
                 
                 return [
                     'messages' => array_reverse($messages),
@@ -339,9 +428,9 @@ class ChatController {
             );
         }
         
-        // Ajouter les infos de conversation dans la réponse
-        $response = [
-            'success' => true,
+        // Construire la réponse avec la structure attendue par le frontend
+        // Le frontend accède à data.data pour les messages, data.conversation_info, et data.pagination
+        $responseData = [
             'data' => $result['messages'],
             'conversation_info' => $result['conversation_info'] ?? null,
             'pagination' => [
@@ -352,10 +441,7 @@ class ChatController {
             ]
         ];
         
-            http_response_code(200);
-            header('Content-Type: application/json; charset=utf-8');
-            echo json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            exit;
+        Response::success($responseData);
         } catch (PDOException $e) {
             Logger::error('ChatController::getMessages - Database error', [
                 'error' => $e->getMessage(),

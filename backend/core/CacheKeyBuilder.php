@@ -259,6 +259,16 @@ class CacheKeyBuilder {
     }
     
     /**
+     * Construit une clé de cache pour le hotdeck d'un utilisateur
+     * 
+     * @param int $userId ID de l'utilisateur
+     * @return string Clé de cache (ex: "hotdeck:123")
+     */
+    public static function hotdeck($userId) {
+        return self::build('hotdeck', $userId);
+    }
+    
+    /**
      * Construit une clé de cache avec un pattern pour invalidation
      * 
      * @param string $prefix Préfixe (ex: "user", "match")

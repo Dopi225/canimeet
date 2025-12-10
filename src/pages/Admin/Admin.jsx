@@ -39,6 +39,9 @@ const Admin = () => {
     queryKey: ['admin-reports', reportFilters],
     queryFn: () => adminApi.getReports(reportFilters),
     enabled: activeTab === 'reports' && user && user.role === 'admin',
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   }); 
 
   const reportsData = reportsResponse?.data || [];
@@ -53,6 +56,9 @@ const Admin = () => {
     queryKey: ['admin-audit-logs', auditFilters],
     queryFn: () => adminApi.getAuditLogs(auditFilters),
     enabled: activeTab === 'audit' && user && user.role === 'admin',
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
   const auditData = auditResponse?.data || [];
@@ -67,6 +73,9 @@ const Admin = () => {
     queryKey: ['admin-feedback', feedbackFilters],
     queryFn: () => feedbackApi.getAll(feedbackFilters),
     enabled: activeTab === 'feedback' && user && user.role === 'admin',
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
   const feedbackData = feedbackResponse?.data || [];
@@ -273,11 +282,17 @@ const Admin = () => {
           {reportsLoading && <div className="admin-loading">Chargement...</div>}
           {reportsError && (
             <div className="admin-error">
-              Erreur lors du chargement des signalements
+              Erreur lors du chargement des signalements: {reportsError.message || 'Erreur inconnue'}
             </div>
           )}
 
-          {reportsData.length > 0 && (
+          {!reportsLoading && !reportsError && reportsData.length === 0 && (
+            <div className="admin-empty">
+              <p>Aucun signalement trouvé</p>
+            </div>
+          )}
+
+          {!reportsLoading && !reportsError && reportsData.length > 0 && (
             <>
               <div className="admin-table-container">
                 <table className="admin-table">
@@ -439,11 +454,17 @@ const Admin = () => {
           {auditLoading && <div className="admin-loading">Chargement...</div>}
           {auditError && (
             <div className="admin-error">
-              Erreur lors du chargement des logs d'audit
+              Erreur lors du chargement des logs d'audit: {auditError.message || 'Erreur inconnue'}
             </div>
           )}
 
-          {auditData.length > 0 && (
+          {!auditLoading && !auditError && auditData.length === 0 && (
+            <div className="admin-empty">
+              <p>Aucun log d'audit trouvé</p>
+            </div>
+          )}
+
+          {!auditLoading && !auditError && auditData.length > 0 && (
             <>
               <div className="admin-table-container">
                 <table className="admin-table">
@@ -537,11 +558,17 @@ const Admin = () => {
           {feedbackLoading && <div className="admin-loading">Chargement...</div>}
           {feedbackError && (
             <div className="admin-error">
-              Erreur lors du chargement des feedbacks
+              Erreur lors du chargement des feedbacks: {feedbackError.message || 'Erreur inconnue'}
             </div>
           )}
 
-          {feedbackData.length > 0 && (
+          {!feedbackLoading && !feedbackError && feedbackData.length === 0 && (
+            <div className="admin-empty">
+              <p>Aucun feedback trouvé</p>
+            </div>
+          )}
+
+          {!feedbackLoading && !feedbackError && feedbackData.length > 0 && (
             <>
               <div className="admin-table-container">
                 <table className="admin-table">

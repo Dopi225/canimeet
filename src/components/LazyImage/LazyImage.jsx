@@ -161,6 +161,16 @@ export default function LazyImage({
       return
     }
 
+    // AUDIT 2025 : Optimisation lazy loading - précharger plus tôt pour meilleure fluidité
+    // Détecter la connexion pour adapter le rootMargin
+    const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection
+    const isSlowConnection = connection && (connection.effectiveType === 'slow-2g' || connection.effectiveType === '2g')
+    
+    // rootMargin adaptatif selon la connexion :
+    // - Connexion rapide : 200px (précharger tôt pour fluidité maximale)
+    // - Connexion lente : 50px (économiser la bande passante)
+    const rootMargin = isSlowConnection ? '50px' : '200px'
+    
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -172,7 +182,7 @@ export default function LazyImage({
         })
       },
       {
-        rootMargin: '50px', // Commencer le chargement 50px avant que l'image soit visible
+        rootMargin, // Précharger plus tôt pour connexions rapides
         threshold: 0.01,
       }
     )
@@ -270,6 +280,15 @@ export default function LazyImage({
           loading={isPWA ? 'eager' : 'lazy'} // CRITIQUE PWA : Charger immédiatement en PWA
           decoding="async"
           fetchpriority={isPWA ? 'high' : 'auto'} // CRITIQUE PWA : Priorité haute en PWA
+          style={{
+            ...style,
+            aspectRatio: aspectRatio || (width && height ? `${width} / ${height}` : undefined),
+            // Corriger l'orientation EXIF à l'affichage
+            imageOrientation: 'from-image',
+            // S'assurer que l'image ne se déforme pas
+            objectFit: 'cover',
+            objectPosition: 'center'
+          }}
           onError={(e) => {
             // CRITIQUE : Empêcher TOUTE propagation de l'erreur pour éviter les 404 dans la console
             try {
@@ -309,7 +328,9 @@ export default function LazyImage({
           height={height}
           style={{
             ...style,
-            aspectRatio: aspectRatio || (width && height ? `${width} / ${height}` : undefined)
+            aspectRatio: aspectRatio || (width && height ? `${width} / ${height}` : undefined),
+            // Corriger l'orientation EXIF à l'affichage
+            imageOrientation: 'from-image'
           }}
         />
       )}

@@ -183,27 +183,114 @@ const ConversationItem = memo(function ConversationItem({
       >
         <div className="conversation-avatar">
           {conversation.conversation_type === 'activity' ? (
-            <div className="avatar-placeholder">📅</div>
-          ) : getImageUrl(conversation.other_pet_picture) ? (
+            <>
+              {conversation.other_user_picture ? (
+                <LazyImage 
+                  src={getImageUrl(conversation.other_user_picture)} 
+                  alt={conversation.other_user_first_name || 'Participant'} 
+                  placeholder={conversation.other_user_first_name?.[0] || '🏃'} 
+                />
+              ) : (
+                <div className="avatar-placeholder">
+                  {conversation.other_user_first_name?.[0] || '🏃'}
+                </div>
+              )}
+              <div className="avatar-badge-activity">🏃</div>
+            </>
+          ) : (
+            <>
+              {getImageUrl(conversation.other_pet_picture) ? (
             <LazyImage src={getImageUrl(conversation.other_pet_picture)} alt="Pet" placeholder="🐾" />
           ) : (
             <div className="avatar-placeholder">🐾</div>
+              )}
+              {conversation.other_user_picture && (
+                <div className="avatar-user-overlay">
+                  <LazyImage 
+                    src={getImageUrl(conversation.other_user_picture)} 
+                    alt={conversation.other_user_first_name || 'Utilisateur'} 
+                    placeholder={conversation.other_user_first_name?.[0] || '👤'} 
+                  />
+                </div>
+              )}
+            </>
           )}
         </div>
         <div className="conversation-content">
           <div className="conversation-header">
+            <div className="conversation-header-main">
             <h3>
               {conversation.conversation_type === 'activity' 
-                ? `📅 ${conversation.activity_title || 'Activité'}`
+                  ? conversation.activity_title || 'Activité'
                 : `${conversation.other_user_first_name} ${conversation.other_user_last_name}`
               }
             </h3>
+              <div className="conversation-type-badge">
+                {conversation.conversation_type === 'activity' ? (
+                  <span className="badge badge-activity">🏃 Activité</span>
+                ) : (
+                  <span className="badge badge-match">🐶 Match</span>
+                )}
+              </div>
+            </div>
             {conversation.last_message_at && (
               <span className="conversation-time">
-                {new Date(conversation.last_message_at).toLocaleDateString()}
+                {new Date(conversation.last_message_at).toLocaleDateString('fr-FR', {
+                  day: 'numeric',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit'
+                })}
               </span>
             )}
           </div>
+          
+          {conversation.conversation_type === 'match' && (
+            <div className="conversation-participant-details">
+              {conversation.other_user_first_name && (
+                <div className="participant-info-line">
+                  <span className="info-label">Avec :</span>
+                  <span className="info-value">
+                    {conversation.other_user_first_name} {conversation.other_user_last_name}
+                  </span>
+                </div>
+              )}
+              {conversation.my_pet_name && conversation.other_pet_name && (
+                <div className="conversation-pets-info">
+                  <span className="conversation-pets-label">
+                    {conversation.my_pet_name} ↔ {conversation.other_pet_name}
+                  </span>
+                </div>
+              )}
+              {conversation.other_pet_name && !conversation.my_pet_name && (
+            <div className="conversation-pets-info">
+              <span className="conversation-pets-label">
+                    Chien concerné : {conversation.other_pet_name}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+          
+          {conversation.conversation_type === 'activity' && (
+            <div className="conversation-participant-details">
+              {conversation.other_user_first_name && (
+                <div className="participant-info-line">
+                  <span className="info-label">Avec :</span>
+                  <span className="info-value">
+                    {conversation.other_user_first_name} {conversation.other_user_last_name}
+              </span>
+                </div>
+              )}
+              {conversation.activity_title && (
+                <div className="activity-info-line">
+                  <span className="info-label">Activité :</span>
+                  <span className="info-value">{conversation.activity_title}</span>
+                </div>
+              )}
+            </div>
+          )}
+          
           <p className="conversation-preview">
             {conversation.last_message || 'Aucun message'}
           </p>
@@ -329,6 +416,7 @@ ConversationItem.displayName = 'ConversationItem'
 
 export default function Chat() {
   const queryClient = useQueryClient()
+  const [viewMode, setViewMode] = useState('matches') // 'matches' | 'activities'
   
   const { data, isLoading, error } = useQuery({
     queryKey: ['conversations'],
@@ -570,13 +658,41 @@ export default function Chat() {
   // Gérer la réponse paginée ou simple
   const conversations = data?.data || (Array.isArray(data) ? data : [])
 
+  // Séparer les conversations par type
+  const matchConversations = conversations.filter(c => c.conversation_type === 'match' || !c.conversation_type)
+  const activityConversations = conversations.filter(c => c.conversation_type === 'activity')
+
   // AUDIT 2025 : Virtualisation pour listes > 20 conversations
   const useVirtualization = conversations.length > 20
+
+  // Déterminer quelle liste afficher selon le mode
+  const displayedConversations = viewMode === 'matches' ? matchConversations : activityConversations
+  const useVirtualizationForCurrent = displayedConversations.length > 20
 
   return (
     <div className="chat-page">
       <div className="container">
+        <div className="page-header">
         <h1>Messages</h1>
+          <div className="page-header-actions">
+            <div className="view-toggle">
+              <button
+                className={viewMode === 'matches' ? 'active' : ''}
+                onClick={() => setViewMode('matches')}
+              >
+                <span className="toggle-icon">🐶</span>
+                Matchs {matchConversations.length > 0 && `(${matchConversations.length})`}
+              </button>
+              <button
+                className={viewMode === 'activities' ? 'active' : ''}
+                onClick={() => setViewMode('activities')}
+              >
+                <span className="toggle-icon">🏃</span>
+                Activités {activityConversations.length > 0 && `(${activityConversations.length})`}
+              </button>
+            </div>
+          </div>
+        </div>
 
         {conversations.length === 0 ? (
           <div className="empty-state">
@@ -587,11 +703,33 @@ export default function Chat() {
               Découvrir des profils
             </Link>
           </div>
-        ) : useVirtualization ? (
+        ) : displayedConversations.length === 0 ? (
+          <div className="empty-state">
+            <div className="empty-icon">{viewMode === 'matches' ? '🐶' : '🏃'}</div>
+            <h2>Aucune conversation {viewMode === 'matches' ? 'de match' : 'd\'activité'}</h2>
+            <p>
+              {viewMode === 'matches' 
+                ? 'Commencez à matcher pour discuter avec d\'autres propriétaires'
+                : 'Rejoignez une activité pour discuter avec les participants'
+              }
+            </p>
+            {viewMode === 'matches' ? (
+              <Link to="/matching" className="btn btn-primary">
+                Découvrir des profils
+              </Link>
+            ) : (
+              <Link to="/activities" className="btn btn-primary">
+                Voir les activités
+              </Link>
+            )}
+          </div>
+        ) : (
+          <div className="conversations-section">
+            {useVirtualizationForCurrent ? (
           // AUDIT 2025 : Liste virtualisée pour performance
           <VirtualizedList
-            items={conversations}
-            itemHeight={120}
+                items={displayedConversations}
+                itemHeight={140}
             height={listHeight}
             renderItem={({ item: conversation, style }) => (
               <div style={style} className="conversation-item-wrapper">
@@ -609,7 +747,7 @@ export default function Chat() {
           />
         ) : (
           <div className="conversations-list">
-            {conversations.map((conversation) => (
+                {displayedConversations.map((conversation) => (
               <ConversationItem
                 key={conversation.id}
                 conversation={conversation}
@@ -621,6 +759,8 @@ export default function Chat() {
                 isReporting={reportMutation.isPending}
               />
             ))}
+              </div>
+            )}
           </div>
         )}
       </div>

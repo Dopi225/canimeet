@@ -17,6 +17,7 @@ export default function PetForm() {
 
   const [selectedImages, setSelectedImages] = useState([])
   const [isUploadingImages, setIsUploadingImages] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const [formData, setFormData] = useState({
     name: '',
@@ -117,6 +118,7 @@ export default function PetForm() {
       return { ...response, petId }
     },
     onSuccess: () => {
+      setIsSubmitting(false)
       toast.success('Animal, photos et préférences créés avec succès')
       // Invalider toutes les queries liées aux pets pour forcer le rechargement
       queryClient.invalidateQueries({ queryKey: ['pets'] })
@@ -128,6 +130,7 @@ export default function PetForm() {
       }, 100)
     },
     onError: (error, variables, context) => {
+      setIsSubmitting(false)
       // Restaurer la valeur précédente en cas d'erreur
       if (context?.previousPets) {
         queryClient.setQueryData(['pets'], context.previousPets)
@@ -169,6 +172,7 @@ export default function PetForm() {
       return { previousPet, previousPets }
     },
     onSuccess: (response) => {
+      setIsSubmitting(false)
       if (response.success) {
         toast.success('Animal mis à jour')
         // Invalider pour synchronisation complète
@@ -183,6 +187,7 @@ export default function PetForm() {
       }
     },
     onError: (error, variables, context) => {
+      setIsSubmitting(false)
       // Restaurer les valeurs précédentes en cas d'erreur
       if (context?.previousPet) {
         queryClient.setQueryData(['pet', id], context.previousPet)
@@ -196,6 +201,11 @@ export default function PetForm() {
 
   const handleSubmit = (e) => {
     e.preventDefault()
+    
+    // Protection contre les doubles soumissions
+    if (isSubmitting || createMutation.isPending || updateMutation.isPending || isUploadingImages) {
+      return
+    }
     
     // Afficher le rappel de modération pour la modification de profil animal
     // Note: Le rappel est géré par le service moderationReminders qui utilise localStorage
@@ -217,11 +227,14 @@ export default function PetForm() {
       height: formData.height ? parseFloat(formData.height) : null,
     }
 
+    setIsSubmitting(true)
+    
     if (isEdit) {
       updateMutation.mutate(data)
     } else {
       if (!selectedImages.length) {
         toast.error('Ajoutez au moins une photo de votre animal pour continuer')
+        setIsSubmitting(false)
         return
       }
       createMutation.mutate({ data, images: selectedImages, preferences })
@@ -540,7 +553,7 @@ export default function PetForm() {
               <button
                 type="submit"
                 className="btn btn-primary"
-                disabled={createMutation.isPending || updateMutation.isPending || isUploadingImages}
+                disabled={isSubmitting || createMutation.isPending || updateMutation.isPending || isUploadingImages}
               >
                 {createMutation.isPending || updateMutation.isPending
                   ? 'Enregistrement...'

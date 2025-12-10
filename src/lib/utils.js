@@ -40,13 +40,14 @@ export function throttle(func, limit) {
 }
 
 /**
- * Retry avec backoff exponentiel
+ * Retry avec backoff exponentiel - AUDIT 2025 : Optimisé avec maxDelay
  * @param {Function} fn - Fonction à réessayer
  * @param {number} maxRetries - Nombre maximum de tentatives
  * @param {number} initialDelay - Délai initial en ms
+ * @param {number} maxDelay - Délai maximum en ms (évite délais trop longs)
  * @returns {Promise} Promesse résolue ou rejetée
  */
-export async function retryWithBackoff(fn, maxRetries = 3, initialDelay = 1000) {
+export async function retryWithBackoff(fn, maxRetries = 3, initialDelay = 1000, maxDelay = 10000) {
   let lastError
   
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -56,7 +57,8 @@ export async function retryWithBackoff(fn, maxRetries = 3, initialDelay = 1000) 
       lastError = error
       
       if (attempt < maxRetries) {
-        const delay = initialDelay * Math.pow(2, attempt)
+        // Backoff exponentiel avec limite maxDelay pour éviter délais trop longs
+        const delay = Math.min(initialDelay * Math.pow(2, attempt), maxDelay)
         await new Promise(resolve => setTimeout(resolve, delay))
       }
     }

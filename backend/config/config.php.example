@@ -59,14 +59,6 @@ return [
             '/auth/register'
         ]
     ],
-    'redis' => [
-        'enabled' => $_ENV['REDIS_ENABLED'] ?? false, // Activer Redis si disponible
-        'host' => $_ENV['REDIS_HOST'] ?? '127.0.0.1',
-        'port' => $_ENV['REDIS_PORT'] ?? 6379,
-        'password' => $_ENV['REDIS_PASSWORD'] ?? null,
-        'database' => $_ENV['REDIS_DATABASE'] ?? 0,
-        'timeout' => 2 // Timeout de connexion en secondes (court pour ne pas bloquer)
-    ],
     'cache' => [
         'path' => __DIR__ . '/../cache',
         'default_ttl' => 3600,
