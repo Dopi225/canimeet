@@ -37,6 +37,9 @@ const Mentions = lazy(() => import('./pages/Legal/Mentions'))
 const Moderation = lazy(() => import('./pages/Legal/Moderation'))
 const AnimalRules = lazy(() => import('./pages/Legal/AnimalRules'))
 const Feedback = lazy(() => import('./pages/Feedback/Feedback'))
+const About = lazy(() => import('./pages/About/About'))
+const Contact = lazy(() => import('./pages/Contact/Contact'))
+const Features = lazy(() => import('./pages/Features/Features'))
 
 // Composant de chargement
 const LoadingFallback = () => (
@@ -83,7 +86,10 @@ function App() {
         <Route path="/reset-password" element={!isAuthenticated ? <ResetPassword /> : <Navigate to="/home" replace />} />
         <Route path="/onboarding" element={isAuthenticated ? <Onboarding /> : <Navigate to="/login" replace />} />
         
-        {/* Pages légales - accessibles sans authentification */}
+        {/* Pages publiques - accessibles sans authentification */}
+        <Route path="/about" element={<About />} />
+        <Route path="/contact" element={<Contact />} />
+        <Route path="/features" element={<Features />} />
         <Route path="/legal/cgu" element={<CGU />} />
         <Route path="/legal/privacy" element={<Privacy />} />
         <Route path="/legal/mentions" element={<Mentions />} />

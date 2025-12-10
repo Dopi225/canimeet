@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CaniMeet - Pitch Investisseurs | Plateforme de Mise en Relation pour Animaux</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Baloo+2:wght@600;700;800&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --primary: #FFD700;
+            --secondary: #FF6B35;
+            --accent: #32CD32;
+            --bg-light: #E0F7FA;
+            --text-dark: #212121;
+            --text-light: #666;
+            --border: #ddd;
+            --shadow: rgba(0,0,0,0.15);
+            --success: #28a745;
+            --warning: #ffc107;
+        }
+        
+        body {
+            font-family: 'Nunito', sans-serif;
+            line-height: 1.8;
+            color: var(--text-dark);
+            background: #fff;
+        }
+        
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 0;
+        }
+        
+        /* Hero Section */
+        .hero {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+            color: white;
+            padding: 80px 40px;
+            text-align: center;
+            box-shadow: 0 4px 20px var(--shadow);
+        }
+        
+        .hero h1 {
+            font-family: 'Baloo 2', sans-serif;
+            font-size: 3.5em;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 8px rgba(0,0,0,0.3);
+        }
+        
+        .hero .tagline {
+            font-size: 1.5em;
+            margin-bottom: 30px;
+            font-weight: 600;
+        }
+        
+        .hero .value-prop {
+            font-size: 1.2em;
+            max-width: 700px;
+            margin: 0 auto;
+            opacity: 0.95;
+        }
+        
+        /* Stats Bar */
+        .stats-bar {
+            background: rgba(255,255,255,0.15);
+            backdrop-filter: blur(10px);
+            padding: 30px;
+            margin-top: 40px;
+            border-radius: 15px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 30px;
+        }
+        
+        .stat {
+            text-align: center;
+        }
+        
+        .stat-number {
+            font-family: 'Baloo 2', sans-serif;
+            font-size: 2.5em;
+            font-weight: 800;
+            display: block;
+        }
+        
+        .stat-label {
+            font-size: 0.9em;
+            opacity: 0.9;
+            margin-top: 5px;
+        }
+        
+        /* Sections */
+        .section {
+            padding: 60px 40px;
+            margin: 0;
+        }
+        
+        .section-alt {
+            background: var(--bg-light);
+        }
+        
+        .section h2 {
+            font-family: 'Baloo 2', sans-serif;
+            font-size: 2.5em;
+            color: var(--secondary);
+            margin-bottom: 30px;
+            text-align: center;
+        }
+        
+        .section h3 {
+            font-family: 'Baloo 2', sans-serif;
+            font-size: 1.8em;
+            color: var(--text-dark);
+            margin: 40px 0 20px 0;
+        }
+        
+        .section h4 {
+            font-size: 1.3em;
+            color: var(--secondary);
+            margin: 25px 0 15px 0;
+            font-weight: 700;
+        }
+        
+        .section p {
+            margin: 15px 0;
+            font-size: 1.1em;
+            text-align: justify;
+        }
+        
+        /* Cards */
+        .cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 30px;
+            margin: 40px 0;
+        }
+        
+        .card {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px var(--shadow);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 25px var(--shadow);
+        }
+        
+        .card-icon {
+            font-size: 3em;
+            margin-bottom: 15px;
+        }
+        
+        .card h4 {
+            font-family: 'Baloo 2', sans-serif;
+            font-size: 1.4em;
+            color: var(--secondary);
+            margin-bottom: 15px;
+        }
+        
+        .card p {
+            color: var(--text-light);
+            font-size: 1em;
+        }
+        
+        /* Feature List */
+        .feature-list {
+            list-style: none;
+            margin: 20px 0;
+        }
+        
+        .feature-list li {
+            padding: 15px 0 15px 50px;
+            position: relative;
+            font-size: 1.1em;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .feature-list li:last-child {
+            border-bottom: none;
+        }
+        
+        .feature-list li::before {
+            content: "✓";
+            position: absolute;
+            left: 0;
+            color: var(--accent);
+            font-size: 1.8em;
+            font-weight: bold;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(50, 205, 50, 0.1);
+            border-radius: 50%;
+        }
+        
+        /* Market Info */
+        .market-box {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
+            color: var(--text-dark);
+            padding: 40px;
+            border-radius: 15px;
+            margin: 30px 0;
+            box-shadow: 0 4px 15px var(--shadow);
+        }
+        
+        .market-box h3 {
+            color: var(--text-dark);
+            margin-bottom: 20px;
+        }
+        
+        /* Business Model */
+        .revenue-streams {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 25px;
+            margin: 30px 0;
+        }
+        
+        .revenue-card {
+            background: white;
+            border: 3px solid var(--primary);
+            padding: 25px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .revenue-card h4 {
+            color: var(--secondary);
+            margin-bottom: 15px;
+        }
+        
+        .revenue-amount {
+            font-family: 'Baloo 2', sans-serif;
+            font-size: 2em;
+            color: var(--success);
+            font-weight: 800;
+            margin: 10px 0;
+        }
+        
+        /* Timeline */
+        .timeline {
+            position: relative;
+            padding: 20px 0;
+        }
+        
+        .timeline-item {
+            position: relative;
+            padding: 20px 0 20px 60px;
+            margin-bottom: 30px;
+        }
+        
+        .timeline-item::before {
+            content: "";
+            position: absolute;
+            left: 15px;
+            top: 0;
+            bottom: -30px;
+            width: 3px;
+            background: var(--primary);
+        }
+        
+        .timeline-item:last-child::before {
+            display: none;
+        }
+        
+        .timeline-marker {
+            position: absolute;
+            left: 0;
+            top: 20px;
+            width: 35px;
+            height: 35px;
+            background: var(--secondary);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 1.2em;
+        }
+        
+        .timeline-content h4 {
+            margin: 0 0 10px 0;
+        }
+        
+        /* CTA Section */
+        .cta-section {
+            background: linear-gradient(135deg, var(--secondary) 0%, var(--primary) 100%);
+            color: white;
+            padding: 80px 40px;
+            text-align: center;
+        }
+        
+        .cta-section h2 {
+            color: white;
+            margin-bottom: 30px;
+        }
+        
+        .cta-button {
+            display: inline-block;
+            background: white;
+            color: var(--secondary);
+            padding: 20px 50px;
+            border-radius: 50px;
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 1.2em;
+            margin: 20px 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            transition: transform 0.3s;
+        }
+        
+        .cta-button:hover {
+            transform: scale(1.05);
+        }
+        
+        /* Badges */
+        .badge {
+            display: inline-block;
+            padding: 8px 16px;
+            border-radius: 25px;
+            font-size: 0.9em;
+            font-weight: 700;
+            margin: 5px;
+        }
+        
+        .badge-success {
+            background: var(--success);
+            color: white;
+        }
+        
+        .badge-warning {
+            background: var(--warning);
+            color: var(--text-dark);
+        }
+        
+        .badge-primary {
+            background: var(--primary);
+            color: var(--text-dark);
+        }
+        
+        /* Table */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 30px 0;
+            background: white;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 2px 10px var(--shadow);
+        }
+        
+        table th {
+            background: var(--secondary);
+            color: white;
+            padding: 15px;
+            text-align: left;
+            font-weight: 700;
+        }
+        
+        table td {
+            padding: 15px;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        table tr:last-child td {
+            border-bottom: none;
+        }
+        
+        table tr:hover {
+            background: var(--bg-light);
+        }
+        
+        /* Image Placeholder */
+        .image-placeholder {
+            background: #f5f5f5;
+            border: 3px dashed var(--border);
+            padding: 80px 30px;
+            text-align: center;
+            color: var(--text-light);
+            font-style: italic;
+            margin: 30px 0;
+            border-radius: 10px;
+            font-size: 1.1em;
+        }
+        
+        /* Footer */
+        .footer {
+            background: var(--text-dark);
+            color: white;
+            text-align: center;
+            padding: 40px 20px;
+        }
+        
+        .footer a {
+            color: var(--primary);
+            text-decoration: none;
+        }
+        
+        @media print {
+            .hero {
+                page-break-after: avoid;
+            }
+            
+            .section {
+                page-break-inside: avoid;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Hero Section -->
+    <div class="hero">
+        <h1>🐾 CaniMeet</h1>
+        <div class="tagline">La plateforme de mise en relation pour propriétaires d'animaux</div>
+        <div class="value-prop">
+            Connectez vos animaux, créez des rencontres, partagez des moments inoubliables
+        </div>
+        
+        <div class="stats-bar">
+            <div class="stat">
+                <span class="stat-number">12M+</span>
+                <span class="stat-label">Animaux de compagnie en France</span>
+            </div>
+            <div class="stat">
+                <span class="stat-number">65%</span>
+                <span class="stat-label">Des foyers français possèdent un animal</span>
+            </div>
+            <div class="stat">
+                <span class="stat-number">€2.5M</span>
+                <span class="stat-label">Marché de la reproduction animale</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="container">
+        <!-- 1. LE PROBLÈME -->
+        <section class="section">
+            <h2>1. Le Problème</h2>
+            
+            <p style="font-size: 1.3em; text-align: center; color: var(--secondary); font-weight: 600; margin-bottom: 40px;">
+                Les propriétaires d'animaux manquent d'outils modernes pour créer des liens sociaux pour leurs compagnons
+            </p>
+            
+            <div class="cards-grid">
+                <div class="card">
+                    <div class="card-icon">🔍</div>
+                    <h4>Difficulté à trouver</h4>
+                    <p>Pas de plateforme dédiée pour trouver des partenaires de saillie, organiser des promenades collectives ou créer des rencontres sociales entre animaux.</p>
+                </div>
+                
+                <div class="card">
+                    <div class="card-icon">📱</div>
+                    <h4>Solutions obsolètes</h4>
+                    <p>Les solutions existantes sont souvent désuètes, peu intuitives, ou limitées à des forums ou groupes Facebook non structurés.</p>
+                </div>
+                
+                <div class="card">
+                    <div class="card-icon">🌍</div>
+                    <h4>Problème de proximité</h4>
+                    <p>Difficile de trouver des propriétaires proches géographiquement pour organiser des activités régulières.</p>
+                </div>
+            </div>
+            
+            <div class="market-box">
+                <h3>💡 L'Opportunité</h3>
+                <p style="font-size: 1.2em; margin-top: 20px;">
+                    Avec <strong>12 millions d'animaux de compagnie</strong> en France et un marché de la reproduction 
+                    et des services pour animaux en pleine croissance, CaniMeet répond à un besoin réel et non satisfait 
+                    par une solution moderne, intuitive et sécurisée.
+                </p>
+            </div>
+        </section>
+        
+        <!-- 2. LA SOLUTION -->
+        <section class="section section-alt">
+            <h2>2. La Solution : CaniMeet</h2>
+            
+            <p style="font-size: 1.2em; text-align: center; margin-bottom: 40px;">
+                <strong>CaniMeet</strong> est une application web moderne qui permet aux propriétaires d'animaux de 
+                trouver des partenaires, organiser des activités et créer une communauté autour de leurs compagnons.
+            </p>
+            
+            <h3>🎯 Fonctionnalités Clés</h3>
+            
+            <ul class="feature-list">
+                <li><strong>Matching intelligent</strong> : Trouvez des animaux compatibles selon la localisation, les préférences (race, taille, âge) et les périodes de chaleur</li>
+                <li><strong>Chat en temps réel</strong> : Communiquez facilement avec d'autres propriétaires via une messagerie instantanée sécurisée</li>
+                <li><strong>Organisation d'activités</strong> : Créez et participez à des promenades collectives, saillies, ou rencontres sociales</li>
+                <li><strong>Géolocalisation</strong> : Trouvez des propriétaires proches de chez vous grâce à une carte interactive</li>
+                <li><strong>Gestion de profils</strong> : Créez des profils détaillés pour vos animaux avec photos et informations complètes</li>
+                <li><strong>Notifications intelligentes</strong> : Recevez des alertes pour les matches, messages et invitations à des activités</li>
+                <li><strong>Application Progressive Web App (PWA)</strong> : Installez l'application sur votre téléphone pour un accès rapide</li>
+            </ul>
+            
+            <div class="image-placeholder">
+                [Capture d'écran de l'application CaniMeet - Interface principale]
+            </div>
+            
+            <h3>✨ Avantages Concurrentiels</h3>
+            
+            <div class="cards-grid">
+                <div class="card">
+                    <h4>🚀 Technologie Moderne</h4>
+                    <p>Application web réactive, rapide et accessible sur tous les appareils (mobile, tablette, desktop)</p>
+                </div>
+                
+                <div class="card">
+                    <h4>🔒 Sécurité & Confidentialité</h4>
+                    <p>Conformité RGPD, données chiffrées, système de modération et signalement intégré</p>
+                </div>
+                
+                <div class="card">
+                    <h4>🎨 Expérience Utilisateur</h4>
+                    <p>Interface intuitive et moderne, design soigné, navigation fluide inspirée des meilleures applications de rencontre</p>
+                </div>
+                
+                <div class="card">
+                    <h4>📊 Matching Intelligent</h4>
+                    <p>Algorithme de matching avancé prenant en compte la localisation, les préférences et la compatibilité</p>
+                </div>
+            </div>
+        </section>
+        
+        <!-- 3. MARCHÉ & OPPORTUNITÉ -->
+        <section class="section">
+            <h2>3. Marché & Opportunité</h2>
+            
+            <h3>📈 Taille du Marché</h3>
+            
+            <div class="market-box">
+                <h3>Le Marché Français des Animaux de Compagnie</h3>
+                <ul style="list-style: none; padding: 0; margin-top: 20px;">
+                    <li style="padding: 10px 0; font-size: 1.1em;">
+                        <strong>12+ millions</strong> d'animaux de compagnie en France
+                    </li>
+                    <li style="padding: 10px 0; font-size: 1.1em;">
+                        <strong>65%</strong> des foyers français possèdent au moins un animal
+                    </li>
+                    <li style="padding: 10px 0; font-size: 1.1em;">
+                        <strong>€5+ milliards</strong> de dépenses annuelles pour les animaux de compagnie
+                    </li>
+                    <li style="padding: 10px 0; font-size: 1.1em;">
+                        <strong>Croissance de 8%</strong> par an du marché des services pour animaux
+                    </li>
+                </ul>
+            </div>
+            
+            <h3>🎯 Segments de Marché</h3>
+            
+            <table>
+                <thead>
+                    <tr>
+                        <th>Segment</th>
+                        <th>Taille</th>
+                        <th>Potentiel</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Propriétaires de chiens</strong><br>Recherche de partenaires pour saillies</td>
+                        <td>7.5M chiens</td>
+                        <td><span class="badge badge-success">Élevé</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Propriétaires de chats</strong><br>Reproduction et rencontres sociales</td>
+                        <td>14M chats</td>
+                        <td><span class="badge badge-success">Élevé</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Éleveurs professionnels</strong><br>Outils de gestion et mise en relation</td>
+                        <td>15,000 éleveurs</td>
+                        <td><span class="badge badge-warning">Moyen</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Communautés locales</strong><br>Promenades et activités sociales</td>
+                        <td>Tous propriétaires</td>
+                        <td><span class="badge badge-success">Très élevé</span></td>
+                    </tr>
+                </tbody>
+            </table>
+            
+            <h3>📊 Concurrence</h3>
+            <p>
+                Le marché est actuellement fragmenté entre :
+            </p>
+            <ul class="feature-list">
+                <li><strong>Forums et groupes Facebook</strong> : Non structurés, peu sécurisés, difficile à utiliser</li>
+                <li><strong>Sites spécialisés obsolètes</strong> : Interfaces datées, peu intuitives, fonctionnalités limitées</li>
+                <li><strong>Applications généralistes</strong> : Pas adaptées aux besoins spécifiques des propriétaires d'animaux</li>
+            </ul>
+            
+            <div class="info-box" style="background: var(--bg-light); padding: 25px; border-radius: 10px; margin: 30px 0; border-left: 5px solid var(--accent);">
+                <strong>💪 Notre Avantage</strong><br>
+                CaniMeet combine une technologie moderne, une expérience utilisateur soignée, et des fonctionnalités 
+                spécifiques au marché des animaux de compagnie. Nous sommes les premiers à proposer une solution 
+                complète, moderne et sécurisée.
+            </div>
+        </section>
+        
+        <!-- 4. MODÈLE ÉCONOMIQUE -->
+        <section class="section section-alt">
+            <h2>4. Modèle Économique</h2>
+            
+            <p style="font-size: 1.2em; text-align: center; margin-bottom: 40px;">
+                CaniMeet adopte un modèle <strong>freemium</strong> avec plusieurs sources de revenus
+            </p>
+            
+            <h3>💰 Sources de Revenus</h3>
+            
+            <div class="revenue-streams">
+                <div class="revenue-card">
+                    <h4>🎯 Abonnements Premium</h4>
+                    <div class="revenue-amount">€9.99/mois</div>
+                    <p>Fonctionnalités avancées : matching illimité, visibilité accrue, statistiques détaillées, priorité support</p>
+                </div>
+                
+                <div class="revenue-card">
+                    <h4>💎 Abonnements Éleveurs</h4>
+                    <div class="revenue-amount">€29.99/mois</div>
+                    <p>Pack professionnel : gestion de portée, outils de suivi, badge éleveur vérifié, analytics avancés</p>
+                </div>
+                
+                <div class="revenue-card">
+                    <h4>🔔 Boosts & Visibilité</h4>
+                    <div class="revenue-amount">€2-5</div>
+                    <p>Achat à la carte : boost de profil, super like, remise en avant dans les résultats</p>
+                </div>
+                
+                <div class="revenue-card">
+                    <h4>🤝 Partenariats</h4>
+                    <div class="revenue-amount">Variable</div>
+                    <p>Partenariats avec vétérinaires, animaleries, assurances animaux, services de garde</p>
+                </div>
+            </div>
+            
+            <h3>📊 Projections Financières (Année 1)</h3>
+            
+            <table>
+                <thead>
+                    <tr>
+                        <th>Métrique</th>
+                        <th>Mois 6</th>
+                        <th>Mois 12</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Utilisateurs actifs</strong></td>
+                        <td>5,000</td>
+                        <td>25,000</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Taux de conversion premium</strong></td>
+                        <td>5%</td>
+                        <td>8%</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Abonnés premium</strong></td>
+                        <td>250</td>
+                        <td>2,000</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Revenus mensuels récurrents (MRR)</strong></td>
+                        <td>€2,500</td>
+                        <td>€20,000</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Revenus annuels (ARR)</strong></td>
+                        <td>-</td>
+                        <td>€240,000</td>
+                    </tr>
+                </tbody>
+            </table>
+            
+            <div class="info-box" style="background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%); padding: 30px; border-radius: 10px; margin: 30px 0;">
+                <h3 style="color: var(--text-dark); margin-bottom: 15px;">🎯 Objectif : Rentabilité à 18 mois</h3>
+                <p style="color: var(--text-dark); font-size: 1.1em;">
+                    Avec une croissance organique et un investissement marketing ciblé, nous visons la rentabilité 
+                    à 18 mois avec 50,000 utilisateurs actifs et 4,000 abonnés premium.
+                </p>
+            </div>
+        </section>
+        
+        <!-- 5. STRATÉGIE DE LANCEMENT -->
+        <section class="section">
+            <h2>5. Stratégie de Lancement</h2>
+            
+            <h3>🚀 Roadmap de Lancement</h3>
+            
+            <div class="timeline">
+                <div class="timeline-item">
+                    <div class="timeline-marker">1</div>
+                    <div class="timeline-content">
+                        <h4>Phase 1 : MVP & Tests (Mois 1-2)</h4>
+                        <p>Lancement de la version bêta avec fonctionnalités essentielles. Tests utilisateurs, collecte de feedback, corrections et optimisations.</p>
+                    </div>
+                </div>
+                
+                <div class="timeline-item">
+                    <div class="timeline-marker">2</div>
+                    <div class="timeline-content">
+                        <h4>Phase 2 : Lancement Public (Mois 3-4)</h4>
+                        <p>Lancement officiel avec campagne marketing ciblée. Focus sur les grandes villes françaises. Partenariats avec des influenceurs animaliers.</p>
+                    </div>
+                </div>
+                
+                <div class="timeline-item">
+                    <div class="timeline-marker">3</div>
+                    <div class="timeline-content">
+                        <h4>Phase 3 : Croissance (Mois 5-8)</h4>
+                        <p>Expansion géographique, amélioration de l'algorithme de matching, ajout de fonctionnalités premium. Objectif : 10,000 utilisateurs actifs.</p>
+                    </div>
+                </div>
+                
+                <div class="timeline-item">
+                    <div class="timeline-marker">4</div>
+                    <div class="timeline-content">
+                        <h4>Phase 4 : Monétisation (Mois 9-12)</h4>
+                        <p>Lancement des abonnements premium, partenariats commerciaux, optimisation du modèle économique. Objectif : 25,000 utilisateurs, 2,000 premium.</p>
+                    </div>
+                </div>
+            </div>
+            
+            <h3>📢 Stratégie Marketing</h3>
+            
+            <div class="cards-grid">
+                <div class="card">
+                    <h4>📱 Réseaux Sociaux</h4>
+                    <p>Présence active sur Instagram, TikTok, Facebook avec contenu engageant (photos d'animaux, témoignages, conseils)</p>
+                </div>
+                
+                <div class="card">
+                    <h4>🤝 Partenariats</h4>
+                    <p>Collaborations avec vétérinaires, animaleries, refuges, éleveurs pour recommandations et visibilité</p>
+                </div>
+                
+                <div class="card">
+                    <h4>📰 Relations Presse</h4>
+                    <p>Articles dans magazines spécialisés animaux, blogs, podcasts pour créer du buzz et de la crédibilité</p>
+                </div>
+                
+                <div class="card">
+                    <h4>🎁 Programme de Parrainage</h4>
+                    <p>Système de récompenses pour les utilisateurs qui invitent leurs amis, création d'une communauté engagée</p>
+                </div>
+            </div>
+            
+            <h3>🎯 Acquisition Utilisateurs</h3>
+            <ul class="feature-list">
+                <li><strong>Marketing digital</strong> : Publicité ciblée Google Ads, Facebook Ads, Instagram Ads</li>
+                <li><strong>SEO & Content Marketing</strong> : Blog avec conseils pour propriétaires d'animaux, guides pratiques</li>
+                <li><strong>Événements locaux</strong> : Participation à des salons animaux, événements canins, marchés</li>
+                <li><strong>Influenceurs</strong> : Partenariats avec des comptes Instagram/TikTok spécialisés animaux</li>
+            </ul>
+        </section>
+        
+        <!-- 6. ÉQUIPE & BESOINS -->
+        <section class="section section-alt">
+            <h2>6. Équipe & Besoins</h2>
+            
+            <h3>👥 Équipe Actuelle</h3>
+            <p>
+                Le projet est actuellement porté par un développeur full-stack avec une expertise en développement web 
+                moderne (React, PHP, MySQL) et une compréhension approfondie des besoins du marché.
+            </p>
+            
+            <h3>🚀 Besoins pour le Lancement</h3>
+            
+            <div class="cards-grid">
+                <div class="card">
+                    <h4>💰 Financement</h4>
+                    <p><strong>Budget recherché : €50,000 - €100,000</strong></p>
+                    <ul style="margin-top: 15px; padding-left: 20px;">
+                        <li>Marketing & acquisition : 40%</li>
+                        <li>Développement & améliorations : 30%</li>
+                        <li>Infrastructure & hébergement : 15%</li>
+                        <li>Équipe & opérations : 15%</li>
+                    </ul>
+                </div>
+                
+                <div class="card">
+                    <h4>👨‍💼 Expertise Business</h4>
+                    <p>Recherche d'un mentor ou partenaire avec expérience dans le lancement de startups tech, stratégie marketing, et levée de fonds.</p>
+                </div>
+                
+                <div class="card">
+                    <h4>🤝 Partenariats Stratégiques</h4>
+                    <p>Connexions avec vétérinaires, éleveurs, animaleries, et autres acteurs du marché des animaux de compagnie.</p>
+                </div>
+                
+                <div class="card">
+                    <h4>📈 Support Marketing</h4>
+                    <p>Expertise en marketing digital, gestion de communautés, et stratégie de croissance pour accélérer l'acquisition d'utilisateurs.</p>
+                </div>
+            </div>
+            
+            <h3>💼 Ce que nous offrons</h3>
+            <ul class="feature-list">
+                <li><strong>Application fonctionnelle</strong> : MVP complet et opérationnel, prêt pour le lancement</li>
+                <li><strong>Expertise technique</strong> : Développement continu, maintenance, améliorations</li>
+                <li><strong>Vision produit</strong> : Roadmap claire, compréhension du marché et des utilisateurs</li>
+                <li><strong>Engagement</strong> : Dédication totale au succès du projet</li>
+            </ul>
+        </section>
+        
+        <!-- 7. VISION & PERSPECTIVES -->
+        <section class="section">
+            <h2>7. Vision & Perspectives</h2>
+            
+            <h3>🌟 Vision à Long Terme</h3>
+            <p style="font-size: 1.2em;">
+                CaniMeet ambitionne de devenir <strong>la référence</strong> en matière de mise en relation pour 
+                propriétaires d'animaux en France, puis en Europe. Nous visons à créer une communauté active et 
+                engagée, facilitant les rencontres et améliorant le bien-être des animaux.
+            </p>
+            
+            <h3>🚀 Évolutions Futures</h3>
+            
+            <div class="cards-grid">
+                <div class="card">
+                    <h4>📱 Application Mobile Native</h4>
+                    <p>Développement d'applications iOS et Android pour une expérience encore plus fluide et des notifications push natives</p>
+                </div>
+                
+                <div class="card">
+                    <h4>🤖 Intelligence Artificielle</h4>
+                    <p>Matching vectoriel avancé utilisant l'IA pour améliorer la pertinence des suggestions et prédire la compatibilité</p>
+                </div>
+                
+                <div class="card">
+                    <h4>🌍 Expansion Internationale</h4>
+                    <p>Expansion en Europe (Espagne, Italie, Allemagne) avec adaptation locale et partenariats locaux</p>
+                </div>
+                
+                <div class="card">
+                    <h4>🛍️ Marketplace</h4>
+                    <p>Plateforme de services : garde d'animaux, promenades, soins, avec commission sur les transactions</p>
+                </div>
+            </div>
+            
+            <h3>📊 Objectifs à 3 Ans</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Métrique</th>
+                        <th>Objectif</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Utilisateurs actifs</strong></td>
+                        <td>500,000</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Abonnés premium</strong></td>
+                        <td>40,000</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Revenus annuels (ARR)</strong></td>
+                        <td>€5M</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Présence géographique</strong></td>
+                        <td>France + 3 pays européens</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Équipe</strong></td>
+                        <td>15-20 personnes</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+        
+        <!-- CTA Section -->
+        <section class="cta-section">
+            <h2>Rejoignez l'Aventure CaniMeet</h2>
+            <p style="font-size: 1.3em; margin-bottom: 40px;">
+                Nous cherchons des partenaires, investisseurs et mentors pour faire de CaniMeet un succès
+            </p>
+            <a href="mailto:contact@canimeet.fr" class="cta-button">📧 Nous Contacter</a>
+            <a href="#demo" class="cta-button">🎬 Voir la Démo</a>
+        </section>
+    </div>
+    
+    <div class="footer">
+        <p style="font-size: 1.2em; margin-bottom: 15px;"><strong>🐾 CaniMeet</strong></p>
+        <p>Plateforme de mise en relation pour propriétaires d'animaux</p>
+        <p style="margin-top: 20px;">
+            <a href="mailto:contact@canimeet.fr">contact@canimeet.fr</a> | 
+            <a href="https://canimeet.fr">www.canimeet.fr</a>
+        </p>
+        <p style="margin-top: 20px; font-size: 0.9em; opacity: 0.8;">
+            Document confidentiel - 2025
+        </p>
+    </div>
+</body>
+</html>

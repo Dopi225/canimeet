@@ -77,6 +77,14 @@ export default function ReportModal({
   return (
     <div className="modal" onClick={onClose}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+        <button 
+          className="modal-close" 
+          onClick={onClose} 
+          aria-label="Fermer"
+          type="button"
+        >
+          ×
+        </button>
         <h2>Signaler</h2>
         <form onSubmit={handleSubmit}>
           <div className="form-group">

@@ -744,6 +744,10 @@ export default function Matching() {
             <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666' }}>
               Revenez plus tard pour découvrir de nouveaux profils !
             </p>
+            <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666', fontStyle: 'italic' }}>
+              💡 CaniMeet est en lancement progressif. La communauté grandit chaque jour. 
+              Votre patience est précieuse !
+            </p>
             <div className="empty-state-actions">
               <button
                 onClick={() => {
@@ -786,6 +790,10 @@ export default function Matching() {
               {canExtendDistance && (
                 <><br />Souhaitez-vous étendre la recherche à un rayon plus large ?</>
               )}
+            </p>
+            <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666', fontStyle: 'italic' }}>
+              💡 CaniMeet démarre localement. La communauté grandit progressivement. 
+              Revenez régulièrement pour découvrir de nouveaux profils !
             </p>
             <div className="empty-state-actions">
               {canExtendDistance && (

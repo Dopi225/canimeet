@@ -224,8 +224,19 @@ export default function ActivityDetail() {
     }
     
     // Vérifier qu'il reste assez de places pour tous les chiens sélectionnés
+    // Exclure les chiens déjà participants de l'utilisateur du calcul
+    const userParticipatingPetIds = acceptedParticipants
+      .filter(p => p.user_id === user?.id)
+      .map(p => p.pet_id)
+    const newPetIds = petIds.filter(id => !userParticipatingPetIds.includes(id))
+    
+    if (newPetIds.length === 0) {
+      toast.error('Tous les chiens sélectionnés participent déjà à cette activité')
+      return
+    }
+    
     const remainingSpots = activity.max_participants - acceptedParticipants.length
-    if (petIds.length > remainingSpots) {
+    if (newPetIds.length > remainingSpots) {
       toast.error(`Il ne reste que ${remainingSpots} place${remainingSpots > 1 ? 's' : ''} disponible${remainingSpots > 1 ? 's' : ''}`)
       return
     }
@@ -237,23 +248,23 @@ export default function ActivityDetail() {
       return
     }
     
-    // Participer avec le premier chien, puis les autres si plusieurs
+    // Participer avec les nouveaux chiens uniquement (exclure ceux déjà participants)
     const joinWithPets = async () => {
-      for (let i = 0; i < petIds.length; i++) {
-        const petId = Number(petIds[i])
+      for (let i = 0; i < newPetIds.length; i++) {
+        const petId = Number(newPetIds[i])
         if (isNaN(petId)) {
-          toast.error(`Erreur: identifiant de chien invalide pour ${petIds[i]}`)
+          toast.error(`Erreur: identifiant de chien invalide pour ${newPetIds[i]}`)
           continue
         }
         
         try {
           await joinActivity({ activityId, petId })
-          if (i < petIds.length - 1) {
+          if (i < newPetIds.length - 1) {
             // Attendre un peu entre chaque participation pour éviter les conflits
             await new Promise(resolve => setTimeout(resolve, 500))
           }
         } catch (err) {
-          toast.error(`Erreur lors de la participation avec le chien ${petIds[i]}: ${err.message || 'Erreur inconnue'}`)
+          toast.error(`Erreur lors de la participation avec le chien ${newPetIds[i]}: ${err.message || 'Erreur inconnue'}`)
         }
       }
     }
@@ -471,14 +482,48 @@ export default function ActivityDetail() {
                 <p className="owner-name">
                   {activity.owner_first_name} {activity.owner_last_name}
                 </p>
-                {!isOwner && activity?.pet_id && (
-                  <Link
-                    to={`/pets/${activity.pet_id}`}
-                    className="btn btn-ghost btn-sm"
-                  >
-                    Voir le chien
-                  </Link>
-                )}
+                {/* Afficher tous les chiens organisateurs (participants du créateur) */}
+                {(() => {
+                  const ownerPets = acceptedParticipants.filter(
+                    p => p.user_id === activity.user_id && p.status === 'accepted'
+                  )
+                  if (ownerPets.length > 0) {
+                    return (
+                      <div className="owner-pets">
+                        {ownerPets.map((pet) => (
+                          <Link
+                            key={pet.pet_id}
+                            to={`/pets/${pet.pet_id}`}
+                            className="btn btn-ghost btn-sm"
+                            style={{ marginRight: '0.5rem', marginTop: '0.5rem' }}
+                          >
+                            {pet.pet_picture && (
+                              <LazyImage
+                                src={getImageUrl(pet.pet_picture)}
+                                alt={pet.pet_name}
+                                className="pet-avatar-tiny"
+                                placeholder="🐾"
+                                style={{ width: '20px', height: '20px', borderRadius: '50%', marginRight: '0.25rem', display: 'inline-block', verticalAlign: 'middle' }}
+                              />
+                            )}
+                            {pet.pet_name || 'Voir le chien'}
+                          </Link>
+                        ))}
+                      </div>
+                    )
+                  } else if (!isOwner && activity?.pet_id) {
+                    // Fallback : afficher le pet_id principal si aucun participant trouvé
+                    return (
+                      <Link
+                        to={`/pets/${activity.pet_id}`}
+                        className="btn btn-ghost btn-sm"
+                      >
+                        Voir le chien
+                      </Link>
+                    )
+                  }
+                  return null
+                })()}
               </div>
             </div>
           </div>
@@ -615,34 +660,44 @@ export default function ActivityDetail() {
                         <div className="pets-selection">
                           {myPets.map((pet) => {
                             const isSelected = selectedPetId === pet.id || (Array.isArray(selectedPetId) && selectedPetId.includes(pet.id))
+                            // Vérifier si ce chien participe déjà
+                            const isAlreadyParticipating = acceptedParticipants.some(
+                              p => p.user_id === user?.id && p.pet_id === pet.id && p.status === 'accepted'
+                            )
+                            const isDisabled = acceptedParticipants.length >= activity.max_participants || isJoining || isAlreadyParticipating
                             return (
                               <label 
                                 key={pet.id} 
-                                className={`pet-checkbox-label ${isSelected ? 'selected' : ''}`}
+                                className={`pet-checkbox-label ${isSelected ? 'selected' : ''} ${isAlreadyParticipating ? 'already-participating' : ''}`}
                               >
                                 <input
                                   type="checkbox"
                                   checked={isSelected}
                                   onChange={(e) => {
                                     if (e.target.checked) {
-                                      // Ajouter le chien à la sélection
-                                      const newSelection = Array.isArray(selectedPetId) 
-                                        ? [...selectedPetId, pet.id]
+                                      // Ajouter le chien à la sélection (éviter les doublons)
+                                      const currentIds = Array.isArray(selectedPetId) 
+                                        ? selectedPetId 
                                         : selectedPetId 
-                                          ? [selectedPetId, pet.id]
-                                          : [pet.id]
-                                      setSelectedPetId(newSelection)
+                                          ? [selectedPetId] 
+                                          : []
+                                      // Ne pas ajouter si déjà présent
+                                      if (!currentIds.includes(pet.id)) {
+                                        setSelectedPetId([...currentIds, pet.id])
+                                      }
                                     } else {
                                       // Retirer le chien de la sélection
-                                      const newSelection = Array.isArray(selectedPetId)
-                                        ? selectedPetId.filter(id => id !== pet.id)
-                                        : selectedPetId === pet.id
-                                          ? null
-                                          : selectedPetId
-                                      setSelectedPetId(newSelection)
+                                      const currentIds = Array.isArray(selectedPetId)
+                                        ? selectedPetId
+                                        : selectedPetId
+                                          ? [selectedPetId]
+                                          : []
+                                      const newSelection = currentIds.filter(id => id !== pet.id)
+                                      // Retourner null si vide, sinon le tableau ou l'ID unique
+                                      setSelectedPetId(newSelection.length === 0 ? null : newSelection.length === 1 ? newSelection[0] : newSelection)
                                     }
                                   }}
-                                  disabled={acceptedParticipants.length >= activity.max_participants || isJoining}
+                                  disabled={isDisabled}
                                 />
                                 <div className="pet-checkbox-content">
                                   {pet.profile_picture_url ? (

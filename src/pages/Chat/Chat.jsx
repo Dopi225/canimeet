@@ -699,6 +699,10 @@ export default function Chat() {
             <div className="empty-icon">💬</div>
             <h2>Aucune conversation</h2>
             <p>Commencez à matcher pour discuter avec d'autres propriétaires</p>
+            <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666', fontStyle: 'italic' }}>
+              💡 CaniMeet est en lancement progressif. Les conversations arrivent au fur et à mesure 
+              que vous créez des matches. Votre patience est précieuse !
+            </p>
             <Link to="/matching" className="btn btn-primary">
               Découvrir des profils
             </Link>
@@ -712,6 +716,10 @@ export default function Chat() {
                 ? 'Commencez à matcher pour discuter avec d\'autres propriétaires'
                 : 'Rejoignez une activité pour discuter avec les participants'
               }
+            </p>
+            <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666', fontStyle: 'italic' }}>
+              💡 CaniMeet est en lancement progressif. Les conversations arrivent au fur et à mesure 
+              que la communauté grandit. Votre patience est précieuse !
             </p>
             {viewMode === 'matches' ? (
               <Link to="/matching" className="btn btn-primary">

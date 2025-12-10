@@ -162,9 +162,11 @@ export default function ActivityForm() {
     },
     onSuccess: (response, variables, context) => {
       // Remplacer l'activité optimiste par les vraies données du serveur
-      if (response.success && response.data?.activity) {
-        const realActivity = response.data.activity
-        const tempId = context?.tempId
+      // response.data est directement l'activité (Response::success retourne { success: true, data: activity })
+      const realActivity = response?.success && response?.data ? response.data : null
+      const tempId = context?.tempId
+      
+      if (realActivity && realActivity.id) {
         
         // CRITIQUE : Mettre à jour TOUTES les variantes de queryKey (avec ou sans filtres)
         queryClient.setQueriesData(
@@ -599,11 +601,25 @@ export default function ActivityForm() {
       updateMutation.mutate(updatePayload)
     } else {
       // En mode création, pet_id est requis et tous les champs sont acceptés
-      // Utiliser le premier chien sélectionné (ou pet_id si un seul)
-      const selectedPetId = formData.pet_ids && formData.pet_ids.length > 0 
-        ? formData.pet_ids[0] 
-        : formData.pet_id
-      payload.pet_id = Number(selectedPetId)
+      // Utiliser le premier chien de pet_ids (ou pet_id si pet_ids est vide) comme pet_id principal
+      const selectedPetIds = formData.pet_ids && formData.pet_ids.length > 0 
+        ? formData.pet_ids 
+        : (formData.pet_id ? [formData.pet_id] : [])
+      
+      if (selectedPetIds.length === 0) {
+        toast.error('Veuillez sélectionner au moins un animal organisateur')
+        return
+      }
+      
+      // Le premier chien sera le pet_id principal
+      payload.pet_id = Number(selectedPetIds[0])
+      
+      // Envoyer tous les pet_ids sélectionnés pour qu'ils soient tous ajoutés comme participants
+      // Exclure le premier car il est déjà dans pet_id (le backend l'ajoutera automatiquement)
+      if (selectedPetIds.length > 1) {
+        payload.pet_ids = selectedPetIds.slice(1).map(id => Number(id))
+      }
+      
       createMutation.mutate(payload)
     }
   }
@@ -705,7 +721,16 @@ export default function ActivityForm() {
                 <label>Animaux organisateurs *</label>
                 <div className="pets-selection">
                   {myPets.map((pet) => {
-                    const isSelected = formData.pet_ids.includes(pet.id) || formData.pet_id === String(pet.id)
+                    // Normaliser les IDs pour la comparaison (tous en nombres)
+                    const petIdNum = Number(pet.id)
+                    // Normaliser formData.pet_ids en nombres pour la comparaison
+                    const petIdsNums = Array.isArray(formData.pet_ids) 
+                      ? formData.pet_ids.map(id => Number(id)).filter(id => !isNaN(id))
+                      : []
+                    const petIdNumFromString = formData.pet_id ? Number(formData.pet_id) : null
+                    // Vérifier si le chien est sélectionné
+                    const isSelected = petIdsNums.includes(petIdNum) || (petIdNumFromString !== null && petIdNumFromString === petIdNum)
+                    
                     return (
                       <label 
                         key={pet.id} 
@@ -715,19 +740,42 @@ export default function ActivityForm() {
                           type="checkbox"
                           checked={isSelected}
                           onChange={(e) => {
+                            // Utiliser directement formData.pet_ids pour avoir la valeur la plus récente
+                            const currentPetIds = Array.isArray(formData.pet_ids) 
+                              ? formData.pet_ids.map(id => Number(id)).filter(id => !isNaN(id))
+                              : []
+                            const currentPetIdNum = formData.pet_id ? Number(formData.pet_id) : null
+                            
                             if (e.target.checked) {
-                              const newPetIds = [...formData.pet_ids, pet.id]
+                              // Ajouter le chien à la sélection
+                              // Si pet_ids est vide mais pet_id existe, l'utiliser comme base
+                              const baseIds = currentPetIds.length > 0 
+                                ? currentPetIds 
+                                : (currentPetIdNum ? [currentPetIdNum] : [])
+                              
+                              // Ajouter le nouveau chien s'il n'est pas déjà présent
+                              const newPetIds = baseIds.includes(petIdNum) 
+                                ? baseIds 
+                                : [...baseIds, petIdNum]
+                              
+                              // S'assurer que pet_id est toujours le premier de pet_ids
                               setFormData({ 
                                 ...formData, 
                                 pet_ids: newPetIds,
-                                pet_id: newPetIds.length === 1 ? String(pet.id) : formData.pet_id
+                                pet_id: newPetIds.length > 0 ? String(newPetIds[0]) : ''
                               })
                             } else {
-                              const newPetIds = formData.pet_ids.filter(id => id !== pet.id)
+                              // Retirer le chien de la sélection
+                              const baseIds = currentPetIds.length > 0 
+                                ? currentPetIds 
+                                : (currentPetIdNum ? [currentPetIdNum] : [])
+                              const newPetIds = baseIds.filter(id => id !== petIdNum)
+                              
+                              // S'assurer que pet_id est toujours le premier de pet_ids (ou vide si aucun)
                               setFormData({ 
                                 ...formData, 
                                 pet_ids: newPetIds,
-                                pet_id: newPetIds.length === 1 ? String(newPetIds[0]) : ''
+                                pet_id: newPetIds.length > 0 ? String(newPetIds[0]) : ''
                               })
                             }
                           }}

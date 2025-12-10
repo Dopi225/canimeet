@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mémoire de Projet Professionnel - CaniMeet | DWWM</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&family=Baloo+2:wght@600;700&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --primary: #FFD700;
+            --secondary: #FF6B35;
+            --accent: #32CD32;
+            --bg-light: #E0F7FA;
+            --text-dark: #212121;
+            --text-light: #666;
+            --border: #ddd;
+            --shadow: rgba(0,0,0,0.1);
+        }
+        
+        body {
+            font-family: 'Nunito', sans-serif;
+            line-height: 1.8;
+            color: var(--text-dark);
+            background: #fff;
+            padding: 0;
+            margin: 0;
+        }
+        
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+        
+        /* En-tête */
+        .header {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+            color: white;
+            padding: 60px 20px;
+            text-align: center;
+            box-shadow: 0 4px 6px var(--shadow);
+        }
+        
+        .header h1 {
+            font-family: 'Baloo 2', sans-serif;
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+        
+        .header .subtitle {
+            font-size: 1.2em;
+            opacity: 0.95;
+            margin-top: 10px;
+        }
+        
+        .header .meta {
+            margin-top: 30px;
+            font-size: 0.95em;
+            opacity: 0.9;
+        }
+        
+        /* Navigation */
+        .toc {
+            background: var(--bg-light);
+            padding: 30px;
+            margin: 40px 0;
+            border-radius: 10px;
+            border-left: 5px solid var(--primary);
+        }
+        
+        .toc h2 {
+            font-family: 'Baloo 2', sans-serif;
+            color: var(--secondary);
+            margin-bottom: 20px;
+            font-size: 1.5em;
+        }
+        
+        .toc ol {
+            list-style: none;
+            counter-reset: section;
+        }
+        
+        .toc li {
+            counter-increment: section;
+            margin: 10px 0;
+            padding-left: 30px;
+            position: relative;
+        }
+        
+        .toc li::before {
+            content: counter(section) ". ";
+            position: absolute;
+            left: 0;
+            font-weight: 700;
+            color: var(--secondary);
+        }
+        
+        .toc a {
+            color: var(--text-dark);
+            text-decoration: none;
+            transition: color 0.3s;
+        }
+        
+        .toc a:hover {
+            color: var(--secondary);
+        }
+        
+        /* Sections */
+        .section {
+            margin: 50px 0;
+            padding: 30px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px var(--shadow);
+        }
+        
+        .section h2 {
+            font-family: 'Baloo 2', sans-serif;
+            font-size: 2em;
+            color: var(--secondary);
+            margin-bottom: 25px;
+            padding-bottom: 15px;
+            border-bottom: 3px solid var(--primary);
+        }
+        
+        .section h3 {
+            font-family: 'Baloo 2', sans-serif;
+            font-size: 1.4em;
+            color: var(--text-dark);
+            margin: 25px 0 15px 0;
+        }
+        
+        .section h4 {
+            font-size: 1.1em;
+            color: var(--secondary);
+            margin: 20px 0 10px 0;
+            font-weight: 600;
+        }
+        
+        .section p {
+            margin: 15px 0;
+            text-align: justify;
+        }
+        
+        .section ul, .section ol {
+            margin: 15px 0 15px 30px;
+        }
+        
+        .section li {
+            margin: 8px 0;
+        }
+        
+        /* Encadrés et alertes */
+        .info-box {
+            background: var(--bg-light);
+            border-left: 5px solid var(--accent);
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 5px;
+        }
+        
+        .warning-box {
+            background: #fff3cd;
+            border-left: 5px solid #ffc107;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 5px;
+        }
+        
+        .code-placeholder {
+            background: #f5f5f5;
+            border: 2px dashed var(--border);
+            padding: 30px;
+            text-align: center;
+            color: var(--text-light);
+            font-style: italic;
+            margin: 20px 0;
+            border-radius: 5px;
+        }
+        
+        .image-placeholder {
+            background: #f5f5f5;
+            border: 2px dashed var(--border);
+            padding: 60px 30px;
+            text-align: center;
+            color: var(--text-light);
+            font-style: italic;
+            margin: 20px 0;
+            border-radius: 5px;
+        }
+        
+        /* Tableaux */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+        }
+        
+        table th, table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        table th {
+            background: var(--primary);
+            color: var(--text-dark);
+            font-weight: 700;
+        }
+        
+        table tr:hover {
+            background: var(--bg-light);
+        }
+        
+        /* Badges */
+        .badge {
+            display: inline-block;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            font-weight: 600;
+            margin: 5px 5px 5px 0;
+        }
+        
+        .badge-primary {
+            background: var(--primary);
+            color: var(--text-dark);
+        }
+        
+        .badge-secondary {
+            background: var(--secondary);
+            color: white;
+        }
+        
+        .badge-success {
+            background: var(--accent);
+            color: white;
+        }
+        
+        /* Footer */
+        .footer {
+            background: var(--text-dark);
+            color: white;
+            text-align: center;
+            padding: 30px 20px;
+            margin-top: 60px;
+        }
+        
+        /* Impression */
+        @media print {
+            .header {
+                page-break-after: avoid;
+            }
+            
+            .section {
+                page-break-inside: avoid;
+            }
+            
+            .toc {
+                page-break-after: always;
+            }
+        }
+        
+        @page {
+            margin: 2cm;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🐾 CaniMeet</h1>
+        <div class="subtitle">Application de mise en relation pour propriétaires d'animaux</div>
+        <div class="meta">
+            <strong>Mémoire de Projet Professionnel</strong><br>
+            Titre Professionnel : Développeur Web et Web Mobile (DWWM)<br>
+            Année : 2025
+        </div>
+    </div>
+    
+    <div class="container">
+        <div class="toc">
+            <h2>📋 Table des Matières</h2>
+            <ol>
+                <li><a href="#introduction">Introduction</a></li>
+                <li><a href="#environnement">Présentation de l'environnement de travail</a></li>
+                <li><a href="#besoins">Analyse des besoins</a></li>
+                <li><a href="#conception">Conception du projet</a></li>
+                <li><a href="#developpement">Développement de l'application</a></li>
+                <li><a href="#tests">Tests et validation</a></li>
+                <li><a href="#deploiement">Déploiement et maintenance</a></li>
+                <li><a href="#bilan">Bilan du projet</a></li>
+                <li><a href="#conclusion">Conclusion</a></li>
+                <li><a href="#annexes">Annexes</a></li>
+            </ol>
+        </div>
+        
+        <!-- 1. INTRODUCTION -->
+        <section id="introduction" class="section">
+            <h2>1. Introduction</h2>
+            
+            <h3>1.1 Présentation du contexte</h3>
+            <p>
+                Dans un contexte où les propriétaires d'animaux cherchent de plus en plus à créer des liens sociaux 
+                pour leurs compagnons, le besoin d'une plateforme dédiée à la mise en relation est devenu évident. 
+                CaniMeet répond à ce besoin en proposant une application web moderne permettant aux propriétaires 
+                d'animaux de trouver des partenaires pour des saillies, organiser des promenades collectives, 
+                ou simplement créer des rencontres sociales.
+            </p>
+            <p>
+                Le projet s'inscrit dans une démarche de développement web full-stack, combinant les technologies 
+                front-end modernes (React) avec un back-end robuste (PHP/MySQL), tout en respectant les standards 
+                de sécurité et les bonnes pratiques du développement web professionnel.
+            </p>
+            
+            <h3>1.2 Objectifs du projet</h3>
+            <p>Les objectifs principaux de CaniMeet sont :</p>
+            <ul>
+                <li><strong>Mise en relation intelligente</strong> : Permettre aux utilisateurs de trouver des animaux 
+                    compatibles selon des critères précis (race, taille, âge, localisation)</li>
+                <li><strong>Communication en temps réel</strong> : Offrir un système de chat performant pour faciliter 
+                    les échanges entre propriétaires</li>
+                <li><strong>Gestion d'activités</strong> : Permettre la création et la participation à des activités 
+                    (promenades, saillies, rencontres)</li>
+                <li><strong>Expérience utilisateur optimale</strong> : Proposer une interface moderne, intuitive et 
+                    responsive, accessible sur tous les appareils</li>
+                <li><strong>Sécurité et conformité</strong> : Respecter le RGPD et implémenter des mesures de sécurité 
+                    robustes</li>
+            </ul>
+            
+            <h3>1.3 Enjeux professionnels</h3>
+            <p>
+                Ce projet démontre la maîtrise des compétences du référentiel DWWM :
+            </p>
+            <ul>
+                <li><strong>Développement front-end</strong> : Utilisation de React, gestion d'état, routing, 
+                    Progressive Web App (PWA)</li>
+                <li><strong>Développement back-end</strong> : Architecture REST, API sécurisée, gestion des sessions 
+                    et authentification JWT</li>
+                <li><strong>Base de données</strong> : Conception et optimisation d'un schéma relationnel complexe, 
+                    migrations, requêtes performantes</li>
+                <li><strong>Sécurité</strong> : Protection contre les vulnérabilités courantes (XSS, SQL Injection, 
+                    CSRF), chiffrement des données sensibles</li>
+                <li><strong>Déploiement</strong> : Mise en production, configuration serveur, gestion des assets</li>
+            </p>
+        </section>
+        
+        <!-- 2. ENVIRONNEMENT DE TRAVAIL -->
+        <section id="environnement" class="section">
+            <h2>2. Présentation de l'environnement de travail</h2>
+            
+            <h3>2.1 Outils utilisés</h3>
+            
+            <h4>Environnement de développement</h4>
+            <ul>
+                <li><strong>Éditeur de code</strong> : Visual Studio Code avec extensions (ESLint, Prettier, PHP Intelephense)</li>
+                <li><strong>Versioning</strong> : Git avec GitHub pour le contrôle de version</li>
+                <li><strong>Serveur local</strong> : XAMPP (Apache, MySQL, PHP 8.1+)</li>
+                <li><strong>Navigateur</strong> : Chrome DevTools pour le débogage front-end</li>
+            </ul>
+            
+            <h4>Outils de build et dépendances</h4>
+            <ul>
+                <li><strong>Vite</strong> : Build tool moderne pour React, offrant un HMR (Hot Module Replacement) rapide</li>
+                <li><strong>npm</strong> : Gestionnaire de paquets pour les dépendances JavaScript</li>
+                <li><strong>Composer</strong> : Gestionnaire de dépendances PHP (utilisé pour les futures évolutions)</li>
+            </ul>
+            
+            <h4>Outils de test et qualité</h4>
+            <ul>
+                <li><strong>ESLint</strong> : Analyse statique du code JavaScript</li>
+                <li><strong>phpMyAdmin</strong> : Interface graphique pour la gestion de la base de données MySQL</li>
+                <li><strong>Postman</strong> : Tests des endpoints API</li>
+            </ul>
+            
+            <h3>2.2 Méthodologie de travail</h3>
+            <p>
+                Le projet a été développé selon une approche <strong>agile itérative</strong>, avec des cycles de 
+                développement courts permettant d'ajuster rapidement les fonctionnalités selon les besoins identifiés.
+            </p>
+            
+            <h4>Organisation du travail</h4>
+            <ul>
+                <li><strong>Planification</strong> : Définition des fonctionnalités prioritaires (MVP - Minimum Viable Product)</li>
+                <li><strong>Développement itératif</strong> : Implémentation par modules (authentification, gestion des animaux, 
+                    matching, chat, activités)</li>
+                <li><strong>Tests continus</strong> : Tests manuels à chaque étape de développement</li>
+                <li><strong>Documentation</strong> : Mise à jour régulière de la documentation technique et utilisateur</li>
+            </ul>
+            
+            <h4>Gestion des versions</h4>
+            <p>
+                Utilisation de Git avec des branches pour isoler les fonctionnalités :
+            </p>
+            <ul>
+                <li><strong>main</strong> : Branche principale stable</li>
+                <li><strong>feature/*</strong> : Branches pour les nouvelles fonctionnalités</li>
+                <li><strong>fix/*</strong> : Branches pour les corrections de bugs</li>
+            </ul>
+            
+            <h3>2.3 Organisation du projet</h3>
+            <p>Le projet est structuré en deux parties principales :</p>
+            
+            <h4>Frontend (React)</h4>
+            <ul>
+                <li><strong>src/components/</strong> : Composants réutilisables (boutons, modales, formulaires)</li>
+                <li><strong>src/pages/</strong> : Pages de l'application (Home, Auth, Matching, Chat, etc.)</li>
+                <li><strong>src/hooks/</strong> : Hooks React personnalisés (useAuth, useRealtime, etc.)</li>
+                <li><strong>src/lib/</strong> : Utilitaires et helpers</li>
+                <li><strong>src/store/</strong> : Gestion d'état globale (Zustand)</li>
+            </ul>
+            
+            <h4>Backend (PHP)</h4>
+            <ul>
+                <li><strong>backend/config/</strong> : Configuration (base de données, JWT, CORS)</li>
+                <li><strong>backend/controllers/</strong> : Contrôleurs API (AuthController, PetController, etc.)</li>
+                <li><strong>backend/core/</strong> : Classes de base (Database, Router, JWT, SecurityService)</li>
+                <li><strong>backend/services/</strong> : Services métier (MatchingService, RealtimeService)</li>
+                <li><strong>backend/routes/</strong> : Définition des routes API</li>
+                <li><strong>backend/public/</strong> : Point d'entrée de l'API (index.php)</li>
+            </ul>
+        </section>
+        
+        <!-- 3. ANALYSE DES BESOINS -->
+        <section id="besoins" class="section">
+            <h2>3. Analyse des besoins</h2>
+            
+            <h3>3.1 Présentation du besoin</h3>
+            <p>
+                Le besoin identifié est celui de créer une plateforme de mise en relation pour propriétaires d'animaux, 
+                permettant de :
+            </p>
+            <ul>
+                <li>Trouver des partenaires pour des saillies (reproduction)</li>
+                <li>Organiser des promenades collectives</li>
+                <li>Créer des rencontres sociales entre animaux</li>
+                <li>Communiquer facilement avec d'autres propriétaires</li>
+            </ul>
+            
+            <h3>3.2 Cahier des charges</h3>
+            
+            <h4>Fonctionnalités principales</h4>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Fonctionnalité</th>
+                        <th>Description</th>
+                        <th>Priorité</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Authentification</td>
+                        <td>Inscription, connexion, réinitialisation de mot de passe</td>
+                        <td><span class="badge badge-primary">Haute</span></td>
+                    </tr>
+                    <tr>
+                        <td>Gestion des profils</td>
+                        <td>Création et modification de profils utilisateur et animaux</td>
+                        <td><span class="badge badge-primary">Haute</span></td>
+                    </tr>
+                    <tr>
+                        <td>Matching</td>
+                        <td>Système de recherche et de matching intelligent</td>
+                        <td><span class="badge badge-primary">Haute</span></td>
+                    </tr>
+                    <tr>
+                        <td>Chat en temps réel</td>
+                        <td>Messagerie instantanée entre utilisateurs</td>
+                        <td><span class="badge badge-primary">Haute</span></td>
+                    </tr>
+                    <tr>
+                        <td>Activités</td>
+                        <td>Création et participation à des activités</td>
+                        <td><span class="badge badge-secondary">Moyenne</span></td>
+                    </tr>
+                    <tr>
+                        <td>Notifications</td>
+                        <td>Système de notifications en temps réel</td>
+                        <td><span class="badge badge-secondary">Moyenne</span></td>
+                    </tr>
+                    <tr>
+                        <td>Modération</td>
+                        <td>Signalement et blocage d'utilisateurs</td>
+                        <td><span class="badge badge-secondary">Moyenne</span></td>
+                    </tr>
+                </tbody>
+            </table>
+            
+            <h4>Contraintes techniques</h4>
+            <ul>
+                <li><strong>Responsive design</strong> : Compatible mobile, tablette et desktop</li>
+                <li><strong>Performance</strong> : Temps de chargement optimisé, requêtes SQL performantes</li>
+                <li><strong>Sécurité</strong> : Protection des données utilisateurs, conformité RGPD</li>
+                <li><strong>Accessibilité</strong> : Respect des standards WCAG</li>
+            </ul>
+            
+            <h3>3.3 Analyse fonctionnelle</h3>
+            
+            <h4>Cas d'usage principaux</h4>
+            
+            <div class="info-box">
+                <strong>Cas d'usage 1 : Inscription et création de profil</strong><br>
+                L'utilisateur s'inscrit avec son email, crée son profil et ajoute un ou plusieurs animaux avec photos 
+                et informations détaillées.
+            </div>
+            
+            <div class="info-box">
+                <strong>Cas d'usage 2 : Recherche de matches</strong><br>
+                L'utilisateur parcourt des profils d'animaux compatibles selon ses critères (localisation, préférences), 
+                like ou passe sur chaque profil.
+            </div>
+            
+            <div class="info-box">
+                <strong>Cas d'usage 3 : Communication</strong><br>
+                Lors d'un match mutuel, une conversation est automatiquement créée. Les utilisateurs peuvent échanger 
+                des messages en temps réel.
+            </div>
+            
+            <div class="info-box">
+                <strong>Cas d'usage 4 : Organisation d'activités</strong><br>
+                Un utilisateur crée une activité (promenade, saillie, rencontre), d'autres utilisateurs peuvent 
+                rejoindre l'activité et une conversation de groupe est automatiquement créée.
+            </div>
+            
+            <h3>3.4 Personae</h3>
+            <p>Deux personae principales ont été identifiées :</p>
+            
+            <h4>Persona 1 : Marie, 35 ans, propriétaire d'un chien</h4>
+            <ul>
+                <li><strong>Profil</strong> : Propriétaire active, cherche des promenades collectives pour son chien</li>
+                <li><strong>Besoins</strong> : Trouver des propriétaires proches, organiser des sorties</li>
+                <li><strong>Attentes</strong> : Interface simple, géolocalisation précise, chat intuitif</li>
+            </ul>
+            
+            <h4>Persona 2 : Jean, 42 ans, éleveur</h4>
+            <ul>
+                <li><strong>Profil</strong> : Éleveur professionnel, cherche des partenaires pour saillies</li>
+                <li><strong>Besoins</strong> : Matching précis selon pedigree, suivi des périodes de chaleur</li>
+                <li><strong>Attentes</strong> : Filtres avancés, informations détaillées, historique des matches</li>
+            </ul>
+        </section>
+        
+        <!-- 4. CONCEPTION -->
+        <section id="conception" class="section">
+            <h2>4. Conception du projet</h2>
+            
+            <h3>4.1 Architecture générale</h3>
+            <p>
+                CaniMeet suit une architecture <strong>client-serveur</strong> avec séparation claire entre le front-end 
+                et le back-end, communiquant via une API REST.
+            </p>
+            
+            <div class="image-placeholder">
+                [Schéma d'architecture à insérer ici : Client (React) ↔ API REST (PHP) ↔ Base de données (MySQL)]
+            </div>
+            
+            <h4>Architecture en couches</h4>
+            <ul>
+                <li><strong>Couche présentation</strong> : React (SPA - Single Page Application)</li>
+                <li><strong>Couche API</strong> : PHP avec architecture MVC (Model-View-Controller)</li>
+                <li><strong>Couche données</strong> : MySQL avec schéma relationnel normalisé</li>
+            </ul>
+            
+            <h3>4.2 Schéma de l'application</h3>
+            <p>L'application est organisée en plusieurs modules fonctionnels :</p>
+            
+            <div class="image-placeholder">
+                [Diagramme de flux utilisateur à insérer ici : Inscription → Profil → Matching → Chat → Activités]
+            </div>
+            
+            <h4>Modules principaux</h4>
+            <ul>
+                <li><strong>Module Authentification</strong> : Gestion des sessions, JWT, réinitialisation de mot de passe</li>
+                <li><strong>Module Profils</strong> : CRUD utilisateurs et animaux, upload d'images</li>
+                <li><strong>Module Matching</strong> : Algorithme de recherche et de compatibilité</li>
+                <li><strong>Module Communication</strong> : Chat en temps réel, notifications</li>
+                <li><strong>Module Activités</strong> : Création et gestion d'activités</li>
+                <li><strong>Module Modération</strong> : Signalements, blocages, dashboard admin</li>
+            </ul>
+            
+            <h3>4.3 Maquettes</h3>
+            
+            <h4>Page d'accueil</h4>
+            <div class="image-placeholder">
+                [Capture d'écran de la page d'accueil à insérer ici]
+            </div>
+            <p>
+                La page d'accueil présente l'application avec un design moderne et coloré, utilisant la palette 
+                CaniMeet (jaune solaire, orange vif, vert pomme). Elle inclut un call-to-action pour l'inscription 
+                et la connexion.
+            </p>
+            
+            <h4>Page de matching</h4>
+            <div class="image-placeholder">
+                [Capture d'écran de la page de matching à insérer ici]
+            </div>
+            <p>
+                Interface de type "swipe" permettant de parcourir les profils d'animaux avec boutons Like/Pass, 
+                affichage des informations essentielles et photos.
+            </p>
+            
+            <h4>Interface de chat</h4>
+            <div class="image-placeholder">
+                [Capture d'écran de l'interface de chat à insérer ici]
+            </div>
+            <p>
+                Interface de messagerie avec liste des conversations, zone de saisie, envoi d'images, et indicateurs 
+                de lecture.
+            </p>
+            
+            <h3>4.4 Choix techniques justifiés</h3>
+            
+            <h4>Frontend : React</h4>
+            <p>
+                <strong>Justification</strong> : React a été choisi pour sa popularité, sa communauté active, et sa 
+                flexibilité. Il permet de créer des interfaces réactives et performantes grâce au Virtual DOM. 
+                L'écosystème React offre de nombreuses bibliothèques complémentaires (React Router, React Query) 
+                facilitant le développement.
+            </p>
+            <ul>
+                <li>Composants réutilisables et maintenables</li>
+                <li>Gestion d'état efficace avec Zustand</li>
+                <li>Routing avec React Router v6</li>
+                <li>Cache intelligent avec React Query</li>
+            </ul>
+            
+            <h4>Build tool : Vite</h4>
+            <p>
+                <strong>Justification</strong> : Vite offre un temps de démarrage et de rechargement très rapide 
+                en développement grâce à l'utilisation d'ES modules natifs. Il génère également des builds optimisés 
+                pour la production avec code splitting automatique.
+            </p>
+            
+            <h4>Backend : PHP</h4>
+            <p>
+                <strong>Justification</strong> : PHP est largement supporté par les hébergeurs, facile à déployer, 
+                et offre de bonnes performances pour une API REST. Le choix d'une architecture MVC personnalisée 
+                permet un contrôle total sur le code et une meilleure compréhension de l'architecture.
+            </p>
+            
+            <h4>Base de données : MySQL</h4>
+            <p>
+                <strong>Justification</strong> : MySQL est robuste, performant, et bien intégré avec PHP. Il supporte 
+                l'encodage UTF8MB4 nécessaire pour les emojis et caractères spéciaux dans les messages. Les index 
+                composites permettent d'optimiser les requêtes de matching et de recherche.
+            </p>
+            
+            <h4>Authentification : JWT</h4>
+            <p>
+                <strong>Justification</strong> : Les JSON Web Tokens permettent une authentification stateless, 
+                idéale pour une API REST. Ils sont sécurisés, légers, et permettent une gestion fine des permissions. 
+                L'utilisation de refresh tokens améliore la sécurité en limitant la durée de vie des access tokens.
+            </p>
+            
+            <h4>PWA (Progressive Web App)</h4>
+            <p>
+                <strong>Justification</strong> : Transformer l'application en PWA permet une meilleure expérience 
+                utilisateur avec installation sur l'écran d'accueil, fonctionnement hors ligne partiel, et notifications 
+                push. Cela améliore l'engagement utilisateur sans nécessiter le développement d'applications natives.
+            </p>
+        </section>
+        
+        <!-- 5. DÉVELOPPEMENT -->
+        <section id="developpement" class="section">
+            <h2>5. Développement de l'application</h2>
+            
+            <h3>5.1 Front-end</h3>
+            
+            <h4>Technologies utilisées</h4>
+            <ul>
+                <li><strong>React 19</strong> : Bibliothèque UI</li>
+                <li><strong>React Router v6</strong> : Routing et navigation</li>
+                <li><strong>React Query (TanStack Query)</strong> : Gestion du cache et synchronisation des données</li>
+                <li><strong>Zustand</strong> : State management léger</li>
+                <li><strong>Axios</strong> : Client HTTP pour les appels API</li>
+                <li><strong>Leaflet</strong> : Cartographie interactive</li>
+                <li><strong>SCSS</strong> : Préprocesseur CSS pour un styling modulaire</li>
+            </ul>
+            
+            <h4>Structure des composants</h4>
+            <p>
+                L'application utilise une architecture de composants modulaires et réutilisables :
+            </p>
+            <ul>
+                <li><strong>Composants de layout</strong> : Header, Footer, Navigation, Layout principal</li>
+                <li><strong>Composants de formulaire</strong> : Input, Button, Select, FileUpload avec validation</li>
+                <li><strong>Composants métier</strong> : PetCard, MatchCard, ChatMessage, ActivityCard</li>
+                <li><strong>Composants UI</strong> : Modal, Toast, Loading, ErrorBoundary</li>
+            </ul>
+            
+            <h4>Gestion d'état</h4>
+            <p>
+                <strong>Zustand</strong> est utilisé pour l'état global (authentification) :
+            </p>
+            <div class="code-placeholder">
+                [Exemple de code : Store Zustand pour l'authentification]
+            </div>
+            <p>
+                <strong>React Query</strong> gère le cache des données serveur avec invalidation intelligente et 
+                synchronisation en temps réel via Server-Sent Events (SSE).
+            </p>
+            
+            <h4>Fonctionnalités clés</h4>
+            
+            <div class="info-box">
+                <strong>Matching avec préchargement</strong><br>
+                Implémentation d'un système de "hot deck" permettant de précharger les profils suivants (N+M) pour 
+                une expérience fluide sans attente entre les swipes.
+            </div>
+            
+            <div class="info-box">
+                <strong>Chat en temps réel</strong><br>
+                Utilisation de Server-Sent Events (SSE) pour recevoir les nouveaux messages en temps réel, combiné 
+                avec un polling adaptatif pour garantir la réception des messages même en cas de problème réseau.
+            </div>
+            
+            <div class="info-box">
+                <strong>Upload d'images multiples</strong><br>
+                Système d'upload avec compression côté client, prévisualisation, et gestion des erreurs. Les images 
+                sont optimisées avant l'envoi pour réduire la bande passante.
+            </div>
+            
+            <h3>5.2 Back-end</h3>
+            
+            <h4>Architecture MVC</h4>
+            <p>
+                Le back-end suit une architecture MVC (Model-View-Controller) personnalisée :
+            </p>
+            <ul>
+                <li><strong>Router</strong> : Parse les routes et dirige vers le bon contrôleur</li>
+                <li><strong>Controllers</strong> : Gèrent les requêtes HTTP, valident les entrées, appellent les services</li>
+                <li><strong>Services</strong> : Contiennent la logique métier (matching, notifications, etc.)</li>
+                <li><strong>Core</strong> : Classes de base (Database, JWT, SecurityService, etc.)</li>
+            </ul>
+            
+            <h4>API REST</h4>
+            <p>L'API expose les endpoints suivants (exemples) :</p>
+            <ul>
+                <li><code>POST /api/auth/register</code> - Inscription</li>
+                <li><code>POST /api/auth/login</code> - Connexion</li>
+                <li><code>GET /api/pets</code> - Liste des animaux</li>
+                <li><code>POST /api/pets</code> - Créer un animal</li>
+                <li><code>GET /api/matches/potential</code> - Animaux compatibles</li>
+                <li><code>POST /api/likes</code> - Liker un animal</li>
+                <li><code>GET /api/conversations</code> - Liste des conversations</li>
+                <li><code>POST /api/conversations/:id/messages</code> - Envoyer un message</li>
+            </ul>
+            
+            <h4>Sécurité</h4>
+            <p>Plusieurs couches de sécurité sont implémentées :</p>
+            <ul>
+                <li><strong>Middleware CORS</strong> : Vérification des origines autorisées</li>
+                <li><strong>Rate Limiting</strong> : Limitation du nombre de requêtes par IP/route</li>
+                <li><strong>CSRF Protection</strong> : Tokens CSRF pour les requêtes POST/PUT/DELETE</li>
+                <li><strong>JWT Authentication</strong> : Vérification du token sur les routes protégées</li>
+                <li><strong>Input Validation</strong> : Validation et sanitization de toutes les entrées</li>
+                <li><strong>SQL Injection Prevention</strong> : Utilisation exclusive de requêtes préparées (PDO)</li>
+                <li><strong>XSS Prevention</strong> : Échappement des données et Content-Security-Policy</li>
+            </ul>
+            
+            <h3>5.3 Gestion des données</h3>
+            
+            <h4>Schéma de base de données</h4>
+            <p>
+                La base de données comprend 33 tables organisées en plusieurs domaines :
+            </p>
+            <ul>
+                <li><strong>Authentification</strong> : users, refresh_tokens, password_reset_tokens, jwt_blacklist</li>
+                <li><strong>Animaux</strong> : pets, pet_images, pet_preferences, heat_periods</li>
+                <li><strong>Matching</strong> : matches, likes, pet_views</li>
+                <li><strong>Communication</strong> : conversations, messages, notifications</li>
+                <li><strong>Activités</strong> : activities, activity_participants, activity_conversations, activity_messages</li>
+                <li><strong>Modération</strong> : reports, blocks, moderation_violations, audit_logs</li>
+                <li><strong>Sécurité</strong> : ip_blocks, captcha_challenges, behavior_logs</li>
+            </ul>
+            
+            <div class="image-placeholder">
+                [Schéma de base de données (diagramme ER) à insérer ici]
+            </div>
+            
+            <h4>Optimisations</h4>
+            <ul>
+                <li><strong>Indexes composites</strong> : Optimisation des requêtes de matching et de recherche</li>
+                <li><strong>Encodage UTF8MB4</strong> : Support complet des emojis dans les messages</li>
+                <li><strong>Requêtes préparées</strong> : Protection contre les injections SQL et amélioration des performances</li>
+                <li><strong>Pagination</strong> : Limitation du nombre de résultats retournés</li>
+            </ul>
+            
+            <h4>Exemples de fonctionnalités clés</h4>
+            
+            <div class="info-box">
+                <strong>Algorithme de matching</strong><br>
+                Le système de matching combine plusieurs critères : localisation (distance), préférences (race, taille, 
+                âge, genre), compatibilité des périodes de chaleur, et historique des interactions. Les résultats sont 
+                triés par score de compatibilité décroissant.
+            </div>
+            
+            <div class="info-box">
+                <strong>Gestion des périodes de chaleur</strong><br>
+                Les utilisateurs peuvent enregistrer les périodes de chaleur de leurs animaux. Le système calcule 
+                automatiquement les périodes de fertilité optimales et les prend en compte dans le matching pour les 
+                saillies.
+            </div>
+            
+            <div class="info-box">
+                <strong>Système de notifications</strong><br>
+                Les notifications sont générées automatiquement pour les matches, nouveaux messages, invitations à des 
+                activités, etc. Elles sont délivrées en temps réel via SSE et stockées en base pour consultation ultérieure.
+            </div>
+        </section>
+        
+        <!-- 6. TESTS ET VALIDATION -->
+        <section id="tests" class="section">
+            <h2>6. Tests et validation</h2>
+            
+            <h3>6.1 Tests fonctionnels</h3>
+            <p>
+                Des tests fonctionnels ont été réalisés pour chaque module de l'application :
+            </p>
+            
+            <h4>Module Authentification</h4>
+            <ul>
+                <li>✅ Inscription avec validation des champs</li>
+                <li>✅ Connexion avec gestion des erreurs</li>
+                <li>✅ Réinitialisation de mot de passe (flow complet)</li>
+                <li>✅ Gestion des tokens JWT (expiration, refresh)</li>
+                <li>✅ Protection des routes avec middleware d'authentification</li>
+            </ul>
+            
+            <h4>Module Profils</h4>
+            <ul>
+                <li>✅ Création et modification de profils utilisateur</li>
+                <li>✅ CRUD complet pour les animaux</li>
+                <li>✅ Upload d'images multiples avec validation</li>
+                <li>✅ Gestion des préférences de matching</li>
+            </ul>
+            
+            <h4>Module Matching</h4>
+            <ul>
+                <li>✅ Affichage des profils compatibles selon les critères</li>
+                <li>✅ Système de like/pass fonctionnel</li>
+                <li>✅ Création automatique de matchs mutuels</li>
+                <li>✅ Filtres par localisation et distance</li>
+                <li>✅ Préchargement des profils suivants (hot deck)</li>
+            </ul>
+            
+            <h4>Module Chat</h4>
+            <ul>
+                <li>✅ Création automatique de conversations lors d'un match</li>
+                <li>✅ Envoi et réception de messages en temps réel</li>
+                <li>✅ Upload d'images dans les messages</li>
+                <li>✅ Indicateurs de lecture et de frappe</li>
+                <li>✅ Gestion des conversations de groupe (activités)</li>
+            </ul>
+            
+            <h4>Module Activités</h4>
+            <ul>
+                <li>✅ Création d'activités avec géolocalisation</li>
+                <li>✅ Participation et retrait d'activités</li>
+                <li>✅ Création automatique de conversations de groupe</li>
+                <li>✅ Affichage des activités sur une carte</li>
+            </ul>
+            
+            <h3>6.2 Tests utilisateurs</h3>
+            <p>
+                Des tests utilisateurs ont été effectués avec un petit groupe de testeurs pour valider l'ergonomie 
+                et l'utilisabilité :
+            </p>
+            
+            <h4>Résultats des tests</h4>
+            <ul>
+                <li><strong>Navigation</strong> : Interface intuitive, navigation claire entre les sections</li>
+                <li><strong>Matching</strong> : Système de swipe apprécié, préchargement améliore la fluidité</li>
+                <li><strong>Chat</strong> : Interface de messagerie claire, envoi d'images fonctionnel</li>
+                <li><strong>Mobile</strong> : Application responsive, bonne expérience sur smartphone</li>
+            </ul>
+            
+            <h4>Points d'amélioration identifiés</h4>
+            <ul>
+                <li>Ajout de filtres supplémentaires dans le matching (race, taille)</li>
+                <li>Amélioration des notifications push (PWA)</li>
+                <li>Optimisation du chargement initial de l'application</li>
+            </ul>
+            
+            <h3>6.3 Corrections apportées</h3>
+            <p>
+                Suite aux tests, plusieurs corrections ont été apportées :
+            </p>
+            <ul>
+                <li><strong>Performance</strong> : Optimisation des requêtes SQL avec ajout d'indexes composites</li>
+                <li><strong>UX</strong> : Amélioration des messages d'erreur et des feedbacks utilisateur</li>
+                <li><strong>Sécurité</strong> : Renforcement de la validation des entrées et de la protection CSRF</li>
+                <li><strong>Compatibilité</strong> : Corrections pour la compatibilité navigateurs (Safari, Firefox)</li>
+            </ul>
+        </section>
+        
+        <!-- 7. DÉPLOIEMENT ET MAINTENANCE -->
+        <section id="deploiement" class="section">
+            <h2>7. Déploiement et maintenance</h2>
+            
+            <h3>7.1 Mise en production</h3>
+            
+            <h4>Préparation du déploiement</h4>
+            <ul>
+                <li><strong>Build du frontend</strong> : Compilation avec Vite pour générer les assets optimisés</li>
+                <li><strong>Configuration</strong> : Adaptation de la configuration pour l'environnement de production</li>
+                <li><strong>Base de données</strong> : Import du schéma SQL complet avec migrations</li>
+                <li><strong>Sécurité</strong> : Génération de secrets JWT sécurisés, configuration HTTPS</li>
+            </ul>
+            
+            <h4>Hébergement</h4>
+            <p>
+                L'application est hébergée sur <strong>Hostinger</strong>, un hébergeur web partagé offrant :
+            </p>
+            <ul>
+                <li>Serveur Apache avec support PHP 8.1+</li>
+                <li>Base de données MySQL</li>
+                <li>Certificat SSL gratuit (HTTPS)</li>
+                <li>Accès FTP/SFTP et phpMyAdmin</li>
+            </ul>
+            
+            <h4>Structure de déploiement</h4>
+            <div class="code-placeholder">
+                [Structure des fichiers sur le serveur à insérer ici]
+            </div>
+            <ul>
+                <li><strong>Racine (public_html/)</strong> : Fichiers frontend compilés (index.html, assets/)</li>
+                <li><strong>backend/</strong> : Code PHP de l'API</li>
+                <li><strong>uploads/</strong> : Images uploadées par les utilisateurs</li>
+                <li><strong>.htaccess</strong> : Configuration Apache pour le routing SPA et l'API</li>
+            </ul>
+            
+            <h3>7.2 Sécurité en production</h3>
+            
+            <h4>Mesures de sécurité implémentées</h4>
+            <ul>
+                <li><strong>HTTPS obligatoire</strong> : Redirection automatique HTTP → HTTPS</li>
+                <li><strong>Headers de sécurité</strong> : Content-Security-Policy, Strict-Transport-Security, X-Frame-Options</li>
+                <li><strong>Protection des uploads</strong> : Validation des types de fichiers, .htaccess empêchant l'exécution PHP</li>
+                <li><strong>Logs de sécurité</strong> : Enregistrement des tentatives d'attaque et comportements suspects</li>
+                <li><strong>Rate limiting</strong> : Limitation des requêtes pour prévenir les abus</li>
+            </ul>
+            
+            <h4>Conformité RGPD</h4>
+            <ul>
+                <li>Gestion des consentements utilisateurs</li>
+                <li>Droit à l'oubli (suppression des données)</li>
+                <li>Chiffrement des données sensibles</li>
+                <li>Logs légaux pour traçabilité</li>
+                <li>Politique de rétention des données</li>
+            </ul>
+            
+            <h3>7.3 Maintenance</h3>
+            
+            <h4>Monitoring</h4>
+            <ul>
+                <li><strong>Logs applicatifs</strong> : Fichiers de logs quotidiens (backend/logs/)</li>
+                <li><strong>Health check</strong> : Endpoint /backend/public/healthz.php pour vérifier l'état de l'API</li>
+                <li><strong>Erreurs frontend</strong> : ErrorBoundary React pour capturer les erreurs</li>
+            </ul>
+            
+            <h4>Backups</h4>
+            <ul>
+                <li><strong>Base de données</strong> : Backups automatiques quotidiens via Hostinger</li>
+                <li><strong>Fichiers uploads</strong> : Sauvegarde régulière des images utilisateurs</li>
+                <li><strong>Code source</strong> : Versioning Git avec branches de sauvegarde</li>
+            </ul>
+            
+            <h3>7.4 Évolutivité</h3>
+            <p>
+                L'architecture choisie permet une évolution future :
+            </p>
+            <ul>
+                <li><strong>Scaling horizontal</strong> : Possibilité d'ajouter des instances serveur avec load balancer</li>
+                <li><strong>Cache</strong> : Intégration future de Redis pour le cache des requêtes fréquentes</li>
+                <li><strong>CDN</strong> : Utilisation d'un CDN pour servir les assets statiques</li>
+                <li><strong>Base de données</strong> : Réplication en read replicas pour améliorer les performances</li>
+            </ul>
+        </section>
+        
+        <!-- 8. BILAN -->
+        <section id="bilan" class="section">
+            <h2>8. Bilan du projet</h2>
+            
+            <h3>8.1 Compétences acquises</h3>
+            
+            <h4>Compétences techniques</h4>
+            <ul>
+                <li><strong>Développement front-end</strong> : Maîtrise de React, gestion d'état, routing, PWA</li>
+                <li><strong>Développement back-end</strong> : Architecture REST, API sécurisée, middleware</li>
+                <li><strong>Base de données</strong> : Conception de schéma relationnel, optimisation, migrations</li>
+                <li><strong>Sécurité</strong> : Protection contre les vulnérabilités courantes, authentification JWT</li>
+                <li><strong>Déploiement</strong> : Mise en production, configuration serveur, gestion des assets</li>
+            </ul>
+            
+            <h4>Compétences transversales</h4>
+            <ul>
+                <li><strong>Gestion de projet</strong> : Planification, organisation, suivi</li>
+                <li><strong>Documentation</strong> : Rédaction de documentation technique et utilisateur</li>
+                <li><strong>Résolution de problèmes</strong> : Débogage, optimisation, amélioration continue</li>
+                <li><strong>Veille technologique</strong> : Recherche et évaluation de solutions techniques</li>
+            </ul>
+            
+            <h3>8.2 Difficultés rencontrées</h3>
+            
+            <h4>Difficultés techniques</h4>
+            <ul>
+                <li><strong>Gestion du temps réel</strong> : Implémentation du chat en temps réel avec SSE a nécessité 
+                    plusieurs itérations pour gérer les reconnexions et la synchronisation</li>
+                <li><strong>Optimisation des performances</strong> : Les requêtes de matching initiales étaient lentes, 
+                    résolu par l'ajout d'indexes composites et l'optimisation des requêtes SQL</li>
+                <li><strong>Gestion des images</strong> : Compression et optimisation des images uploadées pour 
+                    réduire la bande passante et améliorer les temps de chargement</li>
+            </ul>
+            
+            <h4>Difficultés organisationnelles</h4>
+            <ul>
+                <li><strong>Gestion du scope</strong> : Définir les fonctionnalités prioritaires pour le MVP</li>
+                <li><strong>Documentation</strong> : Maintenir une documentation à jour tout au long du développement</li>
+            </ul>
+            
+            <h3>8.3 Solutions mises en œuvre</h3>
+            
+            <h4>Pour le temps réel</h4>
+            <p>
+                Implémentation d'un système hybride combinant Server-Sent Events (SSE) pour la réception en temps réel 
+                et un polling adaptatif en fallback. Gestion des reconnexions automatiques et de la synchronisation 
+                des messages.
+            </p>
+            
+            <h4>Pour les performances</h4>
+            <p>
+                Audit complet de la base de données avec identification des requêtes lentes, ajout d'indexes composites 
+                stratégiques, optimisation des requêtes (éviter SELECT *, utiliser LIMIT, pagination). Mise en place d'un 
+                système de cache pour les requêtes fréquentes.
+            </p>
+            
+            <h4>Pour la gestion des images</h4>
+            <p>
+                Compression côté client avant upload, redimensionnement automatique, génération de thumbnails, et 
+                utilisation de formats modernes (WebP) quand possible.
+            </p>
+            
+            <h3>8.4 Apports professionnels</h3>
+            <p>
+                Ce projet a permis de :
+            </p>
+            <ul>
+                <li>Démontrer la capacité à développer une application web complète de A à Z</li>
+                <li>Maîtriser un stack technologique moderne (React, PHP, MySQL)</li>
+                <li>Comprendre les enjeux de sécurité et de performance dans le développement web</li>
+                <li>Apprendre à déployer et maintenir une application en production</li>
+                <li>Développer des compétences en architecture logicielle et en conception de bases de données</li>
+            </p>
+        </section>
+        
+        <!-- 9. CONCLUSION -->
+        <section id="conclusion" class="section">
+            <h2>9. Conclusion</h2>
+            
+            <h3>9.1 Synthèse</h3>
+            <p>
+                Le projet CaniMeet représente une application web complète et fonctionnelle, démontrant la maîtrise 
+                des compétences du référentiel DWWM. L'application combine un front-end moderne et réactif (React) avec 
+                un back-end robuste et sécurisé (PHP/MySQL), offrant une expérience utilisateur optimale.
+            </p>
+            <p>
+                Les fonctionnalités principales sont opérationnelles : authentification sécurisée, gestion des profils, 
+                système de matching intelligent, chat en temps réel, et organisation d'activités. L'application respecte 
+                les standards de sécurité et de conformité RGPD, et est prête pour un déploiement en production.
+            </p>
+            
+            <h3>9.2 Perspectives d'évolution</h3>
+            <p>
+                Plusieurs axes d'amélioration et d'évolution sont envisagés :
+            </p>
+            
+            <h4>Fonctionnalités</h4>
+            <ul>
+                <li><strong>Matching vectoriel</strong> : Implémentation d'un système de matching sémantique utilisant 
+                    des embeddings pour améliorer la pertinence des matches</li>
+                <li><strong>Application mobile native</strong> : Développement d'applications iOS et Android avec React Native</li>
+                <li><strong>Notifications push</strong> : Amélioration du système de notifications avec support des notifications 
+                    push natives</li>
+                <li><strong>Géolocalisation avancée</strong> : Intégration de la géolocalisation en temps réel pour les 
+                    promenades</li>
+            </ul>
+            
+            <h4>Technique</h4>
+            <ul>
+                <li><strong>Microservices</strong> : Migration vers une architecture microservices pour améliorer la scalabilité</li>
+                <li><strong>Cache distribué</strong> : Intégration de Redis pour le cache distribué</li>
+                <li><strong>Tests automatisés</strong> : Mise en place de tests unitaires et d'intégration</li>
+                <li><strong>CI/CD</strong> : Pipeline de déploiement continu avec tests automatiques</li>
+            </ul>
+            
+            <h4>Business</h4>
+            <ul>
+                <li><strong>Monétisation</strong> : Système d'abonnements premium avec fonctionnalités avancées</li>
+                <li><strong>Partnerships</strong> : Intégration avec des vétérinaires et des éleveurs professionnels</li>
+                <li><strong>Analytics</strong> : Tableau de bord analytics pour comprendre l'utilisation de l'application</li>
+            </ul>
+            
+            <p>
+                Ce projet a été une expérience formatrice complète, permettant de mettre en pratique les compétences 
+                acquises en formation et de développer une application web professionnelle de bout en bout.
+            </p>
+        </section>
+        
+        <!-- 10. ANNEXES -->
+        <section id="annexes" class="section">
+            <h2>10. Annexes</h2>
+            
+            <h3>10.1 Glossaire</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Terme</th>
+                        <th>Définition</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>API REST</strong></td>
+                        <td>Architecture de communication basée sur HTTP utilisant les méthodes GET, POST, PUT, DELETE</td>
+                    </tr>
+                    <tr>
+                        <td><strong>JWT</strong></td>
+                        <td>JSON Web Token : standard d'authentification stateless utilisant des tokens signés</td>
+                    </tr>
+                    <tr>
+                        <td><strong>PWA</strong></td>
+                        <td>Progressive Web App : application web avec fonctionnalités d'application native</td>
+                    </tr>
+                    <tr>
+                        <td><strong>SSE</strong></td>
+                        <td>Server-Sent Events : technologie permettant au serveur d'envoyer des données au client en temps réel</td>
+                    </tr>
+                    <tr>
+                        <td><strong>SPA</strong></td>
+                        <td>Single Page Application : application web qui charge une seule page HTML et met à jour le contenu dynamiquement</td>
+                    </tr>
+                    <tr>
+                        <td><strong>CSRF</strong></td>
+                        <td>Cross-Site Request Forgery : attaque exploitant la confiance d'un site envers un utilisateur</td>
+                    </tr>
+                    <tr>
+                        <td><strong>XSS</strong></td>
+                        <td>Cross-Site Scripting : injection de scripts malveillants dans une page web</td>
+                    </tr>
+                    <tr>
+                        <td><strong>RGPD</strong></td>
+                        <td>Règlement Général sur la Protection des Données : réglementation européenne sur la protection des données</td>
+                    </tr>
+                </tbody>
+            </table>
+            
+            <h3>10.2 Schémas techniques</h3>
+            
+            <h4>Architecture générale</h4>
+            <div class="image-placeholder">
+                [Schéma d'architecture complet à insérer ici]
+            </div>
+            
+            <h4>Flux de données - Matching</h4>
+            <div class="image-placeholder">
+                [Diagramme de flux du processus de matching à insérer ici]
+            </div>
+            
+            <h4>Flux de données - Chat</h4>
+            <div class="image-placeholder">
+                [Diagramme de flux du système de chat à insérer ici]
+            </div>
+            
+            <h3>10.3 Captures d'écran</h3>
+            
+            <h4>Page d'accueil</h4>
+            <div class="image-placeholder">
+                [Capture d'écran de la page d'accueil à insérer ici]
+            </div>
+            
+            <h4>Page de matching</h4>
+            <div class="image-placeholder">
+                [Capture d'écran de la page de matching à insérer ici]
+            </div>
+            
+            <h4>Interface de chat</h4>
+            <div class="image-placeholder">
+                [Capture d'écran de l'interface de chat à insérer ici]
+            </div>
+            
+            <h4>Page de profil</h4>
+            <div class="image-placeholder">
+                [Capture d'écran de la page de profil à insérer ici]
+            </div>
+            
+            <h4>Gestion des activités</h4>
+            <div class="image-placeholder">
+                [Capture d'écran de la gestion des activités à insérer ici]
+            </div>
+            
+            <h3>10.4 Références techniques</h3>
+            <ul>
+                <li>Documentation React : <a href="https://react.dev" target="_blank">https://react.dev</a></li>
+                <li>Documentation PHP : <a href="https://www.php.net/docs.php" target="_blank">https://www.php.net/docs.php</a></li>
+                <li>Documentation MySQL : <a href="https://dev.mysql.com/doc/" target="_blank">https://dev.mysql.com/doc/</a></li>
+                <li>OWASP Top 10 : <a href="https://owasp.org/www-project-top-ten/" target="_blank">https://owasp.org/www-project-top-ten/</a></li>
+                <li>RGPD : <a href="https://www.cnil.fr/fr/rgpd-de-quoi-parle-t-on" target="_blank">https://www.cnil.fr/fr/rgpd-de-quoi-parle-t-on</a></li>
+            </ul>
+        </section>
+    </div>
+    
+    <div class="footer">
+        <p><strong>Mémoire de Projet Professionnel - CaniMeet</strong></p>
+        <p>Titre Professionnel : Développeur Web et Web Mobile (DWWM) | Année 2025</p>
+        <p style="margin-top: 20px; font-size: 0.9em; opacity: 0.8;">
+            Document généré le <span id="date"></span>
+        </p>
+    </div>
+    
+    <script>
+        document.getElementById('date').textContent = new Date().toLocaleDateString('fr-FR', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric'
+        });
+    </script>
+</body>
+</html>

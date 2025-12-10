@@ -1,0 +1,116 @@
+@import '../../styles/variables.scss';
+
+.about-page {
+  min-height: 100vh;
+  padding: 0;
+  background: var(--bg-primary, #f8f9fa);
+
+  .about-header {
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    padding: $spacing-md 0;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 0 1rem;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: $spacing-xs;
+      color: $primary-color;
+      text-decoration: none;
+      font-weight: 500;
+      font-size: $font-size-base;
+      transition: all 0.2s;
+
+      &:hover {
+        color: $primary-dark;
+        transform: translateX(-4px);
+      }
+    }
+  }
+
+  .container {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 2rem 1rem;
+  }
+
+  h1 {
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: var(--text-primary, #1a1a1a);
+    margin-bottom: 0.5rem;
+  }
+
+  .last-updated {
+    color: var(--text-secondary, #666);
+    font-size: 0.9rem;
+    margin-bottom: 2rem;
+  }
+
+  section {
+    background: white;
+    padding: 2rem;
+    margin-bottom: 2rem;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+
+    h2 {
+      font-size: 1.75rem;
+      font-weight: 600;
+      color: var(--text-primary, #1a1a1a);
+      margin-bottom: 1rem;
+    }
+
+    p {
+      line-height: 1.7;
+      color: var(--text-secondary, #555);
+      margin-bottom: 1rem;
+
+      strong {
+        color: var(--text-primary, #1a1a1a);
+        font-weight: 600;
+      }
+    }
+
+    ul {
+      margin: 1rem 0;
+      padding-left: 1.5rem;
+
+      li {
+        line-height: 1.8;
+        color: var(--text-secondary, #555);
+        margin-bottom: 0.5rem;
+      }
+    }
+
+    .btn {
+      margin-top: 1rem;
+    }
+  }
+
+  @media (max-width: 768px) {
+    padding: 1rem 0;
+
+    h1 {
+      font-size: 2rem;
+    }
+
+    section {
+      padding: 1.5rem;
+
+      h2 {
+        font-size: 1.5rem;
+      }
+    }
+  }
+}
+

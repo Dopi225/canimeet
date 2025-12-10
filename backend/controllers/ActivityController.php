@@ -272,10 +272,42 @@ class ActivityController {
             Response::error('max_participants must be between 1 and 100', 400);
         }
 
-        // Vérifier que l'animal appartient à l'utilisateur
+        // Vérifier que l'animal principal appartient à l'utilisateur
         $pet = $this->db->fetchOne("SELECT id, user_id FROM pets WHERE id = ? AND is_active = 1", [$data['pet_id']]);
         if (!$pet || $pet['user_id'] != $userId) {
             Response::error('Pet not found or not owned by user', 403);
+        }
+
+        // Récupérer tous les pet_ids à ajouter comme participants
+        $petIds = [$data['pet_id']]; // Commencer avec le pet_id principal
+        if (isset($data['pet_ids']) && is_array($data['pet_ids']) && count($data['pet_ids']) > 0) {
+            // Ajouter les autres pet_ids (en évitant les doublons)
+            foreach ($data['pet_ids'] as $petId) {
+                $petId = (int)$petId;
+                if ($petId > 0 && !in_array($petId, $petIds)) {
+                    $petIds[] = $petId;
+                }
+            }
+        }
+
+        // Vérifier que tous les pets appartiennent à l'utilisateur
+        // CRITIQUE : Vérifier même s'il n'y a qu'un seul pet pour garantir la cohérence
+        if (count($petIds) > 0) {
+            $placeholders = implode(',', array_fill(0, count($petIds), '?'));
+            $pets = $this->db->fetchAll(
+                "SELECT id, user_id FROM pets WHERE id IN ($placeholders) AND is_active = 1",
+                $petIds
+            );
+            
+            if (count($pets) !== count($petIds)) {
+                Response::error('One or more pets not found', 403);
+            }
+            
+            foreach ($pets as $pet) {
+                if ($pet['user_id'] != $userId) {
+                    Response::error('One or more pets not owned by user', 403);
+                }
+            }
         }
 
         $this->db->query(
@@ -303,12 +335,45 @@ class ActivityController {
         // Invalider le cache des activités
         CacheService::invalidateActivity($activityId);
 
-        // Ajouter le créateur comme participant accepté
-        $this->db->query(
-            "INSERT INTO activity_participants (activity_id, user_id, pet_id, status) 
-             VALUES (?, ?, ?, 'accepted')",
-            [$activityId, $userId, $data['pet_id']]
+        // Ajouter tous les pets sélectionnés comme participants acceptés
+        // CRITIQUE : S'assurer que tous les chiens sont bien ajoutés comme participants
+        foreach ($petIds as $petId) {
+            try {
+                $this->db->query(
+                    "INSERT INTO activity_participants (activity_id, user_id, pet_id, status) 
+                     VALUES (?, ?, ?, 'accepted')",
+                    [$activityId, $userId, (int)$petId]
+                );
+            } catch (Exception $e) {
+                // Logger l'erreur mais continuer avec les autres chiens
+                Logger::error('ActivityController::create - Error adding participant', [
+                    'activity_id' => $activityId,
+                    'user_id' => $userId,
+                    'pet_id' => $petId,
+                    'error' => $e->getMessage()
+                ]);
+                // Ne pas arrêter l'exécution, continuer avec les autres chiens
+            }
+        }
+        
+        // Vérifier que tous les participants ont bien été ajoutés
+        $insertedParticipants = $this->db->fetchAll(
+            "SELECT pet_id FROM activity_participants WHERE activity_id = ? AND user_id = ? AND status = 'accepted'",
+            [$activityId, $userId]
         );
+        $insertedPetIds = array_column($insertedParticipants, 'pet_id');
+        
+        // Vérifier que tous les pet_ids demandés sont bien présents
+        $missingPets = array_diff($petIds, $insertedPetIds);
+        if (!empty($missingPets)) {
+            Logger::warning('ActivityController::create - Some pets were not added as participants', [
+                'activity_id' => $activityId,
+                'user_id' => $userId,
+                'requested_pet_ids' => $petIds,
+                'inserted_pet_ids' => $insertedPetIds,
+                'missing_pet_ids' => $missingPets
+            ]);
+        }
 
         // Récupérer l'activité complète avec les informations du créateur et de l'animal
         $activity = $this->db->fetchOne(

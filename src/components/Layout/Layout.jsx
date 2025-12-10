@@ -786,6 +786,8 @@ export default function Layout() {
         <div className="footer-content">
           <p>&copy; {new Date().getFullYear()} CaniMeet. Tous droits réservés.</p>
           <nav className="footer-links">
+            <Link to="/about">À propos</Link>
+            <Link to="/contact">Contact</Link>
             <Link to="/legal/cgu">CGU</Link>
             <Link to="/legal/privacy">Confidentialité</Link>
             <Link to="/legal/mentions">Mentions légales</Link>
@@ -793,14 +795,8 @@ export default function Layout() {
             <Link to="/legal/animal-rules">Règles animales</Link>
           </nav>
           <p className="footer-credit">
-            Créé par{' '}
-            <a
-              href="https://pixelfounderstudio.fr"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Pixel Founder Studio
-            </a>
+            Projet indépendant en développement ·{' '}
+            <Link to="/about">En savoir plus</Link>
           </p>
         </div>
       </footer>

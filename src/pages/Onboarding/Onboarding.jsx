@@ -9,7 +9,7 @@ import './Onboarding.scss'
 const STEPS = [
   {
     id: 'intro',
-    title: 'Bienvenue sur MattingMatch 🐾',
+    title: 'Bienvenue sur CaniMeet 🐾',
     description:
       'Nous allons vous guider pour rendre votre profil et celui de votre animal prêts pour le matching, les activités et le chat.',
     actions: [
@@ -21,9 +21,9 @@ const STEPS = [
   },
   {
     id: 'pwa-install',
-    title: '📱 Installez MattingMatch sur votre téléphone',
+    title: '📱 Installez CaniMeet sur votre téléphone',
     description:
-      'MattingMatch est une Progressive Web App (PWA). Installez-la sur votre téléphone pour une expérience optimale, même hors ligne !',
+      'CaniMeet est une Progressive Web App (PWA). Installez-la sur votre téléphone pour une expérience optimale, même hors ligne !',
     content: (
       <div className="pwa-install-content">
         <div className="pwa-benefits">
@@ -45,7 +45,7 @@ const STEPS = [
               <li>Ouvrez le menu (⋮) en haut à droite</li>
               <li>Appuyez sur <strong>"Ajouter à l'écran d'accueil"</strong> ou <strong>"Installer l'application"</strong></li>
               <li>Confirmez l'installation</li>
-              <li>L'icône MattingMatch apparaîtra sur votre écran d'accueil !</li>
+              <li>L'icône CaniMeet apparaîtra sur votre écran d'accueil !</li>
             </ol>
             <div className="pwa-note">
               💡 <strong>Astuce :</strong> Vous pouvez aussi voir une bannière en bas de l'écran proposant l'installation automatiquement.
@@ -59,7 +59,7 @@ const STEPS = [
               <li>Faites défiler et appuyez sur <strong>"Sur l'écran d'accueil"</strong></li>
               <li>Personnalisez le nom si vous le souhaitez</li>
               <li>Appuyez sur <strong>"Ajouter"</strong> en haut à droite</li>
-              <li>L'icône MattingMatch apparaîtra sur votre écran d'accueil !</li>
+              <li>L'icône CaniMeet apparaîtra sur votre écran d'accueil !</li>
             </ol>
             <div className="pwa-note">
               💡 <strong>Astuce :</strong> Une fois installée, l'app s'ouvrira en plein écran sans la barre d'adresse Safari.
@@ -70,7 +70,7 @@ const STEPS = [
             <h4>💻 Sur ordinateur (Chrome/Edge) :</h4>
             <ol>
               <li>Cliquez sur l'icône d'installation (⊕) dans la barre d'adresse</li>
-              <li>Ou allez dans le menu (⋮) → <strong>"Installer MattingMatch"</strong></li>
+              <li>Ou allez dans le menu (⋮) → <strong>"Installer CaniMeet"</strong></li>
               <li>L'app s'ouvrira dans une fenêtre dédiée</li>
             </ol>
           </div>
@@ -217,7 +217,7 @@ const STEPS = [
     id: 'features',
     title: '✨ Découvrez toutes les fonctionnalités',
     description:
-      'MattingMatch offre de nombreuses fonctionnalités pour vous et votre animal. Voici un aperçu complet :',
+      'CaniMeet offre de nombreuses fonctionnalités pour vous et votre animal. Voici un aperçu complet :',
     content: (
       <div className="features-content">
         <div className="feature-grid">
@@ -308,7 +308,7 @@ const STEPS = [
   },
   {
     id: 'done',
-    title: 'Vous êtes prêt à utiliser MattingMatch 🎉',
+    title: 'Vous êtes prêt à utiliser CaniMeet 🎉',
     description:
       'Votre compte peut maintenant utiliser l\'ensemble des fonctionnalités. N\'hésitez pas à explorer toutes les sections du menu !',
     actions: [
@@ -389,7 +389,7 @@ export default function Onboarding() {
     
     if (missingItems.length > 0) {
       toast.error(
-        `Pour utiliser pleinement MattingMatch, vous devez configurer : ${missingItems.join(' et ')}. ` +
+        `Pour utiliser pleinement CaniMeet, vous devez configurer : ${missingItems.join(' et ')}. ` +
         'Vous pouvez continuer à explorer, mais certaines fonctionnalités seront limitées.',
         { duration: 6000 }
       )
@@ -425,7 +425,7 @@ export default function Onboarding() {
         <div className="onboarding-header">
           <h1>Guide de démarrage</h1>
           <p className="subtitle">
-            Suivez ces quelques étapes pour profiter pleinement de MattingMatch.
+            Suivez ces quelques étapes pour profiter pleinement de CaniMeet.
           </p>
         </div>
 

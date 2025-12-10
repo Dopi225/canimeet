@@ -10,12 +10,12 @@ export default function Mentions() {
         <section>
           <h2>1. Éditeur de la Plateforme</h2>
           <p>
-            <strong>PetsMatch</strong><br />
+            <strong>CaniMeet</strong><br />
             Application de mise en relation entre propriétaires d'animaux
           </p>
           <p>
             <strong>Contact :</strong><br />
-            Email : contact@petsmatch.fr<br />
+            Email : contact@canimeet.fr<br />
             (Les coordonnées complètes peuvent être mises à jour selon les besoins)
           </p>
         </section>
@@ -23,14 +23,14 @@ export default function Mentions() {
         <section>
           <h2>2. Directeur de publication</h2>
           <p>
-            Le directeur de publication est le représentant légal de PetsMatch.
+            Le directeur de publication est le représentant légal de CaniMeet.
           </p>
         </section>
 
         <section>
           <h2>3. Hébergement</h2>
           <p>
-            La Plateforme PetsMatch est hébergée par :<br />
+            La Plateforme CaniMeet est hébergée par :<br />
             <strong>Hostinger</strong><br />
             (Les informations d'hébergement peuvent être mises à jour selon l'hébergeur réel)
           </p>
@@ -44,7 +44,7 @@ export default function Mentions() {
         <section>
           <h2>4. Propriété intellectuelle</h2>
           <p>
-            L'ensemble de la Plateforme PetsMatch, incluant mais sans s'y limiter :
+            L'ensemble de la Plateforme CaniMeet, incluant mais sans s'y limiter :
           </p>
           <ul>
             <li>Les textes, graphismes, logos, icônes, images</li>
@@ -53,13 +53,13 @@ export default function Mentions() {
             <li>Le design et l'interface utilisateur</li>
           </ul>
           <p>
-            sont la propriété exclusive de PetsMatch ou de ses partenaires et sont protégés 
+            sont la propriété exclusive de CaniMeet ou de ses partenaires et sont protégés 
             par les lois françaises et internationales relatives à la propriété intellectuelle.
           </p>
           <p>
             Toute reproduction, représentation, modification, publication, adaptation de tout ou partie 
             des éléments de la Plateforme, quel que soit le moyen ou le procédé utilisé, est interdite, 
-            sauf autorisation écrite préalable de PetsMatch.
+            sauf autorisation écrite préalable de CaniMeet.
           </p>
         </section>
 
@@ -67,7 +67,7 @@ export default function Mentions() {
           <h2>5. Contenus utilisateurs</h2>
           <p>
             Les contenus publiés par les utilisateurs (photos, textes, messages) restent leur propriété. 
-            En publiant du contenu sur PetsMatch, l'utilisateur accorde à PetsMatch une licence non exclusive, 
+            En publiant du contenu sur CaniMeet, l'utilisateur accorde à CaniMeet une licence non exclusive, 
             mondiale et gratuite pour utiliser, afficher et distribuer ce contenu dans le cadre de la Plateforme.
           </p>
           <p>
@@ -80,7 +80,7 @@ export default function Mentions() {
           <h2>6. Limitations de responsabilité</h2>
           <h3>6.1 Disponibilité du service</h3>
           <p>
-            PetsMatch s'efforce d'assurer une disponibilité continue de la Plateforme. 
+            CaniMeet s'efforce d'assurer une disponibilité continue de la Plateforme. 
             Cependant, PetsMatch ne peut garantir :
           </p>
           <ul>
@@ -89,13 +89,13 @@ export default function Mentions() {
             <li>La correction immédiate de tous les défauts</li>
           </ul>
           <p>
-            PetsMatch se réserve le droit d'interrompre temporairement l'accès à la Plateforme 
+            CaniMeet se réserve le droit d'interrompre temporairement l'accès à la Plateforme 
             pour maintenance, mise à jour ou pour toute autre raison technique.
           </p>
 
           <h3>6.2 Contenus et activités</h3>
           <p>
-            PetsMatch agit uniquement comme intermédiaire technique. La Plateforme décline toute responsabilité concernant :
+            CaniMeet agit uniquement comme intermédiaire technique. La Plateforme décline toute responsabilité concernant :
           </p>
           <ul>
             <li>Les contenus publiés par les utilisateurs</li>
@@ -109,7 +109,7 @@ export default function Mentions() {
           <h3>6.3 Liens externes</h3>
           <p>
             La Plateforme peut contenir des liens vers des sites externes. 
-            PetsMatch n'exerce aucun contrôle sur ces sites et décline toute responsabilité 
+            CaniMeet n'exerce aucun contrôle sur ces sites et décline toute responsabilité 
             concernant leur contenu, leur accessibilité ou leurs pratiques de confidentialité.
           </p>
         </section>
@@ -133,7 +133,7 @@ export default function Mentions() {
             de signalement intégré à la Plateforme ou en nous contactant directement.
           </p>
           <p>
-            En cas de notification d'activités illégales, PetsMatch s'engage à :
+            En cas de notification d'activités illégales, CaniMeet s'engage à :
           </p>
           <ul>
             <li>Retirer rapidement le contenu illicite</li>

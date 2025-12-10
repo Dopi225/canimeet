@@ -3,6 +3,8 @@
  * Affiche des rappels contextuels selon les actions de l'utilisateur
  */
 
+import React from 'react'
+
 export const moderationReminders = {
   /**
    * Vérifie si l'utilisateur a désactivé tous les rappels de modération
@@ -116,47 +118,83 @@ export const moderationReminders = {
       icon: reminder.type === 'warning' ? '⚠️' : 'ℹ️',
     }
 
+    // Fonction pour créer un toast avec bouton de fermeture
+    const createToastWithClose = (message, link = null) => {
+      const toastId = toast((t) => {
+        return (
+          <div style={{ 
+            display: 'flex', 
+            alignItems: 'flex-start', 
+            gap: '12px', 
+            maxWidth: '400px',
+            position: 'relative',
+            paddingRight: '24px'
+          }}>
+            <span style={{ flex: 1, lineHeight: '1.5' }}>{message}</span>
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                toast.dismiss(t.id)
+              }}
+              style={{
+                position: 'absolute',
+                top: '4px',
+                right: '4px',
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: '16px',
+                padding: '4px',
+                lineHeight: '1',
+                color: '#666',
+                flexShrink: 0,
+                transition: 'color 0.2s'
+              }}
+              onMouseEnter={(e) => e.target.style.color = '#333'}
+              onMouseLeave={(e) => e.target.style.color = '#666'}
+              title="Fermer"
+              aria-label="Fermer"
+            >
+              ❌
+            </button>
+          </div>
+        )
+      }, {
+        ...toastOptions,
+        duration: Infinity, // Ne pas fermer automatiquement
+        style: {
+          cursor: 'default'
+        },
+        action: {
+          label: 'Ne plus afficher',
+          onClick: () => {
+            if (reminder.key) {
+              moderationReminders.disableReminder(reminder.key)
+            }
+            toast.dismiss(toastId)
+          }
+        },
+        onClick: link ? () => {
+          // Utiliser navigate si disponible (pas de reload), sinon window.location
+          if (navigate && typeof navigate === 'function') {
+            navigate(link)
+          } else {
+            // Fallback : utiliser window.location mais sans reload forcé
+            window.location.href = link
+          }
+          toast.dismiss(toastId)
+        } : undefined
+      })
+      
+      return toastId
+    }
+
     // Afficher le message avec un lien dans le texte et un bouton de fermeture
     if (reminder.link) {
       const fullMessage = `${reminder.message}\n\n👉 ${reminder.linkText}`
-      const toastId = toast(fullMessage, {
-        ...toastOptions,
-        action: {
-          label: 'Ne plus afficher',
-          onClick: () => {
-            if (reminder.key) {
-              moderationReminders.disableReminder(reminder.key)
-            }
-            toast.dismiss(toastId)
-          }
-        },
-        onClick: () => {
-          // Utiliser navigate si disponible (pas de reload), sinon window.location
-          if (navigate && typeof navigate === 'function') {
-            navigate(reminder.link)
-          } else {
-            // Fallback : utiliser window.location mais sans reload forcé
-            window.location.href = reminder.link
-          }
-          toast.dismiss(toastId)
-        },
-        style: {
-          cursor: 'pointer'
-        }
-      })
+      createToastWithClose(fullMessage, reminder.link)
     } else {
-      const toastId = toast(reminder.message, {
-        ...toastOptions,
-        action: {
-          label: 'Ne plus afficher',
-          onClick: () => {
-            if (reminder.key) {
-              moderationReminders.disableReminder(reminder.key)
-            }
-            toast.dismiss(toastId)
-          }
-        }
-      })
+      createToastWithClose(reminder.message)
     }
   }
 }

@@ -57,11 +57,29 @@ const ActivityCard = memo(function ActivityCard({
         <div className="info-item">
           <strong>Participants:</strong> {activity.participants_count} / {activity.max_participants}
         </div>
-        {activity.pet_name && (
-          <div className="info-item">
-            <strong>Animal:</strong> {activity.pet_name}
-          </div>
-        )}
+        {(() => {
+          // Afficher tous les chiens organisateurs (participants du créateur)
+          const ownerPets = activity.participants?.filter(
+            p => p.user_id === activity.user_id && p.status === 'accepted'
+          ) || []
+          
+          if (ownerPets.length > 0) {
+            const petNames = ownerPets.map(p => p.pet_name || 'Chien').join(', ')
+            return (
+              <div className="info-item">
+                <strong>Animal{ownerPets.length > 1 ? 'x' : ''}:</strong> {petNames}
+              </div>
+            )
+          } else if (activity.pet_name) {
+            // Fallback : afficher le chien principal si aucun participant trouvé
+            return (
+              <div className="info-item">
+                <strong>Animal:</strong> {activity.pet_name}
+              </div>
+            )
+          }
+          return null
+        })()}
       </div>
 
       <div className="activity-actions">

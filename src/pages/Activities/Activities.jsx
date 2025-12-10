@@ -742,7 +742,13 @@ export default function Activities() {
           </div>
         ) : filteredActivities.length === 0 ? (
           <div className="empty-state">
-            <p>Aucune activité disponible</p>
+            <div className="empty-icon">📍</div>
+            <h2>Aucune activité disponible</h2>
+            <p>Il n&apos;y a pas encore d&apos;activités dans votre secteur pour le moment.</p>
+            <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666', fontStyle: 'italic' }}>
+              💡 CaniMeet est en lancement progressif. La communauté grandit chaque jour. 
+              Créez la première activité et invitez d&apos;autres propriétaires à vous rejoindre !
+            </p>
             <Link to="/activities/new" className="btn btn-primary">
               Créer la première activité
             </Link>
