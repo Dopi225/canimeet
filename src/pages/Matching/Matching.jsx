@@ -41,6 +41,7 @@ import { useLikedPets } from '@/hooks/useLikedPets'
 import { useInstantLike } from '@/hooks/useInstantLike'
 import { useSmartLoader } from '@/hooks/useSmartLoader'
 import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
+import { SkeletonCard } from '@/components/Skeleton'
 import './Matching.scss'
 
 export default function Matching() {
@@ -52,6 +53,10 @@ export default function Matching() {
   const { addPassedPet, filterPassedPets } = usePassedPets()
   const { filterLikedPets } = useLikedPets()
   const { showLoader, startLoading, stopLoading } = useSmartLoader()
+  
+  // HOTFIX 2025-12-11: Utiliser activeDogId dans queryKey pour isoler les résultats par chien actif
+  // Utiliser le store pour le chien actif (doit être défini avant la query)
+  const { activePetId } = useActivePetStore()
   
   // Synchroniser la ref avec l'état
   useEffect(() => {
@@ -65,18 +70,40 @@ export default function Matching() {
   const INITIAL_LIMIT = 50 // Augmenter la limite initiale
   
   // État pour suivre les profils récemment likés/passés pour éviter qu'ils réapparaissent
-  const [recentlyLikedPets, setRecentlyLikedPets] = useState(new Set())
-  const recentlyLikedTimeRef = useRef(new Map()) // Map<petId, timestamp>
+  // CRITIQUE : Persister dans sessionStorage pour toute la session
+  const SESSION_EXCLUDED_PETS_KEY = useMemo(() => 
+    `matching_excluded_pets_${activePetId || 'global'}`, 
+    [activePetId]
+  )
+  
+  // Charger depuis sessionStorage au démarrage
+  const loadExcludedPets = useCallback(() => {
+    try {
+      const stored = sessionStorage.getItem(SESSION_EXCLUDED_PETS_KEY)
+      if (!stored) return new Set()
+      const array = JSON.parse(stored)
+      return new Set(array)
+    } catch {
+      return new Set()
+    }
+  }, [SESSION_EXCLUDED_PETS_KEY])
+  
+  const [recentlyLikedPets, setRecentlyLikedPets] = useState(loadExcludedPets)
+  
+  // Sauvegarder dans sessionStorage à chaque changement
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(SESSION_EXCLUDED_PETS_KEY, JSON.stringify(Array.from(recentlyLikedPets)))
+    } catch {
+      // Ignorer les erreurs de sessionStorage (quota, etc.)
+    }
+  }, [recentlyLikedPets, SESSION_EXCLUDED_PETS_KEY])
 
   const [distanceFilter, setDistanceFilter] = useState(null)
   const [lightboxImage, setLightboxImage] = useState(null)
   const [showOtherCitiesNotification, setShowOtherCitiesNotification] = useState(false)
   const [showExtendRadiusModal, setShowExtendRadiusModal] = useState(false)
   const [allowAllProfiles, setAllowAllProfiles] = useState(false) // Fallback national après 200km
- 
-  // HOTFIX 2025-12-11: Utiliser activeDogId dans queryKey pour isoler les résultats par chien actif
-  // Utiliser le store pour le chien actif (doit être défini avant la query)
-  const { activePetId } = useActivePetStore()
   
   // Query pour les matches potentiels - Optimisé pour < 0.5s
   // HOTFIX: queryKey inclut activeDogId pour isoler les résultats par chien
@@ -155,13 +182,16 @@ export default function Matching() {
   }, [settingsData?.data?.max_distance, distanceFilter])
 
   // Réinitialiser la pagination et les données quand les filtres changent
+  // 🔥 BUG 2 FIX : Réinitialiser aussi lors du changement de chien actif
+  // MAIS conserver les filtres liked/passed (ils sont gérés par useLikedPets et usePassedPets)
+  // Les filtres liked/passed doivent persister même après changement de chien actif
   useEffect(() => {
     startTransition(() => {
       setPage(1)
       setAllLoadedPets([])
       setCurrentIndex(0)
     })
-  }, [distanceFilter, allowAllProfiles])
+  }, [distanceFilter, allowAllProfiles, activePetId])
 
   // Détecter si aucun profil trouvé et proposer élargissement
   // Utiliser useMemo pour calculer l'état dérivé au lieu de setState dans useEffect
@@ -247,31 +277,10 @@ export default function Matching() {
     }
   }, [potentialData, page, filterLikedPets, filterPassedPets, recentlyLikedPets])
 
-  // Nettoyer périodiquement les profils récemment likés (après 5 secondes)
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const now = Date.now()
-      const toRemove = []
-      
-      recentlyLikedTimeRef.current.forEach((timestamp, petId) => {
-        if (now - timestamp > 5000) {
-          toRemove.push(petId)
-          recentlyLikedTimeRef.current.delete(petId)
-        }
-      })
-      
-      // Retirer les profils expirés de l'état
-      if (toRemove.length > 0) {
-        setRecentlyLikedPets(prev => {
-          const newSet = new Set(prev)
-          toRemove.forEach(petId => newSet.delete(petId))
-          return newSet
-        })
-      }
-    }, 1000) // Vérifier toutes les secondes
-    
-    return () => clearInterval(interval)
-  }, []) // Pas besoin de dépendances : on utilise seulement des refs et setState
+  // CRITIQUE : NE JAMAIS nettoyer les profils exclus pendant la session
+  // Les profils likés/passés doivent être exclus pour TOUTE la session
+  // Le nettoyage se fera automatiquement à la fermeture de l'onglet (sessionStorage)
+  // Pas besoin d'intervalle de nettoyage
   
   // Mémoïsation des données avec filtrage optimisé (likes + passes)
   const pets = useMemo(() => {
@@ -288,10 +297,11 @@ export default function Matching() {
     }
     
     // 🔥 BUG 2 FIX : Filtrer systématiquement AVANT l'affichage
-    // Filtrer d'abord les profils récemment likés/passés (protection temporelle)
+    // CRITIQUE : Filtrer d'abord les profils exclus (likés/passés pendant la session)
+    // Ces profils sont persistés dans sessionStorage et ne sont JAMAIS nettoyés pendant la session
     let filtered = allPets.filter(pet => {
-      // Si le profil est dans la liste des récemment likés, l'exclure
-      // Le nettoyage se fait dans le useEffect ci-dessus
+      // Si le profil est dans la liste des exclus, l'exclure TOUJOURS
+      // Même si le refetch le ramène, il sera filtré ici
       return !recentlyLikedPets.has(pet.id)
     })
     
@@ -309,6 +319,8 @@ export default function Matching() {
   const { like: handleLikeAction, pass: handlePassAction, isPending: isLikePending } = useInstantLike({
     activePetId, // HOTFIX: Passer activePetId pour les queryKeys
     distanceFilter,
+    page,
+    allowAllProfiles,
     onMatch: (conversationId) => {
       navigate(`/chat/${conversationId}`)
     },
@@ -317,8 +329,17 @@ export default function Matching() {
       // Retirer le profil liké/passé de allLoadedPets pour mise à jour immédiate
       if (petIdToRemove) {
         // Enregistrer le profil liké/passé pour éviter qu'il réapparaisse
-        setRecentlyLikedPets(prev => new Set([...prev, petIdToRemove]))
-        recentlyLikedTimeRef.current.set(petIdToRemove, Date.now())
+        // CRITIQUE : Ajouter à la liste permanente de la session (sessionStorage)
+        setRecentlyLikedPets(prev => {
+          const newSet = new Set([...prev, petIdToRemove])
+          // Sauvegarder immédiatement dans sessionStorage
+          try {
+            sessionStorage.setItem(SESSION_EXCLUDED_PETS_KEY, JSON.stringify(Array.from(newSet)))
+          } catch {
+            // Ignorer les erreurs de sessionStorage
+          }
+          return newSet
+        })
         
         // MISE À JOUR SYNCHRONE pour garantir l'instantanéité
         // Ne pas utiliser startTransition ici car on veut une mise à jour immédiate
@@ -350,7 +371,9 @@ export default function Matching() {
         // 🔥 BUG 2 FIX : S'assurer que le profil est aussi retiré du cache React Query
         // pour éviter qu'il réapparaisse lors d'un refetch
         // ET filtrer aussi les likes/passes du cache pour garantir la cohérence
-        queryClient.setQueryData(['matching', distanceFilter], (oldData) => {
+        // CRITIQUE : Utiliser activePetId dans le queryKey pour garantir la cohérence
+        const matchingQueryKey = ['matching', activePetId, distanceFilter, page, allowAllProfiles]
+        queryClient.setQueryData(matchingQueryKey, (oldData) => {
           if (!oldData) return oldData
           const petsList = oldData.data?.data || oldData.data || []
           // Retirer le profil liké/passé
@@ -415,7 +438,9 @@ export default function Matching() {
   
   
   const currentPet = useMemo(() => {
-    return pets[currentIndex]
+    if (!Array.isArray(pets) || pets.length === 0) return null
+    if (currentIndex < 0 || currentIndex >= pets.length) return null
+    return pets[currentIndex] || null
   }, [pets, currentIndex])
   
   const matchingMetadata = useMemo(() => potentialData?.data?.metadata || null, [potentialData?.data])
@@ -608,8 +633,8 @@ export default function Matching() {
 
   const handleImageClick = useCallback(() => {
     if (isLikePending || !currentPet) return
-    const imageUrl = getMatchingImageUrl(currentPet.profile_picture_url) ||
-      (currentPet.images && currentPet.images.length > 0
+    const imageUrl = getMatchingImageUrl(currentPet?.profile_picture_url) ||
+      (currentPet?.images && Array.isArray(currentPet.images) && currentPet.images.length > 0 && currentPet.images[0]?.image_url
         ? getMatchingImageUrl(currentPet.images[0].image_url)
         : null)
     if (imageUrl) {
@@ -617,28 +642,12 @@ export default function Matching() {
     }
   }, [currentPet, isLikePending])
 
-  // Skeleton pendant le chargement
+  // Skeleton pendant le chargement initial
   if (isLoadingMatches || isLoadingPets || isLoadingLocation || isLoadingSettings) {
     return (
       <div className="matching-page">
         <div className="container">
-          <div className="matching-skeleton">
-            <div className="skeleton-header">
-              <div className="skeleton-title"></div>
-            </div>
-            <div className="skeleton-card">
-              <div className="skeleton-image"></div>
-              <div className="skeleton-info">
-                <div className="skeleton-name"></div>
-                <div className="skeleton-details"></div>
-                <div className="skeleton-description"></div>
-              </div>
-              <div className="skeleton-actions">
-                <div className="skeleton-button"></div>
-                <div className="skeleton-button"></div>
-              </div>
-            </div>
-          </div>
+          <SkeletonCard className="matching-skeleton-card" />
         </div>
       </div>
     )
@@ -971,12 +980,12 @@ export default function Matching() {
             >
               <LazyImage
                 src={
-                  getMatchingImageUrl(currentPet.profile_picture_url) ||
-                  (currentPet.images && currentPet.images.length > 0
+                  getMatchingImageUrl(currentPet?.profile_picture_url) ||
+                  (currentPet?.images && Array.isArray(currentPet.images) && currentPet.images.length > 0 && currentPet.images[0]?.image_url
                     ? getMatchingImageUrl(currentPet.images[0].image_url)
                     : null)
                 }
-                alt={currentPet.name}
+                alt={currentPet?.name || 'Profil'}
                 className={`pet-image ${isLikePending ? 'processing' : ''}`}
                 placeholder="🐾"
               />
@@ -1063,7 +1072,7 @@ export default function Matching() {
             >
               ×
             </button>
-            <LazyImage src={lightboxImage} alt={currentPet?.name || 'Image'} className="lightbox-image" />
+            <LazyImage src={lightboxImage} alt={currentPet?.name || 'Image du profil'} className="lightbox-image" />
           </div>
         </div>
       )}

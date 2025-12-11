@@ -39,6 +39,9 @@ export default function Layout() {
   // Synchroniser les stores Zustand avec React Query cache
   useSyncStoreWithQuery()
   
+  // Note: useInstantSync() est appelé dans chaque page individuellement
+  // pour une synchronisation optimisée par page
+  
   // 🔥 CRITIQUE : Initialiser activePetId au chargement pour toutes les pages
   // Cela évite les erreurs "activePetId is null" dans toutes les pages
   useInitializeActivePet()
@@ -91,11 +94,12 @@ export default function Layout() {
       // Prefetch des données probables en arrière-plan
       const prefetchPromises = []
       
-      // Prefetch matching si on n'est pas déjà sur cette page
-      if (!location.pathname.includes('/matching')) {
+      // Prefetch matching si on n'est pas déjà sur cette page ET qu'un chien actif est défini
+      // Utiliser activePetId dans le queryKey pour ne pas polluer le cache d'un autre chien
+      if (!location.pathname.includes('/matching') && activePetId) {
         prefetchPromises.push(
           queryClient.prefetchQuery({
-            queryKey: ['matching'],
+            queryKey: ['matching', activePetId, null, 1, false],
             queryFn: () => import('@/services/api').then(m => m.matchApi.getPotentialMatches({ limit: 20, page: 1 })),
             staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
           }).catch(() => {}) // Ignorer les erreurs de prefetch
@@ -297,11 +301,33 @@ export default function Layout() {
   }, [notifications])
   
   // 🔥 BUG 3 FIX : État local pour supprimer immédiatement les notifications lues de l'UI
-  const [hiddenNotificationIds, setHiddenNotificationIds] = useState(new Set())
+  // Charger les notifications déjà lues depuis localStorage au démarrage (persistance après reload)
+  const [hiddenNotificationIds, setHiddenNotificationIds] = useState(() => {
+    try {
+      const stored = localStorage.getItem('notifications_read')
+      if (stored) {
+        const readIds = JSON.parse(stored)
+        return new Set(readIds)
+      }
+    } catch (e) {
+      // Ignorer les erreurs de localStorage
+    }
+    return new Set()
+  })
   
   // Filtrer les notifications pour exclure celles qui sont cachées localement
+  // 🔥 BUG 3 FIX : Filtrer aussi les notifications déjà lues (is_read = true) pour éviter qu'elles réapparaissent
   const visibleNotifications = useMemo(() => {
-    return validNotifications.filter(n => !hiddenNotificationIds.has(n.id))
+    return validNotifications
+      .filter(n => {
+        // Exclure les notifications cachées localement
+        if (hiddenNotificationIds.has(n.id)) return false
+        // Exclure aussi les notifications déjà lues côté backend
+        if (n.is_read) return false
+        return true
+      })
+      // TRI : plus récentes en premier pour un affichage cohérent
+      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
   }, [validNotifications, hiddenNotificationIds])
 
   // HOTFIX 2025-12-11: Mutation pour marquer une notification comme lue avec sync PWA
@@ -426,8 +452,21 @@ export default function Layout() {
     mutationFn: () => notificationApi.markAllAsRead(),
     onMutate: async () => {
       // 🔥 BUG 3 FIX : Cacher immédiatement toutes les notifications non lues de l'UI
-      const unreadIds = notifications.filter(n => !n.is_read).map(n => n.id)
+      const unreadIds = validNotifications.filter(n => !n.is_read).map(n => n.id)
       setHiddenNotificationIds(prev => new Set([...prev, ...unreadIds]))
+      
+      // 🔥 BUG 3 FIX : Stocker aussi dans localStorage pour persistance après reload
+      try {
+        const localReadNotifications = JSON.parse(localStorage.getItem('notifications_read') || '[]')
+        unreadIds.forEach(id => {
+          if (!localReadNotifications.includes(id)) {
+            localReadNotifications.push(id)
+          }
+        })
+        localStorage.setItem('notifications_read', JSON.stringify(localReadNotifications))
+      } catch (e) {
+        // Ignorer les erreurs de localStorage
+      }
       
       // Annuler les requêtes en cours
       await queryClient.cancelQueries({ queryKey: ['notifications'] })

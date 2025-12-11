@@ -8,6 +8,7 @@
 
 require_once __DIR__ . '/../core/Database.php';
 require_once __DIR__ . '/../core/Logger.php';
+require_once __DIR__ . '/../core/CacheService.php';
 
 class VectorDBService {
     private static $db = null;
@@ -15,6 +16,11 @@ class VectorDBService {
     private static $collectionName = 'pets_embeddings';
     private static $dimension = 384;
     private static $isAvailable = null;
+    
+    // Cache mémoire statique pour résultats de recherche (ultra-rapide < 1ms)
+    private static $searchCache = [];
+    private static $searchCacheTimestamps = [];
+    private static $searchCacheTTL = 30; // 30 secondes pour les résultats de recherche
     
     private static function getDb() {
         if (self::$db === null) {
@@ -163,6 +169,28 @@ class VectorDBService {
         }
         
         try {
+            // Générer une clé de cache basée sur l'embedding (hash du premier vecteur)
+            $embeddingHash = md5(json_encode(array_slice($queryEmbedding, 0, 10)) . $limit . json_encode($excludeIds));
+            $cacheKey = "vector_search_{$embeddingHash}";
+            
+            // 1. Vérifier le cache mémoire statique (ultra-rapide)
+            if (isset(self::$searchCache[$cacheKey])) {
+                $timestamp = self::$searchCacheTimestamps[$cacheKey] ?? 0;
+                if ((time() - $timestamp) < self::$searchCacheTTL) {
+                    return self::$searchCache[$cacheKey];
+                } else {
+                    unset(self::$searchCache[$cacheKey], self::$searchCacheTimestamps[$cacheKey]);
+                }
+            }
+            
+            // 2. Vérifier CacheService
+            $cached = CacheService::get($cacheKey, 'vector_search');
+            if ($cached !== null) {
+                self::$searchCache[$cacheKey] = $cached;
+                self::$searchCacheTimestamps[$cacheKey] = time();
+                return $cached;
+            }
+            
             self::ensureCollection();
             
             // TODO: Recherche réelle dans Milvus
@@ -175,7 +203,16 @@ class VectorDBService {
             // ]);
             
             // Pour l'instant, retourner vide (fallback vers heuristique)
-            return [];
+            $results = [];
+            
+            // Mettre en cache si résultats non vides
+            if (!empty($results)) {
+                CacheService::set($cacheKey, $results, 'vector_search', self::$searchCacheTTL);
+                self::$searchCache[$cacheKey] = $results;
+                self::$searchCacheTimestamps[$cacheKey] = time();
+            }
+            
+            return $results;
             
         } catch (Exception $e) {
             Logger::error('Failed to search in Milvus', ['error' => $e->getMessage()]);

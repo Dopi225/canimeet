@@ -5,10 +5,18 @@ import { userApi, petApi, activityApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
+import { useInstantSync } from '@/hooks/useInstantSync'
+import { usePageSync } from '@/hooks/usePageSync'
 import toast from 'react-hot-toast'
 import './Profile.scss'
 
 export default function Profile() {
+  // 🔥 INSTANTANÉ : Synchronisation automatique avec le cache React Query
+  useInstantSync()
+  
+  // 🔥 INSTANTANÉ : Écouter les changements dans le cache pour mise à jour immédiate
+  usePageSync(['profile', 'user-profile', 'user-settings'])
+  
   const [searchParams] = useSearchParams()
   const userIdParam = searchParams.get('user_id')
   const activityPetIdParam = searchParams.get('activity_pet_id')
@@ -153,9 +161,12 @@ export default function Profile() {
     onSuccess: (response) => {
       if (response.success && response.data) {
         updateUser(response.data)
-        queryClient.invalidateQueries({ queryKey: ['user'] })
-        queryClient.invalidateQueries({ refetchType: 'active' })
-        toast.success('Profil mis à jour')
+        // CRITIQUE : Invalider toutes les queries concernées pour synchroniser toutes les pages
+        queryClient.invalidateQueries({ queryKey: ['user'], refetchType: 'active', exact: false })
+        queryClient.invalidateQueries({ queryKey: ['profile'], refetchType: 'active', exact: false })
+        queryClient.invalidateQueries({ queryKey: ['user-profile'], refetchType: 'active', exact: false })
+        queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active', exact: false })
+        toast.success('Profil mis à jour', { duration: 2000 })
         setIsEditing(false)
       } else {
         toast.error('Réponse inattendue du serveur')

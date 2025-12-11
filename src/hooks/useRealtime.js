@@ -508,12 +508,13 @@ export function useRealtime() {
         })
       }
       
-      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['sent-likes'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['likes'], refetchType: 'active' })
+      // Invalider toutes les queries concernées avec exact: false pour synchroniser toutes les pages
+      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['sent-likes'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['likes'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active', exact: false })
     }
 
     const handleMatchDeleted = (data) => {
@@ -529,14 +530,31 @@ export function useRealtime() {
         }
       )
       
-      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+      // Invalider toutes les queries concernées avec exact: false pour synchroniser toutes les pages
+      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active', exact: false })
     }
 
-    const handleConversationCreated = () => {
-      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+    const handleConversationCreated = (data) => {
+      // CRITIQUE : Mise à jour optimiste si on a les données de la conversation
+      if (data.conversation) {
+        queryClient.setQueriesData(
+          { queryKey: ['conversations'], exact: false },
+          (oldData) => {
+            if (!oldData?.data) return oldData
+            const exists = oldData.data.some(c => c.id === data.conversation.id)
+            if (exists) return oldData
+            return {
+              ...oldData,
+              data: [data.conversation, ...oldData.data]
+            }
+          }
+        )
+      }
+      
+      // Invalider toutes les queries concernées avec exact: false pour synchroniser toutes les pages
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active', exact: false })
     }
 
     const handleConversationDeleted = (data) => {
@@ -724,74 +742,152 @@ export function useRealtime() {
       }
     }
 
-    const handleUserBlocked = () => {
-      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['blocks'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
+    const handleUserBlocked = (data) => {
+      // CRITIQUE : Mise à jour optimiste du cache
+      if (data.blocked_user_id) {
+        queryClient.setQueriesData(
+          { queryKey: ['blocks'], exact: false },
+          (oldData) => {
+            if (!oldData?.data) return oldData
+            const exists = oldData.data.some(b => b.blocked_user_id === data.blocked_user_id)
+            if (exists) return oldData
+            return {
+              ...oldData,
+              data: [...oldData.data, { blocked_user_id: data.blocked_user_id, ...data }]
+            }
+          }
+        )
+      }
+      
+      // Invalider toutes les queries concernées avec exact: false pour synchroniser toutes les pages
+      queryClient.invalidateQueries({ queryKey: ['blocks'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active', exact: false })
     }
 
-    const handleUserUnblocked = () => {
-      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['blocks'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
+    const handleUserUnblocked = (data) => {
+      // CRITIQUE : Mise à jour optimiste du cache
+      if (data.blocked_user_id) {
+        queryClient.setQueriesData(
+          { queryKey: ['blocks'], exact: false },
+          (oldData) => {
+            if (!oldData?.data) return oldData
+            return {
+              ...oldData,
+              data: oldData.data.filter(b => b.blocked_user_id !== data.blocked_user_id)
+            }
+          }
+        )
+      }
+      
+      // Invalider toutes les queries concernées avec exact: false pour synchroniser toutes les pages
+      queryClient.invalidateQueries({ queryKey: ['blocks'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active', exact: false })
     }
 
-    const handleReportCreated = () => {
-      // Invalider les queries car un signalement peut affecter matches/conversations
-      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['blocks'], refetchType: 'active' })
+    const handleReportCreated = (data) => {
+      // CRITIQUE : Mise à jour optimiste si on a les données du report
+      if (data.report) {
+        queryClient.setQueriesData(
+          { queryKey: ['reports'], exact: false },
+          (oldData) => {
+            if (!oldData?.data) return oldData
+            const exists = oldData.data.some(r => r.id === data.report.id)
+            if (exists) return oldData
+            return {
+              ...oldData,
+              data: [data.report, ...oldData.data]
+            }
+          }
+        )
+      }
+      
+      // Invalider toutes les queries concernées avec exact: false pour synchroniser toutes les pages
+      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['blocks'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['reports'], refetchType: 'active', exact: false })
     }
 
     const handlePetUpdated = (data) => {
       if (data.pet_id) {
-        // Mise à jour optimiste du pet dans le cache
+        // CRITIQUE : Mise à jour optimiste IMMÉDIATE du pet dans TOUS les caches
         if (data.pet) {
-          queryClient.setQueryData(['pet', data.pet_id], (oldData) => {
-            if (!oldData?.data) return oldData
-            return {
-              ...oldData,
-              data: { ...oldData.data, ...data.pet }
+          // Mettre à jour toutes les variantes de ['pet', id]
+          queryClient.setQueriesData(
+            { queryKey: ['pet', data.pet_id], exact: false },
+            (oldData) => {
+              if (!oldData?.data) return oldData
+              return {
+                ...oldData,
+                data: { ...oldData.data, ...data.pet }
+              }
             }
-          })
-          queryClient.setQueryData(['pets'], (oldData) => {
-            if (!oldData?.data) return oldData
-            return {
-              ...oldData,
-              data: oldData.data.map(p => 
-                p.id === data.pet_id ? { ...p, ...data.pet } : p
-              )
+          )
+          
+          // Mettre à jour toutes les variantes de ['pets']
+          queryClient.setQueriesData(
+            { queryKey: ['pets'], exact: false },
+            (oldData) => {
+              if (!oldData?.data) return oldData
+              return {
+                ...oldData,
+                data: oldData.data.map(p => 
+                  p.id === data.pet_id ? { ...p, ...data.pet } : p
+                )
+              }
             }
-          })
+          )
         }
-        // Invalider ET refetch immédiatement pour forcer la mise à jour
-        queryClient.invalidateQueries({ queryKey: ['pet', data.pet_id], refetchType: 'active' })
-        queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active' })
-        queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
-        queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active' })
+        
+        // Invalider ET refetch immédiatement pour synchroniser toutes les pages
+        queryClient.invalidateQueries({ queryKey: ['pet', data.pet_id], refetchType: 'active', exact: false })
+        queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active', exact: false })
+        queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active', exact: false })
+        queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active', exact: false })
+        queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active', exact: false })
       }
     }
 
     const handleProfileUpdated = (data) => {
-      // Mise à jour optimiste du profil
+      // CRITIQUE : Mise à jour optimiste IMMÉDIATE du profil dans TOUS les caches
       if (data.user) {
-        queryClient.setQueryData(['profile'], (oldData) => {
-          if (!oldData?.data) return oldData
-          return {
-            ...oldData,
-            data: { ...oldData.data, ...data.user }
+        // Mettre à jour toutes les variantes de ['profile']
+        queryClient.setQueriesData(
+          { queryKey: ['profile'], exact: false },
+          (oldData) => {
+            if (!oldData?.data) return oldData
+            return {
+              ...oldData,
+              data: { ...oldData.data, ...data.user }
+            }
           }
-        })
+        )
+        
+        // Mettre à jour aussi ['user-profile'] si différent
+        queryClient.setQueriesData(
+          { queryKey: ['user-profile'], exact: false },
+          (oldData) => {
+            if (!oldData?.data) return oldData
+            return {
+              ...oldData,
+              data: { ...oldData.data, ...data.user }
+            }
+          }
+        )
       }
-      // Invalider ET refetch immédiatement pour forcer la mise à jour
-      queryClient.invalidateQueries({ queryKey: ['user-profile'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['user-settings'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['profile'], refetchType: 'active' })
+      
+      // Invalider ET refetch immédiatement pour synchroniser toutes les pages
+      queryClient.invalidateQueries({ queryKey: ['user-profile'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['user-settings'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['profile'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active', exact: false })
     }
 
     const handleActivityCreated = (data) => {

@@ -37,9 +37,7 @@
     margin-bottom: $spacing-lg;
 
     .back-link {
-      display: inline-block;
-      color: $primary-color;
-      font-weight: 500;
+      // Style hérité de main.scss avec surcharge si nécessaire
       margin-bottom: 0;
     }
 
@@ -70,10 +68,8 @@
   }
 
   .back-link {
-    display: inline-block;
+    // Style hérité de main.scss avec surcharge si nécessaire
     margin-bottom: $spacing-lg;
-    color: $primary-color;
-    font-weight: 500;
   }
 
   // AFFICHAGE INTERLOCUTEUR : Pour les conversations d'activité
@@ -260,6 +256,12 @@
       // ✅ MOBILE UX: Optimisations tactiles
       -webkit-tap-highlight-color: transparent;
       touch-action: manipulation;
+      // HOTFIX 2025-12-11: Amélioration design
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: $spacing-xs;
 
       @media (max-width: $breakpoint-md) {
         max-width: 85%; // ✅ MOBILE UX: Encore plus large sur mobile
@@ -268,11 +270,14 @@
 
       &.message-sent {
         align-self: flex-end;
-        background-color: $primary-color;
+        background: linear-gradient(135deg, $primary-color, darken($primary-color, 5%));
         color: white;
+        border: 1px solid rgba(255, 255, 255, 0.1);
 
         .message-time {
-          color: rgba(255, 255, 255, 0.8);
+          color: rgba(255, 255, 255, 0.85);
+          font-size: $font-size-xs;
+          opacity: 0.9;
         }
       }
 
@@ -280,9 +285,12 @@
         align-self: flex-start;
         background-color: $bg-secondary;
         color: $text-primary;
+        border: 1px solid $border-color;
 
         .message-time {
           color: $text-light;
+          font-size: $font-size-xs;
+          opacity: 0.8;
         }
       }
 
@@ -292,7 +300,12 @@
         border-radius: $border-radius;
         margin-bottom: $spacing-xs;
         cursor: pointer;
-        transition: transform 0.2s, opacity 0.2s;
+        // HOTFIX 2025-12-11: Transition réduite
+        transition: transform 0.1s ease, opacity 0.1s ease;
+        
+        @media (max-width: $breakpoint-lg) {
+          transition: opacity 0.05s ease !important;
+        }
         object-fit: cover;
 
         &:hover {
@@ -314,6 +327,9 @@
         font-size: $font-size-xs;
         display: block;
         margin-top: $spacing-xs;
+        align-self: flex-end;
+        opacity: 0.8;
+        line-height: 1.2;
       }
     }
 
@@ -506,7 +522,13 @@
   align-items: center;
   justify-content: center;
   z-index: 10000;
-  animation: fadeIn 0.2s ease-in-out;
+  // HOTFIX 2025-12-11: Animation désactivée sur mobile/tablette
+  @media (min-width: $breakpoint-lg) {
+    animation: fadeIn 0.1s ease-in-out;
+  }
+  @media (max-width: $breakpoint-lg) {
+    animation: none !important;
+  }
   cursor: pointer;
 
   .lightbox-content {

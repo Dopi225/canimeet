@@ -7,7 +7,7 @@ export default function Contact() {
       <header className="contact-header">
         <div className="container">
           <Link to="/" className="back-link">
-            ← Retour à l'accueil
+            Retour à l'accueil
           </Link>
         </div>
       </header>

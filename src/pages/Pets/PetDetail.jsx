@@ -444,7 +444,18 @@ export default function PetDetail() {
     return (
       <div className="pet-detail-page">
         <div className="container">
-          <button onClick={() => navigate(-1)} className="back-link">← Retour</button>
+          <button
+            onClick={() => {
+              if (window.history.length > 1) {
+                navigate(-1)
+              } else {
+                navigate('/pets')
+              }
+            }}
+            className="back-link"
+          >
+            Retour
+          </button>
           <div className="error-state">
             <h2>Animal non trouvé</h2>
             <p>L'animal que vous recherchez n'existe pas ou a été supprimé.</p>
@@ -458,7 +469,18 @@ export default function PetDetail() {
   return (
     <div className="pet-detail-page">
       <div className="container">
-        <button onClick={() => navigate(-1)} className="back-link">← Retour</button>
+        <button onClick={() => {
+          // 🔥 BUG 1 FIX : Utiliser l'historique réel, fallback seulement si historique vide
+          if (window.history.length > 1) {
+            navigate(-1)
+          } else {
+            navigate('/pets')
+          }
+        }}
+        className="back-link"
+      >
+        Retour
+      </button>
 
         <div className="pet-detail">
           <div className="pet-images">

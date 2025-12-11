@@ -29,6 +29,9 @@ export default function ActivityForm() {
     queryFn: () => locationApi.getLocation(),
   })
 
+  // Pets disponibles (utilisé dans les updates optimistes pour afficher immédiatement les bons participants)
+  const myPets = petsData?.data || []
+
   const { data: activityData } = useQuery({
     queryKey: ['activity', id],
     queryFn: () => activityApi.getOne(id),
@@ -132,13 +135,31 @@ export default function ActivityForm() {
       
       // Mise à jour optimiste : créer une activité temporaire
       const tempId = Date.now() // ID temporaire unique
+      // Calculer les participants organisateurs pour un rendu instantané (pet_id principal + pet_ids supplémentaires)
+      const selectedPetIds = [
+        ...(payload?.pet_id ? [Number(payload.pet_id)] : []),
+        ...(payload?.pet_ids ? payload.pet_ids.map(Number) : []),
+      ].filter(Boolean)
+
+      const organizerParticipants = selectedPetIds.map((petId) => {
+        const pet = myPets.find(p => Number(p.id) === petId)
+        return {
+          id: `temp-${petId}-${Date.now()}`,
+          user_id: user?.id,
+          pet_id: petId,
+          pet_name: pet?.name || 'Chien',
+          pet_picture: pet?.profile_picture_url || null,
+          status: 'accepted',
+        }
+      })
+
       const tempActivity = {
         id: tempId,
         ...payload,
         user_id: user?.id,
         is_active: true,
-        participants_count: 0,
-        participants: [],
+        participants_count: organizerParticipants.length,
+        participants: organizerParticipants,
         created_at: new Date().toISOString(),
         _isOptimistic: true // Marqueur pour identifier les activités temporaires
       }
@@ -666,8 +687,6 @@ export default function ActivityForm() {
       setIsGeocoding(false)
     }
   }
-
-  const myPets = petsData?.data || []
 
   // Vérifier que l'utilisateur est le propriétaire en mode édition
   if (isEditMode && activityData?.data && activityData.data.user_id !== user?.id) {

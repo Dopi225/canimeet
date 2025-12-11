@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useActivePetStore } from '@/store/activePetStore'
 
 const SESSION_LIKED_PETS_KEY = 'matching_session_liked_pets'
 const SESSION_START_KEY = 'matching_session_start'
@@ -9,39 +10,43 @@ const SESSION_START_KEY = 'matching_session_start'
  * - Utilisé pour éviter de liker deux fois le même profil dans la même session
  */
 export function useLikedPets() {
-  const [likedPets, setLikedPets] = useState(() => {
-    // Vérifier si on est dans une nouvelle session
-    const sessionStart = sessionStorage.getItem(SESSION_START_KEY)
+  const { activePetId } = useActivePetStore()
+
+  // Clés dérivées par chien actif pour isoler les sessions
+  const sessionKey = useMemo(
+    () => `${SESSION_LIKED_PETS_KEY}_${activePetId || 'global'}`,
+    [activePetId]
+  )
+  const sessionStartKey = useMemo(
+    () => `${SESSION_START_KEY}_${activePetId || 'global'}`,
+    [activePetId]
+  )
+
+  const loadSessionLikes = useCallback(() => {
     const now = Date.now()
-    
-    // Si pas de session ou session de plus de 30 minutes, créer une nouvelle session
+    const sessionStart = sessionStorage.getItem(sessionStartKey)
+
+    // Si pas de session ou session de plus de 30 minutes, réinitialiser pour ce chien
     if (!sessionStart || (now - parseInt(sessionStart)) > 30 * 60 * 1000) {
-      sessionStorage.setItem(SESSION_START_KEY, now.toString())
-      sessionStorage.removeItem(SESSION_LIKED_PETS_KEY)
+      sessionStorage.setItem(sessionStartKey, now.toString())
+      sessionStorage.removeItem(sessionKey)
       return []
     }
-    
-    // Charger les likes de la session actuelle
+
     try {
-      const stored = sessionStorage.getItem(SESSION_LIKED_PETS_KEY)
+      const stored = sessionStorage.getItem(sessionKey)
       return stored ? JSON.parse(stored) : []
     } catch {
       return []
     }
-  })
+  }, [sessionKey, sessionStartKey])
+
+  const [likedPets, setLikedPets] = useState(loadSessionLikes)
 
   // Initialiser la session au montage
   useEffect(() => {
-    const sessionStart = sessionStorage.getItem(SESSION_START_KEY)
-    const now = Date.now()
-    
-    if (!sessionStart || (now - parseInt(sessionStart)) > 30 * 60 * 1000) {
-      // Nouvelle session
-      sessionStorage.setItem(SESSION_START_KEY, now.toString())
-      sessionStorage.removeItem(SESSION_LIKED_PETS_KEY)
-      setLikedPets([])
-    }
-  }, [])
+    setLikedPets(loadSessionLikes())
+  }, [loadSessionLikes, sessionKey, sessionStartKey])
 
   // Ajouter un pet à la liste des likes
   const addLikedPet = useCallback((petId) => {
@@ -53,10 +58,10 @@ export function useLikedPets() {
       
       const updated = [...prev, petId]
       // Sauvegarder dans sessionStorage
-      sessionStorage.setItem(SESSION_LIKED_PETS_KEY, JSON.stringify(updated))
+      sessionStorage.setItem(sessionKey, JSON.stringify(updated))
       return updated
     })
-  }, [])
+  }, [sessionKey])
 
   // Vérifier si un pet a été liké
   const isLiked = useCallback((petId) => {
@@ -71,10 +76,10 @@ export function useLikedPets() {
 
   // Réinitialiser (pour une nouvelle session manuelle)
   const reset = useCallback(() => {
-    sessionStorage.setItem(SESSION_START_KEY, Date.now().toString())
-    sessionStorage.removeItem(SESSION_LIKED_PETS_KEY)
+    sessionStorage.setItem(sessionStartKey, Date.now().toString())
+    sessionStorage.removeItem(sessionKey)
     setLikedPets([])
-  }, [])
+  }, [sessionKey, sessionStartKey])
 
   return {
     likedPets,

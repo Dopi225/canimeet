@@ -1,5 +1,7 @@
 @import './variables.scss';
 @import './mobile-optimizations.scss';
+@import './pwa-mobile-optimizations.scss';
+@import './performance-optimizations.scss';
 
 * {
   margin: 0;
@@ -13,10 +15,12 @@
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&family=Nunito:wght@300;400;500;600;700&display=swap');
 
 // Optimisation supplémentaire : définir font-display pour les polices système
-@font-face {
-  font-family: 'System Font';
-  font-display: swap;
-}
+// Note: @font-face nécessite 'src' pour être valide, mais on utilise les polices système
+// Cette règle est commentée car elle génère un warning
+// @font-face {
+//   font-family: 'System Font';
+//   font-display: swap;
+// }
 
 body {
   font-family: 'Nunito', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
@@ -80,6 +84,75 @@ button {
   border: none;
   outline: none;
   transition: all 0.2s;
+}
+
+// HOTFIX 2025-12-11: Style global pour tous les boutons retour
+.back-link,
+button.back-link,
+.btn.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-sm;
+  padding: $spacing-sm $spacing-md;
+  background: linear-gradient(135deg, rgba($primary-color, 0.1), rgba($accent-color, 0.1));
+  border: 1px solid rgba($primary-color, 0.2);
+  border-radius: $border-radius-lg;
+  color: $primary-color;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: $font-size-base;
+  cursor: pointer;
+  transition: all 0.1s ease;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  position: relative;
+  overflow: hidden;
+  
+  // HOTFIX 2025-12-11: Responsive
+  @media (max-width: $breakpoint-md) {
+    padding: $spacing-xs $spacing-sm;
+    font-size: $font-size-sm;
+    gap: $spacing-xs;
+  }
+  
+  // HOTFIX 2025-12-11: Effet hover amélioré
+  @media (min-width: $breakpoint-lg) {
+    &:hover {
+      background: linear-gradient(135deg, rgba($primary-color, 0.15), rgba($accent-color, 0.15));
+      border-color: $primary-color;
+      transform: translateX(-4px) translateY(-1px);
+      box-shadow: 0 4px 8px rgba($primary-color, 0.2);
+      color: $primary-dark;
+    }
+    
+    &:active {
+      transform: translateX(-2px) translateY(0);
+      box-shadow: 0 2px 4px rgba($primary-color, 0.15);
+    }
+  }
+  
+  // HOTFIX 2025-12-11: Icône flèche
+  &::before {
+    content: '←';
+    font-size: 1.2em;
+    font-weight: bold;
+    display: inline-block;
+    transition: transform 0.1s ease;
+  }
+  
+  @media (min-width: $breakpoint-lg) {
+    &:hover::before {
+      transform: translateX(-2px);
+    }
+  }
+  
+  // HOTFIX 2025-12-11: Désactiver les transitions sur mobile
+  @media (max-width: $breakpoint-lg) {
+    transition: opacity 0.05s ease !important;
+    
+    &:hover {
+      transform: none;
+    }
+  }
 }
 
 input, textarea, select {
@@ -153,8 +226,12 @@ input, textarea, select {
   font-size: $font-size-base;
   font-weight: 500;
   border-radius: $border-radius;
-  // ❌ PERFORMANCE: Transition simplifiée
-  transition: transform $transition-fast, opacity $transition-fast, background-color $transition-fast;
+  // HOTFIX 2025-12-11: Transition ultra-rapide pour fluidité mobile/tablette
+  transition: transform 0.1s ease, opacity 0.1s ease, background-color 0.1s ease;
+  
+  @media (max-width: $breakpoint-lg) {
+    transition: opacity 0.05s ease !important;
+  }
   cursor: pointer;
   border: none;
   min-height: 48px; // ✅ MOBILE UX: Touch target minimum amélioré

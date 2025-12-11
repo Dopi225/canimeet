@@ -14,7 +14,12 @@
     border-radius: $border-radius-lg;
     box-shadow: $shadow-md;
     border: 2px solid rgba(255, 215, 0, 0.1);
-    transition: all $transition-base;
+    // HOTFIX 2025-12-11: Transition réduite
+    transition: all 0.1s ease;
+    
+    @media (max-width: $breakpoint-lg) {
+      transition: opacity 0.05s ease !important;
+    }
     position: relative;
     overflow: hidden;
 
@@ -55,7 +60,12 @@
         background-clip: text;
         border: 4px solid rgba(255, 215, 0, 0.2);
         box-shadow: $shadow-colored;
-        transition: all $transition-base;
+        // HOTFIX 2025-12-11: Transition réduite
+        transition: all 0.1s ease;
+        
+        @media (max-width: $breakpoint-lg) {
+          transition: opacity 0.05s ease !important;
+        }
       }
 
       &:hover img,

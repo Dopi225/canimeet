@@ -35,12 +35,28 @@ class RealtimeService {
                 'event' => $event,
                 'data' => $data
             ]);
-        } catch (Exception $e) {
-            Logger::error("Failed to emit realtime event", [
+        } catch (PDOException $e) {
+            // Erreur de base de données (SQL injection, contrainte, etc.)
+            Logger::error("Failed to emit realtime event - Database error", [
                 'error' => $e->getMessage(),
+                'error_code' => $e->getCode(),
                 'user_id' => $userId,
-                'event' => $event
+                'event' => $event,
+                'sql_state' => $e->errorInfo[0] ?? null,
+                'driver_code' => $e->errorInfo[1] ?? null
             ]);
+            // Ne pas propager l'erreur pour ne pas casser le flux principal
+            // L'événement sera simplement perdu, ce qui est acceptable pour la résilience
+        } catch (Exception $e) {
+            // Autres erreurs
+            Logger::error("Failed to emit realtime event - General error", [
+                'error' => $e->getMessage(),
+                'error_type' => get_class($e),
+                'user_id' => $userId,
+                'event' => $event,
+                'trace' => $e->getTraceAsString()
+            ]);
+            // Ne pas propager l'erreur pour ne pas casser le flux principal
         }
     }
     

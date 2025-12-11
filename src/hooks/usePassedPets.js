@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useAuthStore } from '@/store/authStore'
+import { useActivePetStore } from '@/store/activePetStore'
 
 const PERSISTENT_PASSED_PETS_KEY = 'matching_persistent_passed_pets'
 const SESSION_PASSED_PETS_KEY = 'matching_session_passed_pets' // Passes de la session actuelle uniquement
@@ -14,23 +15,31 @@ const PASS_EXPIRY_DAYS = 30 // Les passes expirent après 30 jours
  */
 export function usePassedPets() {
   const { isAuthenticated } = useAuthStore()
-  // État pour les passes de session (réinitialisés après déconnexion/reconnexion)
-  const [sessionPassedPets, setSessionPassedPets] = useState(() => {
-    // Charger les passes de session depuis sessionStorage
+  const { activePetId } = useActivePetStore()
+
+  // Clés par chien actif pour isoler les passes et éviter les confusions entre profils
+  const sessionKey = useMemo(
+    () => `${SESSION_PASSED_PETS_KEY}_${activePetId || 'global'}`,
+    [activePetId]
+  )
+  const persistentKey = useMemo(
+    () => `${PERSISTENT_PASSED_PETS_KEY}_${activePetId || 'global'}`,
+    [activePetId]
+  )
+
+  const loadSessionPasses = useCallback(() => {
     try {
-      const stored = sessionStorage.getItem(SESSION_PASSED_PETS_KEY)
+      const stored = sessionStorage.getItem(sessionKey)
       if (!stored) return []
       return JSON.parse(stored)
     } catch {
       return []
     }
-  })
+  }, [sessionKey])
 
-  // État pour les passes persistants (localStorage, expirés après 30 jours)
-  const [persistentPassedPets, setPersistentPassedPets] = useState(() => {
-    // Charger les passes persistants depuis localStorage
+  const loadPersistentPasses = useCallback(() => {
     try {
-      const stored = localStorage.getItem(PERSISTENT_PASSED_PETS_KEY)
+      const stored = localStorage.getItem(persistentKey)
       if (!stored) return []
       
       const data = JSON.parse(stored)
@@ -51,7 +60,7 @@ export function usePassedPets() {
       
       // Sauvegarder les passes valides
       if (validPasses.length !== data.length) {
-        localStorage.setItem(PERSISTENT_PASSED_PETS_KEY, JSON.stringify(
+        localStorage.setItem(persistentKey, JSON.stringify(
           petIds.map(petId => ({ petId, timestamp: now }))
         ))
       }
@@ -60,7 +69,13 @@ export function usePassedPets() {
     } catch {
       return []
     }
-  })
+  }, [persistentKey])
+
+  // État pour les passes de session (réinitialisés après déconnexion/reconnexion)
+  const [sessionPassedPets, setSessionPassedPets] = useState(loadSessionPasses)
+
+  // État pour les passes persistants (localStorage, expirés après 30 jours)
+  const [persistentPassedPets, setPersistentPassedPets] = useState(loadPersistentPasses)
 
   // Combiner les passes de session et persistants
   const passedPets = [...new Set([...sessionPassedPets, ...persistentPassedPets])]
@@ -69,13 +84,13 @@ export function usePassedPets() {
   useEffect(() => {
     if (!isAuthenticated) {
       // Déconnexion : vider les passes de session
-      sessionStorage.removeItem(SESSION_PASSED_PETS_KEY)
+      sessionStorage.removeItem(sessionKey)
       setSessionPassedPets([])
     } else {
       // Reconnexion : réinitialiser les passes de session (nouvelle session)
       // Vérifier si on a déjà des passes de session, sinon initialiser
       try {
-        const stored = sessionStorage.getItem(SESSION_PASSED_PETS_KEY)
+        const stored = sessionStorage.getItem(sessionKey)
         if (!stored) {
           setSessionPassedPets([])
         }
@@ -87,32 +102,15 @@ export function usePassedPets() {
 
   // Nettoyer les passes expirés au montage
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(PERSISTENT_PASSED_PETS_KEY)
-      if (!stored) return
-      
-      const data = JSON.parse(stored)
-      const now = Date.now()
-      
-      const validPasses = data.filter(pass => {
-        if (typeof pass === 'number') {
-          return true
-        }
-        return (now - pass.timestamp) < (PASS_EXPIRY_DAYS * 24 * 60 * 60 * 1000)
-      })
-      
-      const petIds = validPasses.map(pass => typeof pass === 'number' ? pass : pass.petId)
-      
-      if (validPasses.length !== data.length) {
-        localStorage.setItem(PERSISTENT_PASSED_PETS_KEY, JSON.stringify(
-          petIds.map(petId => ({ petId, timestamp: now }))
-        ))
-        setPersistentPassedPets(petIds)
-      }
-    } catch {
-      // Ignorer les erreurs
-    }
-  }, [])
+    const petIds = loadPersistentPasses()
+    setPersistentPassedPets(petIds)
+  }, [loadPersistentPasses])
+
+  // Recharger les passes quand le chien actif change pour éviter la fuite entre chiens
+  useEffect(() => {
+    setSessionPassedPets(loadSessionPasses())
+    setPersistentPassedPets(loadPersistentPasses())
+  }, [loadSessionPasses, loadPersistentPasses, sessionKey, persistentKey])
 
   // Ajouter un pet à la liste des passes (session + persistant)
   const addPassedPet = useCallback((petId) => {
@@ -125,7 +123,7 @@ export function usePassedPets() {
       
       const updated = [...prev, petId]
       // Sauvegarder dans sessionStorage
-      sessionStorage.setItem(SESSION_PASSED_PETS_KEY, JSON.stringify(updated))
+      sessionStorage.setItem(sessionKey, JSON.stringify(updated))
       
       return updated
     })
@@ -140,11 +138,11 @@ export function usePassedPets() {
       
       // Sauvegarder dans localStorage avec timestamp
       const persistentData = updated.map(id => ({ petId: id, timestamp: now }))
-      localStorage.setItem(PERSISTENT_PASSED_PETS_KEY, JSON.stringify(persistentData))
+      localStorage.setItem(persistentKey, JSON.stringify(persistentData))
       
       return updated
     })
-  }, [])
+  }, [persistentKey, sessionKey])
 
   // Vérifier si un pet a été passé
   const isPassed = useCallback((petId) => {
@@ -159,11 +157,11 @@ export function usePassedPets() {
 
   // Réinitialiser (vider tous les passes)
   const reset = useCallback(() => {
-    localStorage.removeItem(PERSISTENT_PASSED_PETS_KEY)
-    sessionStorage.removeItem(SESSION_PASSED_PETS_KEY)
+    localStorage.removeItem(persistentKey)
+    sessionStorage.removeItem(sessionKey)
     setSessionPassedPets([])
     setPersistentPassedPets([])
-  }, [])
+  }, [persistentKey, sessionKey])
 
   return {
     passedPets,

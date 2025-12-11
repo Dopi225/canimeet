@@ -6,6 +6,8 @@ import { useAuthStore } from '@/store/authStore'
 import { getImageUrl, safeImage } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import { useSmartLoader } from '@/hooks/useSmartLoader'
+import { useInstantSync } from '@/hooks/useInstantSync'
+import { usePageSync } from '@/hooks/usePageSync'
 import logger from '@/lib/logger'
 import './Home.scss'
 
@@ -13,6 +15,12 @@ export default function Home() {
   const { user } = useAuthStore()
   const navigate = useNavigate()
   const { showLoader, startLoading, stopLoading } = useSmartLoader()
+  
+  // 🔥 INSTANTANÉ : Synchronisation automatique avec le cache React Query
+  useInstantSync()
+  
+  // 🔥 INSTANTANÉ : Écouter les changements dans le cache pour mise à jour immédiate
+  usePageSync(['pets'])
 
   // Query optimisée pour les pets - Configuration selon AUDIT 2025
   const {

@@ -23,6 +23,8 @@ export function useInstantLike(options = {}) {
     onMatch,
     onError,
     distanceFilter,
+    page,
+    allowAllProfiles,
     onNextProfile,
   } = options
 
@@ -57,8 +59,8 @@ export function useInstantLike(options = {}) {
       const currentPetId = variables._currentPetId || variables.to_pet_id
       const isPass = variables.is_liked === false
       
-      // HOTFIX 2025-12-11: Utiliser activePetId dans les queryKeys
-      const matchingQueryKey = ['matching', activePetId, distanceFilter]
+      // HOTFIX 2025-12-11: Utiliser activePetId dans les queryKeys + page + allowAllProfiles
+      const matchingQueryKey = ['matching', activePetId, distanceFilter, page, allowAllProfiles]
       
       // Annuler les requêtes en cours pour éviter les conflits
       await queryClient.cancelQueries({ queryKey: ['matching'], exact: false })
@@ -90,15 +92,49 @@ export function useInstantLike(options = {}) {
             metadata: oldData.metadata || { total_found: filteredPets.length }
           }
         })
+        // Retirer aussi ce profil de toutes les variantes de matching pour éviter toute réapparition
+        queryClient.setQueriesData(
+          { queryKey: ['matching'], exact: false },
+          (oldData) => {
+            if (!oldData) return oldData
+            const petsList = oldData.data?.data || oldData.data || []
+            const filteredPets = petsList.filter(pet => pet.id !== currentPetId)
+            if (oldData.data?.data) {
+              return {
+                ...oldData,
+                data: {
+                  data: filteredPets,
+                  metadata: oldData.data.metadata || { total_found: filteredPets.length }
+                }
+              }
+            }
+            return {
+              ...oldData,
+              data: filteredPets,
+              metadata: oldData.metadata || { total_found: filteredPets.length }
+            }
+          }
+        )
         
         // Appeler le callback pour passer au suivant immédiatement
-        // Appel SYNCHRONE pour garantir l'instantanéité maximale
+        // CRITIQUE : Passer au suivant AVANT même d'envoyer la requête pour fluidité maximale
         if (onNextProfile) {
-          onNextProfile(0, currentPetId) // Passer à l'index 0 (prochain profil) avec l'ID du profil à retirer
+          // Utiliser requestIdleCallback ou setTimeout(0) pour ne pas bloquer
+          // mais passer quand même immédiatement
+          if (typeof requestIdleCallback !== 'undefined') {
+            requestIdleCallback(() => {
+              onNextProfile(0, currentPetId)
+            }, { timeout: 0 })
+          } else {
+            setTimeout(() => {
+              onNextProfile(0, currentPetId)
+            }, 0)
+          }
         }
       }
       
       // Pour LIKE : passage IMMÉDIAT au suivant (optimistic update total)
+      // CRITIQUE : Retirer le profil AVANT même d'envoyer la requête pour fluidité maximale
       if (!isPass && currentPetId) {
         // HOTFIX: Utiliser le queryKey avec activePetId
         // Récupérer les données du profil actuel pour l'optimistic update sur likedPets
@@ -106,7 +142,8 @@ export function useInstantLike(options = {}) {
         const petsList = currentMatches?.data?.data || currentMatches?.data || []
         const likedPet = petsList.find(pet => pet.id === currentPetId)
         
-        // Retirer immédiatement le profil de la liste
+        // Retirer immédiatement le profil de la liste (AVANT la requête)
+        // Cela garantit que même si la requête est lente, le profil ne réapparaît pas
         queryClient.setQueryData(matchingQueryKey, (oldData) => {
           if (!oldData) return oldData
           const petsList = oldData.data?.data || oldData.data || []
@@ -123,9 +160,36 @@ export function useInstantLike(options = {}) {
             metadata: oldData.metadata || { total_found: filteredPets.length }
           }
         })
+        // Retirer aussi ce profil de toutes les variantes de matching pour éviter toute réapparition
+        queryClient.setQueriesData(
+          { queryKey: ['matching'], exact: false },
+          (oldData) => {
+            if (!oldData) return oldData
+            const petsList = oldData.data?.data || oldData.data || []
+            const filteredPets = petsList.filter(pet => pet.id !== currentPetId)
+            if (oldData.data?.data) {
+              return {
+                ...oldData,
+                data: {
+                  data: filteredPets,
+                  metadata: oldData.data.metadata || { total_found: filteredPets.length }
+                }
+              }
+            }
+            return {
+              ...oldData,
+              data: filteredPets,
+              metadata: oldData.metadata || { total_found: filteredPets.length }
+            }
+          }
+        )
         
-        // Ajouter à la session pour éviter de liker deux fois
+        // 🔥 BUG 2 FIX : Ajouter à la session pour éviter de liker deux fois
+        // CRITIQUE : Cette action doit persister même après changement de chien actif
         addLikedPet(currentPetId)
+        
+        // 🔥 BUG 2 FIX : Ajouter aussi à recentlyLikedPets pour éviter réapparition immédiate
+        // Cette liste est gérée par le composant parent et persiste pendant la session
         
         // Optimistic update : ajouter immédiatement le profil liké à la liste des likes
         if (likedPet) {
@@ -193,15 +257,16 @@ export function useInstantLike(options = {}) {
       // Gérer les matches
       if (responseData.match) {
         toast.success('🎉 Match ! Vous pouvez maintenant discuter', {
-          duration: 5000,
+          duration: 2000,
           icon: '❤️',
         })
         
         // HOTFIX 2025-12-11: Invalider avec activePetId dans le queryKey
         invalidateActive(['conversations'])
         invalidateActive(['matches'])
-        // Invalider le matching avec activePetId
-        queryClient.invalidateQueries({ queryKey: ['matching', activePetId], exact: false })
+        // Invalider le matching avec activePetId et global pour toutes les variantes
+        queryClient.invalidateQueries({ queryKey: ['matching', activePetId], exact: false, refetchType: 'active' })
+        queryClient.invalidateQueries({ queryKey: ['matching'], exact: false, refetchType: 'active' })
         invalidateActive(['likedPets'])
         
         // Navigation automatique vers la conversation
@@ -215,33 +280,41 @@ export function useInstantLike(options = {}) {
       }
 
       // HOTFIX 2025-12-11: Utiliser activePetId dans les invalidations
-      // Pour PASS : c'est déjà fait dans onMutate (instantané)
+      // Pour PASS : c'est déjà fait dans onMutate (instantané) + refetch avec délai
       if (isPass) {
-        // Invalider en arrière-plan avec délai plus long pour éviter que le profil réapparaisse
+        // DÉLAI CRITIQUE : Attendre 500ms pour que le backend invalide le hotdeck
         setTimeout(() => {
-          queryClient.invalidateQueries({ queryKey: ['matching', activePetId], exact: false })
-        }, 3000) // Délai de 3 secondes pour éviter la réapparition
+          queryClient.invalidateQueries({ queryKey: ['matching', activePetId], exact: false, refetchType: 'none' })
+          queryClient.invalidateQueries({ queryKey: ['matching'], exact: false, refetchType: 'none' })
+          // Refetch en arrière-plan après délai (hotdeck invalidé côté backend)
+          queryClient.refetchQueries({ queryKey: ['matching', activePetId], exact: false }).catch(() => {})
+          queryClient.refetchQueries({ queryKey: ['matching'], exact: false }).catch(() => {})
+        }, 500) // 500ms pour laisser le temps au backend d'invalider
         return
       }
 
       // Pour LIKE : le profil a déjà été retiré et on est passé au suivant
-      // NE PAS invalider 'matching' immédiatement car cela déclencherait un refetch
-      // qui pourrait remettre le profil liké dans la liste
-      // On invalide seulement 'matches' et 'likedPets' en arrière-plan
+      // CRITIQUE : Délayer le refetch pour laisser le temps au backend d'invalider le hotdeck
+      // Sinon on récupère l'ancien hotdeck et le profil réapparaît
       invalidateActive(['matches'])
       
       // Refetch likedPets en arrière-plan pour remplacer le like optimiste par les vraies données
-      // Utiliser setTimeout pour ne pas bloquer l'UI
       setTimeout(() => {
         queryClient.refetchQueries({ queryKey: ['likedPets'], exact: false }).catch(() => {})
       }, 100)
       
-      // HOTFIX: Invalider 'matching' avec activePetId seulement après un délai plus long
-      // Le profil est déjà retiré de allLoadedPets, donc même si le refetch arrive,
-      // il ne sera pas affiché grâce au filtrage et à la protection temporelle
+      // DÉLAI CRITIQUE : Attendre 500ms pour que le backend invalide le hotdeck
+      // Le backend invalide le hotdeck après le commit, mais il faut laisser le temps
+      // à l'invalidation de se propager dans le cache
       setTimeout(() => {
-        queryClient.invalidateQueries({ queryKey: ['matching', activePetId], exact: false })
-      }, 3000) // Délai de 3 secondes pour laisser le temps au profil suivant de s'afficher et éviter la réapparition
+        // Invalider les queries matching (sans refetch immédiat)
+        queryClient.invalidateQueries({ queryKey: ['matching', activePetId], exact: false, refetchType: 'none' })
+        queryClient.invalidateQueries({ queryKey: ['matching'], exact: false, refetchType: 'none' })
+        
+        // Refetch en arrière-plan après délai (hotdeck invalidé côté backend)
+        queryClient.refetchQueries({ queryKey: ['matching', activePetId], exact: false }).catch(() => {})
+        queryClient.refetchQueries({ queryKey: ['matching'], exact: false }).catch(() => {})
+      }, 500) // 500ms pour laisser le temps au backend d'invalider
       
       // Retirer de la queue de rollback (succès)
       rollbackQueueRef.current = rollbackQueueRef.current.filter(

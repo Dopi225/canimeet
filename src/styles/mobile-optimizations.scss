@@ -202,6 +202,7 @@ form {
 }
 
 // ✅ MOBILE UX : Optimiser les dropdowns sur mobile
+// HOTFIX 2025-12-11: Animation simplifiée pour fluidité
 .dropdown {
   @media (max-width: $breakpoint-md) {
     position: fixed;
@@ -211,7 +212,9 @@ form {
     max-height: 50vh;
     border-radius: $border-radius-lg $border-radius-lg 0 0;
     box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.15);
-    animation: slideUp 0.3s ease-out;
+    // Animation désactivée pour fluidité
+    animation: none !important;
+    transition: transform 0.1s ease-out, opacity 0.1s ease-out;
   }
 }
 
@@ -294,16 +297,54 @@ form {
 }
 
 // ✅ MOBILE UX : Optimiser les performances de rendu
-@media (max-width: $breakpoint-md) {
-  // Réduire les animations complexes sur mobile
-  * {
-    animation-duration: 0.2s !important;
-    transition-duration: 0.15s !important;
+// HOTFIX 2025-12-11: Réduire drastiquement les animations sur mobile/tablette pour fluidité
+@media (max-width: $breakpoint-lg) {
+  // Désactiver toutes les animations par défaut sur mobile/tablette
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.1s !important;
+    transition-delay: 0s !important;
   }
   
   // Désactiver les animations coûteuses
-  .expensive-animation {
+  .expensive-animation,
+  .fadeIn,
+  .fadeInUp,
+  .slideUp,
+  .slideDown {
     animation: none !important;
+  }
+  
+  // Garder seulement les transitions essentielles (opacity, transform)
+  button,
+  a,
+  .btn {
+    transition: opacity 0.1s ease, transform 0.1s ease !important;
+  }
+  
+  // Désactiver les animations de hover sur mobile
+  *:hover {
+    animation: none !important;
+  }
+}
+
+// Détection des appareils tactiles (mobile/tablette)
+@media (hover: none) and (pointer: coarse) {
+  // Désactiver toutes les animations sur appareils tactiles
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.1s !important;
+  }
+  
+  // Désactiver les effets hover
+  *:hover {
+    transform: none !important;
+    box-shadow: none !important;
   }
 }
 

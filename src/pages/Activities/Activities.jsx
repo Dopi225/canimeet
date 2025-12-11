@@ -10,6 +10,8 @@ import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
 import ActivityCard from '@/components/ActivityCard/ActivityCard'
 import { useAuthStore } from '@/store/authStore'
 import { useActivityActions } from '@/hooks/useActivityActions'
+import { useInstantSync } from '@/hooks/useInstantSync'
+import { usePageSync } from '@/hooks/usePageSync'
 import { debounce } from '@/lib/utils.js'
 import toast from 'react-hot-toast'
 import './Activities.scss'
@@ -86,6 +88,13 @@ function MapBounds({ activities, userLocation, activitiesGeocodedCoords }) {
 
 export default function Activities() {
   const { user } = useAuthStore()
+  
+  // 🔥 INSTANTANÉ : Synchronisation automatique avec le cache React Query
+  useInstantSync()
+  
+  // 🔥 INSTANTANÉ : Écouter les changements dans le cache pour mise à jour immédiate
+  usePageSync(['activities', 'activity'])
+  
   const [filter, setFilter] = useState('all') // all, walk, breeding, meetup
   const [selectedPetId, setSelectedPetId] = useState(null)
   const [viewMode, setViewMode] = useState('list') // list | map

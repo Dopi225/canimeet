@@ -13,6 +13,8 @@ import LegalDisclaimer from '@/components/LegalDisclaimer/LegalDisclaimer'
 import BlockButton from '@/components/BlockButton/BlockButton'
 import ReportModal from '@/components/ReportModal/ReportModal'
 import { useAdaptivePolling } from '@/hooks/useAdaptivePolling'
+import { useInstantSync } from '@/hooks/useInstantSync'
+import { usePageSync } from '@/hooks/usePageSync'
 import toast from 'react-hot-toast'
 import './ChatConversation.scss'
 
@@ -21,12 +23,20 @@ export default function ChatConversation() {
   const navigate = useNavigate()
   const { user } = useAuthStore()
   const queryClient = useQueryClient()
-  const [message, setMessage] = useState('')
-  const messagesEndRef = useRef(null)
+  
+  // 🔥 INSTANTANÉ : Synchronisation automatique avec le cache React Query
+  useInstantSync()
   
   // 🔥 BUG 3 FIX : Vérifier que l'ID est valide (mais après les hooks)
   const conversationId = id ? Number(id) : null
   const isValidId = conversationId && !isNaN(conversationId)
+  
+  // 🔥 INSTANTANÉ : Écouter les changements dans le cache pour mise à jour immédiate
+  usePageSync(['messages', conversationId, 'conversations'])
+  
+  const [message, setMessage] = useState('')
+  const messagesEndRef = useRef(null)
+  const lastSendRef = useRef(0)
   
   // Détecter le type de conversation depuis l'URL
   const searchParams = new URLSearchParams(window.location.search)
@@ -253,6 +263,8 @@ export default function ChatConversation() {
           icon: '📤',
           duration: 3000
         })
+      } else if (error?.response?.status === 429) {
+        toast.error('Trop de messages. Merci de patienter 2s.', { duration: 2000 })
       } else {
         toast.error(error.response?.data?.error || 'Erreur lors de l\'envoi')
       }
@@ -389,6 +401,11 @@ export default function ChatConversation() {
       toast.error('Vous ne pouvez pas envoyer de message à un utilisateur bloqué')
       return
     }
+    // Anti spam / anti 429 : ignorer si une mutation est en cours ou si envoi < 400ms
+    const now = Date.now()
+    if (sendMutation.isPending || now - lastSendRef.current < 400) {
+      return
+    }
     if (message.trim() || selectedImage) {
       // Nettoyer l'intervalle précédent s'il existe
       if (progressIntervalRef.current) {
@@ -422,6 +439,7 @@ export default function ChatConversation() {
               clearInterval(progressIntervalRef.current)
               progressIntervalRef.current = null
             }
+            lastSendRef.current = Date.now()
             setUploadProgress(100)
             setTimeout(() => {
               setMessage('')
@@ -652,7 +670,18 @@ export default function ChatConversation() {
     <div className="chat-conversation-page">
       <div className="container">
         <div className="chat-header-actions">
-          <button onClick={() => navigate(-1)} className="back-link">← Retour aux conversations</button>
+          <button
+            onClick={() => {
+              if (window.history.length > 1) {
+                navigate(-1)
+              } else {
+                navigate('/chat')
+              }
+            }}
+            className="back-link"
+          >
+            Retour aux conversations
+          </button>
           <div className="conversation-actions-wrapper">
             {/* 🔥 BUG 2 FIX : Ajouter blocage et signalement pour matchs ET activités */}
             {otherUserId && (conversationType === 'match' || conversationType === 'activity') && (

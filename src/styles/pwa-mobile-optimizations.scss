@@ -1,0 +1,198 @@
+// HOTFIX 2025-12-11: Optimisations spécifiques PWA mobile/tablette
+// Amélioration de la fluidité et du design responsive
+
+// ✅ PWA MOBILE: Optimisations pour mode standalone
+@media (display-mode: standalone) {
+  body {
+    // Améliorer le padding pour les safe areas
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+  
+  // Container principal optimisé pour PWA
+  .container,
+  .main {
+    padding-left: calc($spacing-md + env(safe-area-inset-left));
+    padding-right: calc($spacing-md + env(safe-area-inset-right));
+    padding-top: calc($spacing-md + env(safe-area-inset-top));
+    padding-bottom: calc($spacing-md + env(safe-area-inset-bottom));
+  }
+  
+  // Topbar optimisée pour PWA
+  .topbar {
+    padding-top: calc(env(safe-area-inset-top) + 0.5rem);
+    padding-left: calc(env(safe-area-inset-left) + 1rem);
+    padding-right: calc(env(safe-area-inset-right) + 1rem);
+  }
+  
+  // Bottom navigation optimisée pour PWA
+  .bottom-nav {
+    padding-bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
+    padding-left: calc(env(safe-area-inset-left) + 0.5rem);
+    padding-right: calc(env(safe-area-inset-right) + 0.5rem);
+  }
+}
+
+// ✅ TABLETTE: Optimisations spécifiques pour tablettes
+@media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {
+  // Augmenter les espacements pour meilleure lisibilité
+  .container {
+    max-width: 900px;
+    padding: $spacing-lg;
+  }
+  
+  // Boutons plus grands pour tablettes
+  .btn {
+    min-height: 52px;
+    padding: $spacing-md $spacing-xl;
+    font-size: $font-size-lg;
+  }
+  
+  // Cartes avec plus d'espace
+  .card,
+  .pet-card,
+  .activity-card,
+  .like-card {
+    padding: $spacing-xl;
+    margin-bottom: $spacing-lg;
+  }
+  
+  // Textes plus lisibles
+  body {
+    font-size: $font-size-lg;
+    line-height: 1.7;
+  }
+  
+  h1 {
+    font-size: $font-size-3xl;
+  }
+  
+  h2 {
+    font-size: $font-size-2xl;
+  }
+  
+  h3 {
+    font-size: $font-size-xl;
+  }
+}
+
+// ✅ MOBILE: Optimisations spécifiques pour mobiles
+@media (max-width: $breakpoint-md) {
+  // Réduire les espacements pour maximiser l'espace
+  .container {
+    padding: $spacing-md;
+    padding-left: calc($spacing-md + env(safe-area-inset-left));
+    padding-right: calc($spacing-md + env(safe-area-inset-right));
+  }
+  
+  // Touch targets optimisés
+  button,
+  .btn,
+  a.clickable {
+    min-height: 48px;
+    min-width: 48px;
+    padding: $spacing-md $spacing-lg;
+  }
+  
+  // Cartes compactes
+  .card,
+  .pet-card,
+  .activity-card,
+  .like-card {
+    padding: $spacing-md;
+    margin-bottom: $spacing-md;
+    border-radius: $border-radius;
+  }
+  
+  // Textes optimisés pour mobile
+  body {
+    font-size: $font-size-base;
+    line-height: 1.6;
+  }
+  
+  h1 {
+    font-size: $font-size-2xl;
+    line-height: 1.2;
+    margin-bottom: $spacing-md;
+  }
+  
+  h2 {
+    font-size: $font-size-xl;
+    line-height: 1.3;
+    margin-bottom: $spacing-md;
+  }
+  
+  h3 {
+    font-size: $font-size-lg;
+    line-height: 1.4;
+    margin-bottom: $spacing-sm;
+  }
+  
+  // Grilles en une colonne
+  .grid {
+    grid-template-columns: 1fr !important;
+    gap: $spacing-md;
+  }
+  
+  // Listes optimisées
+  ul, ol {
+    padding-left: $spacing-lg;
+  }
+  
+  // Images responsives
+  img {
+    max-width: 100%;
+    height: auto;
+    border-radius: $border-radius;
+  }
+}
+
+// ✅ PERFORMANCE: Désactiver les animations coûteuses sur appareils tactiles
+@media (hover: none) and (pointer: coarse) {
+  // Désactiver toutes les animations
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.1s !important;
+    transition-delay: 0s !important;
+  }
+  
+  // Désactiver les effets hover
+  *:hover {
+    transform: none !important;
+    box-shadow: none !important;
+    filter: none !important;
+  }
+  
+  // Garder seulement les transitions essentielles
+  button,
+  .btn,
+  a {
+    transition: opacity 0.1s ease !important;
+  }
+}
+
+// ✅ PERFORMANCE: Réduire les animations sur mobile/tablette
+@media (max-width: $breakpoint-lg) {
+  // Désactiver les animations de fadeIn
+  .fadeIn,
+  .fadeInUp,
+  .slideUp,
+  .slideDown {
+    animation: none !important;
+  }
+  
+  // Réduire les transitions
+  * {
+    transition-duration: 0.1s !important;
+  }
+  
+  // Désactiver les animations de hover
+  *:hover {
+    animation: none !important;
+  }
+}
+

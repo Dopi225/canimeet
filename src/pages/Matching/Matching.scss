@@ -320,8 +320,12 @@
     box-shadow: $shadow-lg;
     overflow: hidden;
     position: relative;
-    // ❌ PERFORMANCE: Transition simplifiée
-    transition: transform $transition-fast, opacity $transition-fast;
+    // HOTFIX 2025-12-11: Transition ultra-rapide pour fluidité
+    transition: transform 0.1s ease, opacity 0.1s ease;
+    
+    @media (max-width: $breakpoint-lg) {
+      transition: opacity 0.05s ease !important;
+    }
     // ✅ MOBILE UX: Optimiser les gestes tactiles
     touch-action: pan-y pinch-zoom;
     // ✅ PERFORMANCE: Accélération GPU
@@ -353,7 +357,13 @@
       justify-content: center;
       z-index: 100;
       border-radius: $border-radius-lg;
-      animation: fadeIn 0.2s ease-in;
+      // HOTFIX 2025-12-11: Animation désactivée sur mobile/tablette
+      @media (min-width: $breakpoint-lg) {
+        animation: fadeIn 0.1s ease-in;
+      }
+      @media (max-width: $breakpoint-lg) {
+        animation: none !important;
+      }
       
       .processing-indicator {
         display: flex;
@@ -363,7 +373,13 @@
         
         .processing-icon {
           font-size: 3rem;
-          animation: pulse 1.5s ease-in-out infinite;
+          // HOTFIX 2025-12-11: Animation pulse désactivée sur mobile/tablette
+          @media (min-width: $breakpoint-lg) {
+            animation: pulse 1.5s ease-in-out infinite;
+          }
+          @media (max-width: $breakpoint-lg) {
+            animation: none !important;
+          }
         }
         
         .processing-text {

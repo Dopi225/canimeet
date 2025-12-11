@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
 import { useAuthStore } from '../store/authStore'
 import api from '../lib/api'
 import { logger } from '../lib/logger'
@@ -39,10 +40,13 @@ export function useHotdeckPrefetch(petId, options = {}) {
       return response.data
     },
     enabled: enabled && !!petId && !!user,
-    staleTime: 30000, // 30 secondes
-    gcTime: 60000, // 1 minute
+    staleTime: 10000, // 10 secondes (plus court pour données fraîches)
+    gcTime: 120000, // 2 minutes (garder plus longtemps en cache)
     retry: 2,
     retryDelay: 1000,
+    // Précharger automatiquement quand on approche de la fin
+    refetchOnWindowFocus: false, // Ne pas refetch au focus (économise la bande passante)
+    refetchOnReconnect: true, // Refetch si reconnexion
   })
 
   /**
@@ -96,21 +100,39 @@ export function useHotdeckPrefetch(petId, options = {}) {
   /**
    * Vérifie si le buffer est faible (besoin de refetch)
    * 
+   * @param {number} currentIndex Index actuel dans le buffer
    * @returns {boolean}
    */
-  const isBufferLow = () => {
+  const isBufferLow = (currentIndex = 0) => {
     if (!prefetchData?.data) return true
-    return prefetchData.data.length < buffer
+    // Buffer faible si on est à moins de 30% de la fin
+    const remaining = prefetchData.data.length - currentIndex
+    return remaining < Math.max(buffer * 0.3, 3) // Au moins 3 profils restants
   }
 
   /**
    * Refetch si le buffer est faible
+   * 
+   * @param {number} currentIndex Index actuel dans le buffer
    */
-  const refetchIfNeeded = () => {
-    if (isBufferLow()) {
-      refetch()
+  const refetchIfNeeded = (currentIndex = 0) => {
+    if (isBufferLow(currentIndex) && !isLoading) {
+      // Refetch en arrière-plan sans bloquer l'UI
+      refetch().catch(() => {
+        // Ignorer les erreurs silencieusement
+      })
     }
   }
+  
+  /**
+   * Précharge les prochains profils de manière proactive
+   * Appelé quand l'utilisateur approche de la fin du buffer
+   */
+  const prefetchNext = useCallback(() => {
+    if (!isLoading && !error) {
+      refetchIfNeeded()
+    }
+  }, [isLoading, error, refetchIfNeeded])
 
   return {
     profiles: prefetchData?.data || [],
@@ -122,7 +144,9 @@ export function useHotdeckPrefetch(petId, options = {}) {
     removeFromBuffer,
     isBufferLow,
     refetchIfNeeded,
+    prefetchNext,
     refetch,
   }
 }
+
 

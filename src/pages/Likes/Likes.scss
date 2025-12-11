@@ -97,16 +97,15 @@
     transform: translateZ(0);
     will-change: transform;
     
-    // ❌ PERFORMANCE: Animations d'apparition désactivées sur mobile
-    @media (min-width: $breakpoint-md) {
-      animation: fadeInUp 0.3s ease-out;
+    // HOTFIX 2025-12-11: Animations désactivées pour fluidité sur mobile/tablette
+    @media (min-width: $breakpoint-lg) {
+      animation: fadeInUp 0.2s ease-out;
       animation-fill-mode: both;
-
-      @for $i from 1 through 10 {
-        &:nth-child(#{$i}) {
-          animation-delay: #{$i * 0.03}s;
-        }
-      }
+    }
+    
+    // Désactiver complètement sur mobile/tablette
+    @media (max-width: $breakpoint-lg) {
+      animation: none !important;
     }
     
     @keyframes fadeInUp {

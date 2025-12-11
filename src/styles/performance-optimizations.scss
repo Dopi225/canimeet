@@ -1,0 +1,225 @@
+// 🚀 OPTIMISATIONS PERFORMANCE GLOBALES
+// Ce fichier contient toutes les optimisations pour améliorer les performances
+
+// ✅ PERFORMANCE : Désactiver les animations lourdes sur mobile bas de gamme
+@media (max-width: 1024px) {
+  // Désactiver les animations coûteuses (box-shadow, width, height)
+  *,
+  *::before,
+  *::after {
+    // Garder seulement transform et opacity (accélération GPU)
+    transition-property: transform, opacity !important;
+    // Durée minimale pour fluidité
+    transition-duration: 0.1s !important;
+    transition-timing-function: ease-out !important;
+  }
+  
+  // Désactiver les animations keyframes lourdes
+  @keyframes fadeIn,
+  @keyframes fadeInUp,
+  @keyframes slideUp,
+  @keyframes slideDown,
+  @keyframes pulse,
+  @keyframes spin,
+  @keyframes ripple {
+    // Utiliser uniquement transform et opacity
+    from {
+      opacity: 0;
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+}
+
+// ✅ PERFORMANCE : Optimiser les animations avec transform et opacity uniquement
+@keyframes fadeInOptimized {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes slideUpOptimized {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+// ✅ PERFORMANCE : Accélération GPU pour les éléments animés
+.animated,
+.transitioning {
+  transform: translateZ(0);
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  perspective: 1000px;
+}
+
+// ✅ PERFORMANCE : Optimiser le scroll
+.scroll-container,
+.scrollable {
+  -webkit-overflow-scrolling: touch;
+  overflow-scrolling: touch;
+  transform: translateZ(0);
+  will-change: scroll-position;
+}
+
+// ✅ PERFORMANCE : Réduire les recalculs de layout
+.layout-stable {
+  contain: layout style paint;
+}
+
+// ✅ PERFORMANCE : Optimiser les images
+img,
+.lazy-image {
+  transform: translateZ(0);
+  will-change: opacity;
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
+}
+
+// ✅ PERFORMANCE : Optimiser les boutons et interactions
+button,
+.btn,
+a,
+.clickable {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transform: translateZ(0);
+  
+  // Transition uniquement sur transform et opacity
+  transition: transform 0.1s ease-out, opacity 0.1s ease-out;
+  
+  &:active {
+    transform: scale3d(0.98, 0.98, 1);
+  }
+}
+
+// ✅ PERFORMANCE : Désactiver les animations sur appareils lents
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+// ✅ PERFORMANCE : Optimiser les cartes et listes
+.card,
+.list-item {
+  transform: translateZ(0);
+  will-change: transform;
+  
+  // Transition uniquement sur transform
+  transition: transform 0.1s ease-out;
+}
+
+// ✅ PERFORMANCE : Optimiser les modals
+.modal-overlay,
+.modal-content {
+  transform: translateZ(0);
+  will-change: opacity, transform;
+  
+  // Transition uniquement sur opacity
+  transition: opacity 0.15s ease-out;
+}
+
+// ✅ PERFORMANCE : Optimiser les skeletons
+.skeleton-shimmer {
+  // Animation uniquement sur background-position (GPU)
+  animation: shimmer 1.5s infinite;
+  will-change: background-position;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -1000px 0;
+  }
+  100% {
+    background-position: 1000px 0;
+  }
+}
+
+// ✅ PERFORMANCE : Désactiver will-change après animation
+.animated {
+  animation-fill-mode: both;
+  
+  // Retirer will-change après animation pour libérer les ressources
+  &.animation-complete {
+    will-change: auto;
+  }
+}
+
+// ✅ PERFORMANCE : Optimiser les transitions de page
+.page-transition {
+  transform: translateZ(0);
+  will-change: opacity, transform;
+}
+
+// ✅ PERFORMANCE : Réduire la charge du DOM
+.hidden,
+[hidden],
+.display-none {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+// ✅ PERFORMANCE : Optimiser les formulaires
+form,
+.form-group {
+  contain: layout style;
+}
+
+// ✅ PERFORMANCE : Optimiser les grilles
+.grid {
+  contain: layout;
+}
+
+// ✅ PERFORMANCE : Optimiser les flexbox
+.flex {
+  contain: layout;
+}
+
+// ✅ PERFORMANCE : Mobile bas de gamme - Désactiver toutes les animations
+@media (max-width: 768px) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.05s !important;
+    transition-delay: 0s !important;
+  }
+  
+  // Garder seulement les transitions essentielles
+  button,
+  .btn,
+  a {
+    transition: opacity 0.05s ease-out, transform 0.05s ease-out !important;
+  }
+}
+
+// ✅ PERFORMANCE : Détection appareils tactiles - Désactiver animations
+@media (hover: none) and (pointer: coarse) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.05s !important;
+  }
+}
+

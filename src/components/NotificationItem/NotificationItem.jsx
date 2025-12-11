@@ -1,5 +1,6 @@
 import { useState, memo } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
+import { useActivePetStore } from '@/store/activePetStore'
 import './NotificationItem.scss'
 
 // AUDIT 2025 : Mémorisation pour éviter re-renders inutiles
@@ -11,6 +12,7 @@ const NotificationItem = memo(function NotificationItem({
 }) {
   const navigate = useNavigate()
   const location = useLocation()
+  const { activePetId } = useActivePetStore()
   const [swipeStart, setSwipeStart] = useState(null)
   const [swipeOffset, setSwipeOffset] = useState(0)
   const [isDeletingLocal, setIsDeletingLocal] = useState(false)
@@ -72,11 +74,15 @@ const NotificationItem = memo(function NotificationItem({
       if (!notification.is_read) {
         onMarkAsRead(notification.id)
       }
-      // Rediriger selon le type
+      // Rediriger selon le type, en conservant le chien actif courant (pas de reset)
       if (notification.type === 'match' && notification.related_conversation_id) {
-        navigate(`/chat/${notification.related_conversation_id}`)
+        navigate(`/chat/${notification.related_conversation_id}?type=match`, {
+          state: { activePetId }
+        })
       } else if (notification.type === 'activity' && notification.related_activity_id) {
-        navigate(`/activities/${notification.related_activity_id}`)
+        navigate(`/activities/${notification.related_activity_id}`, {
+          state: { activePetId }
+        })
       }
     } catch (error) {
       console.error('Error in handleClick:', error)

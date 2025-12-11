@@ -21,19 +21,7 @@
     }
 
     .back-link {
-      display: inline-flex;
-      align-items: center;
-      gap: $spacing-xs;
-      color: $primary-color;
-      text-decoration: none;
-      font-weight: 500;
-      font-size: $font-size-base;
-      transition: all 0.2s;
-
-      &:hover {
-        color: $primary-dark;
-        transform: translateX(-4px);
-      }
+      // Style hérité de main.scss avec surcharge si nécessaire
     }
   }
 

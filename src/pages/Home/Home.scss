@@ -55,8 +55,12 @@
     padding: $spacing-xl;
     text-align: center;
     box-shadow: $shadow-md;
-    // ❌ PERFORMANCE: Transition simplifiée
-    transition: transform $transition-fast, box-shadow $transition-fast;
+    // HOTFIX 2025-12-11: Transition ultra-rapide
+    transition: transform 0.1s ease, box-shadow 0.1s ease;
+    
+    @media (max-width: $breakpoint-lg) {
+      transition: opacity 0.05s ease !important;
+    }
     text-decoration: none;
     color: inherit;
     border: 1px solid rgba(255, 215, 0, 0.1);
@@ -199,7 +203,12 @@
       border-radius: $border-radius-lg;
       overflow: hidden;
       box-shadow: $shadow;
-      transition: transform 0.2s;
+      // HOTFIX 2025-12-11: Transition réduite
+      transition: transform 0.1s ease;
+      
+      @media (max-width: $breakpoint-lg) {
+        transition: none !important;
+      }
       text-decoration: none;
       color: inherit;
 

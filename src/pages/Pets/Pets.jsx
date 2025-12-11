@@ -5,6 +5,8 @@ import { petApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { useActivePetStore } from '@/store/activePetStore'
 import { useSetActiveDog } from '@/hooks/useSetActiveDog'
+import { useInstantSync } from '@/hooks/useInstantSync'
+import { usePageSync } from '@/hooks/usePageSync'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import PetCard from '@/components/PetCard/PetCard'
@@ -15,6 +17,13 @@ export default function Pets() {
   const { user } = useAuthStore()
   const { setActivePet, clearActivePet, activePetId } = useActivePetStore()
   const setActiveMutation = useSetActiveDog()
+  
+  // 🔥 INSTANTANÉ : Synchronisation automatique avec le cache React Query
+  useInstantSync()
+  
+  // 🔥 INSTANTANÉ : Écouter les changements dans le cache pour mise à jour immédiate
+  usePageSync(['pets'])
+  
   // État local pour empêcher les clics multiples
   const [processingPetId, setProcessingPetId] = useState(null)
 

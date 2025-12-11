@@ -54,17 +54,72 @@ export default function PetHeatPeriod() {
 
   const updateMutation = useMutation({
     mutationFn: (data) => petApi.updateHeatPeriod(Number(id), data),
+    onMutate: async (newHeatPeriod) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['pet', id] })
+      await queryClient.cancelQueries({ queryKey: ['pets'] })
+      
+      // Snapshot des valeurs précédentes
+      const previousPet = queryClient.getQueryData(['pet', id])
+      const previousPets = queryClient.getQueryData(['pets'])
+      
+      // CRITIQUE : Mise à jour optimiste IMMÉDIATE pour feedback instantané
+      queryClient.setQueryData(['pet', id], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: {
+            ...oldData.data,
+            heat_period: {
+              ...oldData.data.heat_period,
+              ...newHeatPeriod
+            }
+          }
+        }
+      })
+      
+      queryClient.setQueriesData(
+        { queryKey: ['pets'], exact: false },
+        (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.map(p => 
+              p.id === Number(id) 
+                ? { 
+                    ...p, 
+                    heat_period: { 
+                      ...p.heat_period, 
+                      ...newHeatPeriod 
+                    } 
+                  }
+                : p
+            )
+          }
+        }
+      )
+      
+      return { previousPet, previousPets }
+    },
     onSuccess: () => {
-      toast.success('Période de chaleur mise à jour')
-      // Invalider toutes les queries liées aux pets pour forcer le rechargement
-      queryClient.invalidateQueries({ queryKey: ['pet', id] })
-      queryClient.invalidateQueries({ queryKey: ['pets'] })
-      // Attendre un peu pour s'assurer que la navigation se fait après l'invalidation
+      toast.success('Période de chaleur mise à jour', { duration: 2000 })
+      // Invalider pour synchroniser avec le backend
+      queryClient.invalidateQueries({ queryKey: ['pet', id], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active', exact: false })
+      // Navigation après un court délai pour laisser le temps au toast de s'afficher
       setTimeout(() => {
         navigate(`/pets/${id}`)
       }, 100)
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // Rollback en cas d'erreur
+      if (context?.previousPet) {
+        queryClient.setQueryData(['pet', id], context.previousPet)
+      }
+      if (context?.previousPets) {
+        queryClient.setQueryData(['pets'], context.previousPets)
+      }
       toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour')
     },
   })

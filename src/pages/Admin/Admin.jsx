@@ -27,10 +27,16 @@ const Admin = () => {
     page: 1,
     limit: 20,
   });
-  const [analyticsDateRange, setAnalyticsDateRange] = useState({
-    date_from: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    date_to: new Date().toISOString().split('T')[0],
-  });
+  const [analyticsDateRange, setAnalyticsDateRange] = useState(() => {
+  const now = new Date();
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+  return {
+    date_from: thirtyDaysAgo.toISOString().split("T")[0],
+    date_to: now.toISOString().split("T")[0],
+  };
+});
+
   const [updatingStatusId, setUpdatingStatusId] = useState(null);
   const [selectedFeedback, setSelectedFeedback] = useState(null);
   const [logsFilters, setLogsFilters] = useState({

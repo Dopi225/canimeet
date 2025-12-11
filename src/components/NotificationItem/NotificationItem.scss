@@ -2,7 +2,12 @@
 
 .notification-item {
   position: relative;
-  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  // HOTFIX 2025-12-11: Transition réduite
+  transition: transform 0.1s ease;
+  
+  @media (max-width: $breakpoint-lg) {
+    transition: opacity 0.05s ease !important;
+  }
 
   &.deleting {
     opacity: 0.5;
@@ -22,7 +27,13 @@
     font-weight: 600;
     white-space: nowrap;
     pointer-events: none;
-    animation: fadeIn 0.2s ease-out;
+    // HOTFIX 2025-12-11: Animation désactivée sur mobile/tablette
+    @media (min-width: $breakpoint-lg) {
+      animation: fadeIn 0.1s ease-out;
+    }
+    @media (max-width: $breakpoint-lg) {
+      animation: none !important;
+    }
   }
 
   .notification-close-btn {

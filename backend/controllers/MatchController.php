@@ -160,6 +160,24 @@ class MatchController {
             $hotdeck = HotdeckService::getHotdeck($userId);
             
             if ($hotdeck && count($hotdeck) >= $totalNeeded) {
+                // CRITIQUE : Filtrer les profils récemment swipés du hotdeck
+                // Même si le hotdeck existe, il peut contenir des profils swipés récemment
+                $recentlySwipedIds = HotdeckService::getRecentlySwipedPets($pet['id'], 5);
+                if (!empty($recentlySwipedIds)) {
+                    $hotdeck = array_filter($hotdeck, function($petId) use ($recentlySwipedIds) {
+                        return !in_array($petId, $recentlySwipedIds);
+                    });
+                    $hotdeck = array_values($hotdeck); // Réindexer
+                }
+                
+                // Si après filtrage on n'a plus assez, régénérer
+                if (count($hotdeck) < $totalNeeded) {
+                    HotdeckService::invalidateHotdeck($userId);
+                    $hotdeck = null; // Forcer la régénération
+                }
+            }
+            
+            if ($hotdeck && count($hotdeck) >= $totalNeeded) {
                 // Récupérer les profils complets depuis les IDs du hotdeck
                 $petIds = array_slice($hotdeck, 0, $totalNeeded);
                 $placeholders = implode(',', array_fill(0, count($petIds), '?'));
@@ -206,6 +224,8 @@ class MatchController {
             }
 
             // Pas de hotdeck ou insuffisant, générer et retourner
+            // CRITIQUE : Toujours invalider avant de générer pour éviter l'ancien hotdeck
+            HotdeckService::invalidateHotdeck($userId);
             $hotdeckIds = HotdeckService::generateHotdeck($userId, $pet['id'], $totalNeeded);
             
             if (empty($hotdeckIds)) {

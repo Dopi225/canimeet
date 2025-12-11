@@ -350,13 +350,15 @@ class Middleware {
                     return true; // Route exclue, pas de rate limiting
                 }
             }
-            // HOTFIX: Exclure explicitement les endpoints GET de matching/conversations (trop de refetch parallèles)
+            // HOTFIX 2025-12-11: Exclure explicitement les endpoints GET critiques (trop de refetch parallèles)
             $pathLower = strtolower($path);
             $methodUpper = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
             if ($methodUpper === 'GET' && (
                 strpos($pathLower, '/matches/potential') !== false ||
                 strpos($pathLower, '/conversations') !== false ||
-                strpos($pathLower, '/matches') !== false
+                strpos($pathLower, '/matches') !== false ||
+                strpos($pathLower, '/pets') !== false ||
+                strpos($pathLower, '/notifications') !== false
             )) {
                 return true; // Exempt de rate limiting
             }
@@ -385,7 +387,8 @@ class Middleware {
                 'per_user' => ['limit' => 60, 'window' => 60] // 60/minute per user
             ],
             'read' => [
-                'per_user' => ['limit' => 10000, 'window' => 60] // HOTFIX: Très large limit pour read/GET (exempt de facto)
+                'per_user' => ['limit' => 10000, 'window' => 60], // HOTFIX: Très large limit pour read/GET (exempt de facto)
+                'per_ip' => ['limit' => 10000, 'window' => 60] // HOTFIX: Même limite élevée pour IP (non authentifié)
             ]
         ];
         
@@ -418,8 +421,13 @@ class Middleware {
                 $window = $userLimit['window'];
                 $identifier = 'user_' . $userId;
             } else {
-                // Fallback sur per_ip ou limite générale
-                $ipLimit = $limits['per_ip'] ?? ['limit' => 100, 'window' => 60];
+                // HOTFIX 2025-12-11: Fallback sur per_ip avec limite adaptée selon actionType
+                // Pour 'read', utiliser la limite élevée même pour IP
+                if ($actionType === 'read' && isset($limits['per_ip'])) {
+                    $ipLimit = $limits['per_ip'];
+                } else {
+                    $ipLimit = $limits['per_ip'] ?? ['limit' => 100, 'window' => 60];
+                }
                 $maxRequests = $ipLimit['limit'];
                 $window = $ipLimit['window'];
                 $identifier = 'ip_' . $ipAddress;

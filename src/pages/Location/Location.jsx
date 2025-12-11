@@ -97,13 +97,48 @@ export default function Location() {
 
   const updateMutation = useMutation({
     mutationFn: (data) => locationApi.updateLocation(data),
-    onSuccess: () => {
-      toast.success('Localisation mise à jour')
-      queryClient.invalidateQueries({ queryKey: ['location'] })
-      // Invalider aussi les matches potentiels car la localisation affecte le matching
-      queryClient.invalidateQueries({ queryKey: ['matching'] })
+    onMutate: async (newLocation) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['location'] })
+      
+      // Snapshot des valeurs précédentes
+      const previousLocation = queryClient.getQueryData(['location'])
+      
+      // CRITIQUE : Mise à jour optimiste IMMÉDIATE pour feedback instantané
+      queryClient.setQueryData(['location'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: { ...oldData.data, ...newLocation }
+        }
+      })
+      
+      // Mettre à jour aussi l'état local immédiatement
+      setLocation(prev => ({ ...prev, ...newLocation }))
+      
+      return { previousLocation }
     },
-    onError: (error) => {
+    onSuccess: () => {
+      toast.success('Localisation mise à jour', { duration: 2000 })
+      // Invalider pour synchroniser avec le backend
+      queryClient.invalidateQueries({ queryKey: ['location'], refetchType: 'active' })
+      // Invalider aussi les matches potentiels car la localisation affecte le matching
+      queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active', exact: false })
+    },
+    onError: (error, variables, context) => {
+      // Rollback en cas d'erreur
+      if (context?.previousLocation) {
+        queryClient.setQueryData(['location'], context.previousLocation)
+        if (locationData?.data) {
+          setLocation({
+            latitude: locationData.data.latitude || null,
+            longitude: locationData.data.longitude || null,
+            city: locationData.data.city || '',
+            address: locationData.data.address || '',
+          })
+        }
+      }
       toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour')
     },
   })

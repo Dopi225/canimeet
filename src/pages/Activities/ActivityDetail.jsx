@@ -357,10 +357,17 @@ export default function ActivityDetail() {
         )}
         <div className="activity-detail-header">
           <button
-            onClick={() => navigate(-1)}
-            className="btn btn-ghost"
+            onClick={() => {
+              // Utiliser l'historique réel, fallback si historique insuffisant
+              if (window.history.length > 1) {
+                navigate(-1)
+              } else {
+                navigate('/activities')
+              }
+            }}
+            className="back-link"
           >
-            ← Retour
+            Retour
           </button>
           {isOwner && (
             <div className="activity-owner-actions">

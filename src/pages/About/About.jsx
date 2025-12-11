@@ -7,7 +7,7 @@ export default function About() {
       <header className="about-header">
         <div className="container">
           <Link to="/" className="back-link">
-            ← Retour à l'accueil
+            Retour à l'accueil
           </Link>
         </div>
       </header>

@@ -326,12 +326,6 @@ export default function LazyImage({
           }}
           width={width}
           height={height}
-          style={{
-            ...style,
-            aspectRatio: aspectRatio || (width && height ? `${width} / ${height}` : undefined),
-            // Corriger l'orientation EXIF à l'affichage
-            imageOrientation: 'from-image'
-          }}
         />
       )}
     </div>

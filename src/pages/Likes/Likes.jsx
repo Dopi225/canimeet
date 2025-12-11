@@ -5,15 +5,23 @@ import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import { useActivePetStore } from '@/store/activePetStore'
 import { useAuthStore } from '@/store/authStore'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useMemo } from 'react'
 import logger from '@/lib/logger'
 import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
+import { useInstantSync } from '@/hooks/useInstantSync'
+import { usePageSync } from '@/hooks/usePageSync'
 import './Likes.scss'
 
 export default function Likes() {
   const queryClient = useQueryClient()
   const { user } = useAuthStore()
   const { activePetId, setActivePet, getActivePetSafe } = useActivePetStore()
+  
+  // 🔥 INSTANTANÉ : Synchronisation automatique avec le cache React Query
+  useInstantSync()
+  
+  // 🔥 INSTANTANÉ : Écouter les changements dans le cache pour mise à jour immédiate
+  usePageSync(['likedPets', 'likes'])
    
   // Charger les pets pour définir un actif si nécessaire
   const { data: petsData, isFetched: isPetsFetched } = useQuery({
@@ -102,6 +110,21 @@ export default function Likes() {
     }
   }, [activePetId, queryClient])
 
+  // Gestion d'erreur (ignorer les erreurs de changement d'animal actif)
+  // Si l'erreur est due à un changement d'animal actif (404, 400, ou requête annulée), afficher un état vide
+  const isErrorFromActivePetChange = error && (
+    error?.response?.status === 404 || 
+    error?.response?.status === 400 || 
+    error?.name === 'CanceledError' ||
+    error?.message?.includes('canceled')
+  )
+  
+  const likes = useMemo(() => {
+    if (!data?.data) return []
+    if (!Array.isArray(data.data)) return []
+    return data.data
+  }, [data?.data])
+
   // Gérer le cas où aucun chien actif n'est défini
   if (!activePetId && isPetsFetched) {
     if (!petsData?.data || petsData.data.length === 0) {
@@ -139,15 +162,6 @@ export default function Likes() {
       </div>
     )
   }
-
-  // Gestion d'erreur (ignorer les erreurs de changement d'animal actif)
-  // Si l'erreur est due à un changement d'animal actif (404, 400, ou requête annulée), afficher un état vide
-  const isErrorFromActivePetChange = error && (
-    error?.response?.status === 404 || 
-    error?.response?.status === 400 || 
-    error?.name === 'CanceledError' ||
-    error?.message?.includes('canceled')
-  )
   
   if (error && !isErrorFromActivePetChange) {
     return (
@@ -178,8 +192,6 @@ export default function Likes() {
     )
   }
 
-  const likes = data?.data || []
-
   return (
     <div className="likes-page">
       <div className="container">
@@ -189,7 +201,7 @@ export default function Likes() {
           Les chiens que vous avez likés pour votre chien actif
         </p>
 
-        {likes.length === 0 ? (
+        {!Array.isArray(likes) || likes.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">❤️</div>
             <h2>Aucun like pour le moment</h2>
@@ -200,41 +212,52 @@ export default function Likes() {
           </div>
         ) : (
           <div className="likes-grid">
-            {likes.map((like) => (
-              <div key={like.id} className="like-card">
-                <Link to={`/pets/${like.pet_id}`} className="like-card-link">
-                  <div className="like-image">
-                    {getImageUrl(like.pet_picture) ? (
-                      <LazyImage src={getImageUrl(like.pet_picture)} alt={like.pet_name} placeholder="🐾" />
-                    ) : (
-                      <div className="like-placeholder">🐾</div>
-                    )}
-                    <div className="like-badge">❤️</div>
-                  </div>
-                  <div className="like-info">
-                    <h3>{like.pet_name}</h3>
-                    <p className="like-type">
-                      {like.type && like.type.charAt(0).toUpperCase() + like.type.slice(1)}
-                      {like.breed && ` - ${like.breed}`}
-                    </p>
-                    {like.age && <p className="like-age">{like.age}</p>}
-                    {like.owner_city && (
-                      <p className="like-location">📍 {like.owner_city}</p>
-                    )}
-                    <p className="like-owner">
-                      {like.first_name} {like.last_name}
-                    </p>
-                    <p className="like-date">
-                      Liké le {new Date(like.created_at).toLocaleDateString('fr-FR', {
-                        day: 'numeric',
-                        month: 'long',
-                        year: 'numeric'
-                      })}
-                    </p>
-                  </div>
-                </Link>
-              </div>
-            ))}
+            {likes.map((like) => {
+              if (!like || !like.id) return null
+              return (
+                <div key={like.id} className="like-card">
+                  <Link to={`/pets/${like.pet_id || like.id}`} className="like-card-link">
+                    <div className="like-image">
+                      {like.pet_picture && getImageUrl(like.pet_picture) ? (
+                        <LazyImage 
+                          src={getImageUrl(like.pet_picture)} 
+                          alt={like.pet_name || 'Profil'} 
+                          placeholder="🐾" 
+                        />
+                      ) : (
+                        <div className="like-placeholder">🐾</div>
+                      )}
+                      <div className="like-badge">❤️</div>
+                    </div>
+                    <div className="like-info">
+                      <h3>{like.pet_name || 'Sans nom'}</h3>
+                      <p className="like-type">
+                        {like.type && like.type.charAt(0).toUpperCase() + like.type.slice(1)}
+                        {like.breed && ` - ${like.breed}`}
+                      </p>
+                      {like.age && <p className="like-age">{like.age}</p>}
+                      {like.owner_city && (
+                        <p className="like-location">📍 {like.owner_city}</p>
+                      )}
+                      {(like.first_name || like.last_name) && (
+                        <p className="like-owner">
+                          {like.first_name || ''} {like.last_name || ''}
+                        </p>
+                      )}
+                      {like.created_at && (
+                        <p className="like-date">
+                          Liké le {new Date(like.created_at).toLocaleDateString('fr-FR', {
+                            day: 'numeric',
+                            month: 'long',
+                            year: 'numeric'
+                          })}
+                        </p>
+                      )}
+                    </div>
+                  </Link>
+                </div>
+              )
+            })}
           </div>
         )}
       </div>

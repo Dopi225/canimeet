@@ -2,10 +2,8 @@
 
 .pet-detail-page {
   .back-link {
-    display: inline-block;
+    // Style hérité de main.scss avec surcharge si nécessaire
     margin-bottom: $spacing-lg;
-    color: $primary-color;
-    font-weight: 500;
   }
 
   .pet-detail {

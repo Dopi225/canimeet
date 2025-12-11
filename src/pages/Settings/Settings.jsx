@@ -59,14 +59,41 @@ export default function Settings() {
 
   const updateMutation = useMutation({
     mutationFn: userApi.updateSettings,
+    onMutate: async (newSettings) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['user-settings'] })
+      
+      // Snapshot des valeurs précédentes
+      const previousSettings = queryClient.getQueryData(['user-settings'])
+      
+      // CRITIQUE : Mise à jour optimiste IMMÉDIATE pour feedback instantané
+      queryClient.setQueryData(['user-settings'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: { ...oldData.data, ...newSettings }
+        }
+      })
+      
+      // Mettre à jour aussi le formData local immédiatement
+      setFormData(prev => ({ ...prev, ...newSettings }))
+      
+      return { previousSettings }
+    },
     onSuccess: (response) => {
       if (response.success) {
-        toast.success('Paramètres mis à jour')
-        queryClient.invalidateQueries({ queryKey: ['user-settings'] })
-        queryClient.invalidateQueries({ refetchType: 'active' })
+        toast.success('Paramètres mis à jour', { duration: 2000 })
+        // Invalider pour synchroniser avec le backend
+        queryClient.invalidateQueries({ queryKey: ['user-settings'], refetchType: 'active' })
+        queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active', exact: false })
       }
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // Rollback en cas d'erreur
+      if (context?.previousSettings) {
+        queryClient.setQueryData(['user-settings'], context.previousSettings)
+        setFormData(serverFormData)
+      }
       toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour')
     },
   })

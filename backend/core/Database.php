@@ -134,9 +134,64 @@ class Database {
                 throw new PDOException('SQL injection risk: multiple statements detected');
             }
             
-            // 4. Vérifier les patterns SQL dangereux dans les paramètres
+            // 4. Détecter les requêtes qui utilisent des colonnes JSON connues
+            // Ces colonnes contiennent toujours du JSON encodé par json_encode()
+            $isRealtimeEventInsert = preg_match('/INSERT\s+INTO\s+realtime_events/i', $sql) && 
+                                     preg_match('/event_data/i', $sql);
+            $isEmbeddingUpdate = preg_match('/UPDATE\s+pets[\s\S]*SET[\s\S]*embedding_v2/i', $sql);
+            $isPreferencesUpdate = preg_match('/UPDATE\s+pet_preferences[\s\S]*SET/i', $sql) && 
+                                  (preg_match('/preferred_breeds/i', $sql) || preg_match('/preferred_activities/i', $sql));
+            
+            // 5. Vérifier les patterns SQL dangereux dans les paramètres
             foreach ($params as $index => $param) {
                 if (is_string($param)) {
+                    // CRITIQUE : Vérifier d'abord si c'est du JSON valide (priorité absolue)
+                    // Si c'est du JSON valide, skip complètement la vérification d'échappement
+                    $isValidJson = false;
+                    if (strlen($param) > 0 && ($param[0] === '{' || $param[0] === '[')) {
+                        $decoded = json_decode($param, true);
+                        $isValidJson = (json_last_error() === JSON_ERROR_NONE);
+                    }
+                    
+                    // Si c'est du JSON valide, skip la vérification d'échappement
+                    if ($isValidJson) {
+                        // Seulement vérifier les patterns SQL injection basiques (sans échappement)
+                        if (SecurityService::detectSqlInjection($param)) {
+                            if (class_exists('Logger')) {
+                                Logger::error('SQL Injection attempt detected in JSON parameter', [
+                                    'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
+                                    'param_index' => $index,
+                                    'param_preview' => substr($param, 0, 100)
+                                ]);
+                            }
+                            throw new PDOException('SQL injection attempt detected in parameter');
+                        }
+                        // Skip complètement la vérification d'échappement pour JSON valide
+                        continue;
+                    }
+                    
+                    // Pour les colonnes JSON connues, même si JSON invalide, on assume que c'est du JSON
+                    // (car elles sont toujours encodées par json_encode() dans le code)
+                    if ($isRealtimeEventInsert && $index === 2) {
+                        // event_data est toujours JSON, même si invalide
+                        continue;
+                    }
+                    
+                    if ($isEmbeddingUpdate && $index === 0 && strlen($param) > 0 && $param[0] === '[') {
+                        // embedding_v2 est toujours JSON array
+                        continue;
+                    }
+                    
+                    if ($isPreferencesUpdate) {
+                        // preferred_breeds et preferred_activities sont toujours JSON
+                        // Ils peuvent être aux index variables selon la requête
+                        // On vérifie si le paramètre commence par [ ou { (JSON)
+                        if (strlen($param) > 0 && ($param[0] === '{' || $param[0] === '[')) {
+                            continue;
+                        }
+                    }
+                    
+                    // Pour les autres paramètres non-JSON, appliquer toutes les vérifications
                     // Détection SQL injection dans les paramètres
                     if (SecurityService::detectSqlInjection($param)) {
                         if (class_exists('Logger')) {

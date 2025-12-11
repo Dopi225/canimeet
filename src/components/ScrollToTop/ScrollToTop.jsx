@@ -1,41 +1,20 @@
-import { useState, useEffect } from 'react'
-import './ScrollToTop.scss'
+import { useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
 
+/**
+ * Composant qui scroll automatiquement en haut de la page lors des changements de route
+ */
 export default function ScrollToTop() {
-  const [isVisible, setIsVisible] = useState(false)
+  const { pathname } = useLocation()
 
   useEffect(() => {
-    const toggleVisibility = () => {
-      if (window.pageYOffset > 300) {
-        setIsVisible(true)
-      } else {
-        setIsVisible(false)
-      }
-    }
-
-    window.addEventListener('scroll', toggleVisibility)
-
-    return () => {
-      window.removeEventListener('scroll', toggleVisibility)
-    }
-  }, [])
-
-  const scrollToTop = () => {
+    // Scroll immédiat en haut de la page lors du changement de route
     window.scrollTo({
       top: 0,
-      behavior: 'smooth'
+      left: 0,
+      behavior: 'instant' // Comportement instantané pour une meilleure UX
     })
-  }
+  }, [pathname])
 
-  return (
-    <button
-      className={`scroll-to-top ${isVisible ? 'visible' : ''}`}
-      onClick={scrollToTop}
-      aria-label="Retour en haut"
-      title="Retour en haut"
-    >
-      <span className="scroll-icon">↑</span>
-    </button>
-  )
+  return null
 }
-

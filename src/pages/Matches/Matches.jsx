@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { matchApi } from '@/services/api'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
 import React, { useMemo } from 'react'
+import { useInstantSync } from '@/hooks/useInstantSync'
+import { usePageSync } from '@/hooks/usePageSync'
 import './Matches.scss'
  
 // Composant MatchCard mémorisé pour éviter les re-renders inutiles
@@ -86,6 +88,12 @@ const MatchCard = React.memo(({ match }) => (
 MatchCard.displayName = 'MatchCard'
 
 function Matches() {
+  // 🔥 INSTANTANÉ : Synchronisation automatique avec le cache React Query
+  useInstantSync()
+  
+  // 🔥 INSTANTANÉ : Écouter les changements dans le cache pour mise à jour immédiate
+  usePageSync(['matches', 'conversations'])
+  
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['matches'],
     queryFn: () => matchApi.getMatches(),

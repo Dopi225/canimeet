@@ -4,6 +4,7 @@ import { useAuthStore } from './store/authStore'
 import { useSyncStores } from './hooks/useSyncStores'
 import Layout from './components/Layout/Layout'
 import ErrorBoundary from './components/ErrorBoundary/ErrorBoundary'
+import ScrollToTop from './components/ScrollToTop/ScrollToTop'
 import './App.scss'
 
 // Lazy loading des pages pour optimiser le code splitting
@@ -77,6 +78,7 @@ function App() {
 
   return (
     <ErrorBoundary>
+      <ScrollToTop />
       <Suspense fallback={<LoadingFallback />}>
         <Routes>
         <Route path="/" element={!isAuthenticated ? <Landing /> : <Navigate to="/home" replace />} />
