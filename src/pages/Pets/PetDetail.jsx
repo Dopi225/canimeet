@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react'
-import { useParams, Link, useLocation } from 'react-router-dom'
+import { useParams, Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { petApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
@@ -13,6 +13,7 @@ import './PetDetail.scss'
 export default function PetDetail() {
   const { id } = useParams()
   const location = useLocation()
+  const navigate = useNavigate()
   const { user } = useAuthStore()
   const queryClient = useQueryClient()
   const [previewImages, setPreviewImages] = useState([])
@@ -443,7 +444,7 @@ export default function PetDetail() {
     return (
       <div className="pet-detail-page">
         <div className="container">
-          <Link to={fromMatching ? '/matching' : '/pets'} className="back-link">← Retour</Link>
+          <button onClick={() => navigate(-1)} className="back-link">← Retour</button>
           <div className="error-state">
             <h2>Animal non trouvé</h2>
             <p>L'animal que vous recherchez n'existe pas ou a été supprimé.</p>
@@ -457,7 +458,7 @@ export default function PetDetail() {
   return (
     <div className="pet-detail-page">
       <div className="container">
-        <Link to={fromMatching ? '/matching' : '/pets'} className="back-link">← Retour</Link>
+        <button onClick={() => navigate(-1)} className="back-link">← Retour</button>
 
         <div className="pet-detail">
           <div className="pet-images">

@@ -302,5 +302,131 @@ class AdminController {
             Response::exception($e, 500);
         }
     }
+
+    /**
+     * Obtient les logs de l'application (admin only)
+     * GET /api/admin/logs
+     * Query params: date (YYYY-MM-DD), level (INFO|WARNING|ERROR|DEBUG), limit (default: 1000)
+     */
+    public function getLogs($params = []) {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        // Vérifier que l'utilisateur est admin
+        $user = $this->db->fetchOne(
+            "SELECT role FROM users WHERE id = ?",
+            [$userId]
+        );
+        if (!$user || $user['role'] !== 'admin') {
+            Response::error('Forbidden: Admin access required', 403);
+        }
+
+        $logDir = __DIR__ . '/../logs';
+        if (!is_dir($logDir)) {
+            Response::success([
+                'logs' => [],
+                'available_dates' => [],
+                'message' => 'No logs directory found'
+            ]);
+        }
+
+        // Récupérer les paramètres
+        $date = $_GET['date'] ?? date('Y-m-d');
+        $level = $_GET['level'] ?? null;
+        $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 1000;
+        $search = $_GET['search'] ?? null;
+
+        // Valider la date
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            Response::error('Invalid date format. Use YYYY-MM-DD', 400);
+        }
+
+        $logFile = $logDir . '/' . $date . '.log';
+        
+        $logs = [];
+        $availableDates = [];
+
+        // Lister les dates disponibles
+        $files = glob($logDir . '/*.log');
+        foreach ($files as $file) {
+            $filename = basename($file, '.log');
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $filename)) {
+                $availableDates[] = $filename;
+            }
+        }
+        rsort($availableDates); // Plus récent en premier
+
+        // Lire le fichier de log
+        if (file_exists($logFile) && is_readable($logFile)) {
+            $content = file_get_contents($logFile);
+            $lines = explode("\n", $content);
+            
+            // Parser les lignes de log
+            foreach ($lines as $line) {
+                if (empty(trim($line))) continue;
+
+                // Format: [YYYY-MM-DD HH:MM:SS] [LEVEL] message {context}
+                if (preg_match('/^\[([^\]]+)\] \[([^\]]+)\]\s+(.+?)(?:\s+(\{.*\}))?$/', $line, $matches)) {
+                    $timestamp = $matches[1];
+                    $logLevel = $matches[2];
+                    $message = $matches[3];
+                    $contextStr = isset($matches[4]) ? $matches[4] : null;
+
+                    // Filtrer par niveau si demandé
+                    if ($level && $logLevel !== $level) {
+                        continue;
+                    }
+
+                    // Filtrer par recherche si demandé
+                    if ($search && stripos($line, $search) === false) {
+                        continue;
+                    }
+
+                    // Parser le contexte JSON si présent
+                    $context = null;
+                    if ($contextStr) {
+                        $context = json_decode($contextStr, true);
+                    }
+
+                    $logs[] = [
+                        'timestamp' => $timestamp,
+                        'level' => $logLevel,
+                        'message' => $message,
+                        'context' => $context,
+                        'raw' => $line
+                    ];
+
+                    // Limiter le nombre de logs
+                    if (count($logs) >= $limit) {
+                        break;
+                    }
+                } else {
+                    // Ligne non parsée, l'ajouter quand même
+                    if (!$search || stripos($line, $search) !== false) {
+                        $logs[] = [
+                            'timestamp' => date('Y-m-d H:i:s'),
+                            'level' => 'UNKNOWN',
+                            'message' => $line,
+                            'context' => null,
+                            'raw' => $line
+                        ];
+                    }
+                }
+            }
+
+            // Inverser pour avoir les plus récents en premier
+            $logs = array_reverse($logs);
+        }
+
+        Response::success([
+            'logs' => $logs,
+            'date' => $date,
+            'total' => count($logs),
+            'available_dates' => $availableDates,
+            'file_exists' => file_exists($logFile)
+        ]);
+    }
 }
 

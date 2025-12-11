@@ -3,8 +3,12 @@
 require_once __DIR__ . '/../core/Cache.php';
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
+require_once __DIR__ . '/BlockController.php';
 
 class ActivityController {
+    /**
+     * @var Database
+     */
     private $db;
     private $permissionChecker;
 
@@ -25,6 +29,14 @@ class ActivityController {
 
         $where = "a.is_active = 1";
         $queryParams = [];
+
+        // Exclure les activités des utilisateurs bloqués
+        $blockedUserIds = BlockController::getBlockedUserIds($userId);
+        if (!empty($blockedUserIds)) {
+            $placeholders = implode(',', array_fill(0, count($blockedUserIds), '?'));
+            $where .= " AND a.user_id NOT IN ($placeholders)";
+            $queryParams = array_merge($queryParams, $blockedUserIds);
+        }
 
         // Filtrer par type d'activité
         if (isset($_GET['type'])) {
@@ -415,6 +427,15 @@ class ActivityController {
             'activity' => $activity
         ]);
         
+        // 🔥 ANALYTICS 4 : Collecte silencieuse (après succès)
+        try {
+            require_once __DIR__ . '/../services/AnalyticsService.php';
+            $analytics = new AnalyticsService();
+            $analytics->trackAction($userId, 'activity_created');
+        } catch (Exception $e) {
+            // Ignorer silencieusement
+        }
+
         Response::success($activity, 'Activité créée', 201);
     }
 
@@ -681,6 +702,7 @@ class ActivityController {
         Response::success(null, 'Activité supprimée');
     }
 
+    // HOTFIX 2025-12-11: Support multi-dogs participation avec limite max 2 pets par user
     public function join($params) {
         $userId = $GLOBALS['current_user_id'] ?? null;
         if (!$userId) {
@@ -690,14 +712,36 @@ class ActivityController {
         $activityId = $params['id'];
         $data = json_decode(file_get_contents('php://input'), true);
 
-        if (!isset($data['pet_id'])) {
-            Response::error('pet_id is required', 400);
+        // HOTFIX: Accepter pet_id (unique) ou pet_ids (array) pour compatibilité
+        $petIds = [];
+        if (isset($data['pet_ids']) && is_array($data['pet_ids']) && count($data['pet_ids']) > 0) {
+            $petIds = array_map('intval', $data['pet_ids']);
+        } elseif (isset($data['pet_id'])) {
+            $petIds = [intval($data['pet_id'])];
+        } else {
+            Response::error('pet_id or pet_ids is required', 400);
         }
 
-        // Vérifier que l'animal appartient à l'utilisateur
-        $pet = $this->db->fetchOne("SELECT user_id FROM pets WHERE id = ?", [$data['pet_id']]);
-        if (!$pet || $pet['user_id'] != $userId) {
-            Response::error('Pet not found or not owned by user', 403);
+        // HOTFIX: Limiter à max 2 pets par user
+        if (count($petIds) > 2) {
+            Response::error('Maximum 2 pets per user allowed', 400);
+        }
+
+        // HOTFIX: Vérifier que tous les animaux appartiennent à l'utilisateur
+        $placeholders = implode(',', array_fill(0, count($petIds), '?'));
+        $pets = $this->db->fetchAll(
+            "SELECT id, user_id FROM pets WHERE id IN ($placeholders) AND is_active = 1",
+            $petIds
+        );
+        
+        if (count($pets) !== count($petIds)) {
+            Response::error('One or more pets not found', 403);
+        }
+        
+        foreach ($pets as $pet) {
+            if ($pet['user_id'] != $userId) {
+                Response::error('One or more pets not owned by user', 403);
+            }
         }
 
         // Vérifier que l'activité existe et n'est pas pleine
@@ -714,42 +758,58 @@ class ActivityController {
             Response::error('Cannot join past activity', 400);
         }
 
-        // Vérifier le nombre de participants
+        // HOTFIX: Vérifier le nombre de participants (inclure les nouveaux pets)
         $participantsCount = $this->db->fetchOne(
             "SELECT COUNT(*) as count FROM activity_participants 
              WHERE activity_id = ? AND status = 'accepted'",
             [$activityId]
         )['count'];
 
-        if ($participantsCount >= $activity['max_participants']) {
-            Response::error('Activity is full', 400);
+        // HOTFIX: Vérifier les participations existantes pour chaque pet
+        $placeholdersForCheck = implode(',', array_fill(0, count($petIds), '?'));
+        $existingParticipations = $this->db->fetchAll(
+            "SELECT pet_id, status FROM activity_participants 
+             WHERE activity_id = ? AND user_id = ? AND pet_id IN ($placeholdersForCheck)",
+            array_merge([$activityId, $userId], $petIds)
+        );
+        
+        $existingPetIds = array_column($existingParticipations, 'pet_id');
+        $newPetIds = array_diff($petIds, $existingPetIds);
+        
+        // HOTFIX: Vérifier qu'il reste assez de places pour tous les nouveaux pets
+        if ($participantsCount + count($newPetIds) > $activity['max_participants']) {
+            Response::error('Not enough spots available for all selected pets', 400);
         }
 
-        // Vérifier si l'utilisateur participe déjà
-        $existing = $this->db->fetchOne(
-            "SELECT id, activity_id, user_id, pet_id, status, joined_at 
-             FROM activity_participants 
-             WHERE activity_id = ? AND user_id = ? AND pet_id = ?",
-            [$activityId, $userId, $data['pet_id']]
-        );
-
-        if ($existing) {
-            if ($existing['status'] === 'accepted') {
-                Response::error('Already participating', 400);
+        // HOTFIX: Traiter chaque pet (nouveau ou existant)
+        foreach ($petIds as $petId) {
+            $existing = null;
+            foreach ($existingParticipations as $ep) {
+                if ($ep['pet_id'] == $petId) {
+                    $existing = $ep;
+                    break;
+                }
             }
-            // Mettre à jour le statut
-            $this->db->query(
-                "UPDATE activity_participants SET status = 'accepted' 
-                 WHERE activity_id = ? AND user_id = ? AND pet_id = ?",
-                [$activityId, $userId, $data['pet_id']]
-            );
-        } else {
-            // Créer une nouvelle participation
-            $this->db->query(
-                "INSERT INTO activity_participants (activity_id, user_id, pet_id, status) 
-                 VALUES (?, ?, ?, 'accepted')",
-                [$activityId, $userId, $data['pet_id']]
-            );
+            
+            if ($existing) {
+                if ($existing['status'] === 'accepted') {
+                    // Déjà participant, ignorer silencieusement (idempotent)
+                    continue;
+                }
+                // Mettre à jour le statut
+                $this->db->query(
+                    "UPDATE activity_participants SET status = 'accepted' 
+                     WHERE activity_id = ? AND user_id = ? AND pet_id = ?",
+                    [$activityId, $userId, $petId]
+                );
+            } else {
+                // Créer une nouvelle participation
+                $this->db->query(
+                    "INSERT INTO activity_participants (activity_id, user_id, pet_id, status) 
+                     VALUES (?, ?, ?, 'accepted')",
+                    [$activityId, $userId, $petId]
+                );
+            }
         }
         
         // Récupérer le créateur de l'activité
@@ -850,6 +910,15 @@ class ActivityController {
         $activity['conversation_id'] = $conversationId;
         
         // Retourner l'activité complète avec tous les participants
+        // 🔥 ANALYTICS 4 : Collecte silencieuse (après succès)
+        try {
+            require_once __DIR__ . '/../services/AnalyticsService.php';
+            $analytics = new AnalyticsService();
+            $analytics->trackAction($userId, 'activity_joined');
+        } catch (Exception $e) {
+            // Ignorer silencieusement
+        }
+
         Response::success($activity, 'Participation enregistrée');
     }
 

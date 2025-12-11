@@ -82,8 +82,11 @@
 
 .sidebar {
   width: 80px;
-  background-color: $bg-primary;
-  border-right: 1px solid $border-color;
+  background: rgba(255, 255, 255, 0.98);
+  // ❌ PERFORMANCE: backdrop-filter réduit
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border-right: 1px solid rgba(255, 215, 0, 0.2);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -94,12 +97,28 @@
   top: 0;
   height: 100vh;
   height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  box-shadow: $shadow-sm;
+  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.03);
+  // ❌ PERFORMANCE: Transition supprimée
+  transition: none;
+  z-index: 50;
+  // ✅ PERFORMANCE: Accélération GPU
+  transform: translateZ(0);
 
   // Tablette: sidebar plus large
   @media (min-width: 768px) and (max-width: 1024px) {
-    width: 120px;
+    width: 100px;
     padding: $spacing-lg 0;
+  }
+
+  // Mobile: sidebar cachée (remplacée par topbar)
+  @media (max-width: $breakpoint-md) {
+    display: none;
+  }
+
+  // PWA optimizations
+  @media (display-mode: standalone) {
+    padding-top: calc($spacing-md + env(safe-area-inset-top) + 4px);
+    padding-bottom: calc($spacing-md + env(safe-area-inset-bottom) + 4px);
   }
 
   &-top,
@@ -133,16 +152,58 @@
   color: $text-secondary;
   text-decoration: none;
   font-size: $font-size-xs;
-  transition: background-color 0.2s, color 0.2s, transform 0.1s;
+  transition: all $transition-base;
   border-radius: 999px;
   position: relative;
+  overflow: hidden;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 4px;
+    height: 0;
+    background: $gradient-primary;
+    border-radius: 0 4px 4px 0;
+    transition: height $transition-base;
+  }
 
   .icon {
     font-size: $font-size-lg;
+    transition: transform $transition-bounce;
   }
 
   .label {
     font-size: $font-size-xs;
+    font-weight: 500;
+    transition: color $transition-base;
+  }
+
+  &:hover {
+    background: $gradient-primary-soft;
+    color: $primary-color;
+    transform: translateX(4px);
+
+    .icon {
+      transform: scale(1.2) rotate(5deg);
+    }
+  }
+
+  &.active {
+    background: $gradient-primary-soft;
+    color: $primary-color;
+    font-weight: 600;
+
+    &::before {
+      height: 60%;
+    }
+
+    .icon {
+      transform: scale(1.15);
+      filter: drop-shadow(0 2px 4px rgba(255, 215, 0, 0.3));
+    }
   }
 
   .unread-indicator {
@@ -204,24 +265,41 @@
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  overflow-x: hidden; // Empêcher le scroll horizontal
 
   @media (max-width: $breakpoint-md) {
     padding-top: calc(56px + env(safe-area-inset-top)); // Espace pour topbar fixe
   }
+
+  // PWA: Optimisations pour mode standalone
+  @media (display-mode: standalone) {
+    padding-top: calc(env(safe-area-inset-top) + 8px);
+    padding-bottom: calc(env(safe-area-inset-bottom) + 8px);
+  }
 }
 
 .topbar {
-  background-color: $bg-primary;
-  border-bottom: 1px solid $border-color;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  background: rgba(255, 255, 255, 0.98);
+  // ❌ PERFORMANCE: backdrop-filter réduit (très coûteux)
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-bottom: 1px solid rgba(255, 215, 0, 0.2);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
   position: sticky;
   top: env(safe-area-inset-top);
   z-index: 100;
-  backdrop-filter: blur(10px);
-  background-color: rgba(255, 255, 255, 0.95);
+  transition: opacity $transition-fast;
   padding-top: env(safe-area-inset-top);
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
+  // ✅ PERFORMANCE: Accélération GPU
+  transform: translateZ(0);
+  will-change: opacity;
 
   @media (max-width: $breakpoint-md) {
     position: fixed;
@@ -229,6 +307,13 @@
     left: 0;
     right: 0;
     width: 100%;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  }
+
+  // PWA optimizations
+  @media (display-mode: standalone) {
+    padding-top: calc(env(safe-area-inset-top) + 4px);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
   }
 
   &-inner {
@@ -265,10 +350,18 @@
     align-items: center;
     gap: $spacing-sm;
     padding: $spacing-xs $spacing-sm;
-    background-color: rgba($primary-color, 0.1);
+    background: $gradient-primary-soft;
     border-radius: $border-radius-lg;
-    border: 1px solid rgba($primary-color, 0.2);
+    border: 2px solid rgba(255, 215, 0, 0.3);
     margin-right: $spacing-sm;
+    transition: all $transition-base;
+    box-shadow: $shadow-sm;
+
+    &:hover {
+      transform: scale(1.05);
+      border-color: rgba(255, 215, 0, 0.5);
+      box-shadow: $shadow-md;
+    }
 
     @media (max-width: $breakpoint-sm) {
       display: none; // Cacher sur mobile pour économiser l'espace
@@ -342,24 +435,29 @@
 
 .mobile-menu-toggle {
   display: none;
-  background: none;
-  border: none;
+  background: $gradient-primary-soft;
+  border: 2px solid rgba(255, 215, 0, 0.2);
   font-size: 24px;
-  color: $text-primary;
+  color: $primary-color;
   cursor: pointer;
   padding: $spacing-xs;
-  border-radius: 8px;
-  transition: all 0.2s;
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
-  min-height: 44px;
+  border-radius: 12px;
+  transition: all $transition-base;
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-shadow: $shadow-sm;
 
   &:hover {
-    background-color: $bg-secondary;
+    background: $gradient-primary;
+    color: white;
+    transform: scale(1.1) rotate(5deg);
+    box-shadow: $shadow-colored;
+    border-color: rgba(255, 215, 0, 0.4);
   }
 
   &:active {
@@ -410,23 +508,30 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
   border-radius: 50%;
-  background-color: $bg-secondary;
-  color: $text-primary;
+  background: $gradient-primary-soft;
+  color: $primary-color;
   text-decoration: none;
-  transition: all 0.2s;
+  transition: all $transition-base;
   flex-shrink: 0;
+  border: 2px solid rgba(255, 215, 0, 0.2);
+  box-shadow: $shadow-sm;
+  font-size: 1.2rem;
 
   &:hover {
-    background-color: $primary-color;
+    background: $gradient-primary;
     color: white;
-    transform: scale(1.1);
+    transform: scale(1.15) rotate(5deg);
+    box-shadow: $shadow-colored;
+    border-color: rgba(255, 215, 0, 0.4);
   }
 
   &:active {
-    transform: scale(0.95);
+    transform: scale(1.05);
   }
 
   .icon {
@@ -469,36 +574,62 @@
   gap: $spacing-sm;
   padding: $spacing-xs $spacing-sm;
   border-radius: 24px;
-  transition: background-color 0.2s;
+  transition: all $transition-base;
   cursor: pointer;
+  border: 2px solid transparent;
+  min-height: 48px;
 
   &:hover {
-    background-color: $bg-secondary;
+    background: $gradient-primary-soft;
+    border-color: rgba(255, 215, 0, 0.3);
+    transform: scale(1.05);
+  }
+
+  &:active {
+    transform: scale(0.98);
   }
 }
 
 .user-avatar {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 50%;
   overflow: hidden;
   flex-shrink: 0;
-  border: 2px solid $primary-color;
-  background-color: $bg-secondary;
+  border: 3px solid $primary-color;
+  background: $gradient-primary-soft;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: $shadow-sm;
+  transition: all $transition-base;
 
   img {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    transition: transform $transition-slow;
   }
 
   .avatar-placeholder {
     font-size: $font-size-lg;
-    color: $primary-color;
-    font-weight: 600;
+    background: $gradient-primary;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    font-weight: 700;
+  }
+
+  &:hover {
+    transform: scale(1.1);
+    border-color: rgba(255, 215, 0, 0.6);
+    box-shadow: $shadow-colored;
+
+    img {
+      transform: scale(1.1);
+    }
   }
 }
 
@@ -560,18 +691,25 @@
   position: fixed;
   top: env(safe-area-inset-top);
   left: env(safe-area-inset-left);
-  width: 280px;
+  width: 300px;
   max-width: calc(85vw - env(safe-area-inset-left) - env(safe-area-inset-right));
   height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  background-color: $bg-primary;
-  box-shadow: 2px 0 16px rgba(0, 0, 0, 0.15);
+  background: rgba(255, 255, 255, 0.98);
+  // ❌ PERFORMANCE: backdrop-filter réduit
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 4px 0 16px rgba(0, 0, 0, 0.1);
   z-index: 1001;
   display: flex;
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
   flex-direction: column;
-  animation: slideIn 0.3s ease-out;
+  animation: slideIn 0.2s ease-out;
   overflow-y: auto;
+  border-right: 1px solid rgba(255, 215, 0, 0.2);
+  // ✅ PERFORMANCE: Accélération GPU
+  transform: translateZ(0);
+  will-change: transform;
 }
 
 @keyframes slideIn {
@@ -587,13 +725,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: $spacing-md;
-  padding-top: calc($spacing-md + env(safe-area-inset-top));
-  padding-left: calc($spacing-md + env(safe-area-inset-left));
-  padding-right: calc($spacing-md + env(safe-area-inset-right));
-  border-bottom: 1px solid $border-color;
-  background: linear-gradient(135deg, $primary-color, lighten($primary-color, 10%));
+  padding: $spacing-lg;
+  padding-top: calc($spacing-lg + env(safe-area-inset-top));
+  padding-left: calc($spacing-lg + env(safe-area-inset-left));
+  padding-right: calc($spacing-lg + env(safe-area-inset-right));
+  border-bottom: 2px solid rgba(255, 215, 0, 0.2);
+  background: $gradient-primary;
   color: white;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
 .mobile-menu-logo {
@@ -603,20 +742,29 @@
 
 .mobile-menu-close {
   background: rgba(255, 255, 255, 0.2);
-  border: none;
+  border: 2px solid rgba(255, 255, 255, 0.3);
   color: white;
   font-size: 24px;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 50%;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.2s;
+  transition: all $transition-base;
+  backdrop-filter: blur(10px);
 
   &:hover {
     background: rgba(255, 255, 255, 0.3);
+    transform: scale(1.1) rotate(90deg);
+    border-color: rgba(255, 255, 255, 0.5);
+  }
+
+  &:active {
+    transform: scale(0.95);
   }
 }
 
@@ -711,9 +859,21 @@
   padding-left: calc($spacing-md + env(safe-area-inset-left));
   padding-right: calc($spacing-md + env(safe-area-inset-right));
   padding-bottom: calc($spacing-xl + env(safe-area-inset-bottom));
+  padding-top: calc($spacing-xl + env(safe-area-inset-top));
+  overflow-x: hidden;
 
   @media (max-width: $breakpoint-md) {
-    padding-bottom: calc($spacing-xl + 80px + env(safe-area-inset-bottom)); // Espace pour bottom-nav
+    padding: $spacing-lg $spacing-md;
+    padding-top: calc($spacing-lg + 56px + env(safe-area-inset-top)); // Espace pour topbar fixe
+    padding-bottom: calc($spacing-lg + 80px + env(safe-area-inset-bottom)); // Espace pour bottom-nav
+    padding-left: calc($spacing-md + env(safe-area-inset-left));
+    padding-right: calc($spacing-md + env(safe-area-inset-right));
+  }
+
+  // PWA optimizations
+  @media (display-mode: standalone) {
+    padding-top: calc($spacing-xl + env(safe-area-inset-top) + 4px);
+    padding-bottom: calc($spacing-xl + env(safe-area-inset-bottom) + 4px);
   }
 }
 
@@ -1208,28 +1368,39 @@
   }
 }
 
-// Barre de navigation en bas pour mobile/PWA
+// 🔥 MOBILE UX : Barre de navigation en bas optimisée
 .bottom-nav {
   display: none;
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
-  background-color: $bg-primary;
-  border-top: 1px solid $border-color;
-  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.05);
+  background: rgba(255, 255, 255, 0.98);
+  // ❌ PERFORMANCE: backdrop-filter réduit
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-top: 1px solid rgba(255, 215, 0, 0.2);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
   z-index: 100;
   padding: $spacing-xs 0;
   padding-bottom: calc($spacing-xs + env(safe-area-inset-bottom));
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
-  backdrop-filter: blur(10px);
-  background-color: rgba(255, 255, 255, 0.95);
+  // ✅ PERFORMANCE: Accélération GPU
+  transform: translateZ(0);
+  will-change: transform;
 
   @media (max-width: $breakpoint-md) {
     display: flex;
     justify-content: space-around;
     align-items: center;
+    min-height: calc(64px + env(safe-area-inset-bottom));
+  }
+
+  // PWA optimizations
+  @media (display-mode: standalone) {
+    padding-bottom: calc($spacing-sm + env(safe-area-inset-bottom));
+    box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.1);
   }
 }
 
@@ -1238,71 +1409,112 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: $spacing-xs;
+  gap: 2px;
   flex: 1;
-  padding: $spacing-sm;
+  padding: $spacing-xs $spacing-sm;
   color: $text-secondary;
   text-decoration: none;
-  transition: all 0.2s;
+  // ❌ PERFORMANCE: Transition simplifiée
+  transition: color $transition-fast, background-color $transition-fast;
   position: relative;
-  min-height: 56px;
-  border-radius: $border-radius;
+  min-height: 64px;
+  min-width: 64px;
+  border-radius: $border-radius-lg;
+  // ✅ PERFORMANCE: Accélération GPU
+  transform: translateZ(0);
+  will-change: transform;
+  -webkit-tap-highlight-color: transparent; // Supprimer le highlight natif
+  touch-action: manipulation; // Optimiser les interactions tactiles
 
   .bottom-nav-icon {
-    font-size: $font-size-xl;
+    font-size: 1.5rem;
     line-height: 1;
-    transition: transform 0.2s;
+    transition: transform $transition-fast;
+    // ✅ MOBILE UX: Taille optimale pour le touch
+    min-width: 28px;
+    min-height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .bottom-nav-label {
-    font-size: $font-size-xs;
-    font-weight: 500;
+    font-size: 0.65rem;
+    font-weight: 600;
     white-space: nowrap;
+    letter-spacing: 0.3px;
+    transition: font-weight $transition-fast;
   }
 
   .bottom-nav-badge {
     position: absolute;
-    top: $spacing-xs;
-    right: calc(50% - 20px);
+    top: 4px;
+    right: calc(50% - 24px);
     background: linear-gradient(135deg, #ef4444, #dc2626);
     color: white;
-    border-radius: 10px;
-    min-width: 18px;
-    height: 18px;
+    border-radius: 12px;
+    min-width: 20px;
+    height: 20px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
-    padding: 0 4px;
+    padding: 0 5px;
     border: 2px solid $bg-primary;
-    box-shadow: 0 2px 4px rgba(239, 68, 68, 0.3);
+    box-shadow: 0 2px 6px rgba(239, 68, 68, 0.4);
+    // ❌ PERFORMANCE: Animation simplifiée
     animation: pulse 2s infinite;
+    z-index: 1;
   }
 
-  &:hover {
-    color: $primary-color;
-    background-color: rgba($primary-color, 0.05);
+  // ✅ MOBILE UX: Feedback tactile amélioré
+  &:active {
+    transform: scale3d(0.92, 0.92, 1);
+    background-color: rgba($primary-color, 0.15);
     
     .bottom-nav-icon {
-      transform: scale(1.1);
+      transform: scale3d(0.9, 0.9, 1);
     }
-  }
-
-  &:active {
-    transform: scale(0.95);
   }
 
   &.active {
     color: $primary-color;
-    background-color: rgba($primary-color, 0.1);
+    background: $gradient-primary-soft;
+    position: relative;
+    
+    &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 40px;
+      height: 3px;
+      background: $gradient-primary;
+      border-radius: 0 0 4px 4px;
+    }
     
     .bottom-nav-icon {
-      transform: scale(1.15);
+      transform: scale3d(1.1, 1.1, 1);
+      filter: drop-shadow(0 2px 4px rgba(255, 215, 0, 0.3));
     }
     
     .bottom-nav-label {
-      font-weight: 600;
+      font-weight: 700;
+      color: $primary-color;
+    }
+  }
+
+  // ✅ MOBILE UX: Hover seulement sur desktop/tablette
+  @media (min-width: $breakpoint-lg) and (hover: hover) {
+    &:hover:not(.active) {
+      color: $primary-color;
+      background-color: rgba($primary-color, 0.05);
+      
+      .bottom-nav-icon {
+        transform: scale3d(1.05, 1.05, 1);
+      }
     }
   }
 }

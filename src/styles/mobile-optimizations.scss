@@ -1,0 +1,372 @@
+// 🔥 MOBILE UX : Optimisations spécifiques mobile/tablette
+// Ce fichier contient toutes les optimisations pour améliorer l'expérience mobile
+
+// ✅ MOBILE UX : Empêcher le zoom sur double-tap
+* {
+  touch-action: manipulation;
+}
+
+// ✅ MOBILE UX : Améliorer le scroll sur mobile
+html {
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+
+// ✅ MOBILE UX : Optimiser les listes pour mobile
+ul, ol {
+  -webkit-padding-start: 0;
+  padding-inline-start: 0;
+}
+
+// ✅ MOBILE UX : Améliorer les liens sur mobile
+a {
+  -webkit-tap-highlight-color: rgba(255, 215, 0, 0.2);
+  touch-action: manipulation;
+  min-height: 44px; // Touch target minimum
+  display: inline-flex;
+  align-items: center;
+}
+
+// ✅ MOBILE UX : Optimiser les images pour mobile
+img {
+  max-width: 100%;
+  height: auto;
+  // ✅ PERFORMANCE: Accélération GPU pour les images
+  transform: translateZ(0);
+  will-change: transform;
+}
+
+// ✅ MOBILE UX : Améliorer les modals sur mobile
+.modal-overlay {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  
+  @media (max-width: $breakpoint-md) {
+    padding: 1rem;
+    padding-top: calc(1rem + env(safe-area-inset-top));
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+}
+
+.modal-content {
+  @media (max-width: $breakpoint-md) {
+    max-width: calc(100vw - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right));
+    max-height: calc(100vh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    margin: 0;
+    border-radius: $border-radius-lg;
+  }
+}
+
+// ✅ MOBILE UX : Améliorer les tooltips sur mobile
+[data-tooltip] {
+  @media (max-width: $breakpoint-md) {
+    // Désactiver les tooltips sur mobile (remplacer par des labels)
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+}
+
+// ✅ MOBILE UX : Optimiser les tables pour mobile
+table {
+  @media (max-width: $breakpoint-md) {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
+}
+
+// ✅ MOBILE UX : Améliorer les sélecteurs sur mobile
+select {
+  @media (max-width: $breakpoint-md) {
+    font-size: 16px !important; // Empêcher le zoom
+    padding: $spacing-md;
+    min-height: 48px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23333' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right $spacing-md center;
+    background-size: 12px;
+    padding-right: calc($spacing-xl + 12px);
+    -webkit-appearance: none;
+    appearance: none;
+  }
+}
+
+// ✅ MOBILE UX : Améliorer les checkboxes et radio sur mobile
+input[type="checkbox"],
+input[type="radio"] {
+  @media (max-width: $breakpoint-md) {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+// ✅ MOBILE UX : Optimiser les boutons de formulaire
+form {
+  .form-actions {
+    @media (max-width: $breakpoint-md) {
+      display: flex;
+      flex-direction: column;
+      gap: $spacing-md;
+      
+      .btn {
+        width: 100%;
+        min-height: 56px;
+      }
+    }
+  }
+}
+
+// ✅ MOBILE UX : Améliorer les cartes sur mobile
+.card {
+  @media (max-width: $breakpoint-md) {
+    border-radius: $border-radius-lg;
+    box-shadow: $shadow-md;
+    margin-bottom: $spacing-md;
+  }
+}
+
+// ✅ MOBILE UX : Optimiser les grilles pour mobile
+.grid {
+  @media (max-width: $breakpoint-md) {
+    grid-template-columns: 1fr !important;
+    gap: $spacing-md;
+  }
+}
+
+// ✅ MOBILE UX : Améliorer les espacements sur mobile
+@media (max-width: $breakpoint-md) {
+  .container {
+    padding-left: $spacing-md;
+    padding-right: $spacing-md;
+  }
+
+  h1 {
+    font-size: $font-size-2xl;
+    line-height: 1.2;
+  }
+
+  h2 {
+    font-size: $font-size-xl;
+    line-height: 1.3;
+  }
+
+  h3 {
+    font-size: $font-size-lg;
+    line-height: 1.4;
+  }
+}
+
+// ✅ MOBILE UX : Améliorer les transitions de page
+.page-transition {
+  @media (max-width: $breakpoint-md) {
+    animation: fadeIn 0.2s ease-out;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+// ✅ MOBILE UX : Optimiser les listes longues avec virtual scrolling
+.virtualized-list {
+  @media (max-width: $breakpoint-md) {
+    // ✅ PERFORMANCE: Accélération GPU
+    transform: translateZ(0);
+    will-change: scroll-position;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+// ✅ MOBILE UX : Améliorer les badges et notifications
+.badge,
+.notification {
+  @media (max-width: $breakpoint-md) {
+    min-height: 32px;
+    padding: $spacing-xs $spacing-sm;
+    font-size: $font-size-sm;
+    border-radius: $border-radius;
+  }
+}
+
+// ✅ MOBILE UX : Optimiser les dropdowns sur mobile
+.dropdown {
+  @media (max-width: $breakpoint-md) {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    max-height: 50vh;
+    border-radius: $border-radius-lg $border-radius-lg 0 0;
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.15);
+    animation: slideUp 0.3s ease-out;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+// ✅ MOBILE UX : Améliorer les onglets sur mobile
+.tabs {
+  @media (max-width: $breakpoint-md) {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    
+    &::-webkit-scrollbar {
+      display: none;
+    }
+    
+    .tab {
+      min-width: fit-content;
+      white-space: nowrap;
+    }
+  }
+}
+
+// ✅ MOBILE UX : Optimiser les carrousels sur mobile
+.carousel {
+  @media (max-width: $breakpoint-md) {
+    touch-action: pan-x;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x mandatory;
+    
+    .carousel-item {
+      scroll-snap-align: start;
+    }
+  }
+}
+
+// ✅ MOBILE UX : Améliorer les gestes swipe
+.swipeable {
+  @media (max-width: $breakpoint-md) {
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+
+// ✅ MOBILE UX : Optimiser les performances de scroll
+.scroll-container {
+  @media (max-width: $breakpoint-md) {
+    -webkit-overflow-scrolling: touch;
+    overflow-scrolling: touch;
+    // ✅ PERFORMANCE: Accélération GPU
+    transform: translateZ(0);
+    will-change: scroll-position;
+  }
+}
+
+// ✅ MOBILE UX : Améliorer la lisibilité sur mobile
+@media (max-width: $breakpoint-md) {
+  body {
+    font-size: $font-size-base;
+    line-height: 1.6;
+  }
+
+  p {
+    margin-bottom: $spacing-md;
+  }
+
+  // Améliorer l'espacement entre les sections
+  section {
+    margin-bottom: $spacing-xl;
+  }
+}
+
+// ✅ MOBILE UX : Optimiser les performances de rendu
+@media (max-width: $breakpoint-md) {
+  // Réduire les animations complexes sur mobile
+  * {
+    animation-duration: 0.2s !important;
+    transition-duration: 0.15s !important;
+  }
+  
+  // Désactiver les animations coûteuses
+  .expensive-animation {
+    animation: none !important;
+  }
+}
+
+// ✅ MOBILE UX : Améliorer l'accessibilité tactile
+@media (max-width: $breakpoint-md) {
+  button,
+  a,
+  input[type="button"],
+  input[type="submit"],
+  .clickable {
+    min-height: 44px;
+    min-width: 44px;
+    padding: $spacing-sm $spacing-md;
+  }
+}
+
+// ✅ MOBILE UX : Optimiser les images lazy loading
+.lazy-image {
+  @media (max-width: $breakpoint-md) {
+    // ✅ PERFORMANCE: Accélération GPU
+    transform: translateZ(0);
+    will-change: opacity;
+  }
+}
+
+// ✅ MOBILE UX : Améliorer les formulaires multi-étapes
+.multi-step-form {
+  @media (max-width: $breakpoint-md) {
+    .step-indicator {
+      font-size: $font-size-sm;
+      padding: $spacing-xs;
+    }
+    
+    .step-content {
+      padding: $spacing-md;
+    }
+  }
+}
+
+// ✅ MOBILE UX : Optimiser les listes de sélection
+.selection-list {
+  @media (max-width: $breakpoint-md) {
+    .selection-item {
+      min-height: 56px;
+      padding: $spacing-md;
+      border-radius: $border-radius;
+      margin-bottom: $spacing-sm;
+    }
+  }
+}
+
+// ✅ MOBILE UX : Améliorer les feedbacks visuels
+.feedback-success,
+.feedback-error,
+.feedback-info {
+  @media (max-width: $breakpoint-md) {
+    padding: $spacing-md;
+    border-radius: $border-radius-lg;
+    font-size: $font-size-base;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    gap: $spacing-sm;
+  }
+}
+

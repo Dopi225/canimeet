@@ -607,55 +607,121 @@ export function useRealtime() {
       }
     }
 
+    // HOTFIX 2025-12-11: Traiter chaque notification de façon isolée avec try/catch
     const handleNotificationCreated = (data) => {
-      // Ajouter la notification au cache
-      queryClient.setQueryData(['notifications'], (oldData) => {
-        if (!oldData?.data) return oldData
-        return {
-          ...oldData,
-          data: [data.notification, ...oldData.data]
+      try {
+        // Valider que data et data.notification existent
+        if (!data || !data.notification) {
+          logger.warn('Invalid notification data received:', data)
+          return // Ignorer et ne pas interrompre la queue
         }
-      })
-      queryClient.invalidateQueries({ queryKey: ['notifications'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'], refetchType: 'active' })
+
+        const notification = data.notification
+
+        // Valider les propriétés minimales requises
+        if (!notification.id || !notification.title || typeof notification.is_read !== 'boolean') {
+          logger.warn('Invalid notification structure, ignoring:', notification)
+          return // Ignorer et ne pas interrompre la queue
+        }
+
+        // Ajouter la notification au cache de façon isolée
+        queryClient.setQueryData(['notifications'], (oldData) => {
+          if (!oldData?.data) {
+            return { data: [notification] }
+          }
+          // Éviter les doublons
+          const exists = oldData.data.some(n => n.id === notification.id)
+          if (exists) {
+            return oldData
+          }
+          return {
+            ...oldData,
+            data: [notification, ...oldData.data]
+          }
+        })
+        
+        // Invalider les queries (ne pas interrompre si échec)
+        try {
+          queryClient.invalidateQueries({ queryKey: ['notifications'], refetchType: 'active' })
+          queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'], refetchType: 'active' })
+        } catch (invalidationError) {
+          logger.warn('Failed to invalidate notification queries:', invalidationError)
+          // Ne pas re-throw, continuer le traitement
+        }
+      } catch (error) {
+        // HOTFIX: Si une notification invalide → la supprimer/ignorer, logger l'erreur, ne pas interrompre la queue
+        logger.error('Error processing notification (isolated, queue continues):', {
+          error: error.message,
+          data,
+          stack: error.stack
+        })
+        // Ne pas re-throw : la queue continue avec les autres notifications
+      }
     }
 
+    // HOTFIX 2025-12-11: Traiter chaque mise à jour de notification de façon isolée
     const handleNotificationUpdated = (data) => {
-      // Mise à jour optimiste : si toutes les notifications sont marquées comme lues
-      if (data.all_read) {
-        queryClient.setQueryData(['notifications'], (oldData) => {
-          if (!oldData?.data) return oldData
-          return {
-            ...oldData,
-            data: oldData.data.map(n => ({ ...n, is_read: true }))
+      try {
+        if (!data) {
+          logger.warn('Invalid notification update data received:', data)
+          return
+        }
+
+        // Mise à jour optimiste : si toutes les notifications sont marquées comme lues
+        if (data.all_read) {
+          queryClient.setQueryData(['notifications'], (oldData) => {
+            if (!oldData?.data) return oldData
+            return {
+              ...oldData,
+              data: oldData.data.map(n => ({ ...n, is_read: true }))
+            }
+          })
+          queryClient.setQueryData(['notifications-unread-count'], () => ({
+            data: { unread_count: 0 }
+          }))
+        } else if (data.notification_id) {
+          // Valider que notification_id est valide
+          if (typeof data.notification_id !== 'number' && typeof data.notification_id !== 'string') {
+            logger.warn('Invalid notification_id in update:', data)
+            return
           }
+
+          // Mise à jour optimiste pour une notification spécifique
+          queryClient.setQueryData(['notifications'], (oldData) => {
+            if (!oldData?.data) return oldData
+            return {
+              ...oldData,
+              data: oldData.data.map(n => 
+                n.id === data.notification_id ? { ...n, is_read: true } : n
+              )
+            }
+          })
+          // Mettre à jour le compteur
+          queryClient.setQueryData(['notifications-unread-count'], (oldData) => {
+            const currentCount = oldData?.data?.unread_count || 0
+            return {
+              data: { unread_count: Math.max(0, currentCount - 1) }
+            }
+          })
+        }
+        
+        // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
+        try {
+          queryClient.invalidateQueries({ queryKey: ['notifications'], refetchType: 'active' })
+          queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'], refetchType: 'active' })
+        } catch (invalidationError) {
+          logger.warn('Failed to invalidate notification queries:', invalidationError)
+          // Ne pas re-throw
+        }
+      } catch (error) {
+        // HOTFIX: Si erreur → logger, ne pas interrompre la queue
+        logger.error('Error processing notification update (isolated, queue continues):', {
+          error: error.message,
+          data,
+          stack: error.stack
         })
-        queryClient.setQueryData(['notifications-unread-count'], () => ({
-          data: { unread_count: 0 }
-        }))
-      } else if (data.notification_id) {
-        // Mise à jour optimiste pour une notification spécifique
-        queryClient.setQueryData(['notifications'], (oldData) => {
-          if (!oldData?.data) return oldData
-          return {
-            ...oldData,
-            data: oldData.data.map(n => 
-              n.id === data.notification_id ? { ...n, is_read: true } : n
-            )
-          }
-        })
-        // Mettre à jour le compteur
-        queryClient.setQueryData(['notifications-unread-count'], (oldData) => {
-          const currentCount = oldData?.data?.unread_count || 0
-          return {
-            data: { unread_count: Math.max(0, currentCount - 1) }
-          }
-        })
+        // Ne pas re-throw : la queue continue
       }
-      
-      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['notifications'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'], refetchType: 'active' })
     }
 
     const handleUserBlocked = () => {

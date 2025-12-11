@@ -1,4 +1,10 @@
 .matching-page {
+  padding-top: calc(env(safe-area-inset-top) + 1rem);
+  padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
+  padding-left: calc(env(safe-area-inset-left) + 1rem);
+  padding-right: calc(env(safe-area-inset-right) + 1rem);
+  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+
   .matching-info-banner {
     max-width: 600px;
     margin: 0 auto $spacing-lg;
@@ -314,15 +320,24 @@
     box-shadow: $shadow-lg;
     overflow: hidden;
     position: relative;
-    transition: transform 0.3s ease, opacity 0.3s ease;
+    // ❌ PERFORMANCE: Transition simplifiée
+    transition: transform $transition-fast, opacity $transition-fast;
+    // ✅ MOBILE UX: Optimiser les gestes tactiles
+    touch-action: pan-y pinch-zoom;
+    // ✅ PERFORMANCE: Accélération GPU
+    transform: translateZ(0);
+    will-change: transform;
+    // ✅ MOBILE UX: Empêcher la sélection de texte accidentelle
+    user-select: none;
+    -webkit-user-select: none;
     
     &.processing-like {
-      transform: scale(0.98);
+      transform: scale3d(0.98, 0.98, 1);
       opacity: 0.9;
     }
     
     &.processing-pass {
-      transform: scale(0.98);
+      transform: scale3d(0.98, 0.98, 1);
       opacity: 0.9;
     }
     
@@ -484,15 +499,22 @@
       gap: $spacing-md;
       padding: $spacing-xl;
       border-top: 1px solid $border-color;
-      background: linear-gradient(to top, rgba($primary-color, 0.02), transparent);
+      background: rgba($primary-color, 0.02);
 
       .btn {
         flex: 1;
         font-weight: 600;
         font-size: $font-size-lg;
         padding: $spacing-md $spacing-xl;
-        border-radius: $border-radius;
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        border-radius: $border-radius-lg;
+        // ❌ PERFORMANCE: Transition simplifiée
+        transition: transform $transition-fast, opacity $transition-fast, background-color $transition-fast;
+        // ✅ MOBILE UX: Optimisations tactiles
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
+        // ✅ PERFORMANCE: Accélération GPU
+        transform: translateZ(0);
+        will-change: transform;
       }
 
       .btn-pass {
@@ -501,19 +523,26 @@
         border: 2px solid $border-color;
         position: relative;
         overflow: hidden;
-        min-height: 48px; // Touch target minimum pour mobile
-        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        min-height: 56px; // ✅ MOBILE UX: Touch target amélioré
+        min-width: 56px;
+        // ❌ PERFORMANCE: Transition simplifiée
+        transition: transform $transition-fast, background-color $transition-fast, border-color $transition-fast;
 
-        &:hover:not(:disabled) {
-          background-color: rgba($error-color, 0.1);
-          border-color: $error-color;
-          color: $error-color;
-          transform: translateY(-2px);
-          box-shadow: $shadow-md;
+        // ✅ MOBILE UX: Hover seulement sur desktop
+        @media (min-width: $breakpoint-lg) and (hover: hover) {
+          &:hover:not(:disabled) {
+            background-color: rgba($error-color, 0.1);
+            border-color: $error-color;
+            color: $error-color;
+            transform: translate3d(0, -2px, 0);
+            box-shadow: $shadow-md;
+          }
         }
 
+        // ✅ MOBILE UX: Feedback tactile amélioré
         &:active:not(:disabled) {
-          transform: translateY(0) scale(0.98);
+          transform: scale3d(0.95, 0.95, 1);
+          background-color: rgba($error-color, 0.15);
         }
         
         &.processing {
@@ -535,23 +564,30 @@
       }
 
       .btn-like {
-        background: linear-gradient(135deg, $primary-color, $secondary-color);
-        color: $text-primary;
+        background: $gradient-primary;
+        color: white;
         border: none;
         font-weight: 700;
         position: relative;
         overflow: hidden;
-        min-height: 48px; // Touch target minimum pour mobile
-        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        min-height: 56px; // ✅ MOBILE UX: Touch target amélioré
+        min-width: 56px;
+        // ❌ PERFORMANCE: Transition simplifiée
+        transition: transform $transition-fast, opacity $transition-fast, filter $transition-fast;
 
-        &:hover:not(:disabled) {
-          transform: translateY(-2px) scale(1.02);
-          box-shadow: $shadow-lg;
-          filter: brightness(1.1);
+        // ✅ MOBILE UX: Hover seulement sur desktop
+        @media (min-width: $breakpoint-lg) and (hover: hover) {
+          &:hover:not(:disabled) {
+            transform: translate3d(0, -2px, 0);
+            box-shadow: $shadow-lg;
+            filter: brightness(1.05);
+          }
         }
 
+        // ✅ MOBILE UX: Feedback tactile amélioré
         &:active:not(:disabled) {
-          transform: translateY(0) scale(0.98);
+          transform: scale3d(0.95, 0.95, 1);
+          filter: brightness(0.95);
         }
         
         &.processing {
@@ -663,29 +699,58 @@
   }
 }
 
-// Responsive pour mobile
+// ✅ MOBILE UX: Responsive optimisé pour mobile
 @media (max-width: $breakpoint-md) {
   .matching-page {
+    padding: 1rem;
+    padding-top: calc(1rem + env(safe-area-inset-top));
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+
     .matching-card {
+      max-width: 100%;
+      border-radius: $border-radius-lg;
+      box-shadow: $shadow-md;
+
       .pet-image-container {
-        height: 300px;
+        height: 50vh;
+        min-height: 300px;
+        max-height: 500px;
       }
 
       .pet-info {
         padding: $spacing-lg;
+        
+        h2 {
+          font-size: $font-size-xl;
+        }
       }
 
       .matching-actions {
-        flex-direction: column;
-        gap: $spacing-sm;
+        flex-direction: row;
+        gap: $spacing-md;
+        padding: $spacing-lg;
+        position: sticky;
+        bottom: calc(64px + env(safe-area-inset-bottom)); // Au-dessus de la bottom-nav
+        background: rgba(255, 255, 255, 0.98);
+        backdrop-filter: blur(10px);
+        border-top: 1px solid $border-color;
+        border-radius: 0;
+        margin: 0;
+        z-index: 10;
 
         .btn {
-          width: 100%;
+          flex: 1;
+          min-height: 56px;
+          font-size: $font-size-base;
+          padding: $spacing-md;
         }
       }
     }
 
     .matching-filters-card {
+      margin-bottom: $spacing-lg;
+      padding: $spacing-md;
+
       .matching-filters-actions {
         flex-direction: column;
 

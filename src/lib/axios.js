@@ -215,30 +215,86 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    // Gérer les erreurs 429 (Too Many Requests)
+    // HOTFIX 2025-12-11: Gérer les erreurs 429 (Too Many Requests) de façon non-fatale
     if (error.response?.status === 429) {
-      const retryAfter = error.response.headers['retry-after'] || 60
-      const errorData = error.response.data
+      const retryAfter = parseInt(error.response.headers['retry-after'] || error.response.data?.retry_after || 60, 10)
+      const errorData = error.response.data || {}
+      const actionType = error.response.headers['x-ratelimit-action-type'] || errorData.action_type || 'unknown'
       
-      logger.warn('Rate limit atteint:', errorData)
+      logger.warn('Rate limit atteint:', {
+        actionType,
+        retryAfter,
+        path: originalRequest.url,
+        ...errorData
+      })
       
-      // Si c'est une erreur de refresh token, déconnecter immédiatement
+      // Si c'est une erreur de refresh token, déconnecter immédiatement (sécurité)
       if (originalRequest.url?.includes('/auth/refresh')) {
         await logout();
         return Promise.reject(error);
       }
       
+      // HOTFIX: Ne pas rejeter immédiatement - transformer en réponse non-fatale
+      // Pour les requêtes GET (read), on peut simplement retourner une erreur gracieuse
+      // Pour les mutations (POST/PUT/DELETE), on affiche un toast et on rejette gracieusement
+      const isReadRequest = originalRequest.method?.toUpperCase() === 'GET'
+      
       // Attendre avant de réessayer (avec backoff exponentiel)
       const backoffDelay = Math.min(retryAfter * 1000, 60000); // Max 60 secondes
-      await new Promise(resolve => setTimeout(resolve, backoffDelay))
       
-      // Réessayer la requête originale (une seule fois)
+      // Réessayer la requête originale (une seule fois) avec backoff
       if (!originalRequest._retry429) {
         originalRequest._retry429 = true;
-        return api(originalRequest);
+        // Attendre le backoff avant de réessayer
+        await new Promise(resolve => setTimeout(resolve, backoffDelay))
+        try {
+          return await api(originalRequest);
+        } catch (retryError) {
+          // Si le retry échoue aussi, continuer avec la gestion gracieuse
+          if (retryError.response?.status === 429) {
+            // Ne pas rejeter brutalement - créer une erreur gracieuse
+            const gracefulError = new Error(errorData.message || 'Trop de requêtes. Veuillez patienter.')
+            gracefulError.response = error.response
+            gracefulError.isRateLimit = true
+            gracefulError.retryAfter = retryAfter
+            gracefulError.actionType = actionType
+            // Pour les requêtes read, on peut retourner une réponse vide plutôt que de crasher
+            if (isReadRequest) {
+              // Retourner une réponse vide pour éviter le crash UI
+              return Promise.resolve({
+                data: null,
+                status: 429,
+                statusText: 'Too Many Requests',
+                headers: error.response.headers,
+                config: originalRequest
+              })
+            }
+            return Promise.reject(gracefulError)
+          }
+          return Promise.reject(retryError)
+        }
       }
       
-      return Promise.reject(error);
+      // Si déjà retry, créer une erreur gracieuse (non-fatale)
+      const gracefulError = new Error(errorData.message || 'Trop de requêtes. Veuillez patienter.')
+      gracefulError.response = error.response
+      gracefulError.isRateLimit = true
+      gracefulError.retryAfter = retryAfter
+      gracefulError.actionType = actionType
+      
+      // Pour les requêtes read, retourner une réponse vide plutôt que de crasher
+      if (isReadRequest) {
+        return Promise.resolve({
+          data: null,
+          status: 429,
+          statusText: 'Too Many Requests',
+          headers: error.response.headers,
+          config: originalRequest
+        })
+      }
+      
+      // Pour les mutations, rejeter gracieusement (sera géré par onError avec toast)
+      return Promise.reject(gracefulError)
     }
 
     // Si erreur 401

@@ -1,27 +1,68 @@
 .profile-page {
+  padding-top: calc(env(safe-area-inset-top) + 1rem);
+  padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
+  padding-left: calc(env(safe-area-inset-left) + 1rem);
+  padding-right: calc(env(safe-area-inset-right) + 1rem);
+
   .profile-header {
     display: flex;
     align-items: center;
     gap: $spacing-xl;
     margin-bottom: $spacing-2xl;
     padding: $spacing-xl;
-    background-color: $bg-primary;
+    background: linear-gradient(135deg, $bg-primary 0%, rgba(255, 215, 0, 0.05) 100%);
     border-radius: $border-radius-lg;
-    box-shadow: $shadow;
+    box-shadow: $shadow-md;
+    border: 2px solid rgba(255, 215, 0, 0.1);
+    transition: all $transition-base;
+    position: relative;
+    overflow: hidden;
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: $gradient-primary;
+      transform: scaleX(0);
+      transition: transform $transition-base;
+    }
+
+    &:hover::before {
+      transform: scaleX(1);
+    }
 
     .profile-avatar {
+      position: relative;
+      flex-shrink: 0;
+
       img, .avatar-placeholder {
         width: 120px;
         height: 120px;
         border-radius: 50%;
         object-fit: cover;
-        background-color: $bg-secondary;
+        background: $gradient-primary-soft;
         display: flex;
         align-items: center;
         justify-content: center;
         font-size: $font-size-3xl;
         font-weight: 700;
-        color: $primary-color;
+        background: $gradient-primary;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        border: 4px solid rgba(255, 215, 0, 0.2);
+        box-shadow: $shadow-colored;
+        transition: all $transition-base;
+      }
+
+      &:hover img,
+      &:hover .avatar-placeholder {
+        transform: scale(1.05);
+        border-color: rgba(255, 215, 0, 0.4);
+        box-shadow: $shadow-colored-hover;
       }
     }
 
@@ -30,8 +71,17 @@
 
       h1 {
         font-size: $font-size-3xl;
-        color: $text-primary;
+        background: $gradient-primary;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
         margin-bottom: $spacing-sm;
+        font-weight: 700;
+        transition: transform $transition-base;
+      }
+
+      &:hover h1 {
+        transform: scale(1.02);
       }
 
       .profile-email {
@@ -88,22 +138,54 @@
       }
 
       .pet-card {
-        background-color: $bg-secondary;
-        border-radius: $border-radius;
+        background: $bg-primary;
+        border-radius: $border-radius-lg;
         overflow: hidden;
-        transition: transform 0.2s, box-shadow 0.2s;
-        border: 1px solid $border-color;
+        // ❌ PERFORMANCE: Transition simplifiée
+        transition: transform $transition-fast, box-shadow $transition-fast;
+        border: 1px solid rgba(255, 215, 0, 0.1);
+        box-shadow: $shadow-sm;
+        position: relative;
+        // ✅ PERFORMANCE: Accélération GPU
+        transform: translateZ(0);
+        will-change: transform;
 
-        &:hover {
-          transform: translateY(-2px);
-          box-shadow: $shadow-md;
+        &::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 3px;
+          background: $gradient-primary;
+          transform: scaleX(0);
+          transition: transform $transition-fast;
+          z-index: 1;
+        }
+
+        // ❌ PERFORMANCE: Hover désactivé sur mobile/tablette
+        @media (min-width: $breakpoint-lg) {
+          &:hover {
+            transform: translate3d(0, -4px, 0);
+            box-shadow: $shadow-md;
+            border-color: rgba(255, 215, 0, 0.2);
+
+            &::before {
+              transform: scaleX(1);
+            }
+
+            .pet-card-image {
+              transform: scale3d(1.05, 1.05, 1);
+            }
+          }
         }
 
         .pet-card-image {
           width: 100%;
           height: 200px;
           object-fit: cover;
-          background-color: $bg-secondary;
+          background: $gradient-primary-soft;
+          transition: transform $transition-slow;
         }
 
         .pet-card-placeholder {
@@ -121,9 +203,17 @@
 
           h4 {
             margin: 0 0 $spacing-xs 0;
-            color: $text-primary;
+            background: $gradient-primary;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
             font-size: $font-size-lg;
-            font-weight: 600;
+            font-weight: 700;
+            transition: transform $transition-base;
+          }
+
+          &:hover h4 {
+            transform: scale(1.05);
           }
 
           .pet-breed,
@@ -155,10 +245,47 @@
   }
 }
 
+// 🔥 RESPONSIVE + PWA
 @media (max-width: $breakpoint-md) {
-  .profile-page .profile-header {
-    flex-direction: column;
-    text-align: center;
+  .profile-page {
+    padding: 1rem;
+    padding-top: calc(1rem + env(safe-area-inset-top));
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+
+    .profile-header {
+      flex-direction: column;
+      text-align: center;
+      padding: $spacing-lg;
+      gap: $spacing-lg;
+
+      .profile-avatar {
+        img, .avatar-placeholder {
+          width: 100px;
+          height: 100px;
+        }
+      }
+
+      .profile-info {
+        h1 {
+          font-size: $font-size-2xl;
+        }
+      }
+    }
+
+    .profile-pets {
+      .pets-grid {
+        grid-template-columns: 1fr;
+        gap: $spacing-md;
+      }
+    }
+  }
+}
+
+// PWA optimizations
+@media (display-mode: standalone) {
+  .profile-page {
+    padding-top: calc(env(safe-area-inset-top) + 0.5rem);
+    padding-bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
   }
 }
 

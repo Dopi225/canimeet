@@ -318,13 +318,13 @@ export const adminApi = {
     const response = await api.put(`/admin/pets/${id}/status`, data);
     return response.data;
   },
-  // Matching admin
-  getMatchingStats: async () => {
-    const response = await api.get('/admin/matching/stats');
+  // Analytics admin
+  getAnalytics: async (params) => {
+    const response = await api.get('/admin/analytics', { params });
     return response.data;
   },
-  resetAllLikes: async () => {
-    const response = await api.delete('/admin/matching/reset-all-likes');
+  getLogs: async (params) => {
+    const response = await api.get('/admin/logs', { params });
     return response.data;
   },
 };

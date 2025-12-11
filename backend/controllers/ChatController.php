@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../core/SecurityService.php';
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
+require_once __DIR__ . '/BlockController.php';
 
 class ChatController {
     private $db;
@@ -527,10 +528,15 @@ class ChatController {
             Response::error('Conversation not found', 404);
         }
 
-        // Vérifier si l'autre utilisateur est bloqué (seulement pour les matchs)
+        // 🔥 BUG 2 FIX : Vérifier si l'autre utilisateur est bloqué (matchs ET activités)
         if ($conversationType === 'match') {
             $otherUserId = $conversation['user1_id'] == $userId ? $conversation['user2_id'] : $conversation['user1_id'];
             if (BlockController::isBlocked($userId, $otherUserId)) {
+                Response::error('Cannot access conversation with blocked user', 403);
+            }
+        } else if ($conversationType === 'activity') {
+            $otherUserId = $conversation['creator_user_id'] == $userId ? $conversation['participant_user_id'] : $conversation['creator_user_id'];
+            if ($otherUserId && BlockController::isBlocked($userId, $otherUserId)) {
                 Response::error('Cannot access conversation with blocked user', 403);
             }
         }
@@ -564,6 +570,19 @@ class ChatController {
         }
         if ($this->moderationService->isUserBanned($userId)) {
             Response::error('Votre compte est banni. Accès refusé.', 403);
+        }
+
+        // Vérifier si l'autre utilisateur est bloqué (pour matchs et activités)
+        if ($conversationType === 'match') {
+            $otherUserId = $conversation['user1_id'] == $userId ? $conversation['user2_id'] : $conversation['user1_id'];
+            if (BlockController::isBlocked($userId, $otherUserId)) {
+                Response::error('Vous ne pouvez pas envoyer de message à un utilisateur bloqué', 403);
+            }
+        } else if ($conversationType === 'activity') {
+            $otherUserId = $conversation['creator_user_id'] == $userId ? $conversation['participant_user_id'] : $conversation['creator_user_id'];
+            if ($otherUserId && BlockController::isBlocked($userId, $otherUserId)) {
+                Response::error('Vous ne pouvez pas envoyer de message à un utilisateur bloqué', 403);
+            }
         }
 
         // Modération automatique du message
@@ -715,6 +734,15 @@ class ChatController {
             CacheService::invalidateMessages($conversationId);
             CacheService::invalidateConversations($userId);
         }
+
+            // 🔥 ANALYTICS 4 : Collecte silencieuse (après succès)
+            try {
+                require_once __DIR__ . '/../services/AnalyticsService.php';
+                $analytics = new AnalyticsService();
+                $analytics->trackAction($userId, 'message_sent');
+            } catch (Exception $e) {
+                // Ignorer silencieusement
+            }
 
             Response::success($message, 'Message envoyé', 201);
         } catch (PDOException $e) {

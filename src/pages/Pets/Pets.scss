@@ -1,3 +1,41 @@
+// 🔥 ANIMATIONS LUDIQUES
+@keyframes bounceIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) translateY(20px);
+  }
+  50% {
+    transform: scale(1.05) translateY(-5px);
+  }
+  70% {
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 0.9;
+  }
+}
+
 .pets-page {
   .pets-header {
     display: flex;
@@ -33,17 +71,64 @@
   }
 
   .pet-card {
-    background-color: $bg-primary;
+    background: $bg-primary;
     border-radius: $border-radius-lg;
     overflow: hidden;
-    box-shadow: $shadow;
-    transition: transform 0.2s, box-shadow 0.2s;
+    box-shadow: $shadow-md;
+    // ❌ PERFORMANCE: Transition simplifiée
+    transition: transform $transition-fast, box-shadow $transition-fast;
     display: flex;
     flex-direction: column;
+    border: 1px solid rgba(255, 215, 0, 0.1);
+    position: relative;
+    // ✅ PERFORMANCE: Accélération GPU
+    transform: translateZ(0);
+    will-change: transform;
+    
+    // ❌ PERFORMANCE: Animations d'apparition désactivées sur mobile
+    @media (min-width: $breakpoint-md) {
+      animation: fadeIn 0.3s ease-out;
+      animation-fill-mode: both;
 
-    &:hover {
-      transform: translateY(-4px);
-      box-shadow: $shadow-lg;
+      @for $i from 1 through 8 {
+        &:nth-child(#{$i}) {
+          animation-delay: #{$i * 0.05}s;
+        }
+      }
+    }
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: $gradient-primary;
+      transform: scaleX(0);
+      transition: transform $transition-base;
+      z-index: 1;
+    }
+
+    // ❌ PERFORMANCE: Hover désactivé sur mobile/tablette
+    @media (min-width: $breakpoint-lg) {
+      &:hover {
+        transform: translate3d(0, -4px, 0);
+        box-shadow: $shadow-md;
+        border-color: rgba(255, 215, 0, 0.2);
+
+        &::before {
+          transform: scaleX(1);
+        }
+
+        .pet-image img {
+          transform: scale3d(1.05, 1.05, 1);
+        }
+      }
+    }
+
+    &:active {
+      transform: translate3d(0, -2px, 0);
     }
 
     .pet-card-link {
@@ -57,6 +142,7 @@
       height: 250px;
       overflow: hidden;
       position: relative;
+      background: $gradient-primary-soft;
 
       img, .pet-placeholder {
         width: 100%;
@@ -67,40 +153,55 @@
         align-items: center;
         justify-content: center;
         font-size: 4rem;
+        transition: transform $transition-slow;
       }
 
       .active-badge {
         position: absolute;
         top: $spacing-sm;
         right: $spacing-sm;
-        background-color: $primary-color;
+        background: $gradient-primary;
         color: white;
         padding: $spacing-xs $spacing-sm;
-        border-radius: $border-radius;
+        border-radius: $border-radius-full;
         font-size: $font-size-xs;
-        font-weight: 600;
-        box-shadow: $shadow;
+        font-weight: 700;
+        box-shadow: $shadow-colored;
+        z-index: 2;
+        animation: pulse 2s infinite;
+        border: 2px solid white;
       }
     }
 
     .pet-info {
       padding: $spacing-lg;
+      background: linear-gradient(180deg, transparent 0%, rgba(255, 215, 0, 0.02) 100%);
 
       h3 {
         font-size: $font-size-xl;
-        color: $text-primary;
+        background: $gradient-primary;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
         margin-bottom: $spacing-sm;
+        font-weight: 700;
+        transition: transform $transition-base;
       }
 
       .pet-type {
         color: $text-secondary;
         margin-bottom: $spacing-xs;
+        font-weight: 500;
       }
 
       .pet-age {
         color: $text-light;
         font-size: $font-size-sm;
       }
+    }
+
+    &:hover .pet-info h3 {
+      transform: scale(1.05);
     }
 
     .pet-actions {

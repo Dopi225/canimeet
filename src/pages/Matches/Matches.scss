@@ -1,28 +1,101 @@
 .matches-page {
+  padding-top: calc(env(safe-area-inset-top) + 1rem);
+  padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
+  padding-left: calc(env(safe-area-inset-left) + 1rem);
+  padding-right: calc(env(safe-area-inset-right) + 1rem);
+  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+
   h1 {
     font-size: $font-size-3xl;
-    color: $text-primary;
+    background: $gradient-primary;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
     margin-bottom: $spacing-xl;
+    font-weight: 700;
   }
 
   .matches-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     gap: $spacing-lg;
+
+    // Responsive mobile
+    @media (max-width: $breakpoint-md) {
+      grid-template-columns: 1fr;
+      gap: $spacing-md;
+    }
+
+    // Responsive tablette
+    @media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {
+      grid-template-columns: repeat(2, 1fr);
+      gap: $spacing-md;
+    }
   }
 
   .match-card {
-    background-color: $bg-primary;
+    background: $bg-primary;
     border-radius: $border-radius-lg;
     padding: $spacing-xl;
-    box-shadow: $shadow;
-    transition: transform 0.2s, box-shadow 0.2s;
+    box-shadow: $shadow-md;
+    border: 1px solid rgba(255, 107, 53, 0.1);
+    // ❌ PERFORMANCE: Transition simplifiée
+    transition: transform $transition-fast, opacity $transition-fast, box-shadow $transition-fast;
     text-decoration: none;
     color: inherit;
+    position: relative;
+    overflow: hidden;
+    // ✅ PERFORMANCE: Accélération GPU
+    transform: translateZ(0);
+    will-change: transform;
+    
+    // ❌ PERFORMANCE: Animations d'apparition désactivées sur mobile
+    @media (min-width: $breakpoint-md) {
+      animation: fadeIn 0.3s ease-out;
+      animation-fill-mode: both;
 
-    &:hover {
-      transform: translateY(-4px);
-      box-shadow: $shadow-lg;
+      @for $i from 1 through 10 {
+        &:nth-child(#{$i}) {
+          animation-delay: #{$i * 0.04}s;
+        }
+      }
+    }
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: $gradient-sunset;
+      transform: scaleX(0);
+      transition: transform $transition-base;
+    }
+
+    // ❌ PERFORMANCE: Hover désactivé sur mobile/tablette
+    @media (min-width: $breakpoint-lg) {
+      &:hover {
+        transform: translate3d(0, -4px, 0);
+        box-shadow: $shadow-lg;
+        border-color: rgba(255, 107, 53, 0.2);
+
+        &::before {
+          transform: scaleX(1);
+        }
+
+        .match-heart {
+          transform: scale3d(1.1, 1.1, 1);
+        }
+
+        .pet-avatar {
+          transform: scale3d(1.05, 1.05, 1);
+        }
+      }
+    }
+
+    &:active {
+      transform: translate3d(0, -2px, 0);
     }
 
     .match-pets {
@@ -33,10 +106,14 @@
       margin-bottom: $spacing-lg;
 
       .pet-avatar {
-        width: 80px;
-        height: 80px;
+        width: 90px;
+        height: 90px;
         border-radius: 50%;
         overflow: hidden;
+        border: 3px solid rgba(255, 107, 53, 0.2);
+        box-shadow: $shadow-sm;
+        transition: all $transition-base;
+        background: $gradient-primary-soft;
 
         img, .avatar-placeholder {
           width: 100%;
@@ -47,11 +124,15 @@
           align-items: center;
           justify-content: center;
           font-size: 2rem;
+          transition: transform $transition-slow;
         }
       }
 
       .match-heart {
-        font-size: 2rem;
+        font-size: 2.5rem;
+        filter: drop-shadow(0 2px 8px rgba(255, 107, 53, 0.3));
+        transition: all $transition-bounce;
+        animation: float 3s ease-in-out infinite;
       }
     }
 
@@ -60,8 +141,17 @@
 
       h3 {
         font-size: $font-size-xl;
-        color: $text-primary;
+        background: $gradient-sunset;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
         margin-bottom: $spacing-sm;
+        font-weight: 700;
+        transition: transform $transition-base;
+      }
+
+      &:hover h3 {
+        transform: scale(1.05);
       }
 
       .match-users {
@@ -72,12 +162,19 @@
 
       .compatibility-score {
         display: inline-block;
-        background-color: $success-color;
+        background: $gradient-success;
         color: white;
         padding: $spacing-xs $spacing-md;
-        border-radius: $border-radius;
+        border-radius: $border-radius-full;
         font-size: $font-size-sm;
-        font-weight: 600;
+        font-weight: 700;
+        box-shadow: $shadow-sm;
+        margin-top: $spacing-sm;
+        transition: transform $transition-base;
+
+        &:hover {
+          transform: scale(1.1);
+        }
       }
     }
   }
@@ -110,6 +207,45 @@
     text-align: center;
     padding: $spacing-2xl;
     color: $text-secondary;
+  }
+
+  // 🔥 RESPONSIVE + PWA
+  @media (max-width: $breakpoint-md) {
+    padding: 1rem;
+    padding-top: calc(1rem + env(safe-area-inset-top));
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+
+    h1 {
+      font-size: $font-size-2xl;
+      margin-bottom: $spacing-lg;
+    }
+
+    .match-card {
+      padding: $spacing-lg;
+
+      .match-pets {
+        .pet-avatar {
+          width: 70px;
+          height: 70px;
+        }
+
+        .match-heart {
+          font-size: 2rem;
+        }
+      }
+
+      .match-info {
+        h3 {
+          font-size: $font-size-lg;
+        }
+      }
+    }
+  }
+
+  // PWA optimizations
+  @media (display-mode: standalone) {
+    padding-top: calc(env(safe-area-inset-top) + 0.5rem);
+    padding-bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
   }
 }
 

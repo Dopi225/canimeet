@@ -4,6 +4,7 @@ require_once __DIR__ . '/../core/SecurityService.php';
 require_once __DIR__ . '/../core/BehaviorDetectionService.php';
 require_once __DIR__ . '/../core/CaptchaService.php';
 require_once __DIR__ . '/../core/DeviceSessionService.php';
+require_once __DIR__ . '/../core/RefreshTokenService.php';
 require_once __DIR__ . '/../services/ConsentService.php';
 
 class AuthController {
@@ -809,6 +810,7 @@ class AuthController {
     /**
      * Modifie le mot de passe (utilisateur connecté)
      * POST /api/auth/change-password
+     * HOTFIX 2025-12-11: Valider oldPassword, révoquer refresh tokens, code d'erreur INVALID_CREDENTIALS
      */
     public function changePassword($params = []) {
         try {
@@ -819,12 +821,13 @@ class AuthController {
 
             $data = json_decode(file_get_contents('php://input'), true);
             
-            if (!$data || !isset($data['current_password']) || !isset($data['new_password'])) {
+            // HOTFIX: Accepter oldPassword (nouveau) et current_password (compatibilité)
+            $oldPassword = trim($data['oldPassword'] ?? $data['current_password'] ?? '');
+            $newPassword = trim($data['new_password'] ?? '');
+            
+            if (empty($oldPassword) || empty($newPassword)) {
                 Response::error('Mot de passe actuel et nouveau mot de passe requis', 400);
             }
-
-            $currentPassword = $data['current_password'];
-            $newPassword = $data['new_password'];
 
             // Valider le nouveau mot de passe
             if (strlen($newPassword) < 6) {
@@ -838,12 +841,22 @@ class AuthController {
             );
 
             if (!$user) {
+                Logger::error('Password change failed: User not found', ['user_id' => $userId]);
                 Response::error('Utilisateur non trouvé', 404);
             }
 
-            // Vérifier le mot de passe actuel
-            if (!password_verify($currentPassword, $user['password_hash'])) {
-                Response::error('Mot de passe actuel incorrect', 401);
+            // HOTFIX: Vérifier que password_hash existe et n'est pas vide
+            if (empty($user['password_hash'])) {
+                Logger::error('Password change failed: No password hash in database', ['user_id' => $userId]);
+                Response::error('Erreur: aucun mot de passe enregistré. Veuillez utiliser la réinitialisation de mot de passe.', 500);
+            }
+
+            // HOTFIX: Valider oldPassword côté serveur avec le hash en DB
+            $passwordVerified = password_verify($oldPassword, $user['password_hash']);
+            if (!$passwordVerified) {
+                Logger::warning('Password change failed: Incorrect old password', ['user_id' => $userId]);
+                // HOTFIX: Si mismatch → 400 INVALID_CREDENTIALS avec message clair
+                Response::error('Mot de passe actuel incorrect', 400, null, 'INVALID_CREDENTIALS');
             }
 
             // Vérifier que le nouveau mot de passe est différent
@@ -851,16 +864,58 @@ class AuthController {
                 Response::error('Le nouveau mot de passe doit être différent de l\'ancien', 400);
             }
 
-            // Mettre à jour le mot de passe
-            $newPasswordHash = password_hash($newPassword, PASSWORD_DEFAULT);
-            $this->db->query(
-                "UPDATE users SET password_hash = ? WHERE id = ?",
-                [$newPasswordHash, $userId]
-            );
+            // HOTFIX: Mettre à jour le mot de passe dans une transaction
+            $this->db->getConnection()->beginTransaction();
+            
+            try {
+                // Mettre à jour le mot de passe
+                $newPasswordHash = password_hash($newPassword, PASSWORD_DEFAULT);
+                
+                if (empty($newPasswordHash)) {
+                    throw new Exception('Hash generation failed');
+                }
+                
+                $this->db->query(
+                    "UPDATE users SET password_hash = ? WHERE id = ?",
+                    [$newPasswordHash, $userId]
+                );
+                
+                // HOTFIX: Révoquer tous les refresh tokens associés (les deux systèmes)
+                // 1. Révoquer les refresh tokens de la table refresh_tokens
+                $refreshTokenService = new RefreshTokenService();
+                $refreshTokenService->revokeUserTokens($userId);
+                
+                // 2. Révoquer les device sessions (qui contiennent aussi des refresh tokens)
+                $this->deviceSessionService->invalidateUserSessions($userId);
+                
+                // 3. Révoquer tous les JWT tokens en ajoutant à la blacklist
+                // Note: On ne peut pas révoquer tous les JWT sans connaître leurs jti,
+                // mais les refresh tokens étant révoqués, les nouveaux tokens ne pourront plus être générés
+                
+                // Vérifier que la mise à jour a réussi
+                $updatedUser = $this->db->fetchOne(
+                    "SELECT password_hash FROM users WHERE id = ?",
+                    [$userId]
+                );
+                
+                if (!$updatedUser || !password_verify($newPassword, $updatedUser['password_hash'])) {
+                    throw new Exception('Update verification failed');
+                }
+                
+                $this->db->getConnection()->commit();
+                
+                Logger::info('Password changed successfully - all tokens revoked', [
+                    'user_id' => $userId
+                ]);
 
-            Logger::info('Password changed', ['user_id' => $userId]);
-
-            Response::success(null, 'Mot de passe modifié avec succès');
+                // HOTFIX: Retourner 200 { success:true }
+                Response::success(['success' => true], 'Mot de passe modifié avec succès. Veuillez vous reconnecter.');
+                
+            } catch (Exception $e) {
+                $this->db->getConnection()->rollBack();
+                throw $e;
+            }
+            
         } catch (PDOException $e) {
             Logger::error('AuthController::changePassword - Database error', [
                 'error' => $e->getMessage(),

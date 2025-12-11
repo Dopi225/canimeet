@@ -73,22 +73,27 @@ export default function Matching() {
   const [showOtherCitiesNotification, setShowOtherCitiesNotification] = useState(false)
   const [showExtendRadiusModal, setShowExtendRadiusModal] = useState(false)
   const [allowAllProfiles, setAllowAllProfiles] = useState(false) // Fallback national après 200km
-
+ 
+  // HOTFIX 2025-12-11: Utiliser activeDogId dans queryKey pour isoler les résultats par chien actif
+  // Utiliser le store pour le chien actif (doit être défini avant la query)
+  const { activePetId } = useActivePetStore()
+  
   // Query pour les matches potentiels - Optimisé pour < 0.5s
-  // Plus de filtre par ville : recherche dans toutes les villes selon la distance
+  // HOTFIX: queryKey inclut activeDogId pour isoler les résultats par chien
   const {
     data: potentialData,
     isLoading: isLoadingMatches,
     error: matchesError,
     refetch,
   } = useQuery({
-    queryKey: ['matching', distanceFilter, page, allowAllProfiles],
+    queryKey: ['matching', activePetId, distanceFilter, page, allowAllProfiles],
     queryFn: () => matchApi.getPotentialMatches({ 
       limit: INITIAL_LIMIT,
       page: page,
       max_distance: allowAllProfiles ? undefined : (distanceFilter || undefined),
       allow_all_profiles: allowAllProfiles,
     }),
+    enabled: !!activePetId, // Ne pas charger si pas de chien actif
     staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
     refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre (données fraîches)
     refetchOnReconnect: true,
@@ -214,14 +219,14 @@ export default function Matching() {
     if (potentialData?.data) {
       const newPets = potentialData.data.data || potentialData.data || []
       startTransition(() => {
-        // Filtrer les profils récemment likés/passés pour éviter qu'ils réapparaissent
+        // 🔥 BUG 2 FIX : Filtrer les profils récemment likés/passés pour éviter qu'ils réapparaissent
         const filteredByRecent = newPets.filter(pet => {
           // Si le profil est dans la liste des récemment likés, l'exclure
           return !recentlyLikedPets.has(pet.id)
         })
         
-        // 🔥 BUG 1 FIX : Filtrer systématiquement les likes et passes AVANT d'ajouter à allLoadedPets
-        // Cela garantit que les profils likés/passés ne réapparaissent jamais
+        // 🔥 BUG 2 FIX : Filtrer systématiquement les likes et passes AVANT d'ajouter à allLoadedPets
+        // Cela garantit que les profils likés/passés ne réapparaissent jamais, même après un refetch
         const filtered = filterLikedPets(filterPassedPets(filteredByRecent))
         
         if (page === 1) {
@@ -282,7 +287,7 @@ export default function Matching() {
       }
     }
     
-    // 🔥 BUG 1 FIX : Filtrer systématiquement AVANT l'affichage
+    // 🔥 BUG 2 FIX : Filtrer systématiquement AVANT l'affichage
     // Filtrer d'abord les profils récemment likés/passés (protection temporelle)
     let filtered = allPets.filter(pet => {
       // Si le profil est dans la liste des récemment likés, l'exclure
@@ -293,14 +298,16 @@ export default function Matching() {
     // Filtrer ensuite les passes (session actuelle)
     filtered = filterPassedPets(filtered)
     // Puis filtrer les likes (session actuelle + permanents déjà exclus par le backend)
-    // CRITIQUE : Ce filtrage garantit que les profils likés ne réapparaissent jamais
+    // CRITIQUE : Ce filtrage garantit que les profils likés ne réapparaissent jamais, même après un refetch
     filtered = filterLikedPets(filtered)
     
     return filtered
   }, [allLoadedPets, potentialData, filterPassedPets, filterLikedPets, recentlyLikedPets])
 
+  // HOTFIX 2025-12-11: Passer activePetId au hook pour les queryKeys
   // Hook pour likes instantanés avec passage immédiat au suivant
   const { like: handleLikeAction, pass: handlePassAction, isPending: isLikePending } = useInstantLike({
+    activePetId, // HOTFIX: Passer activePetId pour les queryKeys
     distanceFilter,
     onMatch: (conversationId) => {
       navigate(`/chat/${conversationId}`)
@@ -340,7 +347,7 @@ export default function Matching() {
           return filtered
         })
         
-        // 🔥 BUG 1 FIX : S'assurer que le profil est aussi retiré du cache React Query
+        // 🔥 BUG 2 FIX : S'assurer que le profil est aussi retiré du cache React Query
         // pour éviter qu'il réapparaisse lors d'un refetch
         // ET filtrer aussi les likes/passes du cache pour garantir la cohérence
         queryClient.setQueryData(['matching', distanceFilter], (oldData) => {
@@ -348,8 +355,8 @@ export default function Matching() {
           const petsList = oldData.data?.data || oldData.data || []
           // Retirer le profil liké/passé
           let filteredPets = petsList.filter(pet => pet.id !== petIdToRemove)
-          // 🔥 BUG 1 FIX : Filtrer aussi les autres profils likés/passés du cache
-          // pour garantir qu'ils ne réapparaissent jamais
+          // 🔥 BUG 2 FIX : Filtrer aussi les autres profils likés/passés du cache
+          // pour garantir qu'ils ne réapparaissent jamais, même après un refetch
           filteredPets = filterLikedPets(filterPassedPets(filteredPets))
           return oldData.data?.data ? {
             ...oldData,
@@ -363,6 +370,30 @@ export default function Matching() {
             metadata: oldData.metadata || { total_found: filteredPets.length }
           }
         })
+        
+        // 🔥 BUG 2 FIX : Mettre à jour aussi tous les autres query keys de matching
+        // pour garantir la cohérence même si distanceFilter change
+        queryClient.setQueriesData(
+          { queryKey: ['matching'], exact: false },
+          (oldData) => {
+            if (!oldData) return oldData
+            const petsList = oldData.data?.data || oldData.data || []
+            // Retirer le profil liké/passé et filtrer les autres
+            let filteredPets = petsList.filter(pet => pet.id !== petIdToRemove)
+            filteredPets = filterLikedPets(filterPassedPets(filteredPets))
+            return oldData.data?.data ? {
+              ...oldData,
+              data: {
+                data: filteredPets,
+                metadata: oldData.data.metadata || { total_found: filteredPets.length }
+              }
+            } : {
+              ...oldData,
+              data: filteredPets,
+              metadata: oldData.metadata || { total_found: filteredPets.length }
+            }
+          }
+        )
       }
       
       // Si on arrive à la fin, charger plus de chiens automatiquement
@@ -419,8 +450,9 @@ export default function Matching() {
   const myPets = useMemo(() => myPetsData?.data || [], [myPetsData?.data])
   const userLocation = locationData?.data
   
+  // HOTFIX 2025-12-11: activePetId déjà récupéré plus haut pour le queryKey
   // Utiliser le store pour le chien actif (avec fallback sur les données React Query)
-  const { activePetId, setActivePet, getActivePetSafe } = useActivePetStore()
+  const { setActivePet, getActivePetSafe } = useActivePetStore()
   
   // 🔥 INSTANTANÉ : Utiliser getActivePetSafe() pour garantir des données non-null
   const storeActivePet = getActivePetSafe()
@@ -490,7 +522,7 @@ export default function Matching() {
         setActivePet(mainPet.id, mainPet)
       }
     }
-  }, [mainPet?.id, mainPet?.name, mainPet?.is_matching_active, getActivePetSafe, setActivePet])
+  }, [mainPet, getActivePetSafe, setActivePet])
   
   // 🔥 OPTIMISATION : Refetch en arrière-plan quand le chien actif change
   // L'UI utilise déjà les données du cache, donc pas de latence visible

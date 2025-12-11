@@ -274,12 +274,57 @@ export default function Layout() {
   }, [authErrorsCount, queryClient])
 
   const notificationsUnreadCount = unreadNotificationsData?.data?.unread_count || 0
-  const notifications = notificationsData?.data || []
+  const notifications = useMemo(() => notificationsData?.data || [], [notificationsData?.data])
+  
+  // 🔥 BUG 2 FIX : Filtrer les notifications invalides avant de les utiliser
+  const validNotifications = useMemo(() => {
+    if (!notifications || !Array.isArray(notifications)) {
+      return []
+    }
+    return notifications.filter(n => {
+      try {
+        // Vérifier que la notification a les propriétés minimales requises
+        return n && 
+               n.id && 
+               n.title && 
+               typeof n.is_read === 'boolean' &&
+               n.created_at
+      } catch (error) {
+        console.error('Error validating notification:', error, n)
+        return false
+      }
+    })
+  }, [notifications])
+  
+  // 🔥 BUG 3 FIX : État local pour supprimer immédiatement les notifications lues de l'UI
+  const [hiddenNotificationIds, setHiddenNotificationIds] = useState(new Set())
+  
+  // Filtrer les notifications pour exclure celles qui sont cachées localement
+  const visibleNotifications = useMemo(() => {
+    return validNotifications.filter(n => !hiddenNotificationIds.has(n.id))
+  }, [validNotifications, hiddenNotificationIds])
 
-  // Mutation pour marquer une notification comme lue
+  // HOTFIX 2025-12-11: Mutation pour marquer une notification comme lue avec sync PWA
   const markAsReadMutation = useMutation({
-    mutationFn: (id) => notificationApi.markAsRead(id),
+    mutationFn: async (id) => {
+      // HOTFIX: Si offline, stocker dans la queue et retourner succès immédiat
+      if (!navigator.onLine) {
+        const { queueOfflineAction } = await import('@/lib/offlineQueue')
+        await queueOfflineAction({
+          type: 'MARK_NOTIFICATION_READ',
+          notificationId: id,
+          timestamp: Date.now()
+        })
+        // Retourner succès immédiat pour l'UI
+        return { success: true, queued: true }
+      }
+      // Si online, synchroniser immédiatement
+      return await notificationApi.markAsRead(id)
+    },
     onMutate: async (id) => {
+      // HOTFIX: Marquer localement lu dès interaction (PWA sync)
+      setHiddenNotificationIds(prev => new Set([...prev, id]))
+      
       // Annuler les requêtes en cours
       await queryClient.cancelQueries({ queryKey: ['notifications'] })
       await queryClient.cancelQueries({ queryKey: ['notifications-unread-count'] })
@@ -288,7 +333,7 @@ export default function Layout() {
       const previousNotifications = queryClient.getQueryData(['notifications'])
       const previousUnreadCount = queryClient.getQueryData(['notifications-unread-count'])
       
-      // Mise à jour optimiste : marquer la notification comme lue
+      // HOTFIX: Mise à jour optimiste locale (marquer lu immédiatement)
       queryClient.setQueryData(['notifications'], (oldData) => {
         if (!oldData?.data) return oldData
         return {
@@ -299,7 +344,7 @@ export default function Layout() {
         }
       })
       
-      // Mettre à jour le compteur
+      // Mettre à jour le compteur localement
       queryClient.setQueryData(['notifications-unread-count'], (oldData) => {
         const currentCount = oldData?.data?.unread_count || 0
         return {
@@ -307,14 +352,43 @@ export default function Layout() {
         }
       })
       
+      // HOTFIX: Stocker l'état lu localement (PWA)
+      try {
+        const localReadNotifications = JSON.parse(localStorage.getItem('notifications_read') || '[]')
+        if (!localReadNotifications.includes(id)) {
+          localReadNotifications.push(id)
+          localStorage.setItem('notifications_read', JSON.stringify(localReadNotifications))
+        }
+      } catch (e) {
+        // Ignorer les erreurs de localStorage
+      }
+      
       return { previousNotifications, previousUnreadCount }
     },
-    onSuccess: () => {
-      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['notifications'] })
-      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
+    onSuccess: (response, id) => {
+      // HOTFIX: Si en queue, ne pas invalider (déjà mis à jour localement)
+      if (response?.queued) {
+        // La sync se fera automatiquement quand online
+        return
+      }
+      // Si synchronisé, invalider pour rafraîchir
+      queryClient.invalidateQueries({ queryKey: ['notifications'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'], refetchType: 'active' })
     },
     onError: (error, variables, context) => {
+      // HOTFIX: Si erreur réseau et que c'est offline, garder l'état local
+      if (!navigator.onLine) {
+        // L'état local est déjà mis à jour, on garde
+        return
+      }
+      
+      // Si erreur serveur, restaurer
+      setHiddenNotificationIds(prev => {
+        const newSet = new Set(prev)
+        newSet.delete(variables)
+        return newSet
+      })
+      
       // Restaurer les valeurs précédentes en cas d'erreur
       if (context?.previousNotifications) {
         queryClient.setQueryData(['notifications'], context.previousNotifications)
@@ -328,10 +402,22 @@ export default function Layout() {
   // Mutation pour supprimer une notification
   const deleteNotificationMutation = useMutation({
     mutationFn: (id) => notificationApi.delete(id),
+    onMutate: async (id) => {
+      // 🔥 BUG 3 FIX : Cacher immédiatement la notification de l'UI
+      setHiddenNotificationIds(prev => new Set([...prev, id]))
+    },
     onSuccess: () => {
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['notifications'] })
       queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
+    },
+    onError: (error, variables) => {
+      // 🔥 BUG 3 FIX : Restaurer la notification dans l'UI en cas d'erreur
+      setHiddenNotificationIds(prev => {
+        const newSet = new Set(prev)
+        newSet.delete(variables)
+        return newSet
+      })
     },
   })
 
@@ -339,6 +425,10 @@ export default function Layout() {
   const markAllAsReadMutation = useMutation({
     mutationFn: () => notificationApi.markAllAsRead(),
     onMutate: async () => {
+      // 🔥 BUG 3 FIX : Cacher immédiatement toutes les notifications non lues de l'UI
+      const unreadIds = notifications.filter(n => !n.is_read).map(n => n.id)
+      setHiddenNotificationIds(prev => new Set([...prev, ...unreadIds]))
+      
       // Annuler les requêtes en cours
       await queryClient.cancelQueries({ queryKey: ['notifications'] })
       await queryClient.cancelQueries({ queryKey: ['notifications-unread-count'] })
@@ -367,6 +457,14 @@ export default function Layout() {
       queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
     },
     onError: (error, variables, context) => {
+      // 🔥 BUG 3 FIX : Restaurer les notifications dans l'UI en cas d'erreur
+      const unreadIds = context?.previousNotifications?.data?.filter(n => !n.is_read).map(n => n.id) || []
+      setHiddenNotificationIds(prev => {
+        const newSet = new Set(prev)
+        unreadIds.forEach(id => newSet.delete(id))
+        return newSet
+      })
+      
       // Restaurer les valeurs précédentes en cas d'erreur
       if (context?.previousNotifications) {
         queryClient.setQueryData(['notifications'], context.previousNotifications)
@@ -636,30 +734,39 @@ export default function Layout() {
               </div>
 
               <div className="notifications-content">
-                {notifications.length === 0 ? (
+                {visibleNotifications.length === 0 ? (
                   <div className="notifications-empty">
                     <span className="empty-icon">🔔</span>
                     <p>Aucune notification</p>
                   </div>
                 ) : (
-                  notifications.map((notification) => (
-                    <NotificationItem
-                      key={notification.id}
-                      notification={notification}
-                      onMarkAsRead={(id) => {
-                        markAsReadMutation.mutate(id)
-                      }}
-                      onDelete={(id, onSettled) => {
-                        deleteNotificationMutation.mutate(id, {
-                          onSettled: () => {
-                            if (onSettled) onSettled()
-                            setNotificationsOpen(false)
-                          }
-                        })
-                      }}
-                      isDeleting={deleteNotificationMutation.isPending}
-                    />
-                  ))
+                  visibleNotifications.map((notification) => {
+                    // 🔥 BUG 2 FIX : Isoler chaque notification avec try/catch
+                    try {
+                      return (
+                        <NotificationItem
+                          key={notification.id}
+                          notification={notification}
+                          onMarkAsRead={(id) => {
+                            markAsReadMutation.mutate(id)
+                          }}
+                          onDelete={(id, onSettled) => {
+                            deleteNotificationMutation.mutate(id, {
+                              onSettled: () => {
+                                if (onSettled) onSettled()
+                                setNotificationsOpen(false)
+                              }
+                            })
+                          }}
+                          isDeleting={deleteNotificationMutation.isPending}
+                        />
+                      )
+                    } catch (error) {
+                      // 🔥 BUG 2 FIX : Si erreur, logger et ne pas afficher cette notification
+                      console.error('Error rendering notification item:', error, notification)
+                      return null
+                    }
+                  })
                 )}
               </div>
             </div>

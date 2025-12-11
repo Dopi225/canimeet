@@ -284,6 +284,46 @@ class Middleware {
         return true;
     }
 
+    /**
+     * Détermine le type d'action pour le rate limiting
+     * HOTFIX 2025-12-11: Séparation des buckets par type d'action
+     */
+    private static function getActionType($path, $method) {
+        if (!$path) return 'read';
+        
+        $pathLower = strtolower($path);
+        $methodUpper = strtoupper($method);
+        
+        // Login: 5/minute per IP / 10/minute per user
+        if (strpos($pathLower, '/auth/login') !== false) {
+            return 'login';
+        }
+        
+        // Refresh token: 10/minute
+        if (strpos($pathLower, '/auth/refresh') !== false) {
+            return 'refresh';
+        }
+        
+        // Messages (send): 60/minute per user
+        if (strpos($pathLower, '/conversations') !== false && 
+            ($methodUpper === 'POST' || strpos($pathLower, '/messages') !== false)) {
+            return 'messages';
+        }
+        
+        // Likes/Pass: 30/minute per user
+        if (strpos($pathLower, '/likes') !== false && $methodUpper === 'POST') {
+            return 'write';
+        }
+        
+        // Write operations (POST, PUT, PATCH, DELETE)
+        if (in_array($methodUpper, ['POST', 'PUT', 'PATCH', 'DELETE'])) {
+            return 'write';
+        }
+        
+        // Read operations (GET) - exempt or très large limit
+        return 'read';
+    }
+    
     public static function rateLimit($path = null) {
         try {
             $config = require __DIR__ . '/../config/config.php';
@@ -302,7 +342,7 @@ class Middleware {
             return true;
         }
 
-        // Vérifier si la route est exclue du rate limiting
+        // HOTFIX 2025-12-11: Vérifier si la route est exclue du rate limiting
         if ($path) {
             $excludedPaths = $rateLimitConfig['excluded_paths'] ?? [];
             foreach ($excludedPaths as $excludedPath) {
@@ -310,71 +350,90 @@ class Middleware {
                     return true; // Route exclue, pas de rate limiting
                 }
             }
+            // HOTFIX: Exclure explicitement les endpoints GET de matching/conversations (trop de refetch parallèles)
+            $pathLower = strtolower($path);
+            $methodUpper = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+            if ($methodUpper === 'GET' && (
+                strpos($pathLower, '/matches/potential') !== false ||
+                strpos($pathLower, '/conversations') !== false ||
+                strpos($pathLower, '/matches') !== false
+            )) {
+                return true; // Exempt de rate limiting
+            }
         }
 
         // Déterminer si l'utilisateur est authentifié
         $isAuthenticated = isset($GLOBALS['current_user_id']);
         
-        // AUDIT 2025 : Limites granulaire par endpoint pour meilleure sécurité
-        // Définir les limites par défaut selon l'endpoint
-        $defaultLimits = [
-            '/auth/login' => ['limit' => 5, 'window' => 900, 'burst' => 3], // 5 tentatives / 15 min
-            '/auth/register' => ['limit' => 3, 'window' => 3600, 'burst' => 2], // 3 tentatives / heure
-            '/api/matching' => ['limit' => 100, 'window' => 60, 'burst' => 20], // 100 requêtes / minute
-            '/api/likes' => ['limit' => 50, 'window' => 60, 'burst' => 10], // 50 requêtes / minute
-            'default' => ['limit' => 200, 'window' => 60, 'burst' => 30], // 200 requêtes / minute par défaut
+        // HOTFIX 2025-12-11: Déterminer le type d'action pour bucket séparé
+        $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+        $actionType = self::getActionType($path, $method);
+        
+        // HOTFIX 2025-12-11: Limites par type d'action (buckets séparés)
+        $actionLimits = [
+            'login' => [
+                'per_ip' => ['limit' => 5, 'window' => 60], // 5/minute per IP
+                'per_user' => ['limit' => 10, 'window' => 60] // 10/minute per user (si authentifié)
+            ],
+            'refresh' => [
+                'per_user' => ['limit' => 10, 'window' => 60] // 10/minute
+            ],
+            'write' => [
+                'per_user' => ['limit' => 30, 'window' => 60] // 30/minute per user (likes/pass)
+            ],
+            'messages' => [
+                'per_user' => ['limit' => 60, 'window' => 60] // 60/minute per user
+            ],
+            'read' => [
+                'per_user' => ['limit' => 10000, 'window' => 60] // HOTFIX: Très large limit pour read/GET (exempt de facto)
+            ]
         ];
         
-        // Vérifier les limites spécifiques par route (depuis config)
-        $routeLimits = $rateLimitConfig['route_limits'] ?? [];
-        $routeLimit = null;
-        
-        if ($path) {
-            // D'abord vérifier dans la config
-            foreach ($routeLimits as $routePattern => $limits) {
-                if (strpos($path, $routePattern) !== false) {
-                    $routeLimit = $limits;
-                    break;
-                }
-            }
-            
-            // Sinon, utiliser les limites par défaut selon l'endpoint
-            if (!$routeLimit) {
-                foreach ($defaultLimits as $endpoint => $limits) {
-                    if ($endpoint !== 'default' && strpos($path, $endpoint) !== false) {
-                        $routeLimit = $limits;
-                        break;
-                    }
-                }
-            }
-        }
-        
-        // Utiliser les limites de route si disponibles, sinon les limites générales
-        if ($routeLimit) {
-            $maxRequests = $routeLimit['limit'] ?? $routeLimit['max_requests'] ?? 100;
-            $window = $routeLimit['window'] ?? 3600;
-            $burstLimit = $routeLimit['burst'] ?? 10;
-        } else {
-            // Utiliser les limites par défaut pour l'endpoint ou les limites générales
-            $defaultLimit = $defaultLimits['default'];
-            if ($isAuthenticated) {
-                $limits = $rateLimitConfig['authenticated'] ?? ['max_requests' => 1000, 'window' => 3600, 'burst' => 50];
-            } else {
-                $limits = $rateLimitConfig['unauthenticated'] ?? ['max_requests' => 100, 'window' => 3600, 'burst' => 10];
-            }
-            $maxRequests = $limits['max_requests'] ?? $defaultLimit['limit'] ?? 100;
-            $window = $limits['window'] ?? $defaultLimit['window'] ?? 3600;
-            $burstLimit = $limits['burst'] ?? $defaultLimit['burst'] ?? 10;
-        }
-        
-        $burstWindow = 60; // 1 minute pour le burst
+        // Récupérer les limites pour ce type d'action
+        $limits = $actionLimits[$actionType] ?? $actionLimits['read'];
         
         // Identifier l'utilisateur (IP ou user_id si authentifié)
         $identifier = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
         $ipAddress = $identifier;
-        if ($isAuthenticated) {
-            $identifier = 'user_' . $GLOBALS['current_user_id'];
+        $userId = $isAuthenticated ? $GLOBALS['current_user_id'] : null;
+        
+        // Pour login: utiliser IP ET user si authentifié
+        if ($actionType === 'login' && $userId) {
+            // Vérifier limite per user
+            $userLimit = $limits['per_user'] ?? $limits['per_ip'];
+            $maxRequests = $userLimit['limit'];
+            $window = $userLimit['window'];
+            $identifier = 'user_' . $userId;
+        } elseif ($actionType === 'login') {
+            // Vérifier limite per IP
+            $ipLimit = $limits['per_ip'];
+            $maxRequests = $ipLimit['limit'];
+            $window = $ipLimit['window'];
+            $identifier = 'ip_' . $ipAddress;
+        } else {
+            // Pour les autres actions: utiliser per_user si authentifié, sinon per_ip
+            if ($userId && isset($limits['per_user'])) {
+                $userLimit = $limits['per_user'];
+                $maxRequests = $userLimit['limit'];
+                $window = $userLimit['window'];
+                $identifier = 'user_' . $userId;
+            } else {
+                // Fallback sur per_ip ou limite générale
+                $ipLimit = $limits['per_ip'] ?? ['limit' => 100, 'window' => 60];
+                $maxRequests = $ipLimit['limit'];
+                $window = $ipLimit['window'];
+                $identifier = 'ip_' . $ipAddress;
+            }
         }
+        
+        // HOTFIX 2025-12-11: Burst limit adaptatif selon le type d'action
+        // Pour 'read', burst beaucoup plus élevé pour gérer les refetch parallèles
+        if ($actionType === 'read') {
+            $burstLimit = min($maxRequests / 10, 500); // Burst = 1/10 de la limite, max 500 pour read
+        } else {
+            $burstLimit = min($maxRequests / 3, 10); // Burst = 1/3 de la limite, max 10 pour write
+        }
+        $burstWindow = 60; // 1 minute pour le burst
         
         // Vérifier si l'IP est bloquée
         try {
@@ -382,7 +441,7 @@ class Middleware {
             if ($behaviorService->isBlocked($ipAddress, $path)) {
                 http_response_code(429);
                 echo json_encode([
-                    'error' => 'Temporarily blocked',
+                    'error' => 'rate_limit_exceeded',
                     'message' => 'Votre adresse IP est temporairement bloquée pour cause d\'activité suspecte.'
                 ]);
                 exit;
@@ -391,9 +450,11 @@ class Middleware {
             // Service non disponible, continuer
         }
         
-        // Utiliser un identifiant unique pour cette route spécifique
-        $cacheKey = md5($identifier . '_' . ($path ?? 'global'));
-        $cacheFile = sys_get_temp_dir() . '/ratelimit_' . $cacheKey . '.json';
+        // HOTFIX 2025-12-11: Utiliser un bucket séparé par type d'action
+        // Pour 'read', ignorer le path pour éviter les buckets multiples (même bucket pour tous les GET)
+        $pathForBucket = ($actionType === 'read') ? 'read' : ($path ?? 'global');
+        $bucketKey = md5($identifier . '_' . $actionType . '_' . $pathForBucket);
+        $cacheFile = sys_get_temp_dir() . '/ratelimit_' . $bucketKey . '.json';
         $now = time();
         
         // Lire les données de rate limit
@@ -426,23 +487,51 @@ class Middleware {
             $isBurstLimit = $burstCount >= $burstLimit;
             $retryAfter = $isBurstLimit ? $burstWindow : $window;
             
-            // Enregistrer la tentative suspecte
+            // HOTFIX 2025-12-11: Logger les 429 séparément et tracker dans analytics (exclure des métriques "fonctions les plus utilisées")
             try {
+                Logger::warning('Rate limit exceeded', [
+                    'action_type' => $actionType,
+                    'path' => $path,
+                    'user_id' => $userId,
+                    'ip' => $ipAddress,
+                    'limit' => $maxRequests,
+                    'current' => $requestCount,
+                    'burst_limit' => $burstLimit,
+                    'burst_current' => $burstCount,
+                    'exclude_from_metrics' => true // Flag pour exclure des métriques
+                ]);
+                
+                // HOTFIX: Tracker les 429 dans analytics (asynchrone, non-bloquant)
+                try {
+                    require_once __DIR__ . '/../services/AnalyticsService.php';
+                    $analytics = new AnalyticsService();
+                    // Tracker avec action spéciale pour exclure des métriques normales
+                    $analytics->trackAction($userId, 'rate_limit_429', [
+                        'action_type' => $actionType,
+                        'path' => $path,
+                        'method' => $method
+                    ]);
+                } catch (Exception $e) {
+                    // Ignorer silencieusement
+                }
+                
+                // Enregistrer la tentative suspecte (sans inclure dans les métriques normales)
                 $behaviorService = new BehaviorDetectionService();
                 $behaviorService->recordAttempt(
-                    $isAuthenticated ? $GLOBALS['current_user_id'] : null,
+                    $userId,
                     'rate_limit_exceeded',
                     $ipAddress,
                     false
                 );
             } catch (Exception $e) {
-                // Ignorer les erreurs
+                // Ignorer les erreurs de logging
             }
             
             http_response_code(429);
             header('Retry-After: ' . $retryAfter);
+            header('X-RateLimit-Action-Type: ' . $actionType);
             echo json_encode([
-                'error' => 'Too many requests',
+                'error' => 'rate_limit_exceeded',
                 'message' => $isBurstLimit
                     ? 'Trop de requêtes en peu de temps. Veuillez ralentir et réessayer dans quelques secondes.'
                     : ($isAuthenticated 
@@ -452,7 +541,8 @@ class Middleware {
                 'limit' => $isBurstLimit ? $burstLimit : $maxRequests,
                 'current' => $isBurstLimit ? $burstCount : $requestCount,
                 'authenticated' => $isAuthenticated,
-                'limit_type' => $isBurstLimit ? 'burst' : 'hourly'
+                'action_type' => $actionType,
+                'limit_type' => $isBurstLimit ? 'burst' : 'window'
             ]);
             exit;
         }
@@ -469,6 +559,7 @@ class Middleware {
         header('X-RateLimit-Remaining: ' . max(0, $maxRequests - $requestCount - 1));
         header('X-RateLimit-Reset: ' . ($data['first_request'] + $window));
         header('X-RateLimit-Type: ' . ($isAuthenticated ? 'authenticated' : 'unauthenticated'));
+        header('X-RateLimit-Action-Type: ' . $actionType);
         
         return true;
     }

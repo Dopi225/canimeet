@@ -92,7 +92,11 @@ class DataRetentionService {
      */
     public function deleteMessagesAfterBlock($userId, $blockedUserId) {
         try {
-            $this->db->getConnection()->beginTransaction();
+            // 🔥 FIX : Ne pas démarrer de transaction si on est déjà dans une transaction
+            $needsTransaction = !$this->db->getConnection()->inTransaction();
+            if ($needsTransaction) {
+                $this->db->getConnection()->beginTransaction();
+            }
 
             // Trouver toutes les conversations entre les deux utilisateurs
             $conversations = $this->db->fetchAll(
@@ -123,7 +127,10 @@ class DataRetentionService {
                 'conversations_count' => count($conversations)
             ], $userId);
 
-            $this->db->getConnection()->commit();
+            // 🔥 FIX : Commit seulement si c'est cette méthode qui a démarré la transaction
+            if ($needsTransaction) {
+                $this->db->getConnection()->commit();
+            }
 
             Logger::info("Messages deleted after block", [
                 'user_id' => $userId,
@@ -132,7 +139,10 @@ class DataRetentionService {
 
             return true;
         } catch (Exception $e) {
-            $this->db->getConnection()->rollBack();
+            // 🔥 FIX : Rollback seulement si c'est cette méthode qui a démarré la transaction
+            if ($needsTransaction && $this->db->getConnection()->inTransaction()) {
+                $this->db->getConnection()->rollBack();
+            }
             Logger::error("Failed to delete messages after block", [
                 'error' => $e->getMessage()
             ]);

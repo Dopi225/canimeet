@@ -1,8 +1,18 @@
 .settings-page {
+  padding-top: calc(env(safe-area-inset-top) + 1rem);
+  padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
+  padding-left: calc(env(safe-area-inset-left) + 1rem);
+  padding-right: calc(env(safe-area-inset-right) + 1rem);
+  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+
   h1 {
     font-size: $font-size-3xl;
-    color: $text-primary;
+    background: $gradient-primary;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
     margin-bottom: $spacing-xl;
+    font-weight: 700;
   }
 
   .settings-form {

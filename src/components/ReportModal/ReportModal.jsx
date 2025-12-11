@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { reportApi } from '@/services/api';
 import toast from 'react-hot-toast';
@@ -74,7 +75,9 @@ export default function ReportModal({
 
   if (!isOpen) return null;
 
-  return (
+  // 🔥 FIX : Utiliser un portail pour rendre le modal directement dans le body
+  // Cela garantit qu'il soit au-dessus de tous les autres éléments
+  const modalContent = (
     <div className="modal" onClick={onClose}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
         <button 
@@ -123,5 +126,8 @@ export default function ReportModal({
       </div>
     </div>
   );
+
+  // Rendre le modal dans le body via un portail
+  return createPortal(modalContent, document.body);
 }
 

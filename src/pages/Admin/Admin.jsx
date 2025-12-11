@@ -27,8 +27,18 @@ const Admin = () => {
     page: 1,
     limit: 20,
   });
+  const [analyticsDateRange, setAnalyticsDateRange] = useState({
+    date_from: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+    date_to: new Date().toISOString().split('T')[0],
+  });
   const [updatingStatusId, setUpdatingStatusId] = useState(null);
   const [selectedFeedback, setSelectedFeedback] = useState(null);
+  const [logsFilters, setLogsFilters] = useState({
+    date: new Date().toISOString().split('T')[0],
+    level: '',
+    search: '',
+    limit: 1000,
+  });
 
   // Query pour les signalements
   const {
@@ -80,6 +90,39 @@ const Admin = () => {
 
   const feedbackData = feedbackResponse?.data || [];
   const feedbackPagination = feedbackResponse?.pagination || { total: 0, page: 1, limit: 20 };
+
+  // Query pour analytics
+  const {
+    data: analyticsResponse,
+    isLoading: analyticsLoading,
+    error: analyticsError,
+  } = useQuery({
+    queryKey: ['admin-analytics', analyticsDateRange],
+    queryFn: () => adminApi.getAnalytics(analyticsDateRange),
+    enabled: activeTab === 'analytics' && user && user.role === 'admin',
+    staleTime: 60000, // Cache 1 minute
+    refetchOnWindowFocus: false,
+  });
+
+  // Query pour les logs
+  const {
+    data: logsResponse,
+    isLoading: logsLoading,
+    error: logsError,
+  } = useQuery({
+    queryKey: ['admin-logs', logsFilters],
+    queryFn: () => adminApi.getLogs(logsFilters),
+    enabled: activeTab === 'logs' && user && user.role === 'admin',
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+  });
+
+  const logsData = logsResponse?.data || {};
+  const logs = logsData.logs || [];
+  const availableDates = logsData.available_dates || [];
+
+  const analyticsData = analyticsResponse?.data || {};
 
   // Mutation pour les actions sur les signalements
   const actionReportMutation = useMutation({
@@ -261,6 +304,18 @@ const Admin = () => {
           onClick={() => setActiveTab('feedback')}
         >
           Feedback ({feedbackPagination.total || 0})
+        </button>
+        <button
+          className={`admin-tab ${activeTab === 'analytics' ? 'active' : ''}`}
+          onClick={() => setActiveTab('analytics')}
+        >
+          📊 Analytics
+        </button>
+        <button
+          className={`admin-tab ${activeTab === 'logs' ? 'active' : ''}`}
+          onClick={() => setActiveTab('logs')}
+        >
+          📋 Logs
         </button>
       </div>
 
@@ -719,6 +774,424 @@ const Admin = () => {
                   </div>
                 </div>
               </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'analytics' && (
+        <div className="admin-content">
+          <div className="admin-filters">
+            <label>
+              Du :
+              <input
+                type="date"
+                value={analyticsDateRange.date_from}
+                onChange={(e) => setAnalyticsDateRange({ ...analyticsDateRange, date_from: e.target.value })}
+              />
+            </label>
+            <label>
+              Au :
+              <input
+                type="date"
+                value={analyticsDateRange.date_to}
+                onChange={(e) => setAnalyticsDateRange({ ...analyticsDateRange, date_to: e.target.value })}
+              />
+            </label>
+          </div>
+
+          {analyticsLoading ? (
+            <div className="admin-loading">Chargement des analytics...</div>
+          ) : analyticsError ? (
+            <div className="admin-error">Erreur lors du chargement des analytics</div>
+          ) : (
+            <div className="analytics-dashboard">
+              {/* 🔥 ANALYTICS MODERNE : Cartes principales avec design sophistiqué */}
+              <div className="analytics-grid">
+                <div className="analytics-card analytics-card-primary">
+                  <div className="analytics-card-icon">📊</div>
+                  <div className="analytics-card-content">
+                    <h3>Actions totales</h3>
+                    <p className="analytics-number">{analyticsData.usage_stats?.total_actions?.toLocaleString('fr-FR') || 0}</p>
+                    {analyticsData.usage_stats?.trends && (
+                      <div className={`analytics-trend ${analyticsData.usage_stats.trends.direction}`}>
+                        {analyticsData.usage_stats.trends.direction === 'up' ? '📈' : analyticsData.usage_stats.trends.direction === 'down' ? '📉' : '➡️'} 
+                        {Math.abs(analyticsData.usage_stats.trends.growth_rate)}%
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="analytics-card analytics-card-success">
+                  <div className="analytics-card-icon">👥</div>
+                  <div className="analytics-card-content">
+                    <h3>Utilisateurs uniques</h3>
+                    <p className="analytics-number">{analyticsData.usage_stats?.unique_users?.toLocaleString('fr-FR') || 0}</p>
+                    <div className="analytics-subtitle">sur {analyticsData.user_activity?.total || 0} total</div>
+                  </div>
+                </div>
+                <div className="analytics-card analytics-card-info">
+                  <div className="analytics-card-icon">✅</div>
+                  <div className="analytics-card-content">
+                    <h3>Utilisateurs actifs</h3>
+                    <p className="analytics-number">{analyticsData.user_activity?.active?.toLocaleString('fr-FR') || 0}</p>
+                    <div className="analytics-subtitle">7 derniers jours</div>
+                  </div>
+                </div>
+                <div className="analytics-card analytics-card-warning">
+                  <div className="analytics-card-icon">⏸️</div>
+                  <div className="analytics-card-content">
+                    <h3>Utilisateurs inactifs</h3>
+                    <p className="analytics-number">{analyticsData.user_activity?.inactive?.toLocaleString('fr-FR') || 0}</p>
+                    <div className="analytics-subtitle">7 derniers jours</div>
+                  </div>
+                </div>
+                <div className="analytics-card analytics-card-danger">
+                  <div className="analytics-card-icon">⚠️</div>
+                  <div className="analytics-card-content">
+                    <h3>Taux d'erreurs</h3>
+                    <p className="analytics-number">{analyticsData.usage_stats?.error_rate || 0}%</p>
+                    <div className="analytics-subtitle">
+                      {analyticsData.usage_stats?.error_rate < 1 ? 'Excellent' : 
+                       analyticsData.usage_stats?.error_rate < 5 ? 'Bon' : 'À surveiller'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 🔥 ANALYTICS INTELLIGENT : Funnels de conversion */}
+              {analyticsData.usage_stats?.funnels && (
+                <div className="analytics-section analytics-section-modern">
+                  <h3 className="analytics-section-title">
+                    <span className="analytics-section-icon">🎯</span>
+                    Funnels de conversion
+                  </h3>
+                  <div className="funnel-container">
+                    <div className="funnel-step">
+                      <div className="funnel-label">Inscriptions</div>
+                      <div className="funnel-value">{analyticsData.usage_stats.funnels.registered}</div>
+                      <div className="funnel-bar" style={{ width: '100%' }}></div>
+                    </div>
+                    <div className="funnel-arrow">↓</div>
+                    <div className="funnel-step">
+                      <div className="funnel-label">Avec likes</div>
+                      <div className="funnel-value">{analyticsData.usage_stats.funnels.with_likes}</div>
+                      <div className="funnel-percentage">{analyticsData.usage_stats.funnels.like_conversion}%</div>
+                      <div className="funnel-bar" style={{ width: `${analyticsData.usage_stats.funnels.like_conversion}%` }}></div>
+                    </div>
+                    <div className="funnel-arrow">↓</div>
+                    <div className="funnel-step">
+                      <div className="funnel-label">Avec messages</div>
+                      <div className="funnel-value">{analyticsData.usage_stats.funnels.with_messages}</div>
+                      <div className="funnel-percentage">{analyticsData.usage_stats.funnels.message_conversion}%</div>
+                      <div className="funnel-bar" style={{ width: `${analyticsData.usage_stats.funnels.message_conversion}%` }}></div>
+                    </div>
+                    <div className="funnel-arrow">↓</div>
+                    <div className="funnel-step">
+                      <div className="funnel-label">Avec activités</div>
+                      <div className="funnel-value">{analyticsData.usage_stats.funnels.with_activities}</div>
+                      <div className="funnel-percentage">{analyticsData.usage_stats.funnels.activity_conversion}%</div>
+                      <div className="funnel-bar" style={{ width: `${analyticsData.usage_stats.funnels.activity_conversion}%` }}></div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 🔥 ANALYTICS INTELLIGENT : Taux de conversion */}
+              {analyticsData.usage_stats?.conversion_rates && (
+                <div className="analytics-section analytics-section-modern">
+                  <h3 className="analytics-section-title">
+                    <span className="analytics-section-icon">🔄</span>
+                    Taux de conversion
+                  </h3>
+                  <div className="conversion-grid">
+                    <div className="conversion-item">
+                      <div className="conversion-label">Likes → Matches</div>
+                      <div className="conversion-value">{analyticsData.usage_stats.conversion_rates.likes_to_matches}%</div>
+                      <div className="conversion-detail">
+                        {analyticsData.usage_stats.conversion_rates.total_matches} matches / {analyticsData.usage_stats.conversion_rates.total_likes} likes
+                      </div>
+                    </div>
+                    <div className="conversion-item">
+                      <div className="conversion-label">Matches → Messages</div>
+                      <div className="conversion-value">{analyticsData.usage_stats.conversion_rates.matches_to_messages}%</div>
+                      <div className="conversion-detail">
+                        {analyticsData.usage_stats.conversion_rates.total_messages} messages / {analyticsData.usage_stats.conversion_rates.total_matches} matches
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 🔥 ANALYTICS INTELLIGENT : Heures de pointe */}
+              {analyticsData.usage_stats?.peak_hours && analyticsData.usage_stats.peak_hours.length > 0 && (
+                <div className="analytics-section analytics-section-modern">
+                  <h3 className="analytics-section-title">
+                    <span className="analytics-section-icon">⏰</span>
+                    Heures de pointe
+                  </h3>
+                  <div className="peak-hours-chart">
+                    {analyticsData.usage_stats.peak_hours.map((hour, idx) => {
+                      const maxCount = Math.max(...analyticsData.usage_stats.peak_hours.map(h => h.count));
+                      const percentage = (hour.count / maxCount) * 100;
+                      return (
+                        <div key={idx} className="peak-hour-item">
+                          <div className="peak-hour-label">{hour.hour}h</div>
+                          <div className="peak-hour-bar-container">
+                            <div 
+                              className="peak-hour-bar" 
+                              style={{ width: `${percentage}%` }}
+                              title={`${hour.count} actions`}
+                            ></div>
+                          </div>
+                          <div className="peak-hour-value">{hour.count}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 🔥 ANALYTICS : Fonctionnalités les plus utilisées */}
+              <div className="analytics-section analytics-section-modern">
+                <h3 className="analytics-section-title">
+                  <span className="analytics-section-icon">⭐</span>
+                  Fonctionnalités les plus utilisées
+                </h3>
+                <div className="analytics-list">
+                  {analyticsData.usage_stats?.top_features?.map((feature, idx) => (
+                    <div key={idx} className="analytics-item">
+                      <span className="analytics-label">{feature.action}</span>
+                      <span className="analytics-value">
+                        {feature.count?.toLocaleString('fr-FR')} 
+                        {feature.percentage && ` (${feature.percentage}%)`}
+                      </span>
+                    </div>
+                  )) || <p>Aucune donnée</p>}
+                </div>
+              </div>
+
+              {/* 🔥 ANALYTICS : Actions par type */}
+              <div className="analytics-section analytics-section-modern">
+                <h3 className="analytics-section-title">
+                  <span className="analytics-section-icon">📋</span>
+                  Actions par type
+                </h3>
+                <div className="analytics-list">
+                  {analyticsData.usage_stats?.actions_by_type?.slice(0, 10).map((action, idx) => (
+                    <div key={idx} className="analytics-item">
+                      <span className="analytics-label">{action.action}</span>
+                      <span className="analytics-value">{action.count?.toLocaleString('fr-FR')}</span>
+                    </div>
+                  )) || <p>Aucune donnée</p>}
+                </div>
+              </div>
+
+              {/* 🔥 ANALYTICS : Erreurs fréquentes */}
+              {/* HOTFIX 2025-12-11: Erreurs fréquentes (exclure rate_limit_429 des métriques normales) */}
+              {analyticsData.frequent_errors && (
+                <div className="analytics-section analytics-section-modern">
+                  <h3 className="analytics-section-title">
+                    <span className="analytics-section-icon">⚠️</span>
+                    Erreurs fréquentes
+                  </h3>
+                  <div className="analytics-list">
+                    {analyticsData.frequent_errors.normal_errors && analyticsData.frequent_errors.normal_errors.length > 0 && (
+                      analyticsData.frequent_errors.normal_errors.map((error, idx) => (
+                        <div key={idx} className="analytics-item analytics-error">
+                          <span className="analytics-label">{error.action}</span>
+                          <span className="analytics-value">{error.count} occurrences</span>
+                        </div>
+                      ))
+                    )}
+                    {analyticsData.frequent_errors.rate_limit_429 && (
+                      <div className="analytics-item analytics-error analytics-rate-limit">
+                        <span className="analytics-label">Rate Limit 429</span>
+                        <span className="analytics-value">{analyticsData.frequent_errors.rate_limit_429.count} occurrences</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+              
+              {/* HOTFIX 2025-12-11: Tendances 429 */}
+              {analyticsData.usage_stats?.rate_limit_429_trends && analyticsData.usage_stats.rate_limit_429_trends.length > 0 && (
+                <div className="analytics-section analytics-section-modern">
+                  <h3 className="analytics-section-title">
+                    <span className="analytics-section-icon">🚦</span>
+                    Tendances Rate Limit 429
+                    <span className="analytics-badge">Total: {analyticsData.usage_stats.rate_limit_429_total || 0}</span>
+                  </h3>
+                  <div className="analytics-list">
+                    {analyticsData.usage_stats.rate_limit_429_trends.map((trend, idx) => {
+                      const maxCount = Math.max(...analyticsData.usage_stats.rate_limit_429_trends.map(t => t.count));
+                      return (
+                        <div key={idx} className="analytics-item">
+                          <span className="analytics-label">{new Date(trend.date).toLocaleDateString('fr-FR')}</span>
+                          <div className="analytics-bar-container">
+                            <div 
+                              className="analytics-bar analytics-bar-warning" 
+                              style={{ width: `${maxCount > 0 ? (trend.count / maxCount) * 100 : 0}%` }}
+                            ></div>
+                            <span className="analytics-value">{trend.count}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="analytics-section">
+                <h3>Fonctionnalités les plus utilisées</h3>
+                <div className="analytics-list">
+                  {analyticsData.usage_stats?.top_features?.map((feature, idx) => (
+                    <div key={idx} className="analytics-item">
+                      <span className="analytics-label">{feature.action}</span>
+                      <span className="analytics-value">{feature.count}</span>
+                    </div>
+                  )) || <p>Aucune donnée</p>}
+                </div>
+              </div>
+
+              <div className="analytics-section">
+                <h3>Actions par type</h3>
+                <div className="analytics-list">
+                  {analyticsData.usage_stats?.actions_by_type?.slice(0, 10).map((action, idx) => (
+                    <div key={idx} className="analytics-item">
+                      <span className="analytics-label">{action.action}</span>
+                      <span className="analytics-value">{action.count}</span>
+                    </div>
+                  )) || <p>Aucune donnée</p>}
+                </div>
+              </div>
+
+              {/* HOTFIX 2025-12-11: Erreurs fréquentes (version legacy, garder pour compatibilité) */}
+              {analyticsData.frequent_errors && (
+                <div className="analytics-section">
+                  <h3>Erreurs fréquentes</h3>
+                  <div className="analytics-list">
+                    {analyticsData.frequent_errors.normal_errors && analyticsData.frequent_errors.normal_errors.length > 0 && (
+                      analyticsData.frequent_errors.normal_errors.map((error, idx) => (
+                        <div key={idx} className="analytics-item analytics-error">
+                          <span className="analytics-label">{error.action}</span>
+                          <span className="analytics-value">{error.count} occurrences</span>
+                        </div>
+                      ))
+                    )}
+                    {analyticsData.frequent_errors.rate_limit_429 && (
+                      <div className="analytics-item analytics-error analytics-rate-limit">
+                        <span className="analytics-label">Rate Limit 429</span>
+                        <span className="analytics-value">{analyticsData.frequent_errors.rate_limit_429.count} occurrences</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'logs' && (
+        <div className="admin-content">
+          <div className="admin-filters logs-filters">
+            <label>
+              Date :
+              <select
+                value={logsFilters.date}
+                onChange={(e) => setLogsFilters({ ...logsFilters, date: e.target.value })}
+              >
+                {availableDates.length > 0 ? (
+                  availableDates.map((date) => (
+                    <option key={date} value={date}>
+                      {new Date(date).toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                    </option>
+                  ))
+                ) : (
+                  <option value={logsFilters.date}>
+                    {new Date(logsFilters.date).toLocaleDateString('fr-FR')}
+                  </option>
+                )}
+              </select>
+            </label>
+            <label>
+              Niveau :
+              <select
+                value={logsFilters.level}
+                onChange={(e) => setLogsFilters({ ...logsFilters, level: e.target.value })}
+              >
+                <option value="">Tous</option>
+                <option value="ERROR">❌ ERROR</option>
+                <option value="WARNING">⚠️ WARNING</option>
+                <option value="INFO">ℹ️ INFO</option>
+                <option value="DEBUG">🔍 DEBUG</option>
+              </select>
+            </label>
+            <label>
+              Recherche :
+              <input
+                type="text"
+                placeholder="Rechercher dans les logs..."
+                value={logsFilters.search}
+                onChange={(e) => setLogsFilters({ ...logsFilters, search: e.target.value })}
+              />
+            </label>
+            <label>
+              Limite :
+              <select
+                value={logsFilters.limit}
+                onChange={(e) => setLogsFilters({ ...logsFilters, limit: parseInt(e.target.value) })}
+              >
+                <option value="100">100</option>
+                <option value="500">500</option>
+                <option value="1000">1000</option>
+                <option value="5000">5000</option>
+              </select>
+            </label>
+          </div>
+
+          {logsLoading ? (
+            <div className="admin-loading">Chargement des logs...</div>
+          ) : logsError ? (
+            <div className="admin-error">Erreur lors du chargement des logs : {logsError.message}</div>
+          ) : (
+            <div className="logs-container">
+              <div className="logs-header">
+                <h3>Logs du {new Date(logsFilters.date).toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</h3>
+                <span className="logs-count">{logs.length} entrée{logs.length > 1 ? 's' : ''}</span>
+              </div>
+              {logs.length === 0 ? (
+                <div className="logs-empty">
+                  <p>📭 Aucun log trouvé pour cette date</p>
+                  {!logsData.file_exists && (
+                    <p className="logs-hint">Le fichier de log n'existe pas encore pour cette date.</p>
+                  )}
+                </div>
+              ) : (
+                <div className="logs-list">
+                  {logs.map((log, idx) => (
+                    <div key={idx} className={`log-entry log-${log.level.toLowerCase()}`}>
+                      <div className="log-header">
+                        <span className="log-timestamp">{log.timestamp}</span>
+                        <span className={`log-level log-level-${log.level.toLowerCase()}`}>
+                          {log.level === 'ERROR' && '❌'}
+                          {log.level === 'WARNING' && '⚠️'}
+                          {log.level === 'INFO' && 'ℹ️'}
+                          {log.level === 'DEBUG' && '🔍'}
+                          {log.level}
+                        </span>
+                      </div>
+                      <div className="log-message">{log.message}</div>
+                      {log.context && (
+                        <details className="log-context">
+                          <summary>Contexte</summary>
+                          <pre>{JSON.stringify(log.context, null, 2)}</pre>
+                        </details>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>

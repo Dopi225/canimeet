@@ -23,6 +23,12 @@
 }
 
 .chat-conversation-page {
+  padding-top: calc(env(safe-area-inset-top) + 1rem);
+  padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
+  padding-left: calc(env(safe-area-inset-left) + 1rem);
+  padding-right: calc(env(safe-area-inset-right) + 1rem);
+  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+
   .chat-header-actions {
     display: flex;
     flex-wrap: wrap;
@@ -220,8 +226,18 @@
     box-shadow: $shadow-lg;
     display: flex;
     flex-direction: column;
-    height: 70vh;
+    // ✅ MOBILE UX: Hauteur adaptative pour mobile
+    height: calc(100vh - 200px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     min-height: 400px;
+    max-height: 800px;
+
+    @media (max-width: $breakpoint-md) {
+      height: calc(100vh - 180px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+      min-height: 300px;
+      max-height: none;
+      border-radius: $border-radius;
+      margin: 0;
+    }
   }
 
   .messages-list {
@@ -234,13 +250,21 @@
     min-height: 0; // Important pour le responsive
 
     .message {
-      max-width: 70%;
-      min-width: 0; // Important pour le responsive
-      padding: $spacing-md;
-      border-radius: $border-radius;
+      max-width: 75%; // ✅ MOBILE UX: Plus large sur mobile
+      min-width: 0;
+      padding: $spacing-md $spacing-lg;
+      border-radius: $border-radius-lg;
       word-wrap: break-word;
       overflow-wrap: break-word;
       word-break: break-word;
+      // ✅ MOBILE UX: Optimisations tactiles
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+
+      @media (max-width: $breakpoint-md) {
+        max-width: 85%; // ✅ MOBILE UX: Encore plus large sur mobile
+        padding: $spacing-sm $spacing-md;
+      }
 
       &.message-sent {
         align-self: flex-end;
@@ -301,8 +325,18 @@
   }
 
   .message-form {
-    padding: $spacing-lg;
+    padding: $spacing-md $spacing-lg;
+    padding-bottom: calc($spacing-md + env(safe-area-inset-bottom));
     border-top: 1px solid $border-color;
+    background: rgba(255, 255, 255, 0.98);
+    // ❌ PERFORMANCE: backdrop-filter réduit
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    // ✅ PERFORMANCE: Accélération GPU
+    transform: translateZ(0);
 
     .image-preview {
       position: relative;
@@ -378,42 +412,79 @@
     .input-group {
       display: flex;
       gap: $spacing-sm;
-      align-items: center;
+      align-items: flex-end; // ✅ MOBILE UX: Aligner en bas pour mobile
       flex-wrap: nowrap;
-      min-width: 0; // Important pour le responsive
+      min-width: 0;
 
-      input {
+      input, textarea {
         flex: 1;
-        min-width: 0; // Important pour le responsive
-        padding: $spacing-md;
-        border: 1px solid $border-color;
-        border-radius: $border-radius;
-        font-size: 16px; // Empêcher le zoom automatique sur iOS
+        min-width: 0;
+        padding: $spacing-md $spacing-lg;
+        border: 2px solid $border-color;
+        border-radius: $border-radius-lg;
+        font-size: 16px; // ✅ MOBILE UX: Empêcher le zoom automatique sur iOS
         max-width: 100%;
+        min-height: 48px; // ✅ MOBILE UX: Touch target minimum
+        max-height: 120px; // ✅ MOBILE UX: Limiter la hauteur sur mobile
         word-wrap: break-word;
         overflow-wrap: break-word;
+        resize: none; // ✅ MOBILE UX: Désactiver le resize sur mobile
+        // ✅ MOBILE UX: Optimisations tactiles
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
+        // ✅ MOBILE UX: Améliorer le clavier mobile
+        -webkit-appearance: none;
+        appearance: none;
+        // ❌ PERFORMANCE: Transition simplifiée
+        transition: border-color $transition-fast, box-shadow $transition-fast;
+
+        &:focus {
+          border-color: $primary-color;
+          outline: none;
+          box-shadow: 0 0 0 3px rgba(255, 215, 0, 0.1);
+        }
       }
 
       .image-upload-btn {
         padding: $spacing-md;
+        min-width: 48px;
+        min-height: 48px;
         cursor: pointer;
-        font-size: 20px;
+        font-size: 1.5rem;
         background-color: transparent;
         border: none;
+        border-radius: $border-radius;
         display: flex;
         align-items: center;
         justify-content: center;
-        transition: transform 0.2s;
+        // ❌ PERFORMANCE: Transition simplifiée
+        transition: transform $transition-fast, background-color $transition-fast;
+        // ✅ MOBILE UX: Optimisations tactiles
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
 
-        &:hover {
-          transform: scale(1.1);
+        // ✅ MOBILE UX: Hover seulement sur desktop
+        @media (min-width: $breakpoint-lg) and (hover: hover) {
+          &:hover {
+            transform: scale3d(1.1, 1.1, 1);
+            background-color: rgba($primary-color, 0.1);
+          }
+        }
+
+        // ✅ MOBILE UX: Feedback tactile
+        &:active {
+          transform: scale3d(0.95, 0.95, 1);
         }
       }
 
       .btn {
-        padding: $spacing-md $spacing-xl;
-        flex-shrink: 0; // Empêcher le bouton de rétrécir
+        padding: $spacing-md $spacing-lg;
+        min-width: 56px;
+        min-height: 56px; // ✅ MOBILE UX: Touch target amélioré
+        flex-shrink: 0;
         white-space: nowrap;
+        border-radius: $border-radius-lg;
+        font-weight: 600;
       }
     }
   }

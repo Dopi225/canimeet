@@ -19,6 +19,7 @@ import logger from '@/lib/logger.js'
  */
 export function useInstantLike(options = {}) {
   const {
+    activePetId, // HOTFIX 2025-12-11: activeDogId pour les queryKeys
     onMatch,
     onError,
     distanceFilter,
@@ -56,20 +57,24 @@ export function useInstantLike(options = {}) {
       const currentPetId = variables._currentPetId || variables.to_pet_id
       const isPass = variables.is_liked === false
       
+      // HOTFIX 2025-12-11: Utiliser activePetId dans les queryKeys
+      const matchingQueryKey = ['matching', activePetId, distanceFilter]
+      
       // Annuler les requêtes en cours pour éviter les conflits
-      await queryClient.cancelQueries({ queryKey: ['matching'] })
+      await queryClient.cancelQueries({ queryKey: ['matching'], exact: false })
       await queryClient.cancelQueries({ queryKey: ['conversations'] })
       await queryClient.cancelQueries({ queryKey: ['matches'] })
       await queryClient.cancelQueries({ queryKey: ['likedPets'] })
       
       // Snapshot pour rollback en cas d'erreur
-      const previousMatches = queryClient.getQueryData(['matching', distanceFilter])
+      const previousMatches = queryClient.getQueryData(matchingQueryKey)
       
       // Pour PASS : retirer immédiatement de la liste affichée
       // Note: addPassedPet doit être appelé dans le composant parent
       if (isPass && currentPetId) {
+        // HOTFIX: Utiliser le queryKey avec activePetId
         // Retirer immédiatement de la liste affichée
-        queryClient.setQueryData(['matching', distanceFilter], (oldData) => {
+        queryClient.setQueryData(matchingQueryKey, (oldData) => {
           if (!oldData) return oldData
           const petsList = oldData.data?.data || oldData.data || []
           const filteredPets = petsList.filter(pet => pet.id !== currentPetId)
@@ -95,13 +100,14 @@ export function useInstantLike(options = {}) {
       
       // Pour LIKE : passage IMMÉDIAT au suivant (optimistic update total)
       if (!isPass && currentPetId) {
+        // HOTFIX: Utiliser le queryKey avec activePetId
         // Récupérer les données du profil actuel pour l'optimistic update sur likedPets
-        const currentMatches = queryClient.getQueryData(['matching', distanceFilter])
+        const currentMatches = queryClient.getQueryData(matchingQueryKey)
         const petsList = currentMatches?.data?.data || currentMatches?.data || []
         const likedPet = petsList.find(pet => pet.id === currentPetId)
         
         // Retirer immédiatement le profil de la liste
-        queryClient.setQueryData(['matching', distanceFilter], (oldData) => {
+        queryClient.setQueryData(matchingQueryKey, (oldData) => {
           if (!oldData) return oldData
           const petsList = oldData.data?.data || oldData.data || []
           const filteredPets = petsList.filter(pet => pet.id !== currentPetId)
@@ -191,10 +197,11 @@ export function useInstantLike(options = {}) {
           icon: '❤️',
         })
         
-        // Invalider les queries concernées (en arrière-plan, throttlé)
+        // HOTFIX 2025-12-11: Invalider avec activePetId dans le queryKey
         invalidateActive(['conversations'])
         invalidateActive(['matches'])
-        invalidateActive(['matching'])
+        // Invalider le matching avec activePetId
+        queryClient.invalidateQueries({ queryKey: ['matching', activePetId], exact: false })
         invalidateActive(['likedPets'])
         
         // Navigation automatique vers la conversation
@@ -207,11 +214,12 @@ export function useInstantLike(options = {}) {
         return
       }
 
+      // HOTFIX 2025-12-11: Utiliser activePetId dans les invalidations
       // Pour PASS : c'est déjà fait dans onMutate (instantané)
       if (isPass) {
         // Invalider en arrière-plan avec délai plus long pour éviter que le profil réapparaisse
         setTimeout(() => {
-          invalidateActive(['matching'])
+          queryClient.invalidateQueries({ queryKey: ['matching', activePetId], exact: false })
         }, 3000) // Délai de 3 secondes pour éviter la réapparition
         return
       }
@@ -228,11 +236,11 @@ export function useInstantLike(options = {}) {
         queryClient.refetchQueries({ queryKey: ['likedPets'], exact: false }).catch(() => {})
       }, 100)
       
-      // Invalider 'matching' seulement après un délai plus long pour éviter qu'il réapparaisse
+      // HOTFIX: Invalider 'matching' avec activePetId seulement après un délai plus long
       // Le profil est déjà retiré de allLoadedPets, donc même si le refetch arrive,
       // il ne sera pas affiché grâce au filtrage et à la protection temporelle
       setTimeout(() => {
-        invalidateActive(['matching'])
+        queryClient.invalidateQueries({ queryKey: ['matching', activePetId], exact: false })
       }, 3000) // Délai de 3 secondes pour laisser le temps au profil suivant de s'afficher et éviter la réapparition
       
       // Retirer de la queue de rollback (succès)
@@ -257,10 +265,13 @@ export function useInstantLike(options = {}) {
         return
       }
       
+      // HOTFIX 2025-12-11: Utiliser activePetId dans le queryKey pour rollback
+      const matchingQueryKey = ['matching', activePetId, distanceFilter]
+      
       // ROLLBACK SILENCIEUX : remettre le profil dans la liste seulement si c'était un LIKE
       if (!isPass && rollbackItem && rollbackItem.previousData) {
         // Remettre le profil dans la liste (silencieux, sans interrompre l'utilisateur)
-        queryClient.setQueryData(['matching', distanceFilter], rollbackItem.previousData)
+        queryClient.setQueryData(matchingQueryKey, rollbackItem.previousData)
         
         // Rollback de la liste des likes : retirer le like optimiste
         if (rollbackItem.previousLikedPets) {
@@ -284,7 +295,7 @@ export function useInstantLike(options = {}) {
         // L'utilisateur pourra reliker si nécessaire
       } else if (context?.previousMatches) {
         // Fallback pour les passes
-        queryClient.setQueryData(['matching', distanceFilter], context.previousMatches)
+        queryClient.setQueryData(matchingQueryKey, context.previousMatches)
       }
       
       // Retirer de la queue

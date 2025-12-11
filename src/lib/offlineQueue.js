@@ -269,6 +269,10 @@ export async function syncOfflineQueue() {
       } else if (action.type === 'LIKE') {
         const { likeApi } = await import('@/services/api')
         result = await likeApi.like(action.data)
+      } else if (action.type === 'MARK_NOTIFICATION_READ') {
+        // HOTFIX 2025-12-11: Synchroniser les notifications marquées comme lues
+        const { notificationApi } = await import('@/services/api')
+        result = await notificationApi.markAsRead(action.notificationId)
       } else if (action.type === 'API_REQUEST') {
         const api = (await import('@/lib/axios')).default
         result = await api({

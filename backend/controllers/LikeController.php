@@ -375,6 +375,15 @@ class LikeController {
             $responseData['empty'] = true;
         }
 
+        // 🔥 ANALYTICS 4 : Collecte silencieuse (après succès)
+        try {
+            require_once __DIR__ . '/../services/AnalyticsService.php';
+            $analytics = new AnalyticsService();
+            $analytics->trackAction($userId, 'like');
+        } catch (Exception $e) {
+            // Ignorer silencieusement
+        }
+
         if ($isMatch && $matchData) {
             Response::success($responseData, 'Match créé ! 🎉');
         } else {

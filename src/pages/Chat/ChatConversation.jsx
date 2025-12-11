@@ -39,8 +39,8 @@ export default function ChatConversation() {
   const adaptiveInterval = useAdaptivePolling(isActive, 5000)
   const messagesInterval = !isRealtimeConnected ? adaptiveInterval : false
 
-  // 🔥 BUG 3 FIX : Vérifier que l'ID est valide avant d'appeler l'API
-  const { data, isLoading, error: messagesError } = useQuery({
+  // HOTFIX 2025-12-11: Validation conversationId avant API call avec fallback UI
+  const { data, isLoading, error: messagesError, refetch } = useQuery({
     queryKey: ['messages', conversationId, conversationType],
     queryFn: async () => {
       if (!isValidId) {
@@ -384,6 +384,11 @@ export default function ChatConversation() {
 
   const handleSubmit = (e) => {
     e.preventDefault()
+    // Vérifier si l'utilisateur est bloqué avant d'envoyer
+    if (isBlocked) {
+      toast.error('Vous ne pouvez pas envoyer de message à un utilisateur bloqué')
+      return
+    }
     if (message.trim() || selectedImage) {
       // Nettoyer l'intervalle précédent s'il existe
       if (progressIntervalRef.current) {
@@ -587,17 +592,56 @@ export default function ChatConversation() {
     )
   }
 
+  // HOTFIX 2025-12-11: Gestion d'erreurs contextuelle avec fallback UI
   if (messagesError && !isLoading) {
+    const errorStatus = messagesError.response?.status
+    const errorMessage = messagesError.response?.data?.error || messagesError.message || 'Impossible de charger la conversation'
+    
+    // HOTFIX: Détecter si la conversation est supprimée ou bloquée
+    const isDeleted = errorStatus === 404 || errorMessage.toLowerCase().includes('not found')
+    const isBlocked = errorStatus === 403 || errorMessage.toLowerCase().includes('blocked')
+    const isInvalidId = !isValidId || !conversationId
+    
+    // HOTFIX: Message contextuel selon le type d'erreur
+    let title = 'Oups, une erreur s\'est produite'
+    let message = errorMessage
+    let showRetry = false
+    
+    if (isInvalidId) {
+      title = 'Conversation invalide'
+      message = 'L\'identifiant de la conversation est invalide.'
+    } else if (isDeleted) {
+      title = 'Conversation supprimée'
+      message = 'Cette conversation a été supprimée. Elle a peut-être été supprimée suite à un blocage ou un signalement.'
+    } else if (isBlocked) {
+      title = 'Conversation inaccessible'
+      message = 'Vous ne pouvez pas accéder à cette conversation car l\'utilisateur a été bloqué.'
+    } else {
+      // Autres erreurs : permettre retry
+      showRetry = true
+    }
+    
     return (
       <div className="chat-conversation-page">
         <div className="container">
           <div className="empty-state">
             <div className="empty-icon">⚠️</div>
-            <h2>Oups, une erreur s'est produite</h2>
-            <p>{messagesError.response?.data?.error || messagesError.message || 'Impossible de charger la conversation'}</p>
-            <Link to="/chat" className="btn btn-primary">
-              Retour aux conversations
-            </Link>
+            <h2>{title}</h2>
+            <p>{message}</p>
+            <div className="error-actions" style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+              {showRetry && (
+                <button
+                  onClick={() => refetch()}
+                  className="btn btn-primary"
+                  disabled={isLoading}
+                >
+                  {isLoading ? 'Chargement...' : 'Réessayer'}
+                </button>
+              )}
+              <Link to="/chat" className="btn btn-outline">
+                Retour aux conversations
+              </Link>
+            </div>
           </div>
         </div>
       </div>
@@ -608,9 +652,10 @@ export default function ChatConversation() {
     <div className="chat-conversation-page">
       <div className="container">
         <div className="chat-header-actions">
-          <Link to="/chat" className="back-link">← Retour aux conversations</Link>
+          <button onClick={() => navigate(-1)} className="back-link">← Retour aux conversations</button>
           <div className="conversation-actions-wrapper">
-            {conversationType === 'match' && otherUserId && (
+            {/* 🔥 BUG 2 FIX : Ajouter blocage et signalement pour matchs ET activités */}
+            {otherUserId && (conversationType === 'match' || conversationType === 'activity') && (
               <div className="conversation-actions">
                 <BlockButton 
                   userId={otherUserId} 
@@ -817,10 +862,10 @@ export default function ChatConversation() {
                 type="text"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder="Tapez votre message..."
-                disabled={sendMutation.isPending}
+                placeholder={isBlocked ? "Vous ne pouvez pas envoyer de message à un utilisateur bloqué" : "Tapez votre message..."}
+                disabled={sendMutation.isPending || isBlocked}
               />
-              <label className="image-upload-btn" title="Ajouter une image">
+              <label className="image-upload-btn" title="Ajouter une image" style={{ pointerEvents: isBlocked ? 'none' : 'auto', opacity: isBlocked ? 0.5 : 1 }}>
                 📷
                 <input
                   ref={fileInputRef}
@@ -828,12 +873,13 @@ export default function ChatConversation() {
                   accept="image/*"
                   onChange={handleImageSelect}
                   style={{ display: 'none' }}
+                  disabled={isBlocked}
                 />
               </label>
               <button
                 type="submit"
                 className="btn btn-primary"
-                disabled={sendMutation.isPending || (!message.trim() && !selectedImage)}
+                disabled={sendMutation.isPending || (!message.trim() && !selectedImage) || isBlocked}
               >
                 Envoyer
               </button>
@@ -868,6 +914,11 @@ export default function ChatConversation() {
           onClose={() => setShowReportModal(false)}
           reportedUserId={otherUserId}
           reportedPetId={otherPetId || null}
+          onReportSuccess={() => {
+            // 🔥 BUG 4 FIX : Fermer la conversation après signalement
+            toast.success('Utilisateur signalé. La conversation sera supprimée.')
+            setTimeout(() => navigate('/chat'), 1000)
+          }}
         />
       )}
     </div>

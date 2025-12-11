@@ -101,7 +101,17 @@ Ajoute des index composites supplémentaires pour optimiser les performances des
 
 **Utilisation :** Exécutez dans phpMyAdmin après la création de la base de données pour améliorer les performances.
 
-### 6. `migrate.php`
+### 6. `migrations/004_add_reports_columns.sql`
+**Migration : Ajouter les colonnes manquantes à la table reports**
+
+Ajoute les colonnes suivantes à la table `reports` si elles n'existent pas :
+- `reported_message_id` (INT NULL)
+- `reported_activity_id` (INT NULL)
+- `reported_media_url` (VARCHAR(500) NULL)
+
+**Utilisation :** Exécutez dans phpMyAdmin pour mettre à jour la structure de la table reports.
+
+### 7. `migrate.php`
 **Script PHP de migration automatique**
 
 Script PHP pour exécuter automatiquement les migrations SQL.

@@ -1,4 +1,10 @@
 .chat-page {
+  padding-top: calc(env(safe-area-inset-top) + 1rem);
+  padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
+  padding-left: calc(env(safe-area-inset-left) + 1rem);
+  padding-right: calc(env(safe-area-inset-right) + 1rem);
+  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+
   .page-header {
     display: flex;
     justify-content: space-between;
@@ -9,8 +15,12 @@
 
     h1 {
       font-size: $font-size-3xl;
-      color: $text-primary;
+      background: $gradient-primary;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
       margin-bottom: 0;
+      font-weight: 700;
     }
 
     .page-header-actions {
@@ -76,8 +86,13 @@
     position: relative;
     overflow: hidden;
     border-radius: $border-radius-lg;
-    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    touch-action: pan-y;
+    // ❌ PERFORMANCE: Transition simplifiée
+    transition: transform $transition-fast;
+    // ✅ MOBILE UX: Optimiser les gestes tactiles
+    touch-action: pan-y pinch-zoom;
+    // ✅ PERFORMANCE: Accélération GPU
+    transform: translateZ(0);
+    will-change: transform;
 
     .conversation-item {
       display: flex;

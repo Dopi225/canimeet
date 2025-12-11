@@ -107,7 +107,7 @@ export default function Settings() {
     onSuccess: (response) => {
       if (response.success) {
         toast.success('Mot de passe modifié avec succès. Veuillez vous reconnecter.', {
-          duration: 5000,
+          duration: 3000, // 🔥 Maximum 3s
         })
         setPasswordData({
           current_password: '',
@@ -130,18 +130,28 @@ export default function Settings() {
       }
     },
     onError: (error) => {
-      const errorMessage = error.response?.data?.error || 
-                          error.response?.data?.message || 
-                          error.message || 
-                          'Erreur lors de la modification du mot de passe'
+      // HOTFIX 2025-12-11: Gérer l'erreur INVALID_CREDENTIALS avec message clair
+      const errorCode = error.response?.data?.error_code
+      const errorMessage = errorCode === 'INVALID_CREDENTIALS'
+        ? 'Mot de passe actuel incorrect'
+        : (error.response?.data?.error || 
+           error.response?.data?.message || 
+           error.message || 
+           'Erreur lors de la modification du mot de passe')
       toast.error(errorMessage, {
-        duration: 5000,
+        duration: 3000, // 🔥 Maximum 3s
       })
     },
   })
 
   const handleChangePassword = (e) => {
     e.preventDefault()
+    
+    // 🔥 BUG 3 FIX : Vérifier que le mot de passe actuel est fourni
+    if (!passwordData.current_password || passwordData.current_password.trim() === '') {
+      toast.error('Le mot de passe actuel est requis')
+      return
+    }
     
     if (passwordData.new_password.length < 6) {
       toast.error('Le nouveau mot de passe doit contenir au moins 6 caractères')
@@ -153,9 +163,10 @@ export default function Settings() {
       return
     }
 
+    // 🔥 BUG 3 FIX : S'assurer que les données sont bien formatées
     changePasswordMutation.mutate({
-      current_password: passwordData.current_password,
-      new_password: passwordData.new_password,
+      current_password: passwordData.current_password.trim(),
+      new_password: passwordData.new_password.trim(),
     })
   }
 

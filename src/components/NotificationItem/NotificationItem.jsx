@@ -14,50 +14,84 @@ const NotificationItem = memo(function NotificationItem({
   const [swipeStart, setSwipeStart] = useState(null)
   const [swipeOffset, setSwipeOffset] = useState(0)
   const [isDeletingLocal, setIsDeletingLocal] = useState(false)
+  const [hasError, setHasError] = useState(false)
+  
+  // 🔥 BUG 2 FIX : Vérifier que la notification est valide
+  if (!notification || !notification.id || !notification.title) {
+    // Notification invalide, ne pas l'afficher
+    return null
+  }
   
   const handleTouchStart = (e) => {
-    setSwipeStart(e.touches[0].clientX)
+    try {
+      setSwipeStart(e.touches[0].clientX)
+    } catch (error) {
+      console.error('Error in handleTouchStart:', error)
+      setHasError(true)
+    }
   }
   
   const handleTouchMove = (e) => {
-    if (swipeStart === null) return
-    const diff = swipeStart - e.touches[0].clientX
-    if (diff > 0) {
-      setSwipeOffset(Math.min(diff, 100))
+    try {
+      if (swipeStart === null) return
+      const diff = swipeStart - e.touches[0].clientX
+      if (diff > 0) {
+        setSwipeOffset(Math.min(diff, 100))
+      }
+    } catch (error) {
+      console.error('Error in handleTouchMove:', error)
+      setHasError(true)
     }
   }
   
   const handleTouchEnd = () => {
-    if (swipeOffset > 50) {
-      setIsDeletingLocal(true)
-      onDelete(notification.id, () => {
-        setIsDeletingLocal(false)
+    try {
+      if (swipeOffset > 50) {
+        setIsDeletingLocal(true)
+        onDelete(notification.id, () => {
+          setIsDeletingLocal(false)
+          setSwipeOffset(0)
+          setSwipeStart(null)
+        })
+      } else {
         setSwipeOffset(0)
         setSwipeStart(null)
-      })
-    } else {
-      setSwipeOffset(0)
-      setSwipeStart(null)
+      }
+    } catch (error) {
+      console.error('Error in handleTouchEnd:', error)
+      setHasError(true)
     }
   }
   
   const handleClick = (e) => {
-    // Ne pas déclencher la navigation si on swipe ou clique sur le bouton de suppression
-    if (swipeOffset > 0 || e.target.closest('.notification-delete-btn')) {
-      return
-    }
-    if (!notification.is_read) {
-      onMarkAsRead(notification.id)
-    }
-    // Rediriger selon le type
-    if (notification.type === 'match' && notification.related_conversation_id) {
-      navigate(`/chat/${notification.related_conversation_id}`)
-    } else if (notification.type === 'activity' && notification.related_activity_id) {
-      navigate(`/activities/${notification.related_activity_id}`)
+    try {
+      // Ne pas déclencher la navigation si on swipe ou clique sur le bouton de suppression
+      if (swipeOffset > 0 || e.target.closest('.notification-delete-btn')) {
+        return
+      }
+      if (!notification.is_read) {
+        onMarkAsRead(notification.id)
+      }
+      // Rediriger selon le type
+      if (notification.type === 'match' && notification.related_conversation_id) {
+        navigate(`/chat/${notification.related_conversation_id}`)
+      } else if (notification.type === 'activity' && notification.related_activity_id) {
+        navigate(`/activities/${notification.related_activity_id}`)
+      }
+    } catch (error) {
+      console.error('Error in handleClick:', error)
+      setHasError(true)
     }
   }
   
-  return (
+  // 🔥 BUG 2 FIX : Si erreur, ne pas afficher la notification
+  if (hasError) {
+    return null
+  }
+  
+  // 🔥 BUG 2 FIX : Isoler le rendu avec try/catch
+  try {
+    return (
     <div
       className={`notification-item notification-${notification.type} ${!notification.is_read ? 'unread' : ''} ${isDeletingLocal || isDeleting ? 'deleting' : ''}`}
       style={{ transform: `translateX(-${swipeOffset}px)` }}
@@ -118,7 +152,12 @@ const NotificationItem = memo(function NotificationItem({
         </div>
       )}
     </div>
-  )
+    )
+  } catch (error) {
+    // 🔥 BUG 2 FIX : Si erreur lors du rendu, logger et ne pas afficher
+    console.error('Error rendering notification:', error, notification)
+    return null
+  }
 }, (prevProps, nextProps) => {
   // AUDIT 2025 : Comparaison personnalisée pour éviter re-renders inutiles
   const prev = prevProps.notification

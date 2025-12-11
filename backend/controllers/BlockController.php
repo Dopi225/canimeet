@@ -12,8 +12,26 @@ class BlockController {
     }
 
     /**
+     * Bloquer un utilisateur par ID (depuis URL)
+     * POST /api/users/:id/block
+     * HOTFIX 2025-12-11: Route alternative avec ID dans l'URL
+     */
+    public function blockUserById($params = []) {
+        $blockedUserId = isset($params['id']) ? (int)$params['id'] : null;
+        if (!$blockedUserId) {
+            Response::error('User ID is required', 400);
+        }
+        
+        // Utiliser la même logique que create() mais avec l'ID depuis l'URL
+        $data = ['blocked_user_id' => $blockedUserId];
+        $_POST = $data; // Simuler les données POST pour compatibilité
+        return $this->create($params);
+    }
+
+    /**
      * Bloquer un utilisateur
      * POST /api/blocks
+     * HOTFIX 2025-12-11: Endpoint idempotent
      */
     public function create($params = []) {
         $userId = $GLOBALS['current_user_id'] ?? null;
@@ -51,14 +69,19 @@ class BlockController {
             Response::error('User to block not found', 404);
         }
 
-        // Vérifier si le blocage existe déjà
+        // HOTFIX 2025-12-11: Rendre l'endpoint idempotent (retourner 200 si déjà bloqué)
         $existing = $this->db->fetchOne(
             "SELECT id FROM blocks WHERE blocker_user_id = ? AND blocked_user_id = ?",
             [$userId, $blockedUserId]
         );
 
         if ($existing) {
-            Response::error('User is already blocked', 409);
+            // Idempotent: retourner succès si déjà bloqué
+            Logger::info('User already blocked (idempotent)', [
+                'blocker_user_id' => $userId,
+                'blocked_user_id' => $blockedUserId
+            ]);
+            Response::success(['block_id' => $existing['id'], 'already_blocked' => true], 'Utilisateur déjà bloqué');
         }
 
         try {
@@ -149,6 +172,36 @@ class BlockController {
                 ]);
             }
 
+            // HOTFIX 2025-12-11: Supprimer les notifications futures de l'autre user pour le bloqueur
+            try {
+                $this->db->query(
+                    "DELETE FROM notifications 
+                     WHERE user_id = ? 
+                     AND (related_match_id IN (
+                         SELECT id FROM matches 
+                         WHERE (user1_id = ? AND user2_id = ?) OR (user1_id = ? AND user2_id = ?)
+                     ) OR related_conversation_id IN (
+                         SELECT id FROM conversations 
+                         WHERE match_id IN (
+                             SELECT id FROM matches 
+                             WHERE (user1_id = ? AND user2_id = ?) OR (user1_id = ? AND user2_id = ?)
+                         )
+                     ))",
+                    [$userId, $userId, $blockedUserId, $blockedUserId, $userId, 
+                     $userId, $blockedUserId, $blockedUserId, $userId]
+                );
+                Logger::info("Notifications deleted after block", [
+                    'user_id' => $userId,
+                    'blocked_user_id' => $blockedUserId
+                ]);
+            } catch (Exception $e) {
+                Logger::warning("Failed to delete notifications after block", [
+                    'error' => $e->getMessage(),
+                    'user_id' => $userId,
+                    'blocked_user_id' => $blockedUserId
+                ]);
+            }
+
             // Enregistrer dans les logs d'audit
             $this->auditService->log('user_blocked', [
                 'block_id' => $blockId,
@@ -185,7 +238,18 @@ class BlockController {
 
             Response::success($block, 'User blocked successfully', 201);
         } catch (Exception $e) {
-            $this->db->getConnection()->rollBack();
+            // 🔥 FIX : Vérifier si une transaction est active avant rollback
+            try {
+                if ($this->db->getConnection()->inTransaction()) {
+                    $this->db->getConnection()->rollBack();
+                }
+            } catch (Exception $rollbackError) {
+                // Ignorer l'erreur de rollback si transaction déjà fermée
+                Logger::warning("Rollback failed (transaction may already be closed)", [
+                    'error' => $rollbackError->getMessage()
+                ]);
+            }
+            
             Logger::error("Failed to block user", [
                 'error' => $e->getMessage(),
                 'blocker_user_id' => $userId,

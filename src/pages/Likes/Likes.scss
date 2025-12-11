@@ -2,12 +2,20 @@
 
 .likes-page {
   padding: $spacing-xl 0;
-  min-height: calc(100vh - 200px);
+  padding-top: calc($spacing-xl + env(safe-area-inset-top));
+  padding-bottom: calc($spacing-xl + env(safe-area-inset-bottom));
+  padding-left: calc($spacing-xl + env(safe-area-inset-left));
+  padding-right: calc($spacing-xl + env(safe-area-inset-right));
+  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 
   h1 {
     font-size: $font-size-3xl;
-    color: $text-primary;
+    background: $gradient-primary;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
     margin-bottom: $spacing-sm;
+    font-weight: 700;
   }
 
   .page-subtitle {
@@ -45,30 +53,105 @@
     }
   }
 
+  // 🔥 RESPONSIVE + PWA
+  @media (max-width: $breakpoint-md) {
+    padding: 1rem;
+    padding-top: calc(1rem + env(safe-area-inset-top));
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+
+    h1 {
+      font-size: $font-size-2xl;
+    }
+
+    .likes-grid {
+      gap: $spacing-sm;
+    }
+
+    .like-card {
+      .like-image {
+        height: 200px;
+      }
+
+      .like-info {
+        padding: $spacing-md;
+      }
+    }
+  }
+
+  // PWA optimizations
+  @media (display-mode: standalone) {
+    padding-top: calc(env(safe-area-inset-top) + 0.5rem);
+    padding-bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
+  }
+
   .like-card {
-    background-color: $bg-primary;
+    background: $bg-primary;
     border-radius: $border-radius-lg;
     overflow: hidden;
-    box-shadow: $shadow;
-    transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
-
-    &:hover {
-      transform: translateY(-4px);
-      box-shadow: $shadow-lg;
-    }
+    box-shadow: $shadow-md;
+    border: 1px solid rgba(255, 215, 0, 0.1);
+    // ❌ PERFORMANCE: Transition simplifiée (seulement transform et opacity)
+    transition: transform $transition-fast, opacity $transition-fast, box-shadow $transition-fast;
+    position: relative;
+    // ✅ PERFORMANCE: Accélération GPU
+    transform: translateZ(0);
+    will-change: transform;
     
-    // Animation d'apparition
-    animation: fadeInUp 0.3s ease-out;
+    // ❌ PERFORMANCE: Animations d'apparition désactivées sur mobile
+    @media (min-width: $breakpoint-md) {
+      animation: fadeInUp 0.3s ease-out;
+      animation-fill-mode: both;
+
+      @for $i from 1 through 10 {
+        &:nth-child(#{$i}) {
+          animation-delay: #{$i * 0.03}s;
+        }
+      }
+    }
     
     @keyframes fadeInUp {
       from {
         opacity: 0;
-        transform: translateY(10px);
+        transform: translate3d(0, 10px, 0);
       }
       to {
         opacity: 1;
-        transform: translateY(0);
+        transform: translate3d(0, 0, 0);
       }
+    }
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: $gradient-primary;
+      transform: scaleX(0);
+      transition: transform $transition-base;
+      z-index: 1;
+    }
+
+    // ❌ PERFORMANCE: Hover désactivé sur mobile/tablette
+    @media (min-width: $breakpoint-lg) {
+      &:hover {
+        transform: translate3d(0, -4px, 0);
+        box-shadow: $shadow-lg;
+        border-color: rgba(255, 215, 0, 0.3);
+
+        &::before {
+          transform: scaleX(1);
+        }
+
+        .like-image img {
+          transform: scale3d(1.05, 1.05, 1);
+        }
+      }
+    }
+
+    &:active {
+      transform: translate3d(0, -2px, 0);
     }
 
     .like-card-link {
@@ -82,12 +165,13 @@
       width: 100%;
       height: 250px;
       overflow: hidden;
-      background-color: $bg-secondary;
+      background: $gradient-primary-soft;
 
       img, .like-placeholder {
         width: 100%;
         height: 100%;
         object-fit: cover;
+        transition: transform $transition-slow;
       }
 
       .like-placeholder {
@@ -102,15 +186,23 @@
         position: absolute;
         top: $spacing-md;
         right: $spacing-md;
-        background-color: rgba(255, 255, 255, 0.9);
+        background: $gradient-primary;
         border-radius: 50%;
-        width: 40px;
-        height: 40px;
+        width: 48px;
+        height: 48px;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 1.2rem;
-        box-shadow: $shadow;
+        font-size: 1.4rem;
+        box-shadow: $shadow-colored;
+        border: 3px solid white;
+        z-index: 2;
+        animation: pulse 2s infinite;
+        transition: transform $transition-bounce;
+
+        &:hover {
+          transform: scale(1.2) rotate(10deg);
+        }
       }
     }
 
@@ -119,8 +211,17 @@
 
       h3 {
         font-size: $font-size-xl;
-        color: $text-primary;
+        background: $gradient-primary;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
         margin-bottom: $spacing-sm;
+        font-weight: 700;
+        transition: transform $transition-base;
+      }
+
+      &:hover h3 {
+        transform: scale(1.05);
       }
 
       .like-type {

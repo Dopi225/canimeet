@@ -72,16 +72,16 @@ export default function Pets() {
       lastActivationTimeRef.current = 0
     }
     
+    // HOTFIX 2025-12-11: Désactiver le bouton pendant 200-500ms pour éviter les double-clics
     // Lancer la mutation (qui fera aussi une mise à jour optimiste)
     setActiveMutation.mutate(
       { petId, isActive },
       {
         onSettled: () => {
-          // Réactiver le bouton après la mutation (succès ou erreur)
-          // Utiliser un timeout pour éviter les race conditions
+          // HOTFIX: Réactiver le bouton après 300ms (entre 200-500ms) pour éviter les race conditions
           setTimeout(() => {
             setProcessingPetId(null)
-          }, 100)
+          }, 300) // 300ms = compromis entre réactivité et protection contre double-clics
         }
       }
     )

@@ -231,13 +231,24 @@ const queryClient = new QueryClient({
       },
       refetchInterval: false, // Pas de polling automatique (géré par realtime SSE)
       gcTime: 5 * 60 * 1000, // Cache conservé 5 minutes (pour performance)
-      // AUDIT 2025 : Gestion d'erreurs globale pour queries
+      // HOTFIX 2025-12-11: Gestion d'erreurs globale pour queries (429 non-fatale)
       // NOTE: onError est appelé pour chaque erreur, même pendant les retries
-      // On n'affiche pas d'erreur ici car les composants gèrent leurs propres erreurs
-      // et on ne veut pas spammer l'utilisateur avec des toasts à chaque rechargement
       onError: (error) => {
-        // Logger l'erreur seulement (pas de toast pour éviter le spam)
-        logger.error('Query error:', error)
+        // HOTFIX: Gérer les erreurs 429 de façon non-fatale (ne pas crasher l'UI)
+        if (error?.response?.status === 429 || error?.isRateLimit) {
+          // Erreur 429 = non-fatale, ne pas logger comme erreur critique
+          const retryAfter = error?.retryAfter || error?.response?.data?.retry_after || 60
+          logger.warn('Query rate limit (non-fatale):', {
+            path: error?.config?.url,
+            retryAfter,
+            actionType: error?.actionType || error?.response?.headers?.['x-ratelimit-action-type']
+          })
+          // Ne pas afficher de toast pour les queries (pour éviter le spam)
+          // Les composants gèrent leurs propres erreurs
+        } else {
+          // Logger les autres erreurs normalement
+          logger.error('Query error:', error)
+        }
       },
     },
     mutations: {
@@ -253,19 +264,36 @@ const queryClient = new QueryClient({
         }
         return false
       },
-      // AUDIT 2025 : Gestion d'erreurs globale pour mutations
+      // HOTFIX 2025-12-11: Gestion d'erreurs globale pour mutations (429 non-fatale)
       onError: (error) => {
-        logger.error('Mutation error:', error)
-        
-        // Gérer les erreurs spécifiques
-        if (error?.response?.status === 429) {
-          toast.error('Trop de requêtes. Veuillez patienter.', {
-            duration: 5000,
+        // HOTFIX: Ne pas logger les erreurs 429 comme des erreurs critiques (exclure des métriques)
+        if (error?.response?.status === 429 || error?.isRateLimit) {
+          // Erreur 429 = non-fatale, juste informer l'utilisateur
+          const retryAfter = error?.retryAfter || error?.response?.data?.retry_after || 60
+          const actionType = error?.actionType || error?.response?.headers?.['x-ratelimit-action-type'] || 'action'
+          const message = error?.response?.data?.message || error?.message || 'Trop de requêtes. Veuillez patienter.'
+          
+          // Toast non-blockant (ne bloque pas l'UI)
+          toast.warning(message, {
+            duration: Math.min(retryAfter * 1000, 10000), // Afficher jusqu'à 10 secondes max
+            id: `rate-limit-${actionType}`, // ID unique pour éviter les doublons
           })
-        } else if (error?.response?.status >= 500) {
-          toast.error('Erreur serveur. Veuillez réessayer plus tard.', {
-            duration: 5000,
+          
+          // Logger en warning (pas error) pour exclure des métriques critiques
+          logger.warn('Rate limit (non-fatale):', {
+            actionType,
+            retryAfter,
+            path: error?.config?.url
           })
+        } else {
+          logger.error('Mutation error:', error)
+          
+          // Gérer les autres erreurs
+          if (error?.response?.status >= 500) {
+            toast.error('Erreur serveur. Veuillez réessayer plus tard.', {
+              duration: 5000,
+            })
+          }
         }
       },
       // Les invalidations spécifiques sont gérées dans chaque mutation via useGlobalInvalidation
@@ -286,7 +314,32 @@ try {
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
           <App />
-          <Toaster position="top-right" />
+          <Toaster 
+            position="top-right" 
+            toastOptions={{
+              duration: 3000, // 🔥 3 secondes maximum pour toutes les notifications
+              style: {
+                borderRadius: '8px',
+                background: '#fff',
+                color: '#333',
+                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
+              },
+              success: {
+                duration: 3000,
+                iconTheme: {
+                  primary: '#10b981',
+                  secondary: '#fff',
+                },
+              },
+              error: {
+                duration: 3000,
+                iconTheme: {
+                  primary: '#ef4444',
+                  secondary: '#fff',
+                },
+              },
+            }}
+          />
         </BrowserRouter>
       </QueryClientProvider>
     </StrictMode>,

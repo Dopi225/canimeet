@@ -20,17 +20,18 @@ export function useSetActiveDog() {
   const { setActivePet, clearActivePet, activePetId } = useActivePetStore()
   const { invalidateActive } = useGlobalInvalidation()
 
+  // HOTFIX 2025-12-11: Single source of truth avec désactivation du bouton et rollback
   return useMutation({
     mutationFn: ({ petId, isActive }) => petApi.patch(petId, { is_matching_active: isActive }),
     onMutate: async ({ petId, isActive }) => {
-      // Annuler les requêtes en cours pour éviter les conflits
+      // HOTFIX: Annuler les requêtes en cours pour éviter les conflits
       await queryClient.cancelQueries({ queryKey: ['pets'] })
-      await queryClient.cancelQueries({ queryKey: ['matching'] })
+      await queryClient.cancelQueries({ queryKey: ['matching'], exact: false }) 
       
-      // Snapshot des valeurs précédentes pour rollback en cas d'erreur
+      // HOTFIX: Snapshot des valeurs précédentes pour rollback en cas d'erreur
       const previousPets = queryClient.getQueryData(['pets', { user_id: user?.id }])
       const previousActivePetId = useActivePetStore.getState().activePetId
-      const previousActivePet = useActivePetStore.getState().activePet
+      const previousActivePetData = useActivePetStore.getState().activePet
       
       // 🔥 BUG 2 FIX : MISE À JOUR INSTANTANÉE DU STORE AVANT TOUT
       // Le store est mis à jour immédiatement, l'UI se met à jour instantanément
@@ -111,7 +112,7 @@ export function useSetActiveDog() {
       return { 
         previousPets, 
         previousActivePetId,
-        previousActivePet: useActivePetStore.getState().activePet,
+        previousActivePetData,
       }
     },
     onSuccess: async (response, variables) => {
@@ -133,7 +134,7 @@ export function useSetActiveDog() {
         })
       } else if (!isActive) {
         clearActivePet()
-        const petName = activePet?.name || previousActivePet?.name || 'Animal'
+        const petName = activePet?.name || 'Animal'
         toast.success(`✅ ${petName} n'est plus actif pour le matching`, {
           icon: '⭐',
           duration: 3000,
@@ -163,19 +164,19 @@ export function useSetActiveDog() {
       }
     },
     onError: (error, variables, context) => {
-      // Rollback du store en cas d'erreur
-      const { previousActivePetId, previousActivePet } = context || {}
+      // HOTFIX 2025-12-11: Rollback du store en cas d'erreur
+      const { previousActivePetId, previousActivePetData } = context || {}
       
-      if (previousActivePetId && previousActivePet) {
+      if (previousActivePetId && previousActivePetData) {
         // Restaurer le pet précédent
-        setActivePet(previousActivePetId, previousActivePet)
+        setActivePet(previousActivePetId, previousActivePetData)
       } else if (previousActivePetId) {
         // Si on avait un ID mais pas les données, essayer de les récupérer
         const previousPets = context?.previousPets
         if (previousPets?.data) {
-          const previousActivePet = previousPets.data.find(p => p.id === previousActivePetId)
-          if (previousActivePet) {
-            setActivePet(previousActivePetId, previousActivePet)
+          const previousPetFromData = previousPets.data.find(p => p.id === previousActivePetId)
+          if (previousPetFromData) {
+            setActivePet(previousActivePetId, previousPetFromData)
           } else {
             clearActivePet()
           }
@@ -196,9 +197,14 @@ export function useSetActiveDog() {
         duration: 4000,
       })
       
-      // Invalidations pour récupérer les bonnes données
+      // HOTFIX 2025-12-11: Invalidations pour récupérer les bonnes données avec activePetId
       invalidateActive(['pets'])
-      invalidateActive(['matching'])
+      // Invalider le matching avec previousActivePetId
+      if (previousActivePetId) {
+        queryClient.invalidateQueries({ queryKey: ['matching', previousActivePetId], exact: false })
+      } else {
+        invalidateActive(['matching'])
+      }
       // Invalider likedPets avec previousActivePetId si disponible
       if (previousActivePetId) {
         queryClient.invalidateQueries({ queryKey: ['likedPets', previousActivePetId] })

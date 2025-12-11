@@ -82,16 +82,18 @@ export function getUserProfileImage(user) {
 }
 
 /**
- * Fonction utilitaire centralisée pour gérer les images manquantes
+ * HOTFIX 2025-12-11: Fonction utilitaire centralisée pour gérer les images manquantes
  * Retourne toujours une URL valide ou null (jamais undefined)
  * Évite les boucles infinies et les re-renders causés par null/undefined/chaînes vides
+ * Ajoute cache busting ?v=version sur updates
  * @param {string|null|undefined} imageUrl - URL de l'image à valider
- * @returns {string|null} URL valide ou null (toujours null, jamais undefined)
+ * @param {string|number} version - Version pour cache busting (optionnel)
+ * @returns {string|null} URL valide avec placeholder si null/empty, ou null
  */
-export function safeImage(imageUrl) {
-  // Normaliser toutes les valeurs invalides à null
+export function safeImage(imageUrl, version = null) {
+  // HOTFIX: Normaliser toutes les valeurs invalides à null (retourner placeholder si nécessaire)
   if (!imageUrl || imageUrl === "" || imageUrl === "null" || imageUrl === null || imageUrl === undefined) {
-    return null
+    return null // Retourner null pour utiliser placeholder dans les composants
   }
   
   // Si c'est une chaîne, vérifier qu'elle n'est pas vide après trim
@@ -99,8 +101,21 @@ export function safeImage(imageUrl) {
     return null
   }
   
-  // Retourner l'URL telle quelle si elle est valide
-  return imageUrl
+  // HOTFIX: Ajouter cache busting ?v=version sur updates si version fournie
+  let processedUrl = imageUrl
+  if (version !== null && version !== undefined) {
+    const versionStr = String(version)
+    // Vérifier si l'URL a déjà des paramètres de query
+    if (processedUrl.includes('?')) {
+      // Ajouter ou mettre à jour le paramètre v
+      processedUrl = processedUrl.replace(/[?&]v=[^&]*/, '') + (processedUrl.includes('&') ? '&' : '&') + `v=${versionStr}`
+    } else {
+      processedUrl = `${processedUrl}?v=${versionStr}`
+    }
+  }
+  
+  // Retourner l'URL traitée si elle est valide
+  return processedUrl
 }
 
 /**

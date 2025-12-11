@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { petApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
-import { getImageUrl } from '@/lib/imageUtils'
+import { getImageUrl, safeImage } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import { useSmartLoader } from '@/hooks/useSmartLoader'
 import logger from '@/lib/logger'
@@ -62,20 +62,22 @@ export default function Home() {
     }
   }, [user, isLoadingPets, isFetchingPets, petsData, startLoading, stopLoading])
 
-  // Onboarding automatique lors de la première utilisation : 
+  // HOTFIX 2025-12-11: Onboarding automatique avec guards pour éviter loading loop
   // si aucun animal et que le tutoriel n'a jamais été vu, on redirige vers /onboarding
   // CRITIQUE : Attendre que les données soient disponibles (cache ou fetch) avant de vérifier
   useEffect(() => {
+    // HOTFIX: Guards pour éviter loading loop si pet.image est missing
     // Ne rien faire si pas d'utilisateur
     if (!user) return
     // Ne rien faire si on est en train de charger (sans cache)
     if (isLoadingPets || (isFetchingPets && !petsData)) return
-    // Ne rien faire si on a des pets
+    // Ne rien faire si on a des pets (même sans images)
     if (pets.length > 0) return
     // Ne rien faire si pas de données (attendre qu'elles soient chargées)
     if (!petsData) return
     // Ne rien faire s'il y a une erreur
     if (petsError) return
+    // HOTFIX: Ne pas faire dépendre le queryKey sur image value pour éviter les loops
     
     try {
       const hasSeen = localStorage.getItem('hasSeenOnboarding') === 'true'
@@ -198,13 +200,15 @@ export default function Home() {
             <h2>Mes Animaux</h2>
             <div className="pets-grid">
               {pets.map((pet) => {
-                const imageUrl = getImageUrl(pet.profile_picture_url)
+                // HOTFIX 2025-12-11: Utiliser safeImage pour éviter les erreurs si image manquante
+                const safeImageUrl = safeImage(pet.profile_picture_url)
+                const imageUrl = safeImageUrl ? getImageUrl(safeImageUrl) : null
                 return (
                   <Link key={pet.id} to={`/pets/${pet.id}`} className="pet-card">
                     {imageUrl ? (
                       <LazyImage
                         src={imageUrl}
-                        alt={pet.name}
+                        alt={pet.name || 'Animal'}
                         className="pet-image"
                         placeholder="🐾"
                       />
@@ -213,8 +217,8 @@ export default function Home() {
                         <span>🐾</span>
                       </div>
                     )}
-                    <h3>{pet.name}</h3>
-                    <p>{pet.type} - {pet.breed}</p>
+                    <h3>{pet.name || 'Sans nom'}</h3>
+                    <p>{pet.type || 'Type non spécifié'} - {pet.breed || 'Race non spécifiée'}</p>
                   </Link>
                 )
               })}

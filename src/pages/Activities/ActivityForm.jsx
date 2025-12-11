@@ -680,7 +680,7 @@ export default function ActivityForm() {
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => navigate('/activities')}
+              onClick={() => navigate(-1)}
             >
               Retour aux activités
             </button>

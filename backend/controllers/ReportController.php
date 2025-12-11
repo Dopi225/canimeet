@@ -12,8 +12,37 @@ class ReportController {
     }
 
     /**
+     * Signaler un utilisateur par ID (depuis URL)
+     * POST /api/users/:id/report
+     * HOTFIX 2025-12-11: Route alternative avec ID dans l'URL
+     */
+    public function reportUserById($params = []) {
+        $reportedUserId = isset($params['id']) ? (int)$params['id'] : null;
+        if (!$reportedUserId) {
+            Response::error('User ID is required', 400);
+        }
+        
+        $data = json_decode(file_get_contents('php://input'), true) ?: [];
+        // Ajouter l'ID utilisateur depuis l'URL
+        $data['reported_user_id'] = $reportedUserId;
+        // Type par défaut si non fourni
+        if (empty($data['type'])) {
+            $data['type'] = 'other';
+        }
+        // Description par défaut si non fournie
+        if (empty($data['description'])) {
+            $data['description'] = 'Signalement depuis le chat';
+        }
+        
+        // Utiliser la même logique que create()
+        $_POST = $data; // Simuler les données POST pour compatibilité
+        return $this->create($params);
+    }
+
+    /**
      * Créer un signalement
      * POST /api/reports
+     * HOTFIX 2025-12-11: Endpoint idempotent
      */
     public function create($params = []) {
         $userId = $GLOBALS['current_user_id'] ?? null;
@@ -101,6 +130,34 @@ class ReportController {
             if (!$activity) {
                 Response::error('Activity not found', 404);
             }
+        }
+
+        // HOTFIX 2025-12-11: Vérifier si le signalement existe déjà (idempotent)
+        $existingReport = $this->db->fetchOne(
+            "SELECT id FROM reports 
+             WHERE reporter_user_id = ? 
+             AND reported_user_id " . (!empty($data['reported_user_id']) ? "= ?" : "IS NULL") . "
+             AND reported_pet_id " . (!empty($data['reported_pet_id']) ? "= ?" : "IS NULL") . "
+             AND reported_message_id " . (!empty($data['reported_message_id']) ? "= ?" : "IS NULL") . "
+             AND reported_activity_id " . (!empty($data['reported_activity_id']) ? "= ?" : "IS NULL") . "
+             AND type = ?",
+            array_filter([
+                $userId,
+                !empty($data['reported_user_id']) ? (int)$data['reported_user_id'] : null,
+                !empty($data['reported_pet_id']) ? (int)$data['reported_pet_id'] : null,
+                !empty($data['reported_message_id']) ? (int)$data['reported_message_id'] : null,
+                !empty($data['reported_activity_id']) ? (int)$data['reported_activity_id'] : null,
+                $data['type']
+            ], function($v) { return $v !== null; })
+        );
+
+        if ($existingReport) {
+            // Idempotent: retourner succès si déjà signalé
+            Logger::info('Report already exists (idempotent)', [
+                'report_id' => $existingReport['id'],
+                'reporter_user_id' => $userId
+            ]);
+            Response::success(['report_id' => $existingReport['id'], 'already_reported' => true], 'Signalement déjà effectué');
         }
 
         try {

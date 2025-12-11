@@ -8,6 +8,9 @@ $router->delete('/users/profile', 'UserController@deleteAccount', ['Middleware::
 $router->post('/users/profile-picture', 'UserController@updateProfilePicture', ['Middleware::auth']);
 $router->get('/users/settings', 'UserController@getSettings', ['Middleware::auth']);
 $router->put('/users/settings', 'UserController@updateSettings', ['Middleware::auth']);
+// HOTFIX 2025-12-11: Routes block/report avec ID utilisateur dans l'URL (avant la route générique)
+$router->post('/users/{id}/block', 'BlockController@blockUserById', ['Middleware::auth']);
+$router->post('/users/{id}/report', 'ReportController@reportUserById', ['Middleware::auth']);
 // Route avec paramètre en dernier
 $router->get('/users/{id}', 'UserController@getProfile', ['Middleware::auth']);
 

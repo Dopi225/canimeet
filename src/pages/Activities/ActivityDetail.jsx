@@ -357,7 +357,7 @@ export default function ActivityDetail() {
         )}
         <div className="activity-detail-header">
           <button
-            onClick={() => navigate('/activities')}
+            onClick={() => navigate(-1)}
             className="btn btn-ghost"
           >
             ← Retour
