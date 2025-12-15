@@ -1,0 +1,420 @@
+@import '@/styles/variables.scss';
+
+.premium-page {
+  padding: $spacing-xl;
+  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  
+  .container {
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  
+  h1 {
+    font-size: $font-size-3xl;
+    color: $text-primary;
+    margin-bottom: $spacing-sm;
+    text-align: center;
+  }
+  
+  .page-subtitle {
+    text-align: center;
+    color: $text-secondary;
+    margin-bottom: $spacing-xl;
+    font-size: $font-size-base;
+  }
+  
+  .premium-info-banner {
+    max-width: 600px;
+    margin: 0 auto $spacing-xl;
+    padding: $spacing-lg;
+    background: linear-gradient(135deg, rgba($primary-color, 0.1), rgba($accent-color, 0.1));
+    border: 1px solid rgba($primary-color, 0.3);
+    border-radius: $border-radius-lg;
+    display: flex;
+    gap: $spacing-md;
+    align-items: flex-start;
+    
+    .info-icon {
+      font-size: 2.5rem;
+      flex-shrink: 0;
+    }
+    
+    .info-content {
+      flex: 1;
+      
+      h3 {
+        margin: 0 0 $spacing-xs;
+        font-size: $font-size-lg;
+        color: $text-primary;
+      }
+      
+      p {
+        margin: 0 0 $spacing-md;
+        color: $text-secondary;
+        line-height: 1.6;
+      }
+    }
+  }
+  
+  // Premium Likes
+  .premium-likes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: $spacing-lg;
+    margin-top: $spacing-xl;
+    
+    .like-card {
+      background: $bg-primary;
+      border-radius: $border-radius-lg;
+      overflow: hidden;
+      box-shadow: $shadow;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      
+      &:hover {
+        transform: translateY(-2px);
+        box-shadow: $shadow-lg;
+      }
+      
+      .like-image {
+        position: relative;
+        width: 100%;
+        height: 200px;
+        overflow: hidden;
+        
+        img, .like-placeholder {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+        
+        .like-placeholder {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 4rem;
+          background: $bg-secondary;
+        }
+        
+        .like-badge {
+          position: absolute;
+          top: $spacing-sm;
+          right: $spacing-sm;
+          background: rgba(255, 255, 255, 0.9);
+          border-radius: 50%;
+          width: 40px;
+          height: 40px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: $font-size-lg;
+          box-shadow: $shadow;
+        }
+      }
+      
+      .like-info {
+        padding: $spacing-md;
+        
+        h3 {
+          margin: 0 0 $spacing-xs;
+          font-size: $font-size-lg;
+          color: $text-primary;
+        }
+        
+        .like-type {
+          margin: 0 0 $spacing-xs;
+          color: $text-secondary;
+          font-size: $font-size-sm;
+        }
+        
+        .like-age {
+          margin: 0 0 $spacing-xs;
+          color: $text-secondary;
+          font-size: $font-size-sm;
+        }
+        
+        .like-location {
+          margin: 0;
+          color: $text-secondary;
+          font-size: $font-size-sm;
+        }
+      }
+    }
+  }
+  
+  // Premium Filters
+  .premium-filters-container {
+    max-width: 800px;
+    margin: 0 auto;
+    
+    .filters-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: $spacing-lg;
+      margin-bottom: $spacing-xl;
+      
+      .filter-group {
+        display: flex;
+        flex-direction: column;
+        gap: $spacing-xs;
+        position: relative;
+        
+        label {
+          font-size: $font-size-sm;
+          font-weight: 600;
+          color: $text-primary;
+        }
+        
+        input, select {
+          padding: $spacing-sm $spacing-md;
+          border: 1px solid $border-color;
+          border-radius: $border-radius;
+          font-size: $font-size-base;
+          background: $bg-primary;
+          color: $text-primary;
+          transition: all 0.2s ease;
+          
+          &:focus {
+            outline: none;
+            border-color: $primary-color;
+            box-shadow: 0 0 0 3px rgba($primary-color, 0.1);
+          }
+          
+          &.disabled {
+            background: $bg-secondary;
+            color: $text-light;
+            cursor: not-allowed;
+            opacity: 0.6;
+          }
+        }
+        
+        .premium-tooltip {
+          position: absolute;
+          top: 0;
+          right: 0;
+          font-size: $font-size-xs;
+          color: $primary-color;
+          font-weight: 600;
+        }
+      }
+    }
+    
+    .filter-checkboxes {
+      display: flex;
+      flex-direction: column;
+      gap: $spacing-md;
+      margin-bottom: $spacing-xl;
+      
+      .checkbox-label {
+        display: flex;
+        align-items: center;
+        gap: $spacing-sm;
+        cursor: pointer;
+        position: relative;
+        
+        &.disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
+        
+        input[type="checkbox"] {
+          width: 20px;
+          height: 20px;
+          cursor: pointer;
+          
+          &:disabled {
+            cursor: not-allowed;
+          }
+        }
+        
+        .premium-tooltip {
+          margin-left: auto;
+          font-size: $font-size-xs;
+          color: $primary-color;
+          font-weight: 600;
+        }
+      }
+    }
+    
+    .premium-cta-section {
+      text-align: center;
+      padding: $spacing-xl;
+      background: linear-gradient(135deg, rgba($primary-color, 0.05), rgba($accent-color, 0.05));
+      border: 1px solid rgba($primary-color, 0.2);
+      border-radius: $border-radius-lg;
+      
+      p {
+        margin: 0 0 $spacing-md;
+        color: $text-secondary;
+        font-size: $font-size-base;
+      }
+    }
+  }
+  
+  // Premium Stats
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: $spacing-lg;
+    margin-top: $spacing-xl;
+    
+    .stat-card {
+      background: $bg-primary;
+      border-radius: $border-radius-lg;
+      padding: $spacing-xl;
+      text-align: center;
+      box-shadow: $shadow;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      
+      &:hover {
+        transform: translateY(-4px);
+        box-shadow: $shadow-lg;
+      }
+      
+      .stat-icon {
+        font-size: 3rem;
+        margin-bottom: $spacing-md;
+      }
+      
+      .stat-value {
+        font-size: $font-size-3xl;
+        font-weight: 700;
+        color: $primary-color;
+        margin-bottom: $spacing-xs;
+      }
+      
+      .stat-label {
+        font-size: $font-size-sm;
+        color: $text-secondary;
+        font-weight: 500;
+      }
+      
+      &.stat-card-large {
+        grid-column: span 2;
+        
+        @media (max-width: $breakpoint-md) {
+          grid-column: span 1;
+        }
+      }
+    }
+    
+    .stats-chart-placeholder {
+      grid-column: 1 / -1;
+      padding: $spacing-2xl;
+      background: $bg-secondary;
+      border-radius: $border-radius-lg;
+      text-align: center;
+      color: $text-secondary;
+      margin-top: $spacing-xl;
+    }
+  }
+  
+  // Premium Rewind
+  .rewind-list {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-md;
+    margin-top: $spacing-xl;
+    
+    .rewind-card {
+      display: flex;
+      gap: $spacing-md;
+      align-items: center;
+      padding: $spacing-md;
+      background: $bg-primary;
+      border-radius: $border-radius-lg;
+      box-shadow: $shadow;
+      
+      .rewind-image {
+        width: 80px;
+        height: 80px;
+        border-radius: $border-radius;
+        overflow: hidden;
+        flex-shrink: 0;
+        
+        img, .rewind-placeholder {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+        
+        .rewind-placeholder {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 2rem;
+          background: $bg-secondary;
+        }
+      }
+      
+      .rewind-info {
+        flex: 1;
+        
+        h3 {
+          margin: 0 0 $spacing-xs;
+          font-size: $font-size-base;
+          color: $text-primary;
+        }
+        
+        .rewind-type {
+          margin: 0 0 $spacing-xs;
+          color: $text-secondary;
+          font-size: $font-size-sm;
+        }
+        
+        .rewind-action {
+          margin: 0;
+          color: $text-secondary;
+          font-size: $font-size-sm;
+        }
+      }
+    }
+  }
+  
+  .empty-state, .loading-state {
+    text-align: center;
+    padding: $spacing-2xl;
+    background: $bg-primary;
+    border-radius: $border-radius-lg;
+    box-shadow: $shadow;
+    
+    .empty-icon {
+      font-size: 5rem;
+      margin-bottom: $spacing-lg;
+    }
+    
+    h2 {
+      font-size: $font-size-2xl;
+      color: $text-primary;
+      margin-bottom: $spacing-md;
+    }
+    
+    p {
+      color: $text-secondary;
+      margin-bottom: $spacing-lg;
+    }
+  }
+}
+
+// Responsive
+@media (max-width: $breakpoint-md) {
+  .premium-page {
+    padding: $spacing-md;
+    
+    h1 {
+      font-size: $font-size-2xl;
+    }
+    
+    .premium-likes-grid {
+      grid-template-columns: 1fr;
+    }
+    
+    .stats-grid {
+      grid-template-columns: 1fr;
+      
+      .stat-card.stat-card-large {
+        grid-column: span 1;
+      }
+    }
+  }
+}
+

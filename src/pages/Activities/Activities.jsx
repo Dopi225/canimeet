@@ -12,6 +12,8 @@ import { useAuthStore } from '@/store/authStore'
 import { useActivityActions } from '@/hooks/useActivityActions'
 import { useInstantSync } from '@/hooks/useInstantSync'
 import { usePageSync } from '@/hooks/usePageSync'
+import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
+import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import { debounce } from '@/lib/utils.js'
 import toast from 'react-hot-toast'
 import './Activities.scss'
@@ -88,6 +90,7 @@ function MapBounds({ activities, userLocation, activitiesGeocodedCoords }) {
 
 export default function Activities() {
   const { user } = useAuthStore()
+  const { limits, isPremium, upgradeModal, setUpgradeModal } = useSubscriptionLimits()
   
   // 🔥 INSTANTANÉ : Synchronisation automatique avec le cache React Query
   useInstantSync()
@@ -407,7 +410,13 @@ export default function Activities() {
     <div className="activities-page">
       <div className="container">
         <div className="page-header">
-          <h1>Activités</h1>
+          <div className="page-header-main">
+            <h1>Activités</h1>
+            <p className="page-subtitle">
+              Organisez ou rejoignez des promenades et rencontres près de chez vous.
+              Basculez entre la liste et la carte pour repérer les sorties qui vous intéressent.
+            </p>
+          </div>
           <div className="page-header-actions">
             <div className="view-toggle">
               <button
@@ -423,9 +432,39 @@ export default function Activities() {
                 Carte
               </button>
             </div>
-            <Link to="/activities/new" className="btn btn-primary">
-              + Créer une activité
-            </Link>
+            {!isPremium && limits && (() => {
+              const currentCount = limits.current?.monthly?.activities_created || 0
+              const maxLimit = limits.limits?.activities_created_per_month || 1
+              const hasReachedLimit = maxLimit !== -1 && currentCount >= maxLimit
+              
+              if (hasReachedLimit) {
+                return (
+                  <button
+                    className="btn btn-primary"
+                    onClick={() => setUpgradeModal({
+                      error: {
+                        message: 'Limite mensuelle d\'activités atteinte.',
+                        upgrade_message: 'Passez Premium pour créer jusqu\'à 5 activités/mois.',
+                      },
+                      upgradeAction: 'upgrade_to_premium',
+                    })}
+                  >
+                    + Créer une activité (Limite atteinte)
+                  </button>
+                )
+              }
+              
+              return (
+                <Link to="/activities/new" className="btn btn-primary">
+                  + Créer une activité ({maxLimit - currentCount} restante{maxLimit - currentCount > 1 ? 's' : ''})
+                </Link>
+              )
+            })()}
+            {isPremium && (
+              <Link to="/activities/new" className="btn btn-primary">
+                + Créer une activité
+              </Link>
+            )}
           </div>
         </div>
 
@@ -802,6 +841,14 @@ export default function Activities() {
           </div>
         )}
       </div>
+      
+      {/* Modal d'upgrade */}
+      <UpgradeModal
+        isOpen={!!upgradeModal}
+        onClose={() => setUpgradeModal(null)}
+        error={upgradeModal?.error}
+        upgradeAction={upgradeModal?.upgradeAction}
+      />
     </div>
   )
 }

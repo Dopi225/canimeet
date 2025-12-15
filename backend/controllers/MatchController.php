@@ -60,6 +60,28 @@ class MatchController {
             $cityFilter = $_GET['city'] ?? null; // Filtre par ville optionnel
             $maxDistanceFilter = isset($_GET['max_distance']) ? (int)$_GET['max_distance'] : null; // Filtre de distance optionnel
             $allowAllProfiles = isset($_GET['allow_all_profiles']) ? filter_var($_GET['allow_all_profiles'], FILTER_VALIDATE_BOOLEAN) : false; // Fallback national après 200km
+            
+            // Vérification des limites d'abonnement pour le rayon de recherche
+            require_once __DIR__ . '/../services/SubscriptionService.php';
+            $subscriptionService = new SubscriptionService();
+            
+            if ($maxDistanceFilter !== null) {
+                $radiusCheck = $subscriptionService->checkAction($userId, 'search_radius', ['radius' => $maxDistanceFilter]);
+                if (!$radiusCheck['allowed']) {
+                    Response::error($radiusCheck['error']['message'], 403, [
+                        'upgrade_message' => $radiusCheck['error']['upgrade_message'] ?? null,
+                        'upgrade_action' => $radiusCheck['upgrade_action'] ?? null,
+                    ]);
+                }
+            }
+            
+            // Si allow_all_profiles est true, vérifier que l'utilisateur est éleveur
+            if ($allowAllProfiles) {
+                $subscription = $subscriptionService->getActiveSubscription($userId);
+                if (!$subscription || $subscription['plan_type'] !== 'breeder') {
+                    Response::error('Recherche nationale réservée aux abonnements Éleveur', 403);
+                }
+            }
 
             // Cache avec TTL très court (3 secondes) pour garantir l'instantanéité
             $cacheParams = [

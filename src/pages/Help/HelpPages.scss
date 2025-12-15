@@ -1,0 +1,327 @@
+@import '@/styles/variables.scss';
+
+.help-page {
+  padding: $spacing-xl;
+  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  
+  .container {
+    max-width: 900px;
+    margin: 0 auto;
+  }
+  
+  h1 {
+    font-size: $font-size-3xl;
+    color: $text-primary;
+    margin-bottom: $spacing-sm;
+    text-align: center;
+  }
+  
+  .page-subtitle {
+    text-align: center;
+    color: $text-secondary;
+    margin-bottom: $spacing-xl;
+    font-size: $font-size-base;
+  }
+  
+  .help-content {
+    .help-section {
+      margin-bottom: $spacing-2xl;
+      padding: $spacing-xl;
+      background: $bg-primary;
+      border-radius: $border-radius-lg;
+      box-shadow: $shadow;
+      
+      h2 {
+        font-size: $font-size-2xl;
+        color: $text-primary;
+        margin-bottom: $spacing-lg;
+        display: flex;
+        align-items: center;
+        gap: $spacing-sm;
+      }
+      
+      h3 {
+        font-size: $font-size-xl;
+        color: $text-primary;
+        margin-bottom: $spacing-md;
+      }
+      
+      h4 {
+        font-size: $font-size-lg;
+        color: $text-primary;
+        margin-bottom: $spacing-sm;
+      }
+      
+      p {
+        color: $text-secondary;
+        line-height: 1.6;
+        margin-bottom: $spacing-md;
+      }
+      
+      ul, ol {
+        color: $text-secondary;
+        line-height: 1.8;
+        margin-bottom: $spacing-md;
+        padding-left: $spacing-lg;
+        
+        li {
+          margin-bottom: $spacing-xs;
+        }
+      }
+      
+      .help-note {
+        padding: $spacing-md;
+        background: rgba($info-color, 0.1);
+        border-left: 3px solid $info-color;
+        border-radius: $border-radius;
+        margin-top: $spacing-md;
+      }
+    }
+    
+    .plan-comparison {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: $spacing-lg;
+      margin-top: $spacing-lg;
+      
+      .plan-card {
+        padding: $spacing-xl;
+        background: $bg-primary;
+        border: 2px solid $border-color;
+        border-radius: $border-radius-lg;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+        
+        &:hover {
+          transform: translateY(-4px);
+          box-shadow: $shadow-lg;
+        }
+        
+        h3 {
+          font-size: $font-size-xl;
+          margin-bottom: $spacing-md;
+        }
+        
+        .plan-price {
+          font-size: $font-size-lg;
+          font-weight: 700;
+          color: $primary-color;
+          margin-bottom: $spacing-md;
+        }
+        
+        ul {
+          list-style: none;
+          padding-left: 0;
+          margin-bottom: $spacing-lg;
+          
+          li {
+            padding: $spacing-xs 0;
+            border-bottom: 1px solid rgba($border-color, 0.5);
+            
+            &:last-child {
+              border-bottom: none;
+            }
+          }
+        }
+        
+        &.plan-card-premium {
+          border-color: $primary-color;
+          background: linear-gradient(135deg, rgba($primary-color, 0.05), rgba($accent-color, 0.05));
+        }
+        
+        &.plan-card-breeder {
+          border-color: $accent-color;
+          background: linear-gradient(135deg, rgba($accent-color, 0.05), rgba($primary-color, 0.05));
+        }
+      }
+    }
+    
+    .help-steps {
+      list-style: none;
+      padding-left: 0;
+      
+      li {
+        margin-bottom: $spacing-xl;
+        padding-left: $spacing-xl;
+        position: relative;
+        
+        &::before {
+          content: counter(step-counter);
+          counter-increment: step-counter;
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 32px;
+          height: 32px;
+          background: $gradient-primary;
+          color: white;
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-weight: 700;
+          font-size: $font-size-base;
+        }
+        
+        strong {
+          display: block;
+          font-size: $font-size-lg;
+          color: $text-primary;
+          margin-bottom: $spacing-xs;
+        }
+        
+        p {
+          margin: 0;
+        }
+      }
+      
+      counter-reset: step-counter;
+    }
+    
+    .help-faq {
+      .faq-item {
+        margin-bottom: $spacing-md;
+        padding: $spacing-md;
+        background: $bg-secondary;
+        border-radius: $border-radius;
+        
+        h4 {
+          margin-bottom: $spacing-sm;
+        }
+      }
+    }
+    
+    .faq-container {
+      .faq-item {
+        margin-bottom: $spacing-md;
+        border: 1px solid $border-color;
+        border-radius: $border-radius;
+        overflow: hidden;
+        background: $bg-primary;
+        
+        .faq-question {
+          width: 100%;
+          padding: $spacing-lg;
+          background: none;
+          border: none;
+          text-align: left;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          gap: $spacing-md;
+          font-size: $font-size-base;
+          font-weight: 600;
+          color: $text-primary;
+          transition: background 0.2s ease;
+          
+          &:hover {
+            background: $bg-secondary;
+          }
+          
+          .faq-icon {
+            font-size: $font-size-xl;
+            font-weight: 700;
+            color: $primary-color;
+            min-width: 24px;
+          }
+          
+          .faq-text {
+            flex: 1;
+          }
+        }
+        
+        .faq-answer {
+          padding: 0 $spacing-lg $spacing-lg;
+          color: $text-secondary;
+          line-height: 1.6;
+          animation: slideDown 0.3s ease-out;
+          
+          p {
+            margin-bottom: $spacing-md;
+          }
+          
+          ul, ol {
+            margin-bottom: $spacing-md;
+            padding-left: $spacing-lg;
+          }
+        }
+        
+        &.open {
+          .faq-question {
+            background: $bg-secondary;
+          }
+        }
+      }
+    }
+    
+    .help-troubleshooting {
+      .troubleshooting-item {
+        margin-bottom: $spacing-xl;
+        padding: $spacing-lg;
+        background: $bg-secondary;
+        border-left: 4px solid $warning-color;
+        border-radius: $border-radius;
+        
+        h4 {
+          color: $text-primary;
+          margin-bottom: $spacing-md;
+        }
+        
+        strong {
+          color: $text-primary;
+        }
+      }
+    }
+    
+    .help-info-box {
+      margin-bottom: $spacing-lg;
+      padding: $spacing-lg;
+      background: rgba($primary-color, 0.05);
+      border: 1px solid rgba($primary-color, 0.2);
+      border-radius: $border-radius-lg;
+      
+      h4 {
+        color: $text-primary;
+        margin-bottom: $spacing-md;
+      }
+    }
+    
+    .help-section-success {
+      background: linear-gradient(135deg, rgba($success-color, 0.1), rgba($primary-color, 0.1));
+      border: 2px solid rgba($success-color, 0.3);
+    }
+    
+    .help-section-contact {
+      text-align: center;
+      padding: $spacing-xl;
+    }
+  }
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+// Responsive
+@media (max-width: $breakpoint-md) {
+  .help-page {
+    padding: $spacing-md;
+    
+    h1 {
+      font-size: $font-size-2xl;
+    }
+    
+    .help-content {
+      .plan-comparison {
+        grid-template-columns: 1fr;
+      }
+    }
+  }
+}
+

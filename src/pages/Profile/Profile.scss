@@ -4,6 +4,24 @@
   padding-left: calc(env(safe-area-inset-left) + 1rem);
   padding-right: calc(env(safe-area-inset-right) + 1rem);
 
+  .profile-page-header {
+    margin-bottom: $spacing-xl;
+
+    h1 {
+      font-size: $font-size-3xl;
+      color: $text-primary;
+      margin-bottom: $spacing-xs;
+    }
+
+    .profile-page-subtitle {
+      margin: 0;
+      font-size: $font-size-sm;
+      color: $text-secondary;
+      max-width: 540px;
+      line-height: 1.5;
+    }
+  }
+
   .profile-header {
     display: flex;
     align-items: center;
@@ -250,6 +268,78 @@
 
       p {
         margin: 0;
+      }
+    }
+  }
+
+  .profile-premium-advantages {
+    margin-top: $spacing-xl;
+
+    .card-body {
+      display: flex;
+      flex-direction: column;
+      gap: $spacing-lg;
+    }
+
+    h3 {
+      font-size: $font-size-xl;
+      margin-bottom: 0;
+    }
+
+    .premium-intro {
+      font-size: $font-size-sm;
+      color: $text-secondary;
+      margin: 0;
+      line-height: 1.5;
+    }
+
+    .premium-advantages-grid {
+      display: flex;
+      flex-direction: column;
+      gap: $spacing-md;
+
+      @media (min-width: $breakpoint-md) {
+        flex-direction: row;
+      }
+    }
+
+    .advantage-item {
+      display: flex;
+      align-items: flex-start;
+      gap: $spacing-md;
+      padding: $spacing-md;
+      border-radius: $border-radius;
+      background: $bg-secondary;
+
+      .advantage-icon {
+        font-size: $font-size-2xl;
+      }
+
+      h4 {
+        margin: 0 0 $spacing-xs 0;
+        font-size: $font-size-base;
+      }
+
+      p {
+        margin: 0;
+        font-size: $font-size-sm;
+        color: $text-secondary;
+      }
+    }
+
+    .premium-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: $spacing-sm;
+      justify-content: flex-start;
+
+      @media (max-width: $breakpoint-md) {
+        flex-direction: column;
+
+        .btn {
+          width: 100%;
+          text-align: center;
+        }
       }
     }
   }

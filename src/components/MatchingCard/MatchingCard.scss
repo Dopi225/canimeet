@@ -1,0 +1,406 @@
+@import '@/styles/variables.scss';
+
+.matching-card-enhanced {
+  max-width: 600px;
+  margin: 0 auto;
+  background-color: $bg-primary;
+  border-radius: $border-radius-lg;
+  box-shadow: $shadow-lg;
+  overflow: hidden;
+  position: relative;
+  transition: transform 0.1s ease, opacity 0.1s ease;
+  touch-action: pan-y pinch-zoom;
+  transform: translateZ(0);
+  will-change: transform;
+  user-select: none;
+  -webkit-user-select: none;
+  
+  &.processing {
+    opacity: 0.9;
+    pointer-events: none;
+  }
+  
+  // Carrousel d'images
+  .card-image-carousel {
+    position: relative;
+    width: 100%;
+    height: 50vh;
+    min-height: 300px;
+    max-height: 500px;
+    overflow: hidden;
+    background: $bg-secondary;
+    
+    @media (min-width: $breakpoint-lg) {
+      height: 400px;
+    }
+    
+    .carousel-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      
+      .carousel-image {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: opacity 0.3s ease;
+      }
+      
+      .carousel-nav {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        background: rgba(255, 255, 255, 0.9);
+        border: none;
+        border-radius: 50%;
+        width: 44px;
+        height: 44px;
+        font-size: $font-size-2xl;
+        color: $text-primary;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10;
+        transition: all 0.2s ease;
+        box-shadow: $shadow;
+        
+        &:hover:not(:disabled) {
+          background: white;
+          transform: translateY(-50%) scale(1.1);
+          box-shadow: $shadow-lg;
+        }
+        
+        &:active:not(:disabled) {
+          transform: translateY(-50%) scale(0.95);
+        }
+        
+        &:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+        
+        &.carousel-nav-prev {
+          left: $spacing-md;
+        }
+        
+        &.carousel-nav-next {
+          right: $spacing-md;
+        }
+      }
+      
+      .carousel-indicators {
+        position: absolute;
+        bottom: $spacing-md;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: $spacing-xs;
+        z-index: 10;
+        
+        .indicator {
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          border: none;
+          background: rgba(255, 255, 255, 0.5);
+          cursor: pointer;
+          transition: all 0.2s ease;
+          padding: 0;
+          
+          &.active {
+            background: white;
+            width: 24px;
+            border-radius: 4px;
+          }
+          
+          &:hover {
+            background: rgba(255, 255, 255, 0.8);
+          }
+        }
+      }
+      
+      .image-counter {
+        position: absolute;
+        top: $spacing-md;
+        right: $spacing-md;
+        background: rgba(0, 0, 0, 0.6);
+        color: white;
+        padding: $spacing-xs $spacing-sm;
+        border-radius: $border-radius;
+        font-size: $font-size-xs;
+        font-weight: 600;
+        z-index: 10;
+        backdrop-filter: blur(4px);
+      }
+      
+      .compatibility-badge {
+        position: absolute;
+        top: $spacing-md;
+        left: $spacing-md;
+        background: linear-gradient(135deg, $primary-color, $secondary-color);
+        color: white;
+        padding: $spacing-sm $spacing-md;
+        border-radius: $border-radius;
+        font-weight: 700;
+        box-shadow: $shadow-md;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        z-index: 10;
+        border: 2px solid white;
+        
+        .compatibility-score {
+          font-size: $font-size-lg;
+          font-family: 'Baloo 2', sans-serif;
+          line-height: 1;
+        }
+        
+        .compatibility-label {
+          font-size: $font-size-xs;
+          opacity: 0.95;
+          font-weight: 600;
+        }
+      }
+    }
+    
+    .carousel-placeholder {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: $bg-secondary;
+      
+      .placeholder-icon {
+        font-size: 5rem;
+        opacity: 0.3;
+      }
+    }
+  }
+  
+  // Informations
+  .card-info {
+    padding: $spacing-xl;
+    
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: $spacing-md;
+      gap: $spacing-md;
+      
+      .pet-name {
+        font-size: $font-size-2xl;
+        color: $text-primary;
+        margin: 0;
+        flex: 1;
+      }
+      
+      .pet-distance {
+        font-size: $font-size-sm;
+        color: $text-secondary;
+        white-space: nowrap;
+      }
+    }
+    
+    .pet-details {
+      margin-bottom: $spacing-md;
+      
+      .detail-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: $spacing-md;
+        margin-bottom: $spacing-xs;
+        
+        .detail-item {
+          font-size: $font-size-sm;
+          color: $text-secondary;
+          
+          .detail-label {
+            font-weight: 600;
+            color: $text-primary;
+            margin-right: $spacing-xs;
+          }
+        }
+      }
+    }
+    
+    .pet-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: $spacing-xs;
+      margin-bottom: $spacing-md;
+      
+      .tag {
+        background-color: rgba($accent-color, 0.15);
+        color: $text-primary;
+        padding: $spacing-xs $spacing-sm;
+        border-radius: $border-radius;
+        font-size: $font-size-xs;
+        font-weight: 600;
+        border: 1px solid rgba($accent-color, 0.3);
+      }
+    }
+    
+    .pet-description {
+      color: $text-secondary;
+      line-height: 1.6;
+      margin-bottom: $spacing-md;
+      font-size: $font-size-base;
+    }
+    
+    .premium-hint {
+      display: flex;
+      align-items: center;
+      gap: $spacing-xs;
+      padding: $spacing-sm;
+      background: linear-gradient(135deg, rgba($primary-color, 0.05), rgba($accent-color, 0.05));
+      border: 1px solid rgba($primary-color, 0.2);
+      border-radius: $border-radius;
+      margin-bottom: $spacing-md;
+      font-size: $font-size-sm;
+      
+      .hint-icon {
+        font-size: $font-size-base;
+      }
+      
+      .hint-text {
+        color: $text-secondary;
+        flex: 1;
+      }
+    }
+    
+    .card-actions-secondary {
+      margin-top: $spacing-md;
+    }
+  }
+  
+  // Actions principales
+  .card-actions-primary {
+    display: flex;
+    gap: $spacing-md;
+    padding: $spacing-xl;
+    border-top: 1px solid $border-color;
+    background: rgba($primary-color, 0.02);
+    
+    .btn {
+      flex: 1;
+      font-weight: 600;
+      font-size: $font-size-lg;
+      padding: $spacing-md $spacing-xl;
+      border-radius: $border-radius-lg;
+      transition: transform $transition-fast, opacity $transition-fast, background-color $transition-fast;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      transform: translateZ(0);
+      will-change: transform;
+      min-height: 56px;
+      
+      &.btn-pass {
+        background-color: $bg-secondary;
+        color: $text-primary;
+        border: 2px solid $border-color;
+        
+        @media (min-width: $breakpoint-lg) and (hover: hover) {
+          &:hover:not(:disabled) {
+            background-color: rgba($error-color, 0.1);
+            border-color: $error-color;
+            color: $error-color;
+            transform: translate3d(0, -2px, 0);
+            box-shadow: $shadow-md;
+          }
+        }
+        
+        &:active:not(:disabled) {
+          transform: scale3d(0.95, 0.95, 1);
+          background-color: rgba($error-color, 0.15);
+        }
+        
+        &.processing {
+          background-color: rgba($error-color, 0.15);
+          border-color: $error-color;
+          color: $error-color;
+          cursor: wait;
+        }
+      }
+      
+      &.btn-like {
+        background: $gradient-primary;
+        color: white;
+        border: none;
+        font-weight: 700;
+        
+        @media (min-width: $breakpoint-lg) and (hover: hover) {
+          &:hover:not(:disabled) {
+            transform: translate3d(0, -2px, 0);
+            box-shadow: $shadow-lg;
+            filter: brightness(1.05);
+          }
+        }
+        
+        &:active:not(:disabled) {
+          transform: scale3d(0.95, 0.95, 1);
+          filter: brightness(0.95);
+        }
+        
+        &.processing {
+          opacity: 0.8;
+          cursor: wait;
+          filter: brightness(0.9);
+        }
+      }
+      
+      .spinner-small {
+        display: inline-block;
+        width: 16px;
+        height: 16px;
+        border: 2px solid rgba(255, 255, 255, 0.3);
+        border-top-color: white;
+        border-radius: 50%;
+        animation: spin 0.6s linear infinite;
+        margin-right: $spacing-xs;
+      }
+    }
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+// Responsive
+@media (max-width: $breakpoint-md) {
+  .matching-card-enhanced {
+    .card-image-carousel {
+      height: 50vh;
+      min-height: 300px;
+      max-height: 500px;
+    }
+    
+    .card-info {
+      padding: $spacing-lg;
+      
+      .card-header .pet-name {
+        font-size: $font-size-xl;
+      }
+    }
+    
+    .card-actions-primary {
+      padding: $spacing-lg;
+      position: sticky;
+      bottom: calc(64px + env(safe-area-inset-bottom));
+      background: rgba(255, 255, 255, 0.98);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid $border-color;
+      border-radius: 0;
+      margin: 0;
+      z-index: 10;
+    }
+  }
+}
+

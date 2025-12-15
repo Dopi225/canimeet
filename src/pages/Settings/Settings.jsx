@@ -15,7 +15,8 @@ export default function Settings() {
     location_services_enabled: true,
     dark_mode_enabled: false,
     auto_match_enabled: true,
-    max_distance: 50,
+    // Distance par défaut alignée sur le palier gratuit
+    max_distance: 30,
     age_range_min: 0,
     age_range_max: 20,
   }), [])
@@ -128,6 +129,9 @@ export default function Settings() {
     confirm_password: '',
   })
   const [showPasswordSection, setShowPasswordSection] = useState(false)
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false)
+  const [showNewPassword, setShowNewPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
   const changePasswordMutation = useMutation({
     mutationFn: authApi.changePassword,
@@ -173,6 +177,11 @@ export default function Settings() {
 
   const handleChangePassword = (e) => {
     e.preventDefault()
+  
+  // Guard anti double-submit
+  if (changePasswordMutation.isPending) {
+    return
+  }
     
     // 🔥 BUG 3 FIX : Vérifier que le mot de passe actuel est fourni
     if (!passwordData.current_password || passwordData.current_password.trim() === '') {
@@ -300,36 +309,66 @@ export default function Settings() {
                 <form onSubmit={handleChangePassword} className="password-form">
                   <div className="form-group">
                     <label>Mot de passe actuel</label>
-                    <input
-                      type="password"
-                      value={passwordData.current_password}
-                      onChange={(e) => setPasswordData({ ...passwordData, current_password: e.target.value })}
-                      required
-                      disabled={changePasswordMutation.isPending}
-                    />
+                    <div className="password-field">
+                      <input
+                        type={showCurrentPassword ? 'text' : 'password'}
+                        value={passwordData.current_password}
+                        onChange={(e) => setPasswordData({ ...passwordData, current_password: e.target.value })}
+                        required
+                        disabled={changePasswordMutation.isPending}
+                      />
+                      <button
+                        type="button"
+                        className="password-toggle"
+                        onClick={() => setShowCurrentPassword((prev) => !prev)}
+                        aria-label={showCurrentPassword ? 'Masquer le mot de passe actuel' : 'Afficher le mot de passe actuel'}
+                      >
+                        {showCurrentPassword ? '🙈' : '👁️'}
+                      </button>
+                    </div>
                   </div>
                   <div className="form-group">
                     <label>Nouveau mot de passe</label>
-                    <input
-                      type="password"
-                      value={passwordData.new_password}
-                      onChange={(e) => setPasswordData({ ...passwordData, new_password: e.target.value })}
-                      required
-                      minLength={6}
-                      disabled={changePasswordMutation.isPending}
-                      placeholder="Minimum 6 caractères"
-                    />
+                    <div className="password-field">
+                      <input
+                        type={showNewPassword ? 'text' : 'password'}
+                        value={passwordData.new_password}
+                        onChange={(e) => setPasswordData({ ...passwordData, new_password: e.target.value })}
+                        required
+                        minLength={6}
+                        disabled={changePasswordMutation.isPending}
+                        placeholder="Minimum 6 caractères"
+                      />
+                      <button
+                        type="button"
+                        className="password-toggle"
+                        onClick={() => setShowNewPassword((prev) => !prev)}
+                        aria-label={showNewPassword ? 'Masquer le nouveau mot de passe' : 'Afficher le nouveau mot de passe'}
+                      >
+                        {showNewPassword ? '🙈' : '👁️'}
+                      </button>
+                    </div>
                   </div>
                   <div className="form-group">
                     <label>Confirmer le nouveau mot de passe</label>
-                    <input
-                      type="password"
-                      value={passwordData.confirm_password}
-                      onChange={(e) => setPasswordData({ ...passwordData, confirm_password: e.target.value })}
-                      required
-                      minLength={6}
-                      disabled={changePasswordMutation.isPending}
-                    />
+                    <div className="password-field">
+                      <input
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        value={passwordData.confirm_password}
+                        onChange={(e) => setPasswordData({ ...passwordData, confirm_password: e.target.value })}
+                        required
+                        minLength={6}
+                        disabled={changePasswordMutation.isPending}
+                      />
+                      <button
+                        type="button"
+                        className="password-toggle"
+                        onClick={() => setShowConfirmPassword((prev) => !prev)}
+                        aria-label={showConfirmPassword ? 'Masquer la confirmation du mot de passe' : 'Afficher la confirmation du mot de passe'}
+                      >
+                        {showConfirmPassword ? '🙈' : '👁️'}
+                      </button>
+                    </div>
                   </div>
                   <div className="form-actions">
                     <button

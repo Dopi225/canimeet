@@ -81,7 +81,7 @@ export default function Mentions() {
           <h3>6.1 Disponibilité du service</h3>
           <p>
             CaniMeet s'efforce d'assurer une disponibilité continue de la Plateforme. 
-            Cependant, PetsMatch ne peut garantir :
+            Cependant, CaniMeet ne peut garantir :
           </p>
           <ul>
             <li>Une disponibilité ininterrompue du service</li>
@@ -170,7 +170,7 @@ export default function Mentions() {
             Pour toute question concernant les présentes mentions légales, vous pouvez nous contacter :
           </p>
           <p>
-            <strong>Email :</strong> contact@petsmatch.fr<br />
+            <strong>Email :</strong> contact@canimeet.fr<br />
             <strong>Via la Plateforme :</strong> Section "Contact" ou "Support"
           </p>
         </section>

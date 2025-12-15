@@ -1,0 +1,127 @@
+.tarifs-page {
+  min-height: 100vh;
+  padding: 2rem 0;
+  background: #f5f5f5;
+  
+  .container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 1rem;
+  }
+  
+  .tarifs-hero {
+    text-align: center;
+    margin-bottom: 3rem;
+
+    h1 {
+      font-size: 2.5rem;
+      color: #212121;
+      margin-bottom: 1rem;
+    }
+    
+    .page-subtitle {
+      font-size: 1.1rem;
+      color: #666;
+      margin-bottom: 2rem;
+      max-width: 600px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    .tarifs-hero-actions {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+
+      .btn {
+        font-size: 0.9rem;
+      }
+    }
+  }
+
+  .tarifs-why {
+    margin-top: 2rem;
+  }
+
+  .tarifs-cta {
+    margin-top: 3rem;
+    padding: 1.75rem;
+    background: #ffffff;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+
+    h2 {
+      margin-top: 0;
+      margin-bottom: 0.75rem;
+      font-size: 1.6rem;
+      color: #212121;
+    }
+
+    p {
+      margin: 0 0 1rem 0;
+      color: #444;
+      line-height: 1.6;
+      font-size: 0.95rem;
+    }
+
+    .tarifs-cta-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+
+      .btn {
+        font-size: 0.95rem;
+      }
+    }
+  }
+  
+  .trust-badges {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1.5rem;
+    margin: 3rem 0;
+    padding: 2rem;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    
+    .trust-item {
+      text-align: center;
+      
+      .trust-icon {
+        font-size: 2rem;
+        display: block;
+        margin-bottom: 0.5rem;
+      }
+      
+      p {
+        margin: 0;
+        font-size: 0.9rem;
+        color: #666;
+      }
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .tarifs-page {
+    padding: 1rem 0;
+    
+    .tarifs-hero {
+      h1 {
+        font-size: 2rem;
+      }
+      
+      .page-subtitle {
+        font-size: 1rem;
+      }
+    }
+    
+    .trust-badges {
+      grid-template-columns: 1fr;
+      padding: 1.5rem;
+    }
+  }
+}
+

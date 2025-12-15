@@ -12,6 +12,8 @@ export default function ResetPassword() {
     password: '',
     confirmPassword: '',
   })
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [token, setToken] = useState('')
   const [email, setEmail] = useState('')
 
@@ -47,6 +49,11 @@ export default function ResetPassword() {
 
   const handleSubmit = (e) => {
     e.preventDefault()
+  
+  // Guard anti double-submit
+  if (resetPasswordMutation.isPending) {
+    return
+  }
     
     if (formData.password.length < 6) {
       toast.error('Le mot de passe doit contenir au moins 6 caractères')
@@ -96,30 +103,50 @@ export default function ResetPassword() {
           <form onSubmit={handleSubmit} className="auth-form">
             <div className="form-group">
               <label htmlFor="password">Nouveau mot de passe</label>
-              <input
-                type="password"
-                id="password"
-                value={formData.password}
-                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                required
-                disabled={resetPasswordMutation.isPending}
-                minLength={6}
-                placeholder="Minimum 6 caractères"
-              />
+              <div className="password-field">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  id="password"
+                  value={formData.password}
+                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  required
+                  disabled={resetPasswordMutation.isPending}
+                  minLength={6}
+                  placeholder="Minimum 6 caractères"
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                >
+                  {showPassword ? '🙈' : '👁️'}
+                </button>
+              </div>
             </div>
 
             <div className="form-group">
               <label htmlFor="confirmPassword">Confirmer le mot de passe</label>
-              <input
-                type="password"
-                id="confirmPassword"
-                value={formData.confirmPassword}
-                onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                required
-                disabled={resetPasswordMutation.isPending}
-                minLength={6}
-                placeholder="Répétez le mot de passe"
-              />
+              <div className="password-field">
+                <input
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  id="confirmPassword"
+                  value={formData.confirmPassword}
+                  onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
+                  required
+                  disabled={resetPasswordMutation.isPending}
+                  minLength={6}
+                  placeholder="Répétez le mot de passe"
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  aria-label={showConfirmPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                >
+                  {showConfirmPassword ? '🙈' : '👁️'}
+                </button>
+              </div>
             </div>
 
             <button

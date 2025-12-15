@@ -1,0 +1,93 @@
+@import '@/styles/variables.scss';
+
+.premium-feature-lock {
+  position: relative;
+  width: 100%;
+  
+  &.blurred {
+    filter: blur(4px);
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    
+    .premium-overlay {
+      pointer-events: all;
+    }
+  }
+  
+  .premium-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(2px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: $spacing-md;
+    z-index: 10;
+    border-radius: $border-radius;
+    cursor: pointer;
+    transition: background 0.3s ease;
+    
+    &:hover {
+      background: rgba(255, 255, 255, 0.9);
+    }
+    
+    .premium-badge {
+      display: flex;
+      align-items: center;
+      gap: $spacing-xs;
+      padding: $spacing-xs $spacing-sm;
+      background: linear-gradient(135deg, rgba($primary-color, 0.1), rgba($accent-color, 0.1));
+      border: 1px solid rgba($primary-color, 0.3);
+      border-radius: $border-radius;
+      font-size: $font-size-sm;
+      font-weight: 600;
+      color: $text-primary;
+      
+      .lock-icon {
+        font-size: $font-size-base;
+      }
+      
+      .badge-text {
+        color: $primary-color;
+      }
+    }
+    
+    .premium-cta {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: $spacing-sm;
+      text-align: center;
+      padding: 0 $spacing-lg;
+      
+      .cta-message {
+        margin: 0;
+        font-size: $font-size-sm;
+        color: $text-secondary;
+        font-weight: 500;
+      }
+      
+      .btn {
+        margin-top: $spacing-xs;
+      }
+    }
+  }
+}
+
+// Variante pour les éléments grisés (sans blur)
+.premium-feature-lock:not(.blurred) {
+  opacity: 0.6;
+  cursor: not-allowed;
+  
+  .premium-overlay {
+    background: transparent;
+    backdrop-filter: none;
+  }
+}
+

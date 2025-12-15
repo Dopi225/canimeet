@@ -5,7 +5,7 @@ import { petApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
-import { validateUploadedFiles } from '@/lib/utils.js'
+import { validateUploadedFiles, compressImageFile } from '@/lib/utils.js'
 import logger from '@/lib/logger.js'
 import toast from 'react-hot-toast'
 import './PetDetail.scss'
@@ -21,6 +21,7 @@ export default function PetDetail() {
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef(null)
   const [lightboxImage, setLightboxImage] = useState(null)
+  const [isDeletingPet, setIsDeletingPet] = useState(false)
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['pet', id],
@@ -340,13 +341,13 @@ export default function PetDetail() {
     },
   })
 
-  const handleImageSelect = (e) => {
+  const handleImageSelect = async (e) => {
     const files = Array.from(e.target.files || [])
     if (files.length === 0) return
  
     // Utiliser la validation stricte
     const { validFiles, errors } = validateUploadedFiles(files, {
-      maxSize: 5 * 1024 * 1024, // 5MB
+      maxSize: 15 * 1024 * 1024,
       allowedTypes: ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'],
     })
 
@@ -360,8 +361,24 @@ export default function PetDetail() {
       return
     }
 
+    // Compression légère côté client avant upload, avec fallback silencieux
+    let filesToUse = validFiles
+    try {
+      const compressed = await Promise.all(
+        validFiles.map((file) => compressImageFile(file, {
+          maxWidth: 1920,
+          maxHeight: 1920,
+          quality: 0.86,
+        }))
+      )
+      filesToUse = compressed
+    } catch {
+      // Garder les fichiers validés si la compression échoue
+      filesToUse = validFiles
+    }
+
     // Créer des prévisualisations
-    const newPreviews = validFiles.map(file => ({
+    const newPreviews = filesToUse.map(file => ({
       file,
       name: file.name,
       preview: URL.createObjectURL(file),
@@ -410,6 +427,54 @@ export default function PetDetail() {
     }
   }
 
+  const deletePetMutation = useMutation({
+    mutationFn: () => petApi.delete(Number(id)),
+    onMutate: async () => {
+      setIsDeletingPet(true)
+      await queryClient.cancelQueries({ queryKey: ['pet', id] })
+      await queryClient.cancelQueries({ queryKey: ['pets'] })
+
+      const previousPet = queryClient.getQueryData(['pet', id])
+      const previousPets = queryClient.getQueryData(['pets'])
+
+      // Mise à jour optimiste : retirer immédiatement l’animal de la liste
+      queryClient.setQueryData(['pets'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: oldData.data.filter((p) => p.id !== Number(id)),
+        }
+      })
+
+      return { previousPet, previousPets }
+    },
+    onSuccess: () => {
+      toast.success('Animal supprimé')
+      // Invalider pour une synchronisation douce
+      queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active' })
+      setTimeout(() => {
+        navigate('/pets')
+      }, 200)
+    },
+    onError: (error, _vars, context) => {
+      if (context?.previousPet) {
+        queryClient.setQueryData(['pet', id], context.previousPet)
+      }
+      if (context?.previousPets) {
+        queryClient.setQueryData(['pets'], context.previousPets)
+      }
+      toast.error(error?.response?.data?.error || 'Erreur lors de la suppression de l’animal')
+      setIsDeletingPet(false)
+    },
+    onSettled: () => {
+      setIsDeletingPet(false)
+    },
+  })
+
+  // La réponse du backend est { success: true, data: {...} }
+  const pet = data?.data
+  const isOwner = pet && user && pet.user_id === user.id
+
   if (isLoading) {
     return (
       <div className="pet-detail-page">
@@ -435,11 +500,6 @@ export default function PetDetail() {
     )
   }
 
-  // La réponse du backend est { success: true, data: {...} }
-  const pet = data?.data
-  const isOwner = pet && user && pet.user_id === user.id
-  const fromMatching = location.state?.from === 'matching'
-
   if (!pet || !pet.id) {
     return (
       <div className="pet-detail-page">
@@ -464,6 +524,16 @@ export default function PetDetail() {
         </div>
       </div>
     )
+  }
+
+  const handleDeletePet = () => {
+    if (!isOwner || isDeletingPet) return
+    const confirmed = window.confirm(
+      "Êtes-vous sûr de vouloir supprimer définitivement cet animal ?\n\n" +
+      "Cette action supprimera également ses photos, préférences et données de matching associées."
+    )
+    if (!confirmed) return
+    deletePetMutation.mutate()
   }
 
   return (
@@ -585,9 +655,19 @@ export default function PetDetail() {
                 )}
               </div>
               {isOwner && (
-                <Link to={`/pets/${id}/edit`} className="btn btn-outline">
-                  Modifier
-                </Link>
+                <div className="pet-header-actions">
+                  <Link to={`/pets/${id}/edit`} className="btn btn-outline">
+                    Modifier
+                  </Link>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-danger"
+                    onClick={handleDeletePet}
+                    disabled={isDeletingPet || deletePetMutation.isPending}
+                  >
+                    {isDeletingPet || deletePetMutation.isPending ? 'Suppression…' : 'Supprimer'}
+                  </button>
+                </div>
               )}
             </div>
 

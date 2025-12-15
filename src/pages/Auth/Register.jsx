@@ -15,6 +15,7 @@ export default function Register() {
     phone_number: '',
     city: '',
   })
+  const [showPassword, setShowPassword] = useState(false)
   const [consents, setConsents] = useState({
     cgu: false,
     privacy: false,
@@ -73,15 +74,25 @@ export default function Register() {
 
             <div className="form-group">
               <label htmlFor="password">Mot de passe</label>
-              <input
-                type="password"
-                id="password"
-                value={formData.password}
-                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                required
-                minLength={6}
-                disabled={registerMutation.isPending}
-              />
+              <div className="password-field">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  id="password"
+                  value={formData.password}
+                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  required
+                  minLength={6}
+                  disabled={registerMutation.isPending}
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                >
+                  {showPassword ? '🙈' : '👁️'}
+                </button>
+              </div>
             </div>
 
             <div className="form-group">

@@ -565,16 +565,38 @@ export default function Chat() {
       <div className="container">
         <div className="page-header">
           <h1>Messages</h1>
+          <p className="page-subtitle">
+            Retrouvez ici tous vos échanges avec les autres propriétaires : messages issus de vos matches
+            et des activités auxquelles vous participez.
+          </p>
           <div className="page-header-actions">
-            <div className="view-toggle">
-              <button className={viewMode === 'matches' ? 'active' : ''} onClick={() => setViewMode('matches')}>
+            <div className="view-toggle" aria-label="Filtrer les conversations" role="tablist">
+              <button
+                className={viewMode === 'matches' ? 'active' : ''}
+                onClick={() => setViewMode('matches')}
+                role="tab"
+                aria-selected={viewMode === 'matches'}
+              >
                 <span className="toggle-icon">🐶</span>
                 Matchs {matchConversations.length > 0 && `(${matchConversations.length})`}
               </button>
-              <button className={viewMode === 'activities' ? 'active' : ''} onClick={() => setViewMode('activities')}>
+              <button
+                className={viewMode === 'activities' ? 'active' : ''}
+                onClick={() => setViewMode('activities')}
+                role="tab"
+                aria-selected={viewMode === 'activities'}
+              >
                 <span className="toggle-icon">🏃</span>
                 Activités {activityConversations.length > 0 && `(${activityConversations.length})`}
               </button>
+            </div>
+            <div className="primary-actions">
+              <Link to="/matching" className="btn btn-outline btn-sm">
+                Découvrir des profils
+              </Link>
+              <Link to="/activities" className="btn btn-ghost btn-sm">
+                Voir les activités
+              </Link>
             </div>
           </div>
         </div>

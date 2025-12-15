@@ -2,13 +2,32 @@
   .page-header {
     display: flex;
     justify-content: space-between;
-    align-items: center;
+    align-items: flex-start;
     margin-bottom: $spacing-xl;
+    gap: $spacing-lg;
+    flex-wrap: wrap;
+
+    .page-header-main {
+      max-width: 520px;
+
+      h1 {
+        margin-bottom: $spacing-xs;
+      }
+
+      .page-subtitle {
+        margin: 0;
+        font-size: $font-size-sm;
+        color: $text-secondary;
+        line-height: 1.5;
+      }
+    }
 
     .page-header-actions {
       display: flex;
       align-items: center;
       gap: $spacing-md;
+      flex-wrap: wrap;
+      justify-content: flex-end;
     }
 
     .view-toggle {

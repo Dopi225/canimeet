@@ -1,0 +1,74 @@
+.subscription-banner {
+  background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%);
+  border-radius: 12px;
+  padding: 1.5rem;
+  margin: 1rem 0;
+  box-shadow: 0 4px 12px rgba(255, 215, 0, 0.3);
+  animation: slideIn 0.3s ease-out;
+  
+  .banner-content {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+    
+    .banner-icon {
+      font-size: 2rem;
+      flex-shrink: 0;
+    }
+    
+    .banner-text {
+      flex: 1;
+      min-width: 200px;
+      
+      h3 {
+        margin: 0 0 0.5rem 0;
+        font-size: 1.1rem;
+        color: #212121;
+        font-weight: 600;
+      }
+      
+      p {
+        margin: 0;
+        font-size: 0.9rem;
+        color: #333;
+      }
+    }
+    
+    .btn {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+  }
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 768px) {
+  .subscription-banner {
+    padding: 1rem;
+    
+    .banner-content {
+      flex-direction: column;
+      text-align: center;
+      
+      .banner-text {
+        min-width: auto;
+      }
+      
+      .btn {
+        width: 100%;
+      }
+    }
+  }
+}
+

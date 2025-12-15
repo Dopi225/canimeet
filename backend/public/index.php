@@ -249,6 +249,9 @@ require_once __DIR__ . '/../routes/admin.php';
 require_once __DIR__ . '/../routes/notifications.php';
 require_once __DIR__ . '/../routes/feedback.php';
 
+// Routes subscription
+require_once __DIR__ . '/../routes/subscription.php';
+
 // Dispatch
 $router->dispatch();
 

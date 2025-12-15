@@ -40,12 +40,16 @@ import { usePassedPets } from '@/hooks/usePassedPets'
 import { useLikedPets } from '@/hooks/useLikedPets'
 import { useInstantLike } from '@/hooks/useInstantLike'
 import { useSmartLoader } from '@/hooks/useSmartLoader'
+import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
+import SubscriptionBanner from '@/components/Subscription/SubscriptionBanner'
+import UpgradeModal from '@/components/Subscription/UpgradeModal'
+import MatchingCard from '@/components/MatchingCard/MatchingCard'
 import { SkeletonCard } from '@/components/Skeleton'
 import './Matching.scss'
 
 export default function Matching() {
-  const { user } = useAuthStore()
+  const { user } = useAuthStore() 
   const navigate = useNavigate()
   const [currentIndex, setCurrentIndex] = useState(0)
   const currentIndexRef = useRef(0)
@@ -53,6 +57,7 @@ export default function Matching() {
   const { addPassedPet, filterPassedPets } = usePassedPets()
   const { filterLikedPets } = useLikedPets()
   const { showLoader, startLoading, stopLoading } = useSmartLoader()
+  const { limits, isPremium, upgradeModal, setUpgradeModal } = useSubscriptionLimits()
   
   // HOTFIX 2025-12-11: Utiliser activeDogId dans queryKey pour isoler les résultats par chien actif
   // Utiliser le store pour le chien actif (doit être défini avant la query)
@@ -172,11 +177,15 @@ export default function Matching() {
   })
 
   // Initialiser le filtre de distance avec les paramètres utilisateur
+  // Cohérence Free / Premium : 
+  // - si l'utilisateur a déjà une préférence, on la respecte
+  // - sinon, on part sur 30 km par défaut (palier gratuit recommandé)
   useEffect(() => {
-    if (settingsData?.data?.max_distance && !distanceFilter) {
-      // Utiliser startTransition pour éviter les cascading renders
+    if (!distanceFilter) {
       startTransition(() => {
-        setDistanceFilter(settingsData.data.max_distance)
+        const userMax = settingsData?.data?.max_distance
+        const fallback = 30
+        setDistanceFilter(userMax || fallback)
       })
     }
   }, [settingsData?.data?.max_distance, distanceFilter])
@@ -595,6 +604,22 @@ export default function Matching() {
   // Handlers pour like/pass - INSTANTANÉS avec confirmations visuelles
   const handleLike = useCallback(() => {
     if (currentPet && !isLikePending) {
+      // Vérifier les limites avant d'agir
+      if (!isPremium && limits) {
+        const swipeCheck = limits.current?.daily?.swipes || 0
+        const swipeLimit = limits.limits?.swipes || 10
+        if (swipeLimit !== -1 && swipeCheck >= swipeLimit) {
+          setUpgradeModal({
+            error: {
+              message: `Vous avez utilisé vos ${swipeLimit} swipes du jour.`,
+              upgrade_message: 'Passez Premium pour swiper illimité !',
+            },
+            upgradeAction: 'upgrade_to_premium',
+          })
+          return
+        }
+      }
+      
       // Démarrer le loader (masqué si < 400ms)
       startLoading()
       // Action instantanée : passage au suivant + like en arrière-plan
@@ -609,7 +634,7 @@ export default function Matching() {
         }, 600)
       }
     }
-  }, [currentPet, isLikePending, startLoading, handleLikeAction])
+  }, [currentPet, isLikePending, startLoading, handleLikeAction, isPremium, limits, setUpgradeModal])
 
   const handlePass = useCallback(() => {
     if (currentPet && !isLikePending) {
@@ -759,7 +784,7 @@ export default function Matching() {
   }
 
   // Calculer la distance maximale actuelle et la distance maximale possible
-  const currentMaxDistance = distanceFilter || settingsData?.data?.max_distance || 50
+  const currentMaxDistance = distanceFilter || settingsData?.data?.max_distance || 30
   const maxPossibleDistance = 200 // Distance maximale supportée
   const nextDistanceTier = getNextDistanceTier(currentMaxDistance)
   const canExtendDistance = currentMaxDistance < maxPossibleDistance
@@ -872,9 +897,24 @@ export default function Matching() {
   return (
     <div className="matching-page">
       <div className="container">
-        <h1>Découvrir</h1>
+        <div className="page-header">
+          <h1>Découvrir</h1>
+          <p className="page-subtitle">
+            Faites défiler les profils pour trouver des compagnons compatibles pour votre animal.
+            Swipe à droite pour liker, swipe à gauche pour passer.
+          </p>
+        </div>
 
         <LegalDisclaimer type="matching" />
+        
+        {/* Banner de limite atteinte */}
+        {!isPremium && limits && (
+          <SubscriptionBanner 
+            action="swipe"
+            limitType="swipes"
+            showAlways={false}
+          />
+        )}
 
         {showOtherCitiesNotification && matchingMetadata?.fallback_to_radius && (
           <div className="matching-info-banner">
@@ -904,7 +944,8 @@ export default function Matching() {
             <div className="matching-filters-body">
               <p className="matching-filters-hint">
                 Ajustez la distance maximale pour affiner les profils proposés pour votre chien actif.
-                Les profils sont recherchés dans toutes les villes selon votre distance maximale.
+                Par défaut, le rayon gratuit est pensé autour de 30 km&nbsp;; avec Premium, la recherche
+                peut s’étendre progressivement jusqu’à 200 km.
               </p>
 
               <div className="matching-filters-controls">
@@ -957,106 +998,20 @@ export default function Matching() {
           </div>
         )}
 
-        <div className={`matching-card ${isLikePending ? 'processing' : ''}`}>
-          {showLoader && isLikePending && (
-            <div className="processing-overlay">
-              <div className="processing-indicator">
-                <span className="spinner-small"></span>
-                <span className="processing-text">Enregistrement...</span>
-              </div>
-            </div>
-          )}
-          {isLoadingMore && (
-            <div className="loading-more-indicator">
-              <span className="spinner-small"></span>
-              <span>Chargement de plus de profils...</span>
-            </div>
-          )}
-          
-          <div className="pet-image-container">
-            <div
-              onClick={handleImageClick}
-              style={{ cursor: isLikePending ? 'wait' : 'pointer' }}
-            >
-              <LazyImage
-                src={
-                  getMatchingImageUrl(currentPet?.profile_picture_url) ||
-                  (currentPet?.images && Array.isArray(currentPet.images) && currentPet.images.length > 0 && currentPet.images[0]?.image_url
-                    ? getMatchingImageUrl(currentPet.images[0].image_url)
-                    : null)
-                }
-                alt={currentPet?.name || 'Profil'}
-                className={`pet-image ${isLikePending ? 'processing' : ''}`}
-                placeholder="🐾"
-              />
-            </div>
-            {currentPet.compatibility_score && (
-              <div className="compatibility-badge">
-                <span className="compatibility-score">{currentPet.compatibility_score}%</span>
-                <span className="compatibility-label">compatibilité</span>
-              </div>
-            )}
+        {isLoadingMore && (
+          <div className="loading-more-indicator">
+            <span className="spinner-small"></span>
+            <span>Chargement de plus de profils...</span>
           </div>
-
-          <div className="pet-info">
-            <h2>{currentPet.name}</h2>
-            <div className="pet-details">
-              <span>{currentPet.type}</span>
-              {currentPet.breed && <span>• {currentPet.breed}</span>}
-              {currentPet.age && <span>• {currentPet.age}</span>}
-            </div>
-            {currentPet.description && (
-              <p className="pet-description">{currentPet.description}</p>
-            )}
-            <div className="pet-attributes">
-              {currentPet.is_sterilized && <span className="badge">Stérilisé</span>}
-              {currentPet.has_vaccines && <span className="badge">Vacciné</span>}
-              {currentPet.is_dominant && <span className="badge">Dominant</span>}
-            </div>
-            <div className="pet-actions-secondary">
-              <Link
-                to={`/pets/${currentPet.id}`}
-                state={{ from: 'matching' }}
-                className="btn btn-outline btn-sm"
-              >
-                Voir le profil complet
-              </Link>
-            </div>
-          </div>
-
-          <div className="matching-actions">
-            <button
-              onClick={handlePass}
-              className={`btn btn-pass btn-lg ${isLikePending ? 'processing' : ''}`}
-              disabled={isLikePending}
-              aria-label="Passer ce profil"
-            >
-              {showLoader && isLikePending ? (
-                <>
-                  <span className="spinner-small"></span>
-                  <span>Passage...</span>
-                </>
-              ) : (
-                <>✕ Passer</>
-              )}
-            </button>
-            <button
-              onClick={handleLike}
-              className={`btn btn-like btn-lg ${isLikePending ? 'processing' : ''}`}
-              disabled={isLikePending}
-              aria-label="Like ce profil"
-            >
-              {showLoader && isLikePending ? (
-                <>
-                  <span className="spinner-small"></span>
-                  <span>Like...</span>
-                </>
-              ) : (
-                <>❤️ Like</>
-              )}
-            </button>
-          </div>
-        </div>
+        )}
+        
+        <MatchingCard
+          pet={currentPet}
+          onLike={handleLike}
+          onPass={handlePass}
+          isPending={isLikePending}
+          getImageUrl={getMatchingImageUrl}
+        />
       </div>
 
       {lightboxImage && (
@@ -1119,6 +1074,14 @@ export default function Matching() {
           </div>
         </div>
       )}
+      
+      {/* Modal d'upgrade */}
+      <UpgradeModal
+        isOpen={!!upgradeModal}
+        onClose={() => setUpgradeModal(null)}
+        error={upgradeModal?.error}
+        upgradeAction={upgradeModal?.upgradeAction}
+      />
     </div>
   )
 }

@@ -39,13 +39,33 @@
 .pets-page {
   .pets-header {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: $spacing-sm;
     margin-bottom: $spacing-2xl;
 
     h1 {
       font-size: $font-size-3xl;
       color: $text-primary;
+    }
+
+    .pets-subtitle {
+      margin: 0;
+      font-size: $font-size-sm;
+      color: $text-secondary;
+      max-width: 520px;
+      line-height: 1.5;
+    }
+
+    @media (min-width: $breakpoint-md) {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: $spacing-lg;
+
+      .pets-subtitle {
+        max-width: 420px;
+      }
     }
   }
 

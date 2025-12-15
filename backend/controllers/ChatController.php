@@ -571,6 +571,8 @@ class ChatController {
         if ($this->moderationService->isUserBanned($userId)) {
             Response::error('Votre compte est banni. Accès refusé.', 403);
         }
+        
+        // Messages illimités pour tout le monde - plus de vérification de limites
 
         // Vérifier si l'autre utilisateur est bloqué (pour matchs et activités)
         if ($conversationType === 'match') {

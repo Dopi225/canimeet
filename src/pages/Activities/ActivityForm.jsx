@@ -5,6 +5,8 @@ import { activityApi, petApi, locationApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { reverseGeocode } from '@/lib/geocoding'
 import { moderationReminders } from '@/services/moderationReminders'
+import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
+import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import logger from '@/lib/logger.js'
@@ -17,6 +19,7 @@ export default function ActivityForm() {
   const queryClient = useQueryClient()
   const { user } = useAuthStore()
   const isEditMode = !!id
+  const { upgradeModal, setUpgradeModal } = useSubscriptionLimits() 
 
   const { data: petsData } = useQuery({
     queryKey: ['pets', { user_id: user?.id }],
@@ -229,6 +232,21 @@ export default function ActivityForm() {
       navigate('/activities')
     },
     onError: (error, variables, context) => {
+      // Gérer les erreurs 403 (limite atteinte)
+      if (error.response?.status === 403) {
+        const errorData = error.response.data || {}
+        if (errorData.upgrade_action) {
+          setUpgradeModal({
+            error: {
+              message: errorData.error || errorData.message || 'Limite atteinte',
+              upgrade_message: errorData.upgrade_message,
+            },
+            upgradeAction: errorData.upgrade_action,
+          })
+          return
+        }
+      }
+      
       // Restaurer la valeur précédente en cas d'erreur
       if (context?.previousActivities) {
         queryClient.setQueryData(['activities'], context.previousActivities)
@@ -426,6 +444,11 @@ export default function ActivityForm() {
 
   const handleSubmit = (e) => {
     e.preventDefault()
+  
+  // Guard anti double-submit : ignorer si une requête est déjà en cours
+  if (createMutation.isPending || updateMutation.isPending) {
+    return
+  }
     
     // Afficher le rappel de modération pour la création d'activité
     // Note: Le rappel est géré par le service moderationReminders qui utilise localStorage
@@ -984,6 +1007,14 @@ export default function ActivityForm() {
           </form>
         </div>
       </div>
+      
+      {/* Modal d'upgrade */}
+      <UpgradeModal
+        isOpen={!!upgradeModal}
+        onClose={() => setUpgradeModal(null)}
+        error={upgradeModal?.error}
+        upgradeAction={upgradeModal?.upgradeAction}
+      />
     </div>
   )
 }

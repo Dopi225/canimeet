@@ -10,12 +10,15 @@ import logger from '@/lib/logger'
 import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
 import { useInstantSync } from '@/hooks/useInstantSync'
 import { usePageSync } from '@/hooks/usePageSync'
+import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
+import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import './Likes.scss'
 
 export default function Likes() {
   const queryClient = useQueryClient()
   const { user } = useAuthStore()
   const { activePetId, setActivePet, getActivePetSafe } = useActivePetStore()
+  const { upgradeModal, setUpgradeModal } = useSubscriptionLimits()
   
   // 🔥 INSTANTANÉ : Synchronisation automatique avec le cache React Query
   useInstantSync()
@@ -261,6 +264,14 @@ export default function Likes() {
           </div>
         )}
       </div>
+      
+      {/* Modal d'upgrade */}
+      <UpgradeModal
+        isOpen={!!upgradeModal}
+        onClose={() => setUpgradeModal(null)}
+        error={upgradeModal?.error}
+        upgradeAction={upgradeModal?.upgradeAction}
+      />
     </div>
   )
 }

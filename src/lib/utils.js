@@ -129,7 +129,8 @@ export function getOptimizedImageUrl(imageUrl, format = 'webp') {
  */
 export function validateUploadedFile(file, options = {}) {
   const {
-    maxSize = 5 * 1024 * 1024, // 5MB par défaut
+    // Limite relevée côté client : une compression sera appliquée avant l'upload
+    maxSize = 15 * 1024 * 1024, // 15MB par défaut
     allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'],
     allowedExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp'],
   } = options
@@ -189,6 +190,94 @@ export function validateUploadedFiles(files, options = {}) {
   })
 
   return { validFiles, errors }
+}
+
+/**
+ * Compression légère côté client avant upload
+ * - Redimensionne l'image si elle est très grande
+ * - Compresse en JPEG tout en conservant une bonne qualité visuelle
+ * - Ne modifie pas le fichier si la compression échoue (fallback)
+ *
+ * @param {File} file - Fichier image d'origine
+ * @param {object} options - { maxWidth, maxHeight, quality }
+ * @returns {Promise<File>} Fichier éventuellement compressé (sinon original)
+ */
+export async function compressImageFile(file, options = {}) {
+  const {
+    maxWidth = 1920,
+    maxHeight = 1920,
+    quality = 0.85,
+  } = options
+
+  // Ne traiter que les images
+  if (!file || !(file instanceof File) || !file.type?.startsWith('image/')) {
+    return file
+  }
+
+  // Si déjà "petit", inutile de compresser côté client
+  if (file.size <= 800 * 1024) {
+    return file
+  }
+
+  // Protection : API FileReader/canvas indisponible
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return file
+  }
+
+  try {
+    const blobUrl = URL.createObjectURL(file)
+
+    const image = await new Promise((resolve, reject) => {
+      const img = new Image()
+      img.onload = () => resolve(img)
+      img.onerror = (err) => reject(err)
+      img.src = blobUrl
+    })
+
+    let { width, height } = image
+
+    // Calcul du ratio de redimensionnement (sans déformer)
+    const ratio = Math.min(maxWidth / width, maxHeight / height, 1)
+    const targetWidth = Math.round(width * ratio)
+    const targetHeight = Math.round(height * ratio)
+
+    const canvas = document.createElement('canvas')
+    canvas.width = targetWidth
+    canvas.height = targetHeight
+    const ctx = canvas.getContext('2d')
+
+    if (!ctx) {
+      URL.revokeObjectURL(blobUrl)
+      return file
+    }
+
+    ctx.drawImage(image, 0, 0, targetWidth, targetHeight)
+
+    const compressedBlob = await new Promise((resolve) =>
+      canvas.toBlob(
+        (blob) => resolve(blob),
+        'image/jpeg',
+        quality
+      )
+    )
+
+    URL.revokeObjectURL(blobUrl)
+
+    // Si la compression échoue ou donne un fichier plus gros, on garde l'original
+    if (!compressedBlob || compressedBlob.size >= file.size) {
+      return file
+    }
+
+    const newName = file.name.replace(/\.(png|gif|webp)$/i, '.jpg')
+
+    return new File([compressedBlob], newName, {
+      type: 'image/jpeg',
+      lastModified: Date.now(),
+    })
+  } catch {
+    // En cas de problème (navigateur ancien, erreur de lecture, etc.), on garde le fichier original
+    return file
+  }
 }
 
 /**

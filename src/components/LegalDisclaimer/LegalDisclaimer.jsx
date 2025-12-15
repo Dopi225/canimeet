@@ -12,7 +12,7 @@ export default function LegalDisclaimer({ type = 'general', onDismiss }) {
       content: (
         <>
           <p>
-            <strong>PetsMatch n'organise pas les rencontres entre animaux.</strong> La plateforme agit uniquement 
+            <strong>CaniMeet n'organise pas les rencontres entre animaux.</strong> La plateforme agit uniquement 
             comme intermédiaire technique pour la mise en relation.
           </p>
           <p>
@@ -26,7 +26,7 @@ export default function LegalDisclaimer({ type = 'general', onDismiss }) {
             <li>De souscrire une assurance responsabilité civile adaptée</li>
           </ul>
           <p>
-            <strong>PetsMatch décline toute responsabilité</strong> concernant les incidents, blessures, 
+            <strong>CaniMeet décline toute responsabilité</strong> concernant les incidents, blessures, 
             dommages ou litiges survenus lors de rencontres organisées via la plateforme.
           </p>
         </>
@@ -37,7 +37,7 @@ export default function LegalDisclaimer({ type = 'general', onDismiss }) {
       content: (
         <>
           <p>
-            <strong>PetsMatch n'est pas un service vétérinaire.</strong> Les informations concernant la reproduction 
+            <strong>CaniMeet n'est pas un service vétérinaire.</strong> Les informations concernant la reproduction 
             sont à titre informatif uniquement.
           </p>
           <p>
@@ -50,7 +50,7 @@ export default function LegalDisclaimer({ type = 'general', onDismiss }) {
             <li>Respecter les réglementations locales sur l'élevage</li>
           </ul>
           <p>
-            <strong>PetsMatch décline toute responsabilité</strong> concernant la santé des animaux, des portées, 
+            <strong>CaniMeet décline toute responsabilité</strong> concernant la santé des animaux, des portées, 
             les accords financiers, les litiges entre propriétaires, et les conséquences médicales ou légales des saillies.
           </p>
         </>
@@ -61,7 +61,7 @@ export default function LegalDisclaimer({ type = 'general', onDismiss }) {
       content: (
         <>
           <p>
-            La messagerie PetsMatch est destinée à la communication entre utilisateurs dans le cadre de la plateforme.
+            La messagerie CaniMeet est destinée à la communication entre utilisateurs dans le cadre de la plateforme.
           </p>
           <p>
             <strong>Interdictions strictes :</strong>
@@ -73,7 +73,7 @@ export default function LegalDisclaimer({ type = 'general', onDismiss }) {
             <li>Organisation d'activités frauduleuses</li>
           </ul>
           <p>
-            <strong>PetsMatch se réserve le droit</strong> de modérer les conversations et de suspendre ou bannir 
+            <strong>CaniMeet se réserve le droit</strong> de modérer les conversations et de suspendre ou bannir 
             les utilisateurs violant ces règles.
           </p>
         </>
@@ -84,7 +84,7 @@ export default function LegalDisclaimer({ type = 'general', onDismiss }) {
       content: (
         <>
           <p>
-            <strong>PetsMatch est une plateforme de mise en relation.</strong> Nous ne garantissons pas la qualité, 
+            <strong>CaniMeet est une plateforme de mise en relation.</strong> Nous ne garantissons pas la qualité, 
             la sécurité ou la légalité des rencontres, saillies ou activités organisées entre utilisateurs.
           </p>
           <p>

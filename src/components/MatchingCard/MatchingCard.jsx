@@ -1,0 +1,256 @@
+import { useState, useCallback, useMemo } from 'react'
+import { Link } from 'react-router-dom'
+import LazyImage from '@/components/LazyImage/LazyImage'
+import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
+import PremiumFeatureLock from '@/components/PremiumFeatureLock/PremiumFeatureLock'
+import './MatchingCard.scss'
+
+/**
+ * Carte de matching améliorée avec carrousel, infos complètes et responsive
+ */
+export default function MatchingCard({ 
+  pet, 
+  onLike, 
+  onPass, 
+  isPending = false,
+  getImageUrl 
+}) {
+  const { isPremium } = useSubscriptionLimits()
+  const [currentImageIndex, setCurrentImageIndex] = useState(0)
+  
+  // Récupérer toutes les images disponibles
+  const images = useMemo(() => {
+    const imgList = []
+    if (pet?.profile_picture_url) {
+      imgList.push(getImageUrl(pet.profile_picture_url))
+    }
+    if (pet?.images && Array.isArray(pet.images)) {
+      pet.images.forEach(img => {
+        if (img?.image_url) {
+          const url = getImageUrl(img.image_url)
+          if (url && !imgList.includes(url)) {
+            imgList.push(url)
+          }
+        }
+      })
+    }
+    return imgList
+  }, [pet?.profile_picture_url, pet?.images, getImageUrl])
+  
+  const hasMultipleImages = images.length > 1
+  const maxImagesToShow = isPremium ? images.length : Math.min(images.length, 3)
+  const visibleImages = images.slice(0, maxImagesToShow)
+  
+  const handlePreviousImage = useCallback((e) => {
+    e.stopPropagation()
+    setCurrentImageIndex(prev => (prev > 0 ? prev - 1 : visibleImages.length - 1))
+  }, [visibleImages.length])
+  
+  const handleNextImage = useCallback((e) => {
+    e.stopPropagation()
+    setCurrentImageIndex(prev => (prev < visibleImages.length - 1 ? prev + 1 : 0))
+  }, [visibleImages.length])
+  
+  const handleImageClick = useCallback(() => {
+    if (isPending) return
+    // Ouvrir lightbox ou vue détaillée
+  }, [isPending])
+  
+  // Tags/tempérament
+  const tags = []
+  if (pet?.is_sterilized) tags.push('Stérilisé')
+  if (pet?.has_vaccines) tags.push('Vacciné')
+  if (pet?.is_dominant) tags.push('Dominant')
+  if (pet?.temperament) {
+    const tempMap = {
+      'joueur': 'Joueur',
+      'calme': 'Calme',
+      'sociable': 'Sociable',
+      'energique': 'Énergique',
+      'reserve': 'Réservé'
+    }
+    tags.push(tempMap[pet.temperament] || pet.temperament)
+  }
+
+  return (
+    <div className={`matching-card-enhanced ${isPending ? 'processing' : ''}`}>
+      {/* Carrousel d'images */}
+      <div className="card-image-carousel">
+        {visibleImages.length > 0 ? (
+          <div className="carousel-container" onClick={handleImageClick}>
+            <LazyImage
+              src={visibleImages[currentImageIndex]}
+              alt={pet?.name || 'Profil'}
+              className="carousel-image"
+              placeholder="🐾"
+            />
+            
+            {/* Indicateurs de navigation */}
+            {hasMultipleImages && (
+              <>
+                <button
+                  className="carousel-nav carousel-nav-prev"
+                  onClick={handlePreviousImage}
+                  aria-label="Image précédente"
+                  disabled={isPending}
+                >
+                  ‹
+                </button>
+                <button
+                  className="carousel-nav carousel-nav-next"
+                  onClick={handleNextImage}
+                  aria-label="Image suivante"
+                  disabled={isPending}
+                >
+                  ›
+                </button>
+                
+                {/* Indicateurs de position */}
+                <div className="carousel-indicators">
+                  {visibleImages.map((_, index) => (
+                    <button
+                      key={index}
+                      className={`indicator ${index === currentImageIndex ? 'active' : ''}`}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setCurrentImageIndex(index)
+                      }}
+                      aria-label={`Image ${index + 1}`}
+                    />
+                  ))}
+                </div>
+                
+                {/* Compteur d'images */}
+                <div className="image-counter">
+                  {currentImageIndex + 1} / {visibleImages.length}
+                </div>
+              </>
+            )}
+            
+            {/* Badge compatibilité */}
+            {pet?.compatibility_score && (
+              <div className="compatibility-badge">
+                <span className="compatibility-score">{pet.compatibility_score}%</span>
+                <span className="compatibility-label">compatibilité</span>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="carousel-placeholder">
+            <span className="placeholder-icon">🐾</span>
+          </div>
+        )}
+      </div>
+
+      {/* Informations du profil */}
+      <div className="card-info">
+        <div className="card-header">
+          <h2 className="pet-name">{pet?.name || 'Sans nom'}</h2>
+          {pet?.distance !== undefined && pet?.distance !== null && (
+            <span className="pet-distance">📍 {Math.round(pet.distance)} km</span>
+          )}
+        </div>
+        
+        <div className="pet-details">
+          <div className="detail-row">
+            {pet?.type && (
+              <span className="detail-item">
+                <span className="detail-label">Type:</span> {pet.type}
+              </span>
+            )}
+            {pet?.breed && (
+              <span className="detail-item">
+                <span className="detail-label">Race:</span> {pet.breed}
+              </span>
+            )}
+          </div>
+          
+          <div className="detail-row">
+            {pet?.age && (
+              <span className="detail-item">
+                <span className="detail-label">Âge:</span> {pet.age}
+              </span>
+            )}
+            {pet?.sex && (
+              <span className="detail-item">
+                <span className="detail-label">Sexe:</span> {pet.sex === 'M' ? 'Mâle' : pet.sex === 'F' ? 'Femelle' : pet.sex}
+              </span>
+            )}
+          </div>
+        </div>
+        
+        {/* Tags / Tempérament */}
+        {tags.length > 0 && (
+          <div className="pet-tags">
+            {tags.map((tag, index) => (
+              <span key={index} className="tag">
+                {tag}
+              </span>
+            ))}
+          </div>
+        )}
+        
+        {/* Description */}
+        {pet?.description && (
+          <p className="pet-description">{pet.description}</p>
+        )}
+        
+        {/* Limitation Free */}
+        {!isPremium && images.length > 3 && (
+          <div className="premium-hint">
+            <span className="hint-icon">💎</span>
+            <span className="hint-text">
+              {images.length - 3} photo{images.length - 3 > 1 ? 's' : ''} supplémentaire{images.length - 3 > 1 ? 's' : ''} avec Premium
+            </span>
+          </div>
+        )}
+        
+        {/* Bouton Info */}
+        <div className="card-actions-secondary">
+          <Link
+            to={`/pets/${pet?.id}`}
+            state={{ from: 'matching' }}
+            className="btn btn-outline btn-sm"
+          >
+            Voir le profil complet
+          </Link>
+        </div>
+      </div>
+
+      {/* Actions principales */}
+      <div className="card-actions-primary">
+        <button
+          onClick={onPass}
+          className={`btn btn-pass btn-lg ${isPending ? 'processing' : ''}`}
+          disabled={isPending}
+          aria-label="Passer ce profil"
+        >
+          {isPending ? (
+            <>
+              <span className="spinner-small"></span>
+              <span>Passage...</span>
+            </>
+          ) : (
+            <>✕ Passer</>
+          )}
+        </button>
+        <button
+          onClick={onLike}
+          className={`btn btn-like btn-lg ${isPending ? 'processing' : ''}`}
+          disabled={isPending}
+          aria-label="Like ce profil"
+        >
+          {isPending ? (
+            <>
+              <span className="spinner-small"></span>
+              <span>Like...</span>
+            </>
+          ) : (
+            <>❤️ Like</>
+          )}
+        </button>
+      </div>
+    </div>
+  )
+}
+

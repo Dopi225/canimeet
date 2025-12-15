@@ -22,11 +22,10 @@
 
   .page-header {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
+    flex-direction: column;
+    align-items: flex-start;
     margin-bottom: $spacing-xl;
-    flex-wrap: wrap;
-    gap: $spacing-md;
+    gap: $spacing-sm;
 
     h1 {
       font-size: $font-size-3xl;
@@ -37,7 +36,6 @@
       margin-bottom: 0;
       font-weight: 700;
       
-      // HOTFIX 2025-12-11: Responsive font size
       @media (max-width: $breakpoint-md) {
         font-size: $font-size-2xl;
       }
@@ -47,10 +45,33 @@
       }
     }
 
+    .page-subtitle {
+      margin: 0;
+      font-size: $font-size-sm;
+      color: $text-secondary;
+      max-width: 540px;
+      line-height: 1.5;
+    }
+
     .page-header-actions {
       display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: $spacing-md;
+      width: 100%;
+      flex-wrap: wrap;
+      margin-top: $spacing-sm;
+    }
+
+    .primary-actions {
+      display: flex;
+      gap: $spacing-sm;
+      flex-wrap: wrap;
+
+      .btn {
+        font-size: $font-size-xs;
+        white-space: nowrap;
+      }
     }
 
     .view-toggle {

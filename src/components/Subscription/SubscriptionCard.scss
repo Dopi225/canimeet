@@ -1,0 +1,60 @@
+.subscription-card {
+  background: white;
+  border-radius: 12px;
+  padding: 1.5rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  border: 1px solid #e0e0e0;
+  
+  &.loading {
+    min-height: 150px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    
+    .skeleton {
+      color: #999;
+    }
+  }
+  
+  .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+    
+    h3 {
+      margin: 0;
+      font-size: 1.2rem;
+      color: #212121;
+    }
+    
+    .plan-badge {
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+  }
+  
+  .card-body {
+    .plan-info {
+      margin-bottom: 1rem;
+      
+      .plan-name {
+        margin: 0 0 0.5rem 0;
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: #212121;
+      }
+      
+      .expires-at {
+        margin: 0;
+        font-size: 0.9rem;
+        color: #666;
+      }
+    }
+    
+    .btn {
+      width: 100%;
+    }
+  }
+}
+

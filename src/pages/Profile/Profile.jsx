@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { userApi, petApi, activityApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
@@ -362,6 +362,14 @@ export default function Profile() {
   return (
     <div className="profile-page">
       <div className="container">
+        <header className="profile-page-header">
+          <h1>Mon profil</h1>
+          <p className="profile-page-subtitle">
+            Gérez vos informations publiques, votre photo et visualisez les chiens associés à votre compte.
+            Ces éléments sont utilisés dans le matching, les activités et les messages.
+          </p>
+        </header>
+
         {!isViewingOtherProfile && !profile?.profile_picture_url && (
           <div className="card profile-warning-card">
             <div className="card-body">
@@ -507,7 +515,7 @@ export default function Profile() {
         {stats && (
           <div className="card profile-stats">
             <div className="card-body">
-              <h3>Statistiques</h3>
+              <h3>Statistiques de profil</h3>
               <div className="stats-grid">
                 <div className="stat-item">
                   <span className="stat-value">{stats.profile_views}</span>
@@ -529,6 +537,50 @@ export default function Profile() {
                   <span className="stat-value">{stats.messages_received}</span>
                   <span className="stat-label"> Messages reçus</span>
                 </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Mise en avant des avantages Premium depuis le profil */}
+        {!isViewingOtherProfile && (
+          <div className="card profile-premium-advantages">
+            <div className="card-body">
+              <h3>Avantages Premium</h3>
+              <p className="premium-intro">
+                Premium est pensé pour augmenter la visibilité de vos profils, vos chances de match
+                et le confort d’utilisation au quotidien.
+              </p>
+              <div className="premium-advantages-grid">
+                <div className="advantage-item">
+                  <span className="advantage-icon">💎</span>
+                  <div>
+                    <h4>Plus de visibilité</h4>
+                    <p>Badge Premium, boosts réguliers et priorité dans le matching.</p>
+                  </div>
+                </div>
+                <div className="advantage-item">
+                  <span className="advantage-icon">💕</span>
+                  <div>
+                    <h4>Plus de matches</h4>
+                    <p>Swipes illimités, rayon étendu et accès à “Qui m’a liké ?”.</p>
+                  </div>
+                </div>
+                <div className="advantage-item">
+                  <span className="advantage-icon">🐶</span>
+                  <div>
+                    <h4>Plus de chiens & activités</h4>
+                    <p>Plus d’animaux, plus de photos et davantage d’activités par mois.</p>
+                  </div>
+                </div>
+              </div>
+              <div className="premium-cta-row">
+                <Link to="/subscription" className="btn btn-primary">
+                  Découvrir Premium
+                </Link>
+                <Link to="/tarifs" className="btn btn-ghost btn-sm">
+                  Comparer Gratuit vs Premium
+                </Link>
               </div>
             </div>
           </div>

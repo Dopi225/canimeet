@@ -21,9 +21,11 @@ class ErrorBoundary extends React.Component {
   static getDerivedStateFromError(error) {
     // Filtrer les erreurs qui ne devraient pas déclencher l'ErrorBoundary
     // Erreurs de chargement de chunks (lazy loading) - réessayer automatiquement
-    if (error?.message?.includes('ChunkLoadError') || 
-        error?.message?.includes('Loading chunk') ||
-        error?.message?.includes('Failed to fetch dynamically imported module') ||
+    const msg = error?.message || ''
+    if (msg.includes('ChunkLoadError') || 
+        msg.includes('Loading chunk') ||
+        msg.includes('Failed to fetch dynamically imported module') ||
+        msg.includes('dynamically imported module') || // couverture plus large (mobile / navigateurs différents)
         error?.name === 'ChunkLoadError') {
       // Ne pas déclencher l'ErrorBoundary pour ces erreurs
       // Elles seront gérées par le Suspense boundary
@@ -36,9 +38,11 @@ class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     // Filtrer les erreurs qui ne devraient pas être loggées
-    if (error?.message?.includes('ChunkLoadError') || 
-        error?.message?.includes('Loading chunk') ||
-        error?.message?.includes('Failed to fetch dynamically imported module') ||
+    const msg = error?.message || ''
+    if (msg.includes('ChunkLoadError') || 
+        msg.includes('Loading chunk') ||
+        msg.includes('Failed to fetch dynamically imported module') ||
+        msg.includes('dynamically imported module') ||
         error?.name === 'ChunkLoadError') {
       // Ces erreurs sont normales lors du lazy loading, ne pas les logger
       return

@@ -11,6 +11,7 @@ export default function Login() {
     email: '',
     password: '',
   })
+  const [showPassword, setShowPassword] = useState(false)
   const [authError, setAuthError] = useState(null)
   const navigate = useNavigate()
   const { setAuth } = useAuthStore()
@@ -128,14 +129,24 @@ export default function Login() {
 
             <div className="form-group">
               <label htmlFor="password">Mot de passe</label>
-              <input
-                type="password"
-                id="password"
-                value={formData.password}
-                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                required
-                disabled={loginMutation.isPending}
-              />
+              <div className="password-field">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  id="password"
+                  value={formData.password}
+                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  required
+                  disabled={loginMutation.isPending}
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                >
+                  {showPassword ? '🙈' : '👁️'}
+                </button>
+              </div>
               <Link to="/forgot-password" className="forgot-password-link">
                 Mot de passe oublié ?
               </Link>

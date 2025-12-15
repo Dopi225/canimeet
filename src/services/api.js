@@ -148,6 +148,10 @@ export const likeApi = {
     const response = await api.get('/likes/sent', { params });
     return response.data;
   },
+  getReceivedLikes: async (params) => {
+    const response = await api.get('/likes', { params });
+    return response.data;
+  },
 };
 
 // Chat
@@ -284,6 +288,40 @@ export const blockApi = {
 };
 
 // Admin
+// Subscription
+export const subscriptionApi = {
+  getCurrent: async () => {
+    const response = await api.get('/subscription');
+    return response.data;
+  },
+  getLimits: async () => {
+    const response = await api.get('/subscription/limits');
+    return response.data;
+  },
+  createCheckoutSession: async (planType, billingCycle = 'monthly') => {
+    const response = await api.post('/subscription/checkout', {
+      plan_type: planType,
+      billing_cycle: billingCycle,
+    });
+    return response.data;
+  },
+  cancel: async () => {
+    const response = await api.post('/subscription/cancel');
+    return response.data;
+  },
+  getInvoices: async () => {
+    const response = await api.get('/subscription/invoices');
+    return response.data;
+  },
+  checkAction: async (action, context = {}) => {
+    const response = await api.post('/subscription/check-action', {
+      action,
+      context,
+    });
+    return response.data;
+  },
+};
+
 export const adminApi = {
   getReports: async (params) => {
     const response = await api.get('/admin/reports', { params });
@@ -325,6 +363,23 @@ export const adminApi = {
   },
   getLogs: async (params) => {
     const response = await api.get('/admin/logs', { params });
+    return response.data;
+  },
+  // Monitoring paiements / abonnements
+  getPaymentConversions: async (params) => {
+    const response = await api.get('/admin/monitoring/conversions', { params });
+    return response.data;
+  },
+  getPaymentCancellations: async (params) => {
+    const response = await api.get('/admin/monitoring/cancellations', { params });
+    return response.data;
+  },
+  getPaymentErrors: async (params) => {
+    const response = await api.get('/admin/monitoring/payment-errors', { params });
+    return response.data;
+  },
+  getPaymentErrorStats: async (params) => {
+    const response = await api.get('/admin/monitoring/payment-error-stats', { params });
     return response.data;
   },
 };

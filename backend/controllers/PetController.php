@@ -167,14 +167,16 @@ class PetController {
             Response::error('Unauthorized', 401);
         }
 
-        // 🔥 LIMITE DE 2 ANIMAUX : Vérifier le nombre d'animaux existants
-        $petCount = $this->db->fetchOne(
-            "SELECT COUNT(*) as count FROM pets WHERE user_id = ? AND is_active = 1",
-            [$userId]
-        )['count'];
+        // Vérification des limites d'abonnement pour la création d'animaux
+        require_once __DIR__ . '/../services/SubscriptionService.php';
+        $subscriptionService = new SubscriptionService();
         
-        if ($petCount >= 2) {
-            Response::error('Vous avez déjà atteint la limite de 2 animaux. Supprimez un animal existant pour en ajouter un nouveau.', 400);
+        $petCheck = $subscriptionService->checkAction($userId, 'create_pet');
+        if (!$petCheck['allowed']) {
+            Response::error($petCheck['error']['message'], 403, [
+                'upgrade_message' => $petCheck['error']['upgrade_message'] ?? null,
+                'upgrade_action' => $petCheck['upgrade_action'] ?? null,
+            ]);
         }
 
         $data = json_decode(file_get_contents('php://input'), true);
@@ -211,6 +213,115 @@ class PetController {
         $hasVaccines = isset($data['has_vaccines']) ? (bool)$data['has_vaccines'] : false;
         $isDominant = isset($data['is_dominant']) ? (bool)$data['is_dominant'] : false;
         $isPedigree = isset($data['is_pedigree']) ? (bool)$data['is_pedigree'] : false;
+
+        // Idempotence soft : si une requête identique vient d'être traitée pour cet utilisateur,
+        // renvoyer le même animal au lieu d'en créer un doublon.
+        // On se base sur un ensemble de champs stables + une fenêtre de temps courte.
+        $normalizedName = trim($data['name']);
+        $normalizedBreed = !empty($data['breed']) ? trim($data['breed']) : null;
+        $normalizedAge = !empty($data['age']) ? trim($data['age']) : null;
+        $normalizedColor = !empty($data['color']) ? trim($data['color']) : null;
+        $normalizedDescription = !empty($data['description']) ? trim($data['description']) : null;
+        $normalizedGender = !empty($data['gender']) ? $data['gender'] : null;
+
+        try {
+            $existingPet = $this->db->fetchOne(
+                "SELECT id, user_id 
+                 FROM pets 
+                 WHERE user_id = ? 
+                   AND name = ? 
+                   AND type = ? 
+                   AND ((gender IS NULL AND ? IS NULL) OR gender = ?) 
+                   AND ((breed IS NULL AND ? IS NULL) OR breed = ?) 
+                   AND ((age IS NULL AND ? IS NULL) OR age = ?) 
+                   AND ((color IS NULL AND ? IS NULL) OR color = ?) 
+                   AND ((description IS NULL AND ? IS NULL) OR description = ?) 
+                   AND is_sterilized = ? 
+                   AND has_vaccines = ? 
+                   AND is_dominant = ? 
+                   AND is_pedigree = ? 
+                   AND created_at >= DATE_SUB(NOW(), INTERVAL 2 MINUTE)
+                 ORDER BY created_at DESC
+                 LIMIT 1",
+                [
+                    $userId,
+                    $normalizedName,
+                    $data['type'],
+                    $normalizedGender, $normalizedGender,
+                    $normalizedBreed, $normalizedBreed,
+                    $normalizedAge, $normalizedAge,
+                    $normalizedColor, $normalizedColor,
+                    $normalizedDescription, $normalizedDescription,
+                    $isSterilized ? 1 : 0,
+                    $hasVaccines ? 1 : 0,
+                    $isDominant ? 1 : 0,
+                    $isPedigree ? 1 : 0,
+                ]
+            );
+        } catch (Exception $e) {
+            $existingPet = null; // Défensif : en cas de problème de requête, on continue le flux normal
+        }
+
+        if ($existingPet) {
+            // S'assurer que les préférences existent bien
+            $prefs = $this->db->fetchOne(
+                "SELECT id FROM pet_preferences WHERE pet_id = ?",
+                [$existingPet['id']]
+            );
+            if (!$prefs) {
+                $this->db->query(
+                    "INSERT INTO pet_preferences (pet_id, preferred_gender) VALUES (?, ?)",
+                    [$existingPet['id'], 'any']
+                );
+            }
+
+            // Recharger l'animal avec le même format que pour une création normale
+            $pet = $this->db->fetchOne(
+                "SELECT id, user_id, name, type, gender, breed, age, weight, height, color, description, 
+                        is_sterilized, has_vaccines, is_dominant, is_active, is_pedigree, 
+                        is_matching_active, profile_picture_url, created_at, updated_at 
+                 FROM pets WHERE id = ?", 
+                [$existingPet['id']]
+            );
+
+            if ($pet) {
+                // Convertir les booléens MySQL (0/1) en booléens PHP
+                $pet['is_sterilized'] = (bool)$pet['is_sterilized'];
+                $pet['has_vaccines'] = (bool)$pet['has_vaccines'];
+                $pet['is_dominant'] = (bool)$pet['is_dominant'];
+                $pet['is_active'] = (bool)$pet['is_active'];
+                $pet['is_pedigree'] = isset($pet['is_pedigree']) ? (bool)$pet['is_pedigree'] : false;
+
+                // Images & préférences pour rester cohérent avec le flux normal
+                $pet['images'] = [];
+                $pet['profile_picture_url'] = $pet['profile_picture_url'] ?? null;
+                $pet['preferences'] = $this->db->fetchOne(
+                    "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, 
+                            preferred_type, preferred_gender, preferred_breeds, 
+                            preferred_activities, created_at 
+                     FROM pet_preferences WHERE pet_id = ?",
+                    [$pet['id']]
+                );
+
+                if ($pet['preferences']) {
+                    if (isset($pet['preferences']['preferred_breeds']) && is_string($pet['preferences']['preferred_breeds'])) {
+                        $pet['preferences']['preferred_breeds'] = json_decode($pet['preferences']['preferred_breeds'], true) ?: [];
+                    }
+                    if (isset($pet['preferences']['preferred_activities']) && is_string($pet['preferences']['preferred_activities'])) {
+                        $pet['preferences']['preferred_activities'] = json_decode($pet['preferences']['preferred_activities'], true) ?: [];
+                    }
+                }
+
+                $pet['heat_period'] = null;
+
+                // Invalider le cache pour garantir une vue fraîche
+                CacheService::invalidatePet($pet['id'], $userId);
+                CacheService::invalidateUser($userId);
+
+                // On retourne un succès comme pour une création, sans créer de doublon
+                Response::success($pet, 'Animal déjà créé (requête dupliquée ignorée)', 200);
+            }
+        }
 
         $this->db->query(
             "INSERT INTO pets (user_id, name, type, gender, breed, age, weight, height, color, description, 
@@ -580,6 +691,18 @@ class PetController {
         $pet = $this->db->fetchOne("SELECT user_id FROM pets WHERE id = ?", [$petId]);
         if (!$pet || $pet['user_id'] != $userId) {
             Response::error('Forbidden', 403);
+        }
+        
+        // Vérification des limites d'abonnement pour l'upload de photos
+        require_once __DIR__ . '/../services/SubscriptionService.php';
+        $subscriptionService = new SubscriptionService();
+        
+        $photoCheck = $subscriptionService->checkAction($userId, 'upload_photo', ['pet_id' => $petId]);
+        if (!$photoCheck['allowed']) {
+            Response::error($photoCheck['error']['message'], 403, [
+                'upgrade_message' => $photoCheck['error']['upgrade_message'] ?? null,
+                'upgrade_action' => $photoCheck['upgrade_action'] ?? null,
+            ]);
         }
 
         if (!isset($_FILES['image'])) {

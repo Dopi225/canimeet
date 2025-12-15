@@ -260,6 +260,117 @@
   border: none;
 }
 
+.sidebar-link-premium {
+  opacity: 0.7;
+  position: relative;
+  
+  .premium-badge-small {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    background: linear-gradient(135deg, $primary-color, $accent-color);
+    color: white;
+    font-size: 8px;
+    font-weight: 700;
+    padding: 2px 4px;
+    border-radius: 4px;
+    line-height: 1;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  }
+  
+  &:hover {
+    opacity: 1;
+  }
+}
+
+.sidebar-premium-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: $spacing-xs;
+  padding: $spacing-sm;
+  margin: $spacing-md 0;
+  background: linear-gradient(135deg, rgba($primary-color, 0.1), rgba($accent-color, 0.1));
+  border: 1px solid rgba($primary-color, 0.3);
+  border-radius: $border-radius;
+  
+  .premium-icon {
+    font-size: $font-size-base;
+  }
+  
+  .premium-label {
+    font-size: $font-size-xs;
+    font-weight: 700;
+    color: $primary-color;
+  }
+}
+
+.topbar-premium-badge {
+  display: flex;
+  align-items: center;
+  gap: $spacing-xs;
+  padding: $spacing-xs $spacing-sm;
+  background: linear-gradient(135deg, rgba($primary-color, 0.1), rgba($accent-color, 0.1));
+  border: 1px solid rgba($primary-color, 0.3);
+  border-radius: $border-radius;
+  margin-left: $spacing-sm;
+  text-decoration: none;
+  cursor: pointer;
+  
+  .premium-icon {
+    font-size: $font-size-sm;
+  }
+  
+  .premium-label {
+    font-size: $font-size-xs;
+    font-weight: 700;
+    color: $primary-color;
+  }
+
+  &:hover {
+    background: linear-gradient(135deg, rgba($primary-color, 0.18), rgba($accent-color, 0.18));
+    border-color: rgba($primary-color, 0.5);
+  }
+}
+
+// Bouton Premium compact toujours visible pour les comptes gratuits
+.topbar-premium-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-xs;
+  padding: $spacing-xs $spacing-sm;
+  border-radius: 999px;
+  background: $gradient-primary-soft;
+  border: 1px solid rgba($primary-color, 0.4);
+  color: $primary-color;
+  font-size: $font-size-xs;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+
+  .premium-icon {
+    font-size: $font-size-sm;
+  }
+
+  .premium-label {
+    font-size: $font-size-xs;
+  }
+
+  &:hover {
+    background: $gradient-primary;
+    color: white;
+    border-color: rgba($primary-color, 0.7);
+  }
+
+  @media (max-width: $breakpoint-sm) {
+    padding: $spacing-xs $spacing-sm;
+    .premium-label {
+      display: none; // garder seulement l’icône sur très petit écran
+    }
+  }
+}
+
 .layout-main {
   flex: 1;
   display: flex;
@@ -843,6 +954,20 @@
       background-color: rgba(#ef4444, 0.1);
       border-left-color: #ef4444;
       color: #ef4444;
+    }
+  }
+  
+  &-premium {
+    color: $primary-color;
+    font-weight: 600;
+
+    .icon {
+      font-size: $font-size-xl;
+    }
+
+    &.active {
+      background-color: rgba($primary-color, 0.12);
+      border-left-color: $primary-color;
     }
   }
 }

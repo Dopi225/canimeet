@@ -7,6 +7,8 @@ import { useActivePetStore } from '@/store/activePetStore'
 import { useSetActiveDog } from '@/hooks/useSetActiveDog'
 import { useInstantSync } from '@/hooks/useInstantSync'
 import { usePageSync } from '@/hooks/usePageSync'
+import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
+import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import PetCard from '@/components/PetCard/PetCard'
@@ -16,7 +18,8 @@ import './Pets.scss'
 export default function Pets() {
   const { user } = useAuthStore()
   const { setActivePet, clearActivePet, activePetId } = useActivePetStore()
-  const setActiveMutation = useSetActiveDog()
+  const setActiveMutation = useSetActiveDog() 
+  const { limits, isPremium, upgradeModal, setUpgradeModal } = useSubscriptionLimits()
   
   // 🔥 INSTANTANÉ : Synchronisation automatique avec le cache React Query
   useInstantSync()
@@ -122,17 +125,21 @@ export default function Pets() {
         // ET que ce n'est pas le pet qu'on vient d'activer récemment
         if (activePetId !== activePet.id && activePet.id !== lastActivatedPetIdRef.current) {
           setActivePet(activePet.id, activePet)
-          // Mettre à jour les refs pour éviter les conflits futurs
-          lastActivatedPetIdRef.current = activePet.id
-          lastActivationTimeRef.current = Date.now()
+          // Mettre à jour les refs pour éviter les conflits futurs (après setActivePet)
+          setTimeout(() => {
+            lastActivatedPetIdRef.current = activePet.id
+            lastActivationTimeRef.current = Date.now()
+          }, 0)
         }
       } else if (activePetId && !data.data.find(p => p.id === activePetId)) {
         // Si le chien actif du store n'existe plus dans les données, le réinitialiser
         // SAUF si c'est celui qu'on vient d'activer récemment
         if (activePetId !== lastActivatedPetIdRef.current || timeSinceLastActivation > 3000) {
           clearActivePet()
-          lastActivatedPetIdRef.current = null
-          lastActivationTimeRef.current = 0
+          requestAnimationFrame(() => {
+            lastActivatedPetIdRef.current = null
+            lastActivationTimeRef.current = 0
+          })
         }
       }
     }
@@ -209,18 +216,29 @@ export default function Pets() {
     )
   }
 
-  // 🔥 LIMITE DE 2 ANIMAUX : Vérifier si l'utilisateur a déjà 2 animaux
-  const hasMaxPets = pets.length >= 2
+  // 🔥 LIMITE D'ANIMAUX : utiliser les limites backend plutôt qu'un nombre en dur
+  const currentPetsLimit = limits?.limits?.pets_per_account ?? 2
+  const premiumPetsLimit = limits?.plans?.premium?.pets_per_account ?? 4
+  const hasMaxPets = pets.length >= currentPetsLimit
 
   return (
     <div className="pets-page">
       <div className="container">
         <div className="pets-header">
           <h1>Mes Animaux</h1>
+          <p className="pets-subtitle">
+            Gérez les profils de vos animaux et choisissez celui qui sera actif pour le matching.
+            Un seul animal peut être actif à la fois pour des rencontres plus claires.
+          </p>
           {hasMaxPets ? (
-            <div className="pets-limit-message" title="Limite de 2 animaux atteinte">
+            <div
+              className="pets-limit-message"
+              title={`Limite de ${currentPetsLimit} animal${currentPetsLimit > 1 ? 's' : ''} atteinte`}
+            >
               <span className="limit-icon">⚠️</span>
-              <span className="limit-text">Limite de 2 animaux atteinte</span>
+              <span className="limit-text">
+                Limite de {currentPetsLimit} animal{currentPetsLimit > 1 ? 's' : ''} atteinte
+              </span>
             </div>
           ) : (
             <Link to="/pets/new" className="btn btn-primary">
@@ -240,9 +258,32 @@ export default function Pets() {
           </div>
         ) : hasMaxPets ? (
           <div className="pets-limit-info">
+            {!isPremium && limits && (
+              <div style={{
+                background: '#fff3cd',
+                border: '1px solid #ffc107',
+                borderRadius: '8px',
+                padding: '1rem',
+                marginBottom: '1rem',
+                textAlign: 'center'
+              }}>
+                <p style={{ margin: '0 0 0.5rem 0', fontWeight: 600, color: '#856404' }}>
+                  Limite de {currentPetsLimit} animal{currentPetsLimit > 1 ? 's' : ''} atteinte.
+                </p>
+                <p style={{ margin: '0 0 1rem 0', color: '#856404' }}>
+                  Passez Premium pour jusqu'à {premiumPetsLimit} animaux.
+                </p>
+                <Link to="/subscription" className="btn btn-primary">
+                  Passer Premium
+                </Link>
+              </div>
+            )}
             <div className="limit-info-icon">ℹ️</div>
             <p className="limit-info-text">
-              Vous avez atteint la limite de <strong>2 animaux</strong>. 
+              Vous avez atteint la limite de{' '}
+              <strong>
+                {currentPetsLimit} animal{currentPetsLimit > 1 ? 's' : ''}
+              </strong>. 
               Supprimez un animal existant pour en ajouter un nouveau.
             </p>
           </div>
@@ -293,6 +334,14 @@ export default function Pets() {
           </div>
         )}
       </div>
+      
+      {/* Modal d'upgrade */}
+      <UpgradeModal
+        isOpen={!!upgradeModal}
+        onClose={() => setUpgradeModal(null)}
+        error={upgradeModal?.error}
+        upgradeAction={upgradeModal?.upgradeAction}
+      />
     </div>
   )
 }

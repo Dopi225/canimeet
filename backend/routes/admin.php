@@ -14,3 +14,9 @@ $router->get('/admin/analytics', 'AnalyticsController@getStats', ['Middleware::a
 // Routes admin pour logs
 $router->get('/admin/logs', 'AdminController@getLogs', ['Middleware::auth', 'Middleware::admin']);
 
+// Routes admin pour le monitoring des paiements
+$router->get('/admin/monitoring/conversions', 'AdminController@getConversionMetrics', ['Middleware::auth', 'Middleware::admin']);
+$router->get('/admin/monitoring/cancellations', 'AdminController@getCancellationStats', ['Middleware::auth', 'Middleware::admin']);
+$router->get('/admin/monitoring/payment-errors', 'AdminController@getPaymentErrors', ['Middleware::auth', 'Middleware::admin']);
+$router->get('/admin/monitoring/payment-error-stats', 'AdminController@getPaymentErrorStats', ['Middleware::auth', 'Middleware::admin']);
+

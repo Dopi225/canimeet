@@ -3,7 +3,9 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { petApi } from '@/services/api'
 import { moderationReminders } from '@/services/moderationReminders'
-import { validateUploadedFiles } from '@/lib/utils.js'
+import { validateUploadedFiles, compressImageFile } from '@/lib/utils.js'
+import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
+import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import logger from '@/lib/logger.js'
 import LegalDisclaimer from '@/components/LegalDisclaimer/LegalDisclaimer'
 import toast from 'react-hot-toast'
@@ -14,10 +16,11 @@ export default function PetForm() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const isEdit = !!id
+  const { upgradeModal, setUpgradeModal } = useSubscriptionLimits()
 
   const [selectedImages, setSelectedImages] = useState([])
   const [isUploadingImages, setIsUploadingImages] = useState(false)
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false) 
 
   const [formData, setFormData] = useState({
     name: '',
@@ -131,6 +134,22 @@ export default function PetForm() {
     },
     onError: (error, variables, context) => {
       setIsSubmitting(false)
+      
+      // Gérer les erreurs 403 (limite atteinte)
+      if (error.response?.status === 403) {
+        const errorData = error.response.data || {}
+        if (errorData.upgrade_action) {
+          setUpgradeModal({
+            error: {
+              message: errorData.error || errorData.message || 'Limite atteinte',
+              upgrade_message: errorData.upgrade_message,
+            },
+            upgradeAction: errorData.upgrade_action,
+          })
+          return
+        }
+      }
+      
       // Restaurer la valeur précédente en cas d'erreur
       if (context?.previousPets) {
         queryClient.setQueryData(['pets'], context.previousPets)
@@ -263,13 +282,14 @@ export default function PetForm() {
     })
   }
 
-  const handleImagesChange = (e) => {
+  const handleImagesChange = async (e) => {
     const files = Array.from(e.target.files || [])
     if (!files.length) return
 
     // Utiliser la validation stricte
     const { validFiles, errors } = validateUploadedFiles(files, {
-      maxSize: 5 * 1024 * 1024, // 5MB
+      // Limite relevée côté client, compression appliquée ensuite
+      maxSize: 15 * 1024 * 1024,
       allowedTypes: ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'],
     })
 
@@ -279,7 +299,20 @@ export default function PetForm() {
     }
 
     if (validFiles.length > 0) {
-      setSelectedImages(validFiles)
+      // Compression légère côté client avant upload, avec fallback silencieux
+      try {
+        const compressed = await Promise.all(
+          validFiles.map((file) => compressImageFile(file, {
+            maxWidth: 1920,
+            maxHeight: 1920,
+            quality: 0.86,
+          }))
+        )
+        setSelectedImages(compressed)
+      } catch {
+        // En cas de problème de compression, on garde les fichiers validés
+        setSelectedImages(validFiles)
+      }
     }
   }
 
@@ -565,6 +598,14 @@ export default function PetForm() {
           </form>
         </div>
       </div>
+      
+      {/* Modal d'upgrade */}
+      <UpgradeModal
+        isOpen={!!upgradeModal}
+        onClose={() => setUpgradeModal(null)}
+        error={upgradeModal?.error}
+        upgradeAction={upgradeModal?.upgradeAction}
+      />
     </div>
   )
 }

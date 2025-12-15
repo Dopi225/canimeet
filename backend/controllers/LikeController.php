@@ -36,6 +36,30 @@ class LikeController {
         if ($toPetId === false || $toPetId <= 0) {
             Response::error('to_pet_id must be a positive integer', 400);
         }
+        
+        // Vérification des limites d'abonnement
+        require_once __DIR__ . '/../services/SubscriptionService.php';
+        $subscriptionService = new SubscriptionService();
+        
+        // Vérifier limite de swipes (un swipe = un like ou pass)
+        $swipeCheck = $subscriptionService->checkAction($userId, 'swipe');
+        if (!$swipeCheck['allowed']) {
+            Response::error($swipeCheck['error']['message'], 429, [
+                'upgrade_message' => $swipeCheck['error']['upgrade_message'] ?? null,
+                'upgrade_action' => $swipeCheck['upgrade_action'] ?? null,
+            ]);
+        }
+        
+        // Si c'est un like (is_liked = true), vérifier aussi la limite de likes
+        if (($data['is_liked'] ?? true) === true) {
+            $likeCheck = $subscriptionService->checkAction($userId, 'like');
+            if (!$likeCheck['allowed']) {
+                Response::error($likeCheck['error']['message'], 429, [
+                    'upgrade_message' => $likeCheck['error']['upgrade_message'] ?? null,
+                    'upgrade_action' => $likeCheck['upgrade_action'] ?? null,
+                ]);
+            }
+        }
 
         // Récupérer l'animal actif pour le matching (is_matching_active = 1)
         // Un seul animal actif à la fois
@@ -141,6 +165,14 @@ class LikeController {
             
             // Valider la transaction
             $this->db->commit();
+            
+            // Incrémenter les compteurs de limites (après commit réussi)
+            if ($isNewLike || ($existingLike && ($existingLike['is_liked'] != ($data['is_liked'] ?? true)))) {
+                $subscriptionService->incrementDailyCount($userId, 'swipes');
+                if (($data['is_liked'] ?? true) === true) {
+                    $subscriptionService->incrementDailyCount($userId, 'likes');
+                }
+            }
             
             // Invalider hotdeck cache (après commit)
             HotdeckService::invalidateHotdeck($userId);

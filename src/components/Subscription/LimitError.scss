@@ -1,0 +1,36 @@
+.limit-error {
+  background: #fff3cd;
+  border: 1px solid #ffc107;
+  border-radius: 8px;
+  padding: 1rem;
+  margin: 1rem 0;
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  
+  .error-icon {
+    font-size: 1.5rem;
+    flex-shrink: 0;
+  }
+  
+  .error-content {
+    flex: 1;
+    
+    .error-message {
+      margin: 0 0 0.5rem 0;
+      font-weight: 600;
+      color: #856404;
+    }
+    
+    .upgrade-message {
+      margin: 0 0 1rem 0;
+      font-size: 0.9rem;
+      color: #856404;
+    }
+    
+    .btn {
+      margin-top: 0.5rem;
+    }
+  }
+}
+

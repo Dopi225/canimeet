@@ -1,5 +1,5 @@
 // Service Worker CaniMeet PWA - VERSION ULTRA PERFORMANTE
-const CACHE_VERSION = 'v14';
+const CACHE_VERSION = 'v15';
 const CACHE_NAME = `canimeet-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `canimeet-runtime-${CACHE_VERSION}`;
 const OFFLINE_QUEUE = 'canimeet-offline-queue';

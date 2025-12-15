@@ -41,6 +41,17 @@ const Feedback = lazy(() => import('./pages/Feedback/Feedback'))
 const About = lazy(() => import('./pages/About/About'))
 const Contact = lazy(() => import('./pages/Contact/Contact'))
 const Features = lazy(() => import('./pages/Features/Features'))
+const Subscription = lazy(() => import('./pages/Subscription/Subscription'))
+const SubscriptionSuccess = lazy(() => import('./pages/Subscription/SubscriptionSuccess'))
+const SubscriptionCancel = lazy(() => import('./pages/Subscription/SubscriptionCancel'))
+const Tarifs = lazy(() => import('./pages/Tarifs/Tarifs'))
+const PremiumLikes = lazy(() => import('./pages/Premium/PremiumLikes'))
+const PremiumFilters = lazy(() => import('./pages/Premium/PremiumFilters'))
+const PremiumStats = lazy(() => import('./pages/Premium/PremiumStats'))
+const PremiumRewind = lazy(() => import('./pages/Premium/PremiumRewind'))
+const SubscriptionGuide = lazy(() => import('./pages/Help/SubscriptionGuide'))
+const SubscriptionFAQ = lazy(() => import('./pages/Help/SubscriptionFAQ'))
+const PaymentHelp = lazy(() => import('./pages/Help/PaymentHelp'))
 
 // Composant de chargement
 const LoadingFallback = () => (
@@ -92,6 +103,10 @@ function App() {
         <Route path="/about" element={<About />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/features" element={<Features />} />
+        <Route path="/tarifs" element={<Tarifs />} />
+        <Route path="/help/subscription-guide" element={<SubscriptionGuide />} />
+        <Route path="/help/subscription-faq" element={<SubscriptionFAQ />} />
+        <Route path="/help/payment-help" element={<PaymentHelp />} />
         <Route path="/legal/cgu" element={<CGU />} />
         <Route path="/legal/privacy" element={<Privacy />} />
         <Route path="/legal/mentions" element={<Mentions />} />
@@ -118,6 +133,13 @@ function App() {
           <Route path="/activities/new" element={<ActivityForm />} />
           <Route path="/activities/:id" element={<ActivityDetail />} />
           <Route path="/activities/:id/edit" element={<ActivityForm />} />
+          <Route path="/subscription" element={<Subscription />} />
+          <Route path="/subscription/success" element={<SubscriptionSuccess />} />
+          <Route path="/subscription/cancel" element={<SubscriptionCancel />} />
+          <Route path="/premium/likes" element={<PremiumLikes />} />
+          <Route path="/premium/filters" element={<PremiumFilters />} />
+          <Route path="/premium/stats" element={<PremiumStats />} />
+          <Route path="/premium/rewind" element={<PremiumRewind />} />
           <Route path="/feedback" element={<Feedback />} />
           <Route path="/admin" element={<Admin />} />
         </Route>

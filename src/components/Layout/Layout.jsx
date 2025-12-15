@@ -10,6 +10,7 @@ import { useRealtime } from '@/hooks/useRealtime'
 import { useSyncStoreWithQuery } from '@/hooks/useSyncStoreWithQuery'
 import { useInitializeActivePet } from '@/hooks/useInitializeActivePet'
 import { useActivePetStore } from '@/store/activePetStore'
+import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import FeedbackModal from '@/components/FeedbackModal/FeedbackModal'
 import NotificationItem from '@/components/NotificationItem/NotificationItem'
 import './Layout.scss'
@@ -50,6 +51,7 @@ export default function Layout() {
   // Utiliser getActivePetSafe() pour garantir des données non-null et éviter les requêtes inutiles
   const { activePetId, getActivePetSafe } = useActivePetStore()
   const storeActivePet = getActivePetSafe()
+  const { isPremium } = useSubscriptionLimits()
   
   // Query pour récupérer les données complètes du chien actif (seulement si le store n'a pas toutes les données)
   // Le store est mis à jour instantanément dans useSetActiveDog, donc on l'utilise en priorité
@@ -615,9 +617,55 @@ export default function Layout() {
               <span className="icon">💖</span>
               <span className="label">Mes likes</span>
             </NavLink>
+            <NavLink
+              to="/premium/likes"
+              className={`sidebar-link ${!isPremium ? 'sidebar-link-premium' : ''}`}
+              title="Qui m'a liké (Premium)"
+            >
+              <span className="icon">💎</span>
+              <span className="label">Qui m'a liké</span>
+              {!isPremium && <span className="premium-badge-small">Premium</span>}
+            </NavLink>
+            <NavLink
+              to="/premium/filters"
+              className={`sidebar-link ${!isPremium ? 'sidebar-link-premium' : ''}`}
+              title="Filtres avancés (Premium)"
+            >
+              <span className="icon">🔍</span>
+              <span className="label">Filtres avancés</span>
+              {!isPremium && <span className="premium-badge-small">Premium</span>}
+            </NavLink>
+            <NavLink
+              to="/premium/stats"
+              className={`sidebar-link ${!isPremium ? 'sidebar-link-premium' : ''}`}
+              title="Statistiques (Premium)"
+            >
+              <span className="icon">📊</span>
+              <span className="label">Stats</span>
+              {!isPremium && <span className="premium-badge-small">Premium</span>}
+            </NavLink>
+            <NavLink
+              to="/premium/rewind"
+              className={`sidebar-link ${!isPremium ? 'sidebar-link-premium' : ''}`}
+              title="Rewind (Premium)"
+            >
+              <span className="icon">⏪</span>
+              <span className="label">Rewind</span>
+              {!isPremium && <span className="premium-badge-small">Premium</span>}
+            </NavLink>
           </nav>
         </div>
         <div className="sidebar-bottom">
+          {isPremium && (
+            <div className="sidebar-premium-badge">
+              <span className="premium-icon">💎</span>
+              <span className="premium-label">Premium</span>
+            </div>
+          )}
+          <NavLink to="/subscription" className="sidebar-link" title="Abonnement">
+            <span className="icon">⭐</span>
+            <span className="label">{isPremium ? 'Abonnement' : 'Passer Premium'}</span>
+          </NavLink>
               {user?.role === 'admin' && (
             <NavLink to="/admin" className="sidebar-link sidebar-link-admin" title="Admin">
               <span className="icon">🛡️</span>
@@ -720,7 +768,19 @@ export default function Layout() {
                   </div>
                 </div>
               )}
-              
+
+              {/* Accès abonnement / Premium toujours visible dans le header */}
+              {!isPremium && (
+                <Link
+                  to="/subscription"
+                  className="topbar-premium-cta"
+                  title="Découvrir Premium"
+                >
+                  <span className="premium-icon">💎</span>
+                  <span className="premium-label">Premium</span>
+                </Link>
+              )}
+
               <div className="topbar-user-menu">
                 <div className="user-avatar">
                   {user?.profile_picture_url ? (
@@ -744,6 +804,16 @@ export default function Layout() {
                   <span className="user-name-last">{user?.last_name}</span>
               </span>
               </div>
+              {isPremium && (
+                <Link
+                  to="/subscription"
+                  className="topbar-premium-badge"
+                  title="Compte Premium et abonnement"
+                >
+                  <span className="premium-icon">💎</span>
+                  <span className="premium-label">Premium</span>
+                </Link>
+              )}
           </div>
         </div>
       </header>
@@ -828,7 +898,7 @@ export default function Layout() {
               </div>
               
               <div className="mobile-menu-content">
-                <NavLink to="/" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                <NavLink to="/home" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
                   <span className="icon">🏠</span>
                   <span className="label">Accueil</span>
                 </NavLink>
@@ -857,8 +927,17 @@ export default function Layout() {
                   <span className="icon">💖</span>
                   <span className="label">Mes likes</span>
                 </NavLink>
-                
+
                 <div className="mobile-menu-divider"></div>
+
+                <NavLink
+                  to="/subscription"
+                  className="mobile-menu-link mobile-menu-link-premium"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <span className="icon">💎</span>
+                  <span className="label">{isPremium ? 'Mon abonnement' : 'Passer Premium'}</span>
+                </NavLink>
                 
                 {user?.role === 'admin' && (
                   <NavLink to="/admin" className="mobile-menu-link mobile-menu-link-admin" onClick={() => setMobileMenuOpen(false)}>
@@ -903,7 +982,7 @@ export default function Layout() {
 
       {/* Barre de navigation en bas pour mobile/PWA */}
       <nav className="bottom-nav">
-        <NavLink to="/" className="bottom-nav-item" title="Accueil">
+        <NavLink to="/home" className="bottom-nav-item" title="Accueil">
           <span className="bottom-nav-icon">🏠</span>
           <span className="bottom-nav-label">Accueil</span>
         </NavLink>
@@ -925,6 +1004,10 @@ export default function Layout() {
         <NavLink to="/pets" className="bottom-nav-item" title="Mes animaux">
           <span className="bottom-nav-icon">🐶</span>
           <span className="bottom-nav-label">Mes animaux</span>
+        </NavLink>
+        <NavLink to="/subscription" className="bottom-nav-item" title="Premium">
+          <span className="bottom-nav-icon">💎</span>
+          <span className="bottom-nav-label">{isPremium ? 'Premium' : 'Passer Premium'}</span>
         </NavLink>
       </nav>
 

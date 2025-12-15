@@ -1,0 +1,76 @@
+.subscription-cancel-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  background: #f5f5f5;
+  
+  .container {
+    max-width: 600px;
+    text-align: center;
+    background: white;
+    padding: 3rem;
+    border-radius: 16px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  }
+  
+  .cancel-icon {
+    font-size: 4rem;
+    margin-bottom: 1.5rem;
+  }
+  
+  h1 {
+    font-size: 2rem;
+    color: #212121;
+    margin-bottom: 1rem;
+  }
+  
+  .cancel-message {
+    font-size: 1.1rem;
+    color: #666;
+    margin-bottom: 1rem;
+    line-height: 1.6;
+  }
+  
+  .cancel-hint {
+    font-size: 0.95rem;
+    color: #999;
+    margin-bottom: 2rem;
+    line-height: 1.6;
+  }
+  
+  .actions {
+    display: flex;
+    gap: 1rem;
+    justify-content: center;
+    flex-wrap: wrap;
+    
+    .btn {
+      min-width: 200px;
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .subscription-cancel-page {
+    padding: 1rem;
+    
+    .container {
+      padding: 2rem 1.5rem;
+    }
+    
+    h1 {
+      font-size: 1.5rem;
+    }
+    
+    .actions {
+      flex-direction: column;
+      
+      .btn {
+        width: 100%;
+      }
+    }
+  }
+}
+

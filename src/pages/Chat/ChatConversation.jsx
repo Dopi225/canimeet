@@ -7,7 +7,7 @@ import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
 import MessageBubble from '@/components/MessageBubble/MessageBubble'
-import { validateUploadedFile } from '@/lib/utils.js'
+import { validateUploadedFile, compressImageFile } from '@/lib/utils.js'
 import { moderationReminders } from '@/services/moderationReminders'
 import LegalDisclaimer from '@/components/LegalDisclaimer/LegalDisclaimer'
 import BlockButton from '@/components/BlockButton/BlockButton'
@@ -91,6 +91,8 @@ export default function ChatConversation() {
         if (!isValidId) {
           throw new Error('ID de conversation invalide')
         }
+        
+        // Messages illimités pour tout le monde - plus de vérification
         return await chatApi.sendMessage(conversationId, data, conversationType)
       } catch (error) {
         // Si erreur offline, mettre en queue
@@ -314,7 +316,7 @@ export default function ChatConversation() {
       hasShownReminderRef.current = true
     }
     
-    const toastId = toast((t) => (
+    const toastId = toast(() => (
       <div style={{ 
         display: 'flex', 
         alignItems: 'flex-start', 
@@ -462,13 +464,13 @@ export default function ChatConversation() {
     }
   }
 
-  const handleImageSelect = (e) => {
+  const handleImageSelect = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
 
     // Utiliser la validation stricte
     const validation = validateUploadedFile(file, {
-      maxSize: 5 * 1024 * 1024, // 5MB
+      maxSize: 15 * 1024 * 1024,
       allowedTypes: ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'],
     })
 
@@ -478,7 +480,17 @@ export default function ChatConversation() {
       return
     }
 
-    setSelectedImage(file)
+    // Compression légère côté client avant upload, avec fallback silencieux
+    try {
+      const compressed = await compressImageFile(file, {
+        maxWidth: 1920,
+        maxHeight: 1920,
+        quality: 0.86,
+      })
+      setSelectedImage(compressed)
+    } catch {
+      setSelectedImage(file)
+    }
   }
 
   // 🔥 BUG 3 FIX : Extraire les messages et les infos de conversation

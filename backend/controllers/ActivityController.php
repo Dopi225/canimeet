@@ -228,6 +228,18 @@ class ActivityController {
         if (!$userId) {
             Response::error('Unauthorized', 401);
         }
+        
+        // Vérification des limites d'abonnement pour la création d'activités
+        require_once __DIR__ . '/../services/SubscriptionService.php';
+        $subscriptionService = new SubscriptionService();
+        
+        $activityCheck = $subscriptionService->checkAction($userId, 'create_activity');
+        if (!$activityCheck['allowed']) {
+            Response::error($activityCheck['error']['message'], 403, [
+                'upgrade_message' => $activityCheck['error']['upgrade_message'] ?? null,
+                'upgrade_action' => $activityCheck['upgrade_action'] ?? null,
+            ]);
+        }
 
         $data = json_decode(file_get_contents('php://input'), true);
         
@@ -436,6 +448,9 @@ class ActivityController {
             // Ignorer silencieusement
         }
 
+        // Incrémenter le compteur mensuel d'activités créées
+        $subscriptionService->incrementMonthlyCount($userId, 'activities_created');
+        
         Response::success($activity, 'Activité créée', 201);
     }
 

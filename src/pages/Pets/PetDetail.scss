@@ -384,8 +384,8 @@
 
     .lightbox-close {
       position: absolute;
-      top: -40px;
-      right: 0;
+      top: $spacing-sm;
+      right: $spacing-sm;
       background-color: rgba(255, 255, 255, 0.2);
       color: white;
       border: none;
@@ -408,10 +408,31 @@
 
     .lightbox-image {
       max-width: 100%;
-      max-height: 90vh;
+      max-height: 85vh;
       object-fit: contain;
       border-radius: $border-radius;
       box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+  }
+}
+
+// Lightbox responsive pour mobile / tablette
+@media (max-width: $breakpoint-md) {
+  .lightbox-overlay {
+    padding: $spacing-md;
+
+    .lightbox-content {
+      max-width: 100vw;
+      max-height: 100vh;
+
+      .lightbox-image {
+        max-height: 75vh;
+      }
+
+      .lightbox-close {
+        top: 0;
+        right: 0;
+      }
     }
   }
 }

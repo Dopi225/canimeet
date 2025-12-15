@@ -1,432 +1,375 @@
 <?php
 
+require_once __DIR__ . '/../services/PaymentMonitoringService.php';
+require_once __DIR__ . '/../services/AuditService.php';
+require_once __DIR__ . '/../services/MatchingService.php';
+
+/**
+ * Controller pour les métriques admin (monitoring)
+ * Accès réservé aux administrateurs
+ */
 class AdminController {
-    private $db;
-    private $auditService;
+    /**
+     * Logs d'audit (actions importantes dans l'app)
+     * Utilisé par l'onglet "Logs d'audit" de l'admin.
+     */
+    public function getAuditLogs() {
+        $this->checkAdmin();
 
-    public function __construct() {
-        $this->db = Database::getInstance();
-        $this->auditService = new AuditService();
+        $data = $_GET;
+        $filters = [];
+
+        if (!empty($data['user_id'])) {
+            $filters['user_id'] = (int)$data['user_id'];
+        }
+        if (!empty($data['action'])) {
+            // Le frontend envoie actuellement un filtre "action" textuel
+            $filters['action'] = $data['action'];
+        }
+        if (!empty($data['date_from'])) {
+            $filters['date_from'] = $data['date_from'];
+        }
+        if (!empty($data['date_to'])) {
+            $filters['date_to'] = $data['date_to'];
+        }
+
+        $page = isset($data['page']) ? max(1, (int)$data['page']) : 1;
+        $limit = isset($data['limit']) ? max(1, (int)$data['limit']) : 50;
+        $filters['page'] = $page;
+        $filters['limit'] = $limit;
+
+        $auditService = new AuditService();
+        $result = $auditService->getLogs($filters);
+
+        // Utiliser la même convention que ReportController::getAll :
+        // data = liste, pagination = { total, page, limit, pages }
+        $logs = $result['logs'] ?? [];
+        $total = $result['total'] ?? 0;
+        $effectivePage = $result['page'] ?? $page;
+        $effectiveLimit = $result['limit'] ?? $limit;
+
+        Response::paginated($logs, $effectivePage, $effectiveLimit, $total);
     }
 
     /**
-     * Obtenir les logs d'audit
-     * GET /api/admin/audit-logs
+     * Mise à jour du statut d'un utilisateur (actif / vérifié)
+     * Utilisé par la page admin sur les signalements.
      */
-    public function getAuditLogs($params = []) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
+    public function updateUserStatus($params) {
+        $this->checkAdmin();
+
+        $userId = isset($params['id']) ? (int)$params['id'] : null;
         if (!$userId) {
-            Response::error('Unauthorized', 401);
+            Response::error('Invalid user id', 400);
         }
 
-        // Vérifier que l'utilisateur est admin
-        $user = $this->db->fetchOne(
-            "SELECT role FROM users WHERE id = ?",
-            [$userId]
-        );
-        if (!$user || $user['role'] !== 'admin') {
-            Response::error('Forbidden: Admin access required', 403);
-        }
-
-        $filters = [
-            'user_id' => !empty($_GET['user_id']) ? $_GET['user_id'] : null,
-            'action' => !empty($_GET['action']) ? $_GET['action'] : null,
-            'date_from' => !empty($_GET['date_from']) ? $_GET['date_from'] : null,
-            'date_to' => !empty($_GET['date_to']) ? $_GET['date_to'] : null,
-            'page' => isset($_GET['page']) ? (int)$_GET['page'] : 1,
-            'limit' => isset($_GET['limit']) ? (int)$_GET['limit'] : 50
-        ];
-
-        // Nettoyer les filtres null
-        $filters = array_filter($filters, function($value) {
-            return $value !== null;
-        });
-
-        $result = $this->auditService->getLogs($filters);
-
-        Response::paginated($result['logs'], $result['page'], $result['limit'], $result['total']);
-    }
-
-    /**
-     * Met à jour le statut d'un utilisateur (admin only)
-     * PUT /api/admin/users/{id}/status
-     * Body JSON : { "is_active": bool, "is_verified": bool, "is_banned": bool, "ban_reason": string }
-     */
-    public function updateUserStatus($params = []) {
-        $adminId = $GLOBALS['current_user_id'] ?? null;
-        if (!$adminId) {
-            Response::error('Unauthorized', 401);
-        }
-
-        // Vérifier que l'utilisateur est admin
-        $admin = $this->db->fetchOne(
-            "SELECT role FROM users WHERE id = ?",
-            [$adminId]
-        );
-        if (!$admin || $admin['role'] !== 'admin') {
-            Response::error('Forbidden: Admin access required', 403);
-        }
-
-        $userId = $params['id'] ?? null;
-        if (!$userId) {
-            Response::error('User ID is required', 400);
-        }
-
-        $data = json_decode(file_get_contents('php://input'), true);
+        $db = Database::getInstance();
+        $rawInput = file_get_contents('php://input');
+        $data = json_decode($rawInput, true);
         if (!$data || !is_array($data)) {
             Response::error('Invalid request data', 400);
         }
 
-        $data = Validator::sanitizeInput($data);
+        $fields = [];
+        $values = [];
 
-        $updateFields = [];
-        $updateValues = [];
-
-        if (isset($data['is_active'])) {
-            $updateFields[] = "is_active = ?";
-            $updateValues[] = $data['is_active'] ? 1 : 0;
+        if (array_key_exists('is_active', $data)) {
+            $fields[] = 'is_active = ?';
+            $values[] = $data['is_active'] ? 1 : 0;
         }
-        if (isset($data['is_verified'])) {
-            $updateFields[] = "is_verified = ?";
-            $updateValues[] = $data['is_verified'] ? 1 : 0;
-        }
-        if (isset($data['is_banned'])) {
-            $updateFields[] = "is_banned = ?";
-            $updateValues[] = $data['is_banned'] ? 1 : 0;
-            
-            // Si on bannit, définir la raison (ou la vider si on débannit)
-            if ($data['is_banned']) {
-                $banReason = !empty($data['ban_reason']) ? $data['ban_reason'] : 'Compte banni par un administrateur.';
-                $updateFields[] = "ban_reason = ?";
-                $updateValues[] = $banReason;
-            } else {
-                // Si on débannit, vider la raison
-                $updateFields[] = "ban_reason = NULL";
-            }
-        } elseif (isset($data['ban_reason']) && !isset($data['is_banned'])) {
-            // Si seulement la raison est fournie, mettre à jour uniquement si l'utilisateur est déjà banni
-            $user = $this->db->fetchOne("SELECT is_banned FROM users WHERE id = ?", [$userId]);
-            if ($user && $user['is_banned'] == 1) {
-                $updateFields[] = "ban_reason = ?";
-                $updateValues[] = $data['ban_reason'];
-            }
+        if (array_key_exists('is_verified', $data)) {
+            $fields[] = 'is_verified = ?';
+            $values[] = $data['is_verified'] ? 1 : 0;
         }
 
-        if (empty($updateFields)) {
+        if (empty($fields)) {
             Response::error('No fields to update', 400);
         }
 
-        $updateValues[] = $userId;
-        $sql = "UPDATE users SET " . implode(', ', $updateFields) . " WHERE id = ?";
-        $this->db->query($sql, $updateValues);
+        $values[] = $userId;
 
-        $updated = $this->db->fetchOne(
-            "SELECT id, email, first_name, last_name, is_active, is_verified, is_banned, ban_reason 
-             FROM users WHERE id = ?",
-            [$userId]
-        );
+        try {
+            $db->query(
+                "UPDATE users SET " . implode(', ', $fields) . " WHERE id = ?",
+                $values
+            );
 
-        $this->auditService->log('admin_update_user_status', [
-            'target_user_id' => $userId,
-            'changes' => $data,
-        ], $adminId);
-
-        Response::success($updated, 'User status updated');
+            Response::success(['id' => $userId], 'User status updated');
+        } catch (Exception $e) {
+            Logger::error('AdminController::updateUserStatus - Error', [
+                'user_id' => $userId,
+                'error' => $e->getMessage(),
+            ]);
+            Response::error('Erreur lors de la mise à jour de l\'utilisateur', 500);
+        }
     }
 
     /**
-     * Met à jour le statut d'un animal (admin only)
-     * PUT /api/admin/pets/{id}/status
-     * Body JSON : { "is_active": bool }
+     * Mise à jour du statut d'un animal (actif / inactif)
+     * Utilisé par la page admin sur les signalements.
      */
-    public function updatePetStatus($params = []) {
-        $adminId = $GLOBALS['current_user_id'] ?? null;
-        if (!$adminId) {
-            Response::error('Unauthorized', 401);
-        }
+    public function updatePetStatus($params) {
+        $this->checkAdmin();
 
-        // Vérifier que l'utilisateur est admin
-        $admin = $this->db->fetchOne(
-            "SELECT role FROM users WHERE id = ?",
-            [$adminId]
-        );
-        if (!$admin || $admin['role'] !== 'admin') {
-            Response::error('Forbidden: Admin access required', 403);
-        }
-
-        $petId = $params['id'] ?? null;
+        $petId = isset($params['id']) ? (int)$params['id'] : null;
         if (!$petId) {
-            Response::error('Pet ID is required', 400);
+            Response::error('Invalid pet id', 400);
         }
 
-        $data = json_decode(file_get_contents('php://input'), true);
+        $db = Database::getInstance();
+        $rawInput = file_get_contents('php://input');
+        $data = json_decode($rawInput, true);
         if (!$data || !is_array($data)) {
             Response::error('Invalid request data', 400);
         }
 
-        $data = Validator::sanitizeInput($data);
-
-        if (!isset($data['is_active'])) {
-            Response::error('is_active field is required', 400);
-        }
-
-        $this->db->query(
-            "UPDATE pets SET is_active = ? WHERE id = ?",
-            [$data['is_active'] ? 1 : 0, $petId]
-        );
-
-        $updated = $this->db->fetchOne(
-            "SELECT id, user_id, name, is_active FROM pets WHERE id = ?",
-            [$petId]
-        );
-
-        $this->auditService->log('admin_update_pet_status', [
-            'pet_id' => $petId,
-            'changes' => $data,
-        ], $adminId);
-
-        Response::success($updated, 'Pet status updated');
-    }
-
-    /**
-     * Réinitialise tous les likes de tous les utilisateurs (admin only)
-     * DELETE /api/admin/matching/reset-all-likes
-     * ATTENTION : Cette action supprime définitivement tous les likes de tous les utilisateurs
-     */
-    public function resetAllLikes() {
-        $adminId = $GLOBALS['current_user_id'] ?? null;
-        if (!$adminId) {
-            Response::error('Unauthorized', 401);
-        }
-
-        // Vérifier que l'utilisateur est admin
-        $admin = $this->db->fetchOne(
-            "SELECT role FROM users WHERE id = ?",
-            [$adminId]
-        );
-        if (!$admin || $admin['role'] !== 'admin') {
-            Response::error('Forbidden: Admin access required', 403);
+        if (!array_key_exists('is_active', $data)) {
+            Response::error('is_active is required', 400);
         }
 
         try {
-            // Compter les likes avant suppression
-            $totalLikes = $this->db->fetchOne(
-                "SELECT COUNT(*) as total FROM likes WHERE is_liked = 1"
-            )['total'];
+            $db->query(
+                "UPDATE pets SET is_active = ? WHERE id = ?",
+                [$data['is_active'] ? 1 : 0, $petId]
+            );
 
-            // Supprimer tous les likes (is_liked = 1) de tous les utilisateurs
-            $this->db->query("DELETE FROM likes WHERE is_liked = 1");
-
-            // Invalider tous les caches de matching
-            require_once __DIR__ . '/../core/Cache.php';
-            Cache::clearPattern("potential_matches_*");
-
-            // Logger l'action
-            $this->auditService->log('admin_reset_all_likes', [
-                'likes_deleted' => (int)$totalLikes,
-            ], $adminId);
-
-            Logger::info('Admin reset all likes', [
-                'admin_id' => $adminId,
-                'likes_deleted' => (int)$totalLikes
-            ]);
-
-            Response::success([
-                'message' => 'Tous les likes ont été réinitialisés avec succès',
-                'likes_deleted' => (int)$totalLikes,
-                'timestamp' => date('Y-m-d H:i:s')
-            ]);
+            Response::success(['id' => $petId], 'Pet status updated');
         } catch (Exception $e) {
-            Logger::error('AdminController::resetAllLikes - Exception', [
+            Logger::error('AdminController::updatePetStatus - Error', [
+                'pet_id' => $petId,
                 'error' => $e->getMessage(),
-                'admin_id' => $adminId
             ]);
-            Response::exception($e, 500);
+            Response::error('Erreur lors de la mise à jour de l\'animal', 500);
         }
     }
 
     /**
-     * Obtient les statistiques globales de matching (admin only)
-     * GET /api/admin/matching/stats
+     * Statistiques de matching (utilisées en monitoring admin ou debug)
+     * Implémentation simple : délègue à MatchingService.
      */
     public function getMatchingStats() {
-        $adminId = $GLOBALS['current_user_id'] ?? null;
-        if (!$adminId) {
-            Response::error('Unauthorized', 401);
+        $this->checkAdmin();
+
+        $service = new MatchingService();
+        // On suppose que MatchingService expose déjà une méthode de stats, sinon on renvoie un stub
+        if (method_exists($service, 'getAdminStats')) {
+            $stats = $service->getAdminStats();
+        } else {
+            $stats = [
+                'total_pets' => (int)Database::getInstance()->fetchOne("SELECT COUNT(*) as c FROM pets")['c'],
+                'total_matches' => (int)Database::getInstance()->fetchOne("SELECT COUNT(*) as c FROM matches")['c'],
+                'total_likes' => (int)Database::getInstance()->fetchOne("SELECT COUNT(*) as c FROM likes")['c'],
+            ];
         }
 
-        // Vérifier que l'utilisateur est admin
-        $admin = $this->db->fetchOne(
-            "SELECT role FROM users WHERE id = ?",
-            [$adminId]
-        );
-        if (!$admin || $admin['role'] !== 'admin') {
-            Response::error('Forbidden: Admin access required', 403);
-        }
+        Response::success($stats);
+    }
+
+    /**
+     * Reset global des likes (outil de debug/admin)
+     * Dans le doute, on le rend très explicite mais conservateur.
+     */
+    public function resetAllLikes() {
+        $this->checkAdmin();
+
+        $db = Database::getInstance();
 
         try {
-            // Statistiques générales
-            $totalLikes = $this->db->fetchOne(
-                "SELECT COUNT(*) as total FROM likes WHERE is_liked = 1"
-            )['total'];
+            $db->beginTransaction();
 
-            $totalPasses = $this->db->fetchOne(
-                "SELECT COUNT(*) as total FROM likes WHERE is_liked = 0"
-            )['total'];
+            // Désactiver tous les matches (au lieu de supprimer)
+            $db->query("UPDATE matches SET is_active = 0");
+            // Optionnel : vider les likes (fonctionnement précédent)
+            $db->query("DELETE FROM likes");
 
-            $totalMatches = $this->db->fetchOne(
-                "SELECT COUNT(*) as total FROM matches WHERE is_active = 1"
-            )['total'];
+            $db->commit();
 
-            $totalActivePets = $this->db->fetchOne(
-                "SELECT COUNT(*) as total FROM pets WHERE is_active = 1 AND COALESCE(is_matching_active, 0) = 1"
-            )['total'];
-
-            $totalPets = $this->db->fetchOne(
-                "SELECT COUNT(*) as total FROM pets WHERE is_active = 1"
-            )['total'];
-
-            Response::success([
-                'likes' => (int)$totalLikes,
-                'passes' => (int)$totalPasses,
-                'matches' => (int)$totalMatches,
-                'active_pets_matching' => (int)$totalActivePets,
-                'total_active_pets' => (int)$totalPets,
-                'timestamp' => date('Y-m-d H:i:s')
-            ]);
+            Response::success(['reset' => true], 'Tous les likes et matchs ont été réinitialisés');
         } catch (Exception $e) {
-            Logger::error('AdminController::getMatchingStats - Exception', [
+            $db->rollBack();
+            Logger::error('AdminController::resetAllLikes - Error', [
                 'error' => $e->getMessage(),
-                'admin_id' => $adminId
             ]);
-            Response::exception($e, 500);
+            Response::error('Erreur lors de la réinitialisation des likes', 500);
         }
     }
 
     /**
-     * Obtient les logs de l'application (admin only)
-     * GET /api/admin/logs
-     * Query params: date (YYYY-MM-DD), level (INFO|WARNING|ERROR|DEBUG), limit (default: 1000)
+     * Lecture des fichiers de logs applicatifs (/backend/logs)
+     * Utilisé par l’onglet "Logs" du dashboard admin.
      */
-    public function getLogs($params = []) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
+    public function getLogs() {
+        $this->checkAdmin();
 
-        // Vérifier que l'utilisateur est admin
-        $user = $this->db->fetchOne(
-            "SELECT role FROM users WHERE id = ?",
-            [$userId]
-        );
-        if (!$user || $user['role'] !== 'admin') {
-            Response::error('Forbidden: Admin access required', 403);
-        }
+        $data = $_GET;
+        $date = $data['date'] ?? date('Y-m-d');
+        $levelFilter = $data['level'] ?? '';
+        $search = $data['search'] ?? '';
+        $limit = isset($data['limit']) ? (int)$data['limit'] : 1000;
 
         $logDir = __DIR__ . '/../logs';
         if (!is_dir($logDir)) {
-            Response::success([
+            $responseData = [
                 'logs' => [],
                 'available_dates' => [],
-                'message' => 'No logs directory found'
-            ]);
+                'file_exists' => false,
+            ];
+            Response::success($responseData);
         }
 
-        // Récupérer les paramètres
-        $date = $_GET['date'] ?? date('Y-m-d');
-        $level = $_GET['level'] ?? null;
-        $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 1000;
-        $search = $_GET['search'] ?? null;
-
-        // Valider la date
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
-            Response::error('Invalid date format. Use YYYY-MM-DD', 400);
-        }
-
-        $logFile = $logDir . '/' . $date . '.log';
-        
-        $logs = [];
-        $availableDates = [];
-
-        // Lister les dates disponibles
+        // Lister toutes les dates disponibles à partir des fichiers *.log
         $files = glob($logDir . '/*.log');
+        $availableDates = [];
         foreach ($files as $file) {
-            $filename = basename($file, '.log');
-            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $filename)) {
-                $availableDates[] = $filename;
+            $basename = basename($file, '.log');
+            // Vérifier que c'est bien une date
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $basename)) {
+                $availableDates[] = $basename;
             }
         }
-        rsort($availableDates); // Plus récent en premier
+        sort($availableDates);
 
-        // Lire le fichier de log
-        if (file_exists($logFile) && is_readable($logFile)) {
-            $content = file_get_contents($logFile);
-            $lines = explode("\n", $content);
-            
-            // Parser les lignes de log
-            foreach ($lines as $line) {
-                if (empty(trim($line))) continue;
+        $logFile = $logDir . '/' . $date . '.log';
+        $fileExists = file_exists($logFile);
+        $logs = [];
 
-                // Format: [YYYY-MM-DD HH:MM:SS] [LEVEL] message {context}
-                if (preg_match('/^\[([^\]]+)\] \[([^\]]+)\]\s+(.+?)(?:\s+(\{.*\}))?$/', $line, $matches)) {
+        if ($fileExists && is_readable($logFile)) {
+            $handle = fopen($logFile, 'r');
+            if ($handle) {
+                while (!feof($handle) && count($logs) < $limit) {
+                    $line = fgets($handle);
+                    if ($line === false || trim($line) === '') {
+                        continue;
+                    }
+
+                    // Format attendu : [YYYY-MM-DD HH:MM:SS] [LEVEL] message {json}
+                    if (!preg_match('/^\[(.*?)\]\s+\[(.*?)\]\s+(.*)$/', $line, $matches)) {
+                        continue;
+                    }
+
                     $timestamp = $matches[1];
-                    $logLevel = $matches[2];
-                    $message = $matches[3];
-                    $contextStr = isset($matches[4]) ? $matches[4] : null;
+                    $level = strtoupper(trim($matches[2]));
+                    $rest = trim($matches[3]);
 
-                    // Filtrer par niveau si demandé
-                    if ($level && $logLevel !== $level) {
-                        continue;
-                    }
-
-                    // Filtrer par recherche si demandé
-                    if ($search && stripos($line, $search) === false) {
-                        continue;
-                    }
-
-                    // Parser le contexte JSON si présent
+                    // Optionnel : extraire un éventuel JSON de contexte à la fin
                     $context = null;
-                    if ($contextStr) {
-                        $context = json_decode($contextStr, true);
+                    $message = $rest;
+                    if (substr($rest, -1) === '}' && ($pos = strpos($rest, '{')) !== false) {
+                        $messagePart = substr($rest, 0, $pos);
+                        $jsonPart = substr($rest, $pos);
+                        $decoded = json_decode($jsonPart, true);
+                        if (json_last_error() === JSON_ERROR_NONE) {
+                            $message = trim($messagePart);
+                            $context = $decoded;
+                        }
+                    }
+
+                    if ($levelFilter && $level !== strtoupper($levelFilter)) {
+                        continue;
+                    }
+                    if ($search && stripos($message, $search) === false) {
+                        continue;
                     }
 
                     $logs[] = [
                         'timestamp' => $timestamp,
-                        'level' => $logLevel,
+                        'level' => $level,
                         'message' => $message,
                         'context' => $context,
-                        'raw' => $line
                     ];
-
-                    // Limiter le nombre de logs
-                    if (count($logs) >= $limit) {
-                        break;
-                    }
-                } else {
-                    // Ligne non parsée, l'ajouter quand même
-                    if (!$search || stripos($line, $search) !== false) {
-                        $logs[] = [
-                            'timestamp' => date('Y-m-d H:i:s'),
-                            'level' => 'UNKNOWN',
-                            'message' => $line,
-                            'context' => null,
-                            'raw' => $line
-                        ];
-                    }
                 }
+                fclose($handle);
             }
-
-            // Inverser pour avoir les plus récents en premier
-            $logs = array_reverse($logs);
         }
 
-        Response::success([
+        $responseData = [
             'logs' => $logs,
-            'date' => $date,
-            'total' => count($logs),
             'available_dates' => $availableDates,
-            'file_exists' => file_exists($logFile)
-        ]);
+            'file_exists' => $fileExists,
+        ];
+
+        Response::success($responseData);
+    }
+
+    /**
+     * Obtenir les métriques de conversion
+     */
+    public function getConversionMetrics() {
+        $this->checkAdmin();
+        
+        $data = $_GET;
+        $startDate = $data['start_date'] ?? null;
+        $endDate = $data['end_date'] ?? null;
+        
+        $monitoring = new PaymentMonitoringService();
+        $metrics = $monitoring->getConversionMetrics($startDate, $endDate);
+        
+        Response::success($metrics);
+    }
+    
+    /**
+     * Obtenir les statistiques d'annulations
+     */
+    public function getCancellationStats() {
+        $this->checkAdmin();
+        
+        $data = $_GET;
+        $startDate = $data['start_date'] ?? null;
+        $endDate = $data['end_date'] ?? null;
+        
+        $monitoring = new PaymentMonitoringService();
+        $stats = $monitoring->getCancellationStats($startDate, $endDate);
+        
+        Response::success($stats);
+    }
+    
+    /**
+     * Obtenir les erreurs de paiement
+     */
+    public function getPaymentErrors() {
+        $this->checkAdmin();
+        
+        $data = $_GET;
+        $limit = isset($data['limit']) ? (int)$data['limit'] : 50;
+        $errorType = $data['error_type'] ?? null;
+        
+        $monitoring = new PaymentMonitoringService();
+        $errors = $monitoring->getPaymentErrors($limit, $errorType);
+        
+        Response::success($errors);
+    }
+    
+    /**
+     * Obtenir les statistiques d'erreurs de paiement
+     */
+    public function getPaymentErrorStats() {
+        $this->checkAdmin();
+        
+        $data = $_GET;
+        $days = isset($data['days']) ? (int)$data['days'] : 7;
+        
+        $monitoring = new PaymentMonitoringService();
+        $stats = $monitoring->getPaymentErrorStats($days);
+        
+        Response::success($stats);
+    }
+    
+    /**
+     * Vérifier que l'utilisateur est admin
+     */
+    private function checkAdmin() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+        
+        $user = Database::getInstance()->fetchOne(
+            "SELECT role FROM users WHERE id = ?",
+            [$userId]
+        );
+        
+        if (!$user || $user['role'] !== 'admin') {
+            Response::error('Forbidden: Admin access required', 403);
+        }
     }
 }
-

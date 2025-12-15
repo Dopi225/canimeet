@@ -24,6 +24,10 @@ export default function ForgotPassword() {
 
   const handleSubmit = (e) => {
     e.preventDefault()
+  // Guard anti double-submit
+  if (forgotPasswordMutation.isPending) {
+    return
+  }
     if (!email.trim()) {
       toast.error('Veuillez entrer votre email')
       return

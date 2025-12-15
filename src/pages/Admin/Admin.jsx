@@ -45,6 +45,17 @@ const Admin = () => {
     search: '',
     limit: 1000,
   });
+  const [monitoringFilters, setMonitoringFilters] = useState(() => {
+    const now = new Date();
+    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    return {
+      start_date: sevenDaysAgo.toISOString().split('T')[0],
+      end_date: now.toISOString().split('T')[0],
+      error_days: 7,
+      error_limit: 50,
+      error_type: '',
+    };
+  });
 
   // Query pour les signalements
   const {
@@ -129,6 +140,47 @@ const Admin = () => {
   const availableDates = logsData.available_dates || [];
 
   const analyticsData = analyticsResponse?.data || {};
+
+  // Monitoring paiements / abonnements / erreurs de paiement
+  const {
+    data: monitoringResponse,
+    isLoading: monitoringLoading,
+    error: monitoringError,
+  } = useQuery({
+    queryKey: ['admin-monitoring', monitoringFilters],
+    queryFn: async () => {
+      const [conversions, cancellations, errors, errorStats] = await Promise.all([
+        adminApi.getPaymentConversions({
+          start_date: monitoringFilters.start_date,
+          end_date: monitoringFilters.end_date,
+        }),
+        adminApi.getPaymentCancellations({
+          start_date: monitoringFilters.start_date,
+          end_date: monitoringFilters.end_date,
+        }),
+        adminApi.getPaymentErrors({
+          limit: monitoringFilters.error_limit,
+          error_type: monitoringFilters.error_type || undefined,
+        }),
+        adminApi.getPaymentErrorStats({
+          days: monitoringFilters.error_days,
+        }),
+      ]);
+
+      // Les endpoints de monitoring renvoient déjà les données métier directement
+      return {
+        conversions: conversions?.data ?? conversions,
+        cancellations: cancellations?.data ?? cancellations,
+        paymentErrors: errors?.data ?? errors,
+        paymentErrorStats: errorStats?.data ?? errorStats,
+      };
+    },
+    enabled: activeTab === 'monitoring' && user && user.role === 'admin',
+    staleTime: 60000,
+    refetchOnWindowFocus: false,
+  });
+
+  const monitoringData = monitoringResponse || {};
 
   // Mutation pour les actions sur les signalements
   const actionReportMutation = useMutation({
@@ -316,6 +368,12 @@ const Admin = () => {
           onClick={() => setActiveTab('analytics')}
         >
           📊 Analytics
+        </button>
+        <button
+          className={`admin-tab ${activeTab === 'monitoring' ? 'active' : ''}`}
+          onClick={() => setActiveTab('monitoring')}
+        >
+          💳 Monitoring paiements
         </button>
         <button
           className={`admin-tab ${activeTab === 'logs' ? 'active' : ''}`}
@@ -1198,6 +1256,156 @@ const Admin = () => {
                   ))}
                 </div>
               )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'monitoring' && (
+        <div className="admin-content">
+          <div className="admin-filters monitoring-filters">
+            <label>
+              Du :
+              <input
+                type="date"
+                value={monitoringFilters.start_date}
+                onChange={(e) =>
+                  setMonitoringFilters({ ...monitoringFilters, start_date: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              Au :
+              <input
+                type="date"
+                value={monitoringFilters.end_date}
+                onChange={(e) =>
+                  setMonitoringFilters({ ...monitoringFilters, end_date: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              Jours pour stats erreurs :
+              <input
+                type="number"
+                min="1"
+                max="90"
+                value={monitoringFilters.error_days}
+                onChange={(e) =>
+                  setMonitoringFilters({
+                    ...monitoringFilters,
+                    error_days: parseInt(e.target.value) || 7,
+                  })
+                }
+              />
+            </label>
+            <label>
+              Type d'erreur :
+              <input
+                type="text"
+                placeholder="ex: stripe_api_error"
+                value={monitoringFilters.error_type}
+                onChange={(e) =>
+                  setMonitoringFilters({ ...monitoringFilters, error_type: e.target.value })
+                }
+              />
+            </label>
+          </div>
+
+          {monitoringLoading ? (
+            <div className="admin-loading">Chargement du monitoring paiements...</div>
+          ) : monitoringError ? (
+            <div className="admin-error">
+              Erreur lors du chargement du monitoring paiements.
+            </div>
+          ) : (
+            <div className="monitoring-dashboard">
+              <div className="analytics-grid">
+                <div className="analytics-card analytics-card-primary">
+                  <div className="analytics-card-icon">💶</div>
+                  <div className="analytics-card-content">
+                    <h3>Conversions</h3>
+                    <p className="analytics-number">
+                      {monitoringData.conversions?.total_conversions ?? 0}
+                    </p>
+                    <div className="analytics-subtitle">
+                      Montant total :{' '}
+                      {(monitoringData.conversions?.total_amount ?? 0).toLocaleString('fr-FR', {
+                        style: 'currency',
+                        currency: 'EUR',
+                      })}
+                    </div>
+                  </div>
+                </div>
+                <div className="analytics-card analytics-card-warning">
+                  <div className="analytics-card-icon">🧾</div>
+                  <div className="analytics-card-content">
+                    <h3>Annulations</h3>
+                    <p className="analytics-number">
+                      {monitoringData.cancellations?.total_cancellations ?? 0}
+                    </p>
+                    <div className="analytics-subtitle">
+                      Dont Premium : {monitoringData.cancellations?.premium ?? 0}
+                    </div>
+                  </div>
+                </div>
+                <div className="analytics-card analytics-card-danger">
+                  <div className="analytics-card-icon">⚠️</div>
+                  <div className="analytics-card-content">
+                    <h3>Erreurs de paiement</h3>
+                    <p className="analytics-number">
+                      {monitoringData.paymentErrorStats?.total_errors ?? 0}
+                    </p>
+                    <div className="analytics-subtitle">
+                      Derniers {monitoringFilters.error_days} jours
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="analytics-section analytics-section-modern">
+                <h3 className="analytics-section-title">
+                  <span className="analytics-section-icon">📉</span>
+                  Erreurs de paiement récentes
+                </h3>
+                <div className="analytics-list">
+                  {Array.isArray(monitoringData.paymentErrors) &&
+                  monitoringData.paymentErrors.length > 0 ? (
+                    monitoringData.paymentErrors.map((err, idx) => (
+                      <div key={idx} className="analytics-item analytics-error">
+                        <span className="analytics-label">
+                          {err.error_type || 'inconnue'}
+                        </span>
+                        <span className="analytics-value">
+                          {err.error_message || ''}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <p>Aucune erreur de paiement récente.</p>
+                  )}
+                </div>
+              </div>
+
+              {Array.isArray(monitoringData.paymentErrorStats?.by_type) &&
+                monitoringData.paymentErrorStats.by_type.length > 0 && (
+                  <div className="analytics-section analytics-section-modern">
+                    <h3 className="analytics-section-title">
+                      <span className="analytics-section-icon">📊</span>
+                      Erreurs par type
+                    </h3>
+                    <div className="analytics-list">
+                      {monitoringData.paymentErrorStats.by_type.map((item, idx) => (
+                        <div key={idx} className="analytics-item">
+                          <span className="analytics-label">{item.error_type}</span>
+                          <span className="analytics-value">
+                            {item.count} occurrence{item.count > 1 ? 's' : ''}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
             </div>
           )}
         </div>

@@ -124,7 +124,7 @@ const STEPS = [
         </p>
 
         <p className="security-note">
-          <strong>Important :</strong> En utilisant PetsMatch, vous acceptez de respecter ces règles. 
+          <strong>Important :</strong> En utilisant CaniMeet, vous acceptez de respecter ces règles. 
           Consultez notre <Link to="/legal/moderation">Politique de Modération</Link> pour plus de détails.
         </p>
       </div>
