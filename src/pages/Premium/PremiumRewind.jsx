@@ -1,32 +1,24 @@
-import { useQuery } from '@tanstack/react-query'
 import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import PremiumFeatureLock from '@/components/PremiumFeatureLock/PremiumFeatureLock'
 import UpgradeModal from '@/components/Subscription/UpgradeModal'
-import { matchApi } from '@/services/api'
-import { getImageUrl } from '@/lib/imageUtils'
-import LazyImage from '@/components/LazyImage/LazyImage'
 import { useActivePetStore } from '@/store/activePetStore'
+import { useRewindStack } from '@/hooks/useRewindStack'
+import { Link } from 'react-router-dom'
 import './PremiumPages.scss'
 
 export default function PremiumRewind() {
   const { isPremium, upgradeModal, setUpgradeModal } = useSubscriptionLimits()
-  const { activePetId } = useActivePetStore()
+  useActivePetStore() // initialise le store (et garde l’isolation par animal via useRewindStack)
+  const rewind = useRewindStack({ maxSize: 20 })
   
-  // Note: Cette API n'existe peut-être pas encore, on simule
-  const { data, isLoading } = useQuery({
-    queryKey: ['rewind-history', activePetId],
-    queryFn: () => Promise.resolve({ data: [] }), // À remplacer par l'API réelle
-    enabled: !!activePetId && isPremium,
-  })
-  
-  const rewindHistory = data?.data || []
+  const rewindCount = rewind.stack.length
 
   return (
     <div className="premium-page">
       <div className="container">
         <h1>Rewind</h1>
         <p className="page-subtitle">
-          Annulez vos derniers swipes et retrouvez les profils que vous avez passés
+          Revenez rapidement sur un profil que vous avez passé récemment (session en cours).
         </p>
 
         {!isPremium && (
@@ -34,82 +26,53 @@ export default function PremiumRewind() {
             <div className="info-icon">⏪</div>
             <div className="info-content">
               <h3>Fonctionnalité Premium</h3>
-              <p>Passez Premium pour annuler vos swipes et retrouver les profils que vous avez passés !</p>
+              <p>Premium permet de “rewind” un profil passé récemment, pour éviter les erreurs de swipe.</p>
             </div>
           </div>
         )}
 
-        {isLoading ? (
-          <div className="loading-state">Chargement...</div>
-        ) : (
-          <PremiumFeatureLock
-            feature="rewind"
-            message="Passez Premium pour utiliser Rewind"
-            showBlur={!isPremium}
-          >
-            {rewindHistory.length === 0 ? (
-              <div className="empty-state">
-                <div className="empty-icon">⏪</div>
-                <h2>{isPremium ? 'Aucun swipe à annuler' : 'Fonctionnalité Premium'}</h2>
-                <p>
-                  {isPremium 
-                    ? 'Vous n\'avez pas encore de swipes à annuler'
-                    : 'Passez Premium pour annuler vos derniers swipes'
-                  }
-                </p>
-                {!isPremium && (
-                  <button
-                    className="btn btn-primary"
-                    onClick={() => setUpgradeModal({
-                      error: {
-                        message: 'Rewind réservé aux Premium',
-                        upgrade_message: 'Passez Premium pour annuler vos swipes',
-                      },
-                      upgradeAction: 'upgrade_to_premium',
-                    })}
-                  >
-                    Passer Premium
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="rewind-list">
-                {rewindHistory.map((item) => (
-                  <div key={item.id} className="rewind-card">
-                    <div className="rewind-image">
-                      {item.pet_picture && getImageUrl(item.pet_picture) ? (
-                        <LazyImage 
-                          src={getImageUrl(item.pet_picture)} 
-                          alt={item.pet_name || 'Profil'} 
-                          placeholder="🐾" 
-                        />
-                      ) : (
-                        <div className="rewind-placeholder">🐾</div>
-                      )}
-                    </div>
-                    <div className="rewind-info">
-                      <h3>{item.pet_name || 'Sans nom'}</h3>
-                      <p className="rewind-type">
-                        {item.type && item.type.charAt(0).toUpperCase() + item.type.slice(1)}
-                        {item.breed && ` - ${item.breed}`}
-                      </p>
-                      {item.action && (
-                        <p className="rewind-action">
-                          {item.action === 'pass' ? '✕ Passé' : '❤️ Liké'}
-                        </p>
-                      )}
-                    </div>
-                    {isPremium && (
-                      <button className="btn btn-outline btn-sm">
-                        Revoir
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </PremiumFeatureLock>
-        )}
+        <PremiumFeatureLock
+          feature="rewind"
+          message="Premium permet d’utiliser Rewind"
+          showBlur={!isPremium}
+        >
+          {rewindCount === 0 ? (
+            <div className="empty-state">
+              <div className="empty-icon">⏪</div>
+              <h2>{isPremium ? 'Rien à revoir pour le moment' : 'Option Premium'}</h2>
+              <p>
+                {isPremium
+                  ? "Quand vous passez un profil, vous pouvez revenir dessus pendant la session."
+                  : 'Premium ajoute un bouton Rewind dans le matching pour revenir sur un profil passé.'}
+              </p>
+              {!isPremium && (
+                <button
+                  className="btn btn-primary"
+                  onClick={() => setUpgradeModal({
+                    error: {
+                      message: 'Rewind est une option Premium',
+                      upgrade_message: 'Premium permet de revoir un profil passé récemment.',
+                    },
+                    upgradeAction: 'upgrade_to_premium',
+                  })}
+                >
+                  Voir Premium
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="empty-state">
+              <div className="empty-icon">⏪</div>
+              <h2>Rewind disponible</h2>
+              <p>
+                Vous pouvez revoir {rewindCount} profil{rewindCount > 1 ? 's' : ''} passé{rewindCount > 1 ? 's' : ''} récemment.
+              </p>
+              <Link to="/matching?rewind=1" className="btn btn-primary">
+                Revoir le dernier profil
+              </Link>
+            </div>
+          )}
+        </PremiumFeatureLock>
       </div>
       
       <UpgradeModal

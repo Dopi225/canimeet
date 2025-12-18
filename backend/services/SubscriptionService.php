@@ -15,7 +15,8 @@ class SubscriptionService {
             'photos_per_pet' => 3,
             // 🔄 FREE : jusqu'à 2 animaux par compte
             'pets_per_account' => 2,
-            'search_radius_km' => 30, // 30 km pour les activités
+            'search_radius_km' => 200, // 200 km limit maxs
+            'min_search_radius_km' => 0,
             'activities_created_per_month' => 1,
             'rewinds_per_day' => 0,
             'can_send_first_message' => true, // Tout le monde peut envoyer le premier message
@@ -31,6 +32,7 @@ class SubscriptionService {
             // 🔄 PREMIUM : jusqu'à 4 animaux par compte
             'pets_per_account' => 4,
             'search_radius_km' => 200,
+            'min_search_radius_km' => 0,
             'activities_created_per_month' => 5,
             'rewinds_per_day' => 3,
             'can_send_first_message' => true,
@@ -45,6 +47,7 @@ class SubscriptionService {
             'photos_per_pet' => 20,
             'pets_per_account' => 10,
             'search_radius_km' => -1, // Illimité
+            'min_search_radius_km' => 0,
             'activities_created_per_month' => -1,
             'rewinds_per_day' => 10,
             'can_send_first_message' => true,
@@ -58,12 +61,12 @@ class SubscriptionService {
     const ERROR_MESSAGES = [
         'swipes_limit_reached' => [
             'message' => 'Vous avez utilisé vos {limit} swipes du jour.',
-            'upgrade_message' => 'Passez Premium pour swiper illimité.',
+            'upgrade_message' => 'Premium supprime cette limite et ajoute des options de confort (filtres, visibilité, “Qui m’a liké ?”).',
             'action' => 'upgrade_to_premium',
         ],
         'likes_limit_reached' => [
             'message' => 'Limite quotidienne de likes atteinte.',
-            'upgrade_message' => 'Revenez demain ou passez Premium.',
+            'upgrade_message' => 'Premium supprime cette limite et vous donne plus de marge pour découvrir et matcher.',
             'action' => 'upgrade_to_premium',
         ],
         'messages_limit_reached' => [
@@ -73,48 +76,43 @@ class SubscriptionService {
         ],
         'first_message_blocked' => [
             'message' => 'Les utilisateurs gratuits ne peuvent pas envoyer le premier message.',
-            'upgrade_message' => 'Passez Premium pour débloquer cette fonctionnalité.',
+            'upgrade_message' => 'Premium permet d’envoyer le premier message et de gagner du temps sur les échanges.',
             'action' => 'upgrade_to_premium',
         ],
         'see_who_liked_blocked' => [
             'message' => 'Vous avez {count} likes !',
-            'upgrade_message' => 'Passez Premium pour voir qui vous a liké.',
+            'upgrade_message' => 'Premium permet de voir qui vous a liké, pour répondre plus vite aux bons profils.',
             'action' => 'upgrade_to_premium',
         ],
         'photos_limit_reached' => [
             'message' => 'Limite de {limit} photos atteinte.',
-            'upgrade_message' => 'Passez Premium pour jusqu\'à 10 photos.',
+            'upgrade_message' => 'Premium permet d’ajouter davantage de photos (jusqu’à 10 par animal).',
             'action' => 'upgrade_to_premium',
         ],
         'pets_limit_reached' => [
             'message' => 'Limite de {limit} animal atteinte.',
             // Aligné avec la nouvelle limite PREMIUM (4 animaux)
-            'upgrade_message' => 'Passez Premium pour jusqu\'à 4 animaux.',
-            'action' => 'upgrade_to_premium',
-        ],
-        'radius_limit_reached' => [
-            'message' => 'Rayon maximum : {limit} km.',
-            'upgrade_message' => 'Passez Premium pour jusqu\'à 200 km.',
+            'upgrade_message' => 'Premium permet d’ajouter davantage d’animaux (jusqu’à 4).',
             'action' => 'upgrade_to_premium',
         ],
         'advanced_filters_blocked' => [
             'message' => 'Filtres avancés réservés aux Premium.',
-            'upgrade_message' => 'Passez Premium pour débloquer.',
+            'upgrade_message' => 'Premium permet d’affiner la recherche avec tous les filtres avancés.',
             'action' => 'upgrade_to_premium',
         ],
         'rewind_blocked' => [
             'message' => 'Rewind réservé aux Premium.',
-            'upgrade_message' => 'Passez Premium pour annuler vos swipes.',
+            'upgrade_message' => 'Premium permet de revoir un profil passé récemment (Rewind).',
             'action' => 'upgrade_to_premium',
         ],
         'activities_limit_reached' => [
             'message' => 'Limite mensuelle atteinte.',
-            'upgrade_message' => 'Passez Premium pour créer jusqu\'à 5 activités/mois.',
+            'upgrade_message' => 'Premium augmente cette limite et vous donne plus de liberté pour organiser des sorties.',
             'action' => 'upgrade_to_premium',
         ],
         'statistics_blocked' => [
             'message' => 'Statistiques réservées aux Premium.',
-            'upgrade_message' => 'Passez Premium pour voir vos statistiques.',
+            'upgrade_message' => 'Premium débloque une vue plus détaillée pour mieux comprendre ce qui fonctionne.',
             'action' => 'upgrade_to_premium',
         ],
     ];
@@ -240,22 +238,6 @@ class SubscriptionService {
                 }
                 return ['allowed' => true];
                 
-            case 'search_radius':
-                $requestedRadius = $context['radius'] ?? 25;
-                $maxRadius = $limits['search_radius_km'];
-                
-                if ($maxRadius !== -1 && $requestedRadius > $maxRadius) {
-                    return [
-                        'allowed' => false,
-                        'error' => [
-                            'message' => str_replace('{limit}', $maxRadius, self::ERROR_MESSAGES['radius_limit_reached']['message']),
-                            'upgrade_message' => self::ERROR_MESSAGES['radius_limit_reached']['upgrade_message'],
-                        ],
-                        'upgrade_action' => 'upgrade_to_premium',
-                    ];
-                }
-                return ['allowed' => true];
-                
             case 'use_advanced_filters':
                 if (!$limits['can_use_advanced_filters']) {
                     return [
@@ -309,14 +291,14 @@ class SubscriptionService {
             $errorKey = $action . '_limit_reached';
             $errorMsg = self::ERROR_MESSAGES[$errorKey] ?? [
                 'message' => 'Limite atteinte.',
-                'upgrade_message' => 'Passez Premium.',
+                'upgrade_message' => 'Premium peut améliorer le confort d’utilisation.',
             ];
             
             return [
                 'allowed' => false,
                 'error' => [
                     'message' => str_replace('{limit}', $limit, $errorMsg['message']),
-                    'upgrade_message' => $errorMsg['upgrade_message'] ?? 'Passez Premium.',
+                    'upgrade_message' => $errorMsg['upgrade_message'] ?? 'Premium peut améliorer le confort d’utilisation.',
                 ],
                 'upgrade_action' => $errorMsg['action'] ?? 'upgrade_to_premium',
             ];
@@ -341,7 +323,7 @@ class SubscriptionService {
             $errorKey = $action . '_limit_reached';
             $errorMsg = self::ERROR_MESSAGES[$errorKey] ?? [
                 'message' => 'Limite mensuelle atteinte.',
-                'upgrade_message' => 'Passez Premium.',
+                'upgrade_message' => 'Premium peut améliorer le confort d’utilisation.',
             ];
             
             return [

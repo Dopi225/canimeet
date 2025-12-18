@@ -2,7 +2,7 @@
 
 ## 📋 Résumé Exécutif
 
-Cet audit complet a été réalisé sur l'application web/PWA MattingMatch pour identifier tous les axes d'amélioration en termes de :
+Cet audit complet a été réalisé sur l'application web/PWA CaniMeet pour identifier les axes d'amélioration en termes de :
 - **Performance** : Rapidité, fluidité, instantanéité
 - **Optimisation** : Cache, requêtes, ressources
 - **Sécurité** : Upload de fichiers, validation
@@ -184,7 +184,7 @@ const compressedFile = await compressImage(file, {
 
 **Recommandations** :
 - ✅ Précharger les chunks critiques au démarrage
-- ✅ Optimiser la stratégie de cache pour les assets statiques
+- ✅ Optimiser la politique de cache pour les assets statiques
 - ✅ Améliorer la gestion des mises à jour (background sync)
 
 **Bénéfices attendus** :

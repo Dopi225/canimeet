@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback, useEffect, startTransition, useRef } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { matchApi, petApi, locationApi, userApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
@@ -7,6 +7,11 @@ import { useActivePetStore } from '@/store/activePetStore'
 
 // Fonction spécifique pour Matching : retourne l'URL originale sans modification
 // LazyImage gérera automatiquement le fallback entre les formats (WebP, JPEG, PNG, JPG)
+const MATCHING_MAX_RADIUS = 200
+const MATCHING_RADIUS_STEP = 5
+const MATCHING_SLIDER_TRACK = '#FF6B35'
+const MATCHING_SLIDER_BG = '#E5E7EB'
+
 const getMatchingImageUrl = (imageUrl) => {
   if (!imageUrl) return null
   
@@ -34,30 +39,47 @@ const getMatchingImageUrl = (imageUrl) => {
   // dans l'ordre optimal pour trouver l'image qui existe vraiment
   return processedUrl
 }
+
+const buildMatchingSliderStyle = (value) => {
+  const clamped = Math.min(Math.max(value, 0), MATCHING_MAX_RADIUS)
+  const filledPercent = (clamped / MATCHING_MAX_RADIUS) * 100
+  return {
+    background: `linear-gradient(90deg, ${MATCHING_SLIDER_TRACK} 0%, ${MATCHING_SLIDER_TRACK} ${filledPercent}%, ${MATCHING_SLIDER_BG} ${filledPercent}%)`
+  }
+}
 import LegalDisclaimer from '@/components/LegalDisclaimer/LegalDisclaimer'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import { usePassedPets } from '@/hooks/usePassedPets'
+import { useRewindStack } from '@/hooks/useRewindStack'
 import { useLikedPets } from '@/hooks/useLikedPets'
 import { useInstantLike } from '@/hooks/useInstantLike'
 import { useSmartLoader } from '@/hooks/useSmartLoader'
 import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
+import { PHASE_1 } from '@/config/phase1'
 import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
 import SubscriptionBanner from '@/components/Subscription/SubscriptionBanner'
 import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import MatchingCard from '@/components/MatchingCard/MatchingCard'
 import { SkeletonCard } from '@/components/Skeleton'
 import './Matching.scss'
+import {
+  getPremiumMatchingFilters,
+  hasActivePremiumFilters,
+  normalizePremiumFilters,
+} from '@/lib/premiumMatchingFilters'
 
 export default function Matching() {
   const { user } = useAuthStore() 
   const navigate = useNavigate()
+  const location = useLocation()
   const [currentIndex, setCurrentIndex] = useState(0)
   const currentIndexRef = useRef(0)
   const queryClient = useQueryClient()
-  const { addPassedPet, filterPassedPets } = usePassedPets()
+  const { addPassedPet, removePassedPet, filterPassedPets } = usePassedPets()
   const { filterLikedPets } = useLikedPets()
-  const { showLoader, startLoading, stopLoading } = useSmartLoader()
+  const { startLoading, stopLoading } = useSmartLoader()
   const { limits, isPremium, upgradeModal, setUpgradeModal } = useSubscriptionLimits()
+  const rewind = useRewindStack({ maxSize: 20 })
   
   // HOTFIX 2025-12-11: Utiliser activeDogId dans queryKey pour isoler les résultats par chien actif
   // Utiliser le store pour le chien actif (doit être défini avant la query)
@@ -107,9 +129,16 @@ export default function Matching() {
   const [distanceFilter, setDistanceFilter] = useState(null)
   const [lightboxImage, setLightboxImage] = useState(null)
   const [showOtherCitiesNotification, setShowOtherCitiesNotification] = useState(false)
-  const [showExtendRadiusModal, setShowExtendRadiusModal] = useState(false)
-  const [allowAllProfiles, setAllowAllProfiles] = useState(false) // Fallback national après 200km
+  const sanitizedDistanceFilter = Math.min(
+    Math.max(
+      distanceFilter ?? 50,
+      0
+    ),
+    MATCHING_MAX_RADIUS
+  )
   
+  const matchingDistanceKey = sanitizedDistanceFilter
+
   // Query pour les matches potentiels - Optimisé pour < 0.5s
   // HOTFIX: queryKey inclut activeDogId pour isoler les résultats par chien
   const {
@@ -118,12 +147,11 @@ export default function Matching() {
     error: matchesError,
     refetch,
   } = useQuery({
-    queryKey: ['matching', activePetId, distanceFilter, page, allowAllProfiles],
+    queryKey: ['matching', activePetId, matchingDistanceKey, page],
     queryFn: () => matchApi.getPotentialMatches({ 
       limit: INITIAL_LIMIT,
       page: page,
-      max_distance: allowAllProfiles ? undefined : (distanceFilter || undefined),
-      allow_all_profiles: allowAllProfiles,
+      max_distance: matchingDistanceKey,
     }),
     enabled: !!activePetId, // Ne pas charger si pas de chien actif
     staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
@@ -176,19 +204,22 @@ export default function Matching() {
     gcTime: 2 * 60 * 1000,
   })
 
+  // La distance est un signal de priorité (pas une barrière d'affichage)
+  const sliderMinDistance = 0
+
   // Initialiser le filtre de distance avec les paramètres utilisateur
-  // Cohérence Free / Premium : 
   // - si l'utilisateur a déjà une préférence, on la respecte
-  // - sinon, on part sur 30 km par défaut (palier gratuit recommandé)
+  // - sinon, fallback à 50 km
   useEffect(() => {
-    if (!distanceFilter) {
+    if (distanceFilter === null) {
       startTransition(() => {
         const userMax = settingsData?.data?.max_distance
-        const fallback = 30
-        setDistanceFilter(userMax || fallback)
+        const fallback = 50
+        const initial = Math.min(Math.max(userMax ?? fallback, sliderMinDistance), MATCHING_MAX_RADIUS)
+        setDistanceFilter(initial)
       })
     }
-  }, [settingsData?.data?.max_distance, distanceFilter])
+  }, [settingsData?.data?.max_distance, distanceFilter, sliderMinDistance])
 
   // Réinitialiser la pagination et les données quand les filtres changent
   // 🔥 BUG 2 FIX : Réinitialiser aussi lors du changement de chien actif
@@ -200,58 +231,23 @@ export default function Matching() {
       setAllLoadedPets([])
       setCurrentIndex(0)
     })
-  }, [distanceFilter, allowAllProfiles, activePetId])
+  }, [matchingDistanceKey, activePetId])
 
-  // Détecter si aucun profil trouvé et proposer élargissement
-  // Utiliser useMemo pour calculer l'état dérivé au lieu de setState dans useEffect
-  const shouldShowExtendRadiusModal = useMemo(() => {
-    const petsData = potentialData?.data?.data || potentialData?.data || []
-    const isEmpty = Array.isArray(petsData) && petsData.length === 0
-    const currentMaxDistance = distanceFilter || settingsData?.data?.max_distance || 50
-    return isEmpty && !isLoadingMatches && !allowAllProfiles && currentMaxDistance < 200
-  }, [potentialData, isLoadingMatches, distanceFilter, settingsData, allowAllProfiles])
-
-  useEffect(() => {
-    if (shouldShowExtendRadiusModal) {
-      // Attendre un peu pour éviter d'afficher la modale trop rapidement
-      const timer = setTimeout(() => {
-        setShowExtendRadiusModal(true)
-      }, 500)
-      return () => clearTimeout(timer)
-    } else {
-      // Utiliser startTransition pour éviter les cascading renders
-      startTransition(() => {
-        setShowExtendRadiusModal(false)
-      })
+  // Si le deck est vide (tout a été passé dans la session), permettre une relance sans dépendre d'une logique de distance.
+  const resetSessionDeck = useCallback(() => {
+    try {
+      sessionStorage.removeItem(SESSION_EXCLUDED_PETS_KEY)
+    } catch {
+      // ignore
     }
-  }, [shouldShowExtendRadiusModal])
-
-  // Fonction pour élargir le rayon progressivement
-  const extendRadius = useCallback((newDistance) => {
-    if (newDistance >= 200) {
-      // Après 200km, activer le fallback national
-      setAllowAllProfiles(true)
-      setDistanceFilter(200) // Garder 200km comme référence
-    } else {
-      setDistanceFilter(newDistance)
-      setAllowAllProfiles(false)
-    }
-    setShowExtendRadiusModal(false)
     startTransition(() => {
+      setRecentlyLikedPets(new Set())
       setPage(1)
       setAllLoadedPets([])
       setCurrentIndex(0)
     })
     queryClient.invalidateQueries({ queryKey: ['matching'] })
-  }, [queryClient])
-
-  // Palier d'élargissement progressif : 10km → 25km → 50km → 100km → 200km
-  const getNextDistanceTier = useCallback((currentDistance) => {
-    const tiers = [10, 25, 50, 100, 200]
-    const currentTier = tiers.find(tier => tier >= currentDistance) || tiers[tiers.length - 1]
-    const currentIndex = tiers.indexOf(currentTier)
-    return currentIndex < tiers.length - 1 ? tiers[currentIndex + 1] : 200
-  }, [])
+  }, [SESSION_EXCLUDED_PETS_KEY, queryClient])
 
   // Accumuler les chiens chargés au fur et à mesure
   useEffect(() => {
@@ -314,6 +310,60 @@ export default function Matching() {
       return !recentlyLikedPets.has(pet.id)
     })
     
+    // Filtres Premium (persistés) — appliqués AVANT les filtres de session
+    // (ainsi, Rewind peut retirer un pass et retrouver le profil dans un deck filtré).
+    if (isPremium) {
+      const stored = normalizePremiumFilters(getPremiumMatchingFilters(activePetId))
+      const hasFilters = hasActivePremiumFilters(stored)
+      if (hasFilters) {
+        const extractYears = (ageString) => {
+          if (!ageString) return null
+          const m = String(ageString).match(/(\d+)/)
+          return m ? Number(m[1]) : null
+        }
+        const sizeCategory = (weight) => {
+          const w = Number(weight)
+          if (!Number.isFinite(w) || w <= 0) return null
+          if (w < 10) return 'small'
+          if (w < 25) return 'medium'
+          return 'large'
+        }
+
+        const ageMin = stored.ageMin !== '' ? Number(stored.ageMin) : null
+        const ageMax = stored.ageMax !== '' ? Number(stored.ageMax) : null
+        const breed = String(stored.breed || '').trim().toLowerCase()
+        const size = String(stored.size || '').trim()
+
+        filtered = filtered.filter((p) => {
+          if (!p) return false
+
+          if (Number.isFinite(ageMin) || Number.isFinite(ageMax)) {
+            const y = extractYears(p.age)
+            if (y !== null) {
+              if (Number.isFinite(ageMin) && y < ageMin) return false
+              if (Number.isFinite(ageMax) && y > ageMax) return false
+            }
+          }
+
+          if (breed) {
+            const b = String(p.breed || '').toLowerCase()
+            if (!b.includes(breed)) return false
+          }
+
+          if (stored.sterilized && !p.is_sterilized) return false
+          if (stored.vaccinated && !p.has_vaccines) return false
+          if (stored.dominant && !p.is_dominant) return false
+
+          if (size) {
+            const cat = sizeCategory(p.weight)
+            if (cat && cat !== size) return false
+          }
+
+          return true
+        })
+      }
+    }
+
     // Filtrer ensuite les passes (session actuelle)
     filtered = filterPassedPets(filtered)
     // Puis filtrer les likes (session actuelle + permanents déjà exclus par le backend)
@@ -321,15 +371,14 @@ export default function Matching() {
     filtered = filterLikedPets(filtered)
     
     return filtered
-  }, [allLoadedPets, potentialData, filterPassedPets, filterLikedPets, recentlyLikedPets])
+  }, [allLoadedPets, potentialData, filterPassedPets, filterLikedPets, recentlyLikedPets, isPremium, activePetId])
 
   // HOTFIX 2025-12-11: Passer activePetId au hook pour les queryKeys
   // Hook pour likes instantanés avec passage immédiat au suivant
   const { like: handleLikeAction, pass: handlePassAction, isPending: isLikePending } = useInstantLike({
     activePetId, // HOTFIX: Passer activePetId pour les queryKeys
-    distanceFilter,
+    distanceFilter: matchingDistanceKey,
     page,
-    allowAllProfiles,
     onMatch: (conversationId) => {
       navigate(`/chat/${conversationId}`)
     },
@@ -381,7 +430,7 @@ export default function Matching() {
         // pour éviter qu'il réapparaisse lors d'un refetch
         // ET filtrer aussi les likes/passes du cache pour garantir la cohérence
         // CRITIQUE : Utiliser activePetId dans le queryKey pour garantir la cohérence
-        const matchingQueryKey = ['matching', activePetId, distanceFilter, page, allowAllProfiles]
+        const matchingQueryKey = ['matching', activePetId, matchingDistanceKey, page]
         queryClient.setQueryData(matchingQueryKey, (oldData) => {
           if (!oldData) return oldData
           const petsList = oldData.data?.data || oldData.data || []
@@ -432,7 +481,9 @@ export default function Matching() {
       const currentPetsLength = pets.length
       const currentIndexValue = currentIndexRef.current
       if (currentIndexValue >= currentPetsLength - 3 && !isLoadingMore && !isLoadingMatches) {
-        const hasMore = potentialData?.data?.data?.length === INITIAL_LIMIT
+        // Mode PHASE_1 : max 10 profils par réponse → pas de pagination "load more"
+        const phase1NoMore = PHASE_1 || matchingMetadata?.phase_1
+        const hasMore = !phase1NoMore && potentialData?.data?.data?.length === INITIAL_LIMIT
         if (hasMore) {
           startTransition(() => {
           setIsLoadingMore(true)
@@ -452,7 +503,22 @@ export default function Matching() {
     return pets[currentIndex] || null
   }, [pets, currentIndex])
   
-  const matchingMetadata = useMemo(() => potentialData?.data?.metadata || null, [potentialData?.data])
+  // NOTE: pas de memoization (compat React Compiler) – lecture directe
+  const matchingMetadata = potentialData?.data?.metadata || null
+
+  // Mode PHASE_1 – Modale contextuelle "profils à proximité"
+  useEffect(() => {
+    if (!PHASE_1) return
+    if (!matchingMetadata?.phase_1) return
+    const localCount = matchingMetadata?.local_selected
+    if (typeof localCount === 'number' && localCount > 0) {
+      try {
+        window.dispatchEvent(new CustomEvent('phase1:local_profiles', { detail: { count: localCount } }))
+      } catch {
+        // ignore
+      }
+    }
+  }, [matchingMetadata?.phase_1, matchingMetadata?.local_selected])
   
   // Détecter si on affiche des profils d'autres villes et afficher une notification
   // Utiliser useMemo pour calculer l'état dérivé au lieu de setState dans useEffect
@@ -484,6 +550,12 @@ export default function Matching() {
   const myPets = useMemo(() => myPetsData?.data || [], [myPetsData?.data])
   const userLocation = locationData?.data
   
+  const locationCityLabel =
+    userLocation?.city?.trim() ||
+    userLocation?.region?.trim() ||
+    userLocation?.country ||
+    'Votre ville'
+
   // HOTFIX 2025-12-11: activePetId déjà récupéré plus haut pour le queryKey
   // Utiliser le store pour le chien actif (avec fallback sur les données React Query)
   const { setActivePet, getActivePetSafe } = useActivePetStore()
@@ -611,8 +683,8 @@ export default function Matching() {
         if (swipeLimit !== -1 && swipeCheck >= swipeLimit) {
           setUpgradeModal({
             error: {
-              message: `Vous avez utilisé vos ${swipeLimit} swipes du jour.`,
-              upgrade_message: 'Passez Premium pour swiper illimité !',
+              message: `Vous avez atteint la limite quotidienne (${swipeLimit} swipes).`,
+              upgrade_message: 'Premium supprime cette limite et ajoute des options de confort (filtres, visibilité, “Qui m’a liké ?”).',
             },
             upgradeAction: 'upgrade_to_premium',
           })
@@ -642,30 +714,73 @@ export default function Matching() {
       startLoading()
       // Ajouter au sessionStorage (instantané) - pour les passes uniquement
       addPassedPet(currentPet.id)
+      // Rewind (pile session) — permet de "revoir" un profil passé récemment (Premium)
+      rewind.push(currentPet.id)
       // Action instantanée : passage au suivant + pass en arrière-plan
       handlePassAction(currentPet.id, currentPet.id)
     }
-  }, [currentPet, isLikePending, startLoading, addPassedPet, handlePassAction])
+  }, [currentPet, isLikePending, startLoading, addPassedPet, handlePassAction, rewind])
 
-  const handleDistanceFilterChange = useCallback((e) => {
-    const value = parseInt(e.target.value) || null
-    setDistanceFilter(value)
-  }, [])
+  const handleRewind = useCallback(() => {
+    if (!isPremium) {
+      setUpgradeModal({
+        error: {
+          message: 'Rewind est une option Premium',
+          upgrade_message: 'Premium permet de revoir un profil passé récemment.',
+        },
+        upgradeAction: 'upgrade_to_premium',
+      })
+      return
+    }
+
+    const last = rewind.peek()
+    if (!last) return
+
+    // Retirer du stack d'abord (évite boucles)
+    rewind.pop()
+    // Undo pass: retirer des passes pour qu’il réapparaisse dans la liste filtrée
+    removePassedPet(last)
+
+    // Revenir à l'index du profil si présent dans le deck déjà chargé
+    const idx = allLoadedPets.findIndex((p) => p?.id === last)
+    if (idx >= 0) {
+      startTransition(() => {
+        setCurrentIndex(idx)
+      })
+    } else {
+      // Fallback : refetch (best-effort)
+      refetch?.().catch(() => {})
+    }
+  }, [isPremium, rewind, removePassedPet, allLoadedPets, refetch, setUpgradeModal])
+
+  // Support : si on arrive depuis la page Rewind avec ?rewind=1, déclencher un rewind automatiquement.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search || '')
+    if (params.get('rewind') !== '1') return
+
+    // Déclencher après mount (best-effort)
+    handleRewind()
+
+    // Nettoyer le query param pour éviter les boucles
+    try {
+      navigate('/matching', { replace: true })
+    } catch {
+      // ignore
+    }
+  }, [location.search, handleRewind, navigate])
+
+  const handleRadiusSliderChange = useCallback((e) => {
+    const rawValue = Number(e.target.value)
+    const minValue = sliderMinDistance
+    const clampedValue = Math.min(Math.max(rawValue, minValue), MATCHING_MAX_RADIUS)
+    setDistanceFilter(clampedValue)
+  }, [sliderMinDistance])
 
   const handleResetFilters = useCallback(() => {
-    setDistanceFilter(settingsData?.data?.max_distance || 50)
-  }, [settingsData?.data?.max_distance])
-
-  const handleImageClick = useCallback(() => {
-    if (isLikePending || !currentPet) return
-    const imageUrl = getMatchingImageUrl(currentPet?.profile_picture_url) ||
-      (currentPet?.images && Array.isArray(currentPet.images) && currentPet.images.length > 0 && currentPet.images[0]?.image_url
-        ? getMatchingImageUrl(currentPet.images[0].image_url)
-        : null)
-    if (imageUrl) {
-      setLightboxImage(imageUrl)
-    }
-  }, [currentPet, isLikePending])
+    const defaultValue = settingsData?.data?.max_distance ?? 50
+    const nextDistance = Math.min(Math.max(defaultValue, sliderMinDistance), MATCHING_MAX_RADIUS)
+    setDistanceFilter(nextDistance)
+  }, [settingsData?.data?.max_distance, sliderMinDistance])
 
   // Skeleton pendant le chargement initial
   if (isLoadingMatches || isLoadingPets || isLoadingLocation || isLoadingSettings) {
@@ -734,33 +849,14 @@ export default function Matching() {
     )
   }
 
-  // Vérifier si l'utilisateur a une localisation (ville ou coordonnées GPS)
-  // Permettre l'accès si au moins une ville est enregistrée, même sans GPS précis
-  const hasValidLocation = userLocation && (
-    (userLocation.latitude && userLocation.longitude && 
-     userLocation.latitude !== 0 && userLocation.longitude !== 0) ||
-    (userLocation.city && userLocation.city.trim())
+  const hasExactLocation = !!(
+    userLocation &&
+    userLocation.latitude &&
+    userLocation.longitude &&
+    userLocation.latitude !== 0 &&
+    userLocation.longitude !== 0 &&
+    userLocation.address_validated
   )
-
-  if (!hasValidLocation) {
-    return (
-      <div className="matching-page">
-        <div className="container">
-          <div className="empty-state">
-            <div className="empty-icon">🧭</div>
-            <h2>Configurez votre localisation</h2>
-            <p>
-              Le matching tient compte de la distance. Configurez au moins votre ville pour voir les
-              animaux proches de vous.
-            </p>
-            <Link to="/location" className="btn btn-primary">
-              Configurer ma localisation
-            </Link>
-          </div>
-        </div>
-      </div>
-    )
-  }
 
   if (matchesError) {
     const message =
@@ -772,7 +868,7 @@ export default function Matching() {
         <div className="container">
           <div className="empty-state">
             <div className="empty-icon">⚠️</div>
-            <h2>Matching indisponible</h2>
+            <h2>Impossible de charger les profils</h2>
             <p>{message}</p>
             <Link to="/pets" className="btn btn-outline">
               Vérifier mes animaux
@@ -783,113 +879,147 @@ export default function Matching() {
     )
   }
 
-  // Calculer la distance maximale actuelle et la distance maximale possible
-  const currentMaxDistance = distanceFilter || settingsData?.data?.max_distance || 30
-  const maxPossibleDistance = 200 // Distance maximale supportée
-  const nextDistanceTier = getNextDistanceTier(currentMaxDistance)
-  const canExtendDistance = currentMaxDistance < maxPossibleDistance
+  const currentMaxDistance = matchingDistanceKey
+  const sliderTrackStyle = buildMatchingSliderStyle(currentMaxDistance)
 
-  // Vérifier si vraiment aucun profil disponible (après tous les fallbacks)
-  const petsData = potentialData?.data?.data || potentialData?.data || []
-  const isEmpty = Array.isArray(petsData) && petsData.length === 0
   const filteredPetsEmpty = pets.length === 0
-  const reallyNoProfiles = isEmpty && filteredPetsEmpty && !isLoadingMatches && allowAllProfiles
+  const showNoProfilesEmptyState = !isLoadingMatches && filteredPetsEmpty
+  const premiumFiltersActive = (() => {
+    if (!isPremium) return false
+    const stored = normalizePremiumFilters(getPremiumMatchingFilters(activePetId))
+    return hasActivePremiumFilters(stored)
+  })()
 
-  if (reallyNoProfiles) {
+  const matchingEmptyState = (
+    <div className="empty-state">
+      <div className="empty-icon">🐾</div>
+      <h2>On a fait le tour de cette sélection</h2>
+      <p className="empty-micro-copy">
+        Vous avez parcouru la sélection actuelle. Relancez pour revoir des profils, ou ajustez vos préférences pour varier les propositions.
+      </p>
+      {premiumFiltersActive && (
+        <p className="empty-micro-copy" style={{ marginTop: '0.75rem' }}>
+          Astuce : vos filtres Premium sont actifs. Si vous ne voyez rien, essayez de les ajuster ou de les réinitialiser.
+        </p>
+      )}
+      <div className="empty-state-actions">
+        <button type="button" className="btn btn-primary" onClick={resetSessionDeck}>
+          Relancer une sélection
+        </button>
+        <button
+          type="button"
+          className="btn btn-outline"
+          onClick={() => refetch?.()}
+        >
+          Recharger la sélection
+        </button>
+        {premiumFiltersActive && (
+          <Link to="/premium/filters" className="btn btn-ghost">
+            Ajuster mes filtres
+          </Link>
+        )}
+        <Link to="/activities/new" className="btn btn-ghost">
+          Créer une activité
+        </Link>
+      </div>
+    </div>
+  )
+
+  const matchingContent = showNoProfilesEmptyState ? matchingEmptyState : (
+    <MatchingCard
+      pet={currentPet}
+      onLike={handleLike}
+      onPass={handlePass}
+      onRewind={handleRewind}
+      // ✅ Teasing Premium : visible aussi pour les comptes Free (mais l’action reste verrouillée)
+      showRewind={true}
+      canRewind={rewind.stack.length > 0}
+      isPending={isLikePending}
+      getImageUrl={getMatchingImageUrl}
+      showExactDistance={hasExactLocation}
+      userCity={userLocation?.city || null}
+    />
+  )
+
+  const renderFiltersCard = () => {
+    if (!mainPet) return null
+    const defaultDistanceSetting = settingsData?.data?.max_distance ?? 50
+    const isDistanceDefault = distanceFilter === null || distanceFilter === defaultDistanceSetting
+    // const radiusBadgeLabels = []
+    // const premiumRadiusProgression = []
+
     return (
-      <div className="matching-page">
-        <div className="container">
-          <div className="empty-state">
-            <div className="empty-icon">🐾</div>
-            <h2>Aucun profil disponible pour cette session</h2>
-            <p>
-              Après avoir recherché dans votre ville, votre rayon de recherche, 
-              puis élargi progressivement jusqu'à 200 km, et enfin dans toute l'application, 
-              aucun nouveau profil n'est disponible pour le moment.
-            </p>
-            <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666' }}>
-              Revenez plus tard pour découvrir de nouveaux profils !
-            </p>
-            <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666', fontStyle: 'italic' }}>
-              💡 CaniMeet est en lancement progressif. La communauté grandit chaque jour. 
-              Votre patience est précieuse !
-            </p>
-            <div className="empty-state-actions">
-              <button
-                onClick={() => {
-                  setAllowAllProfiles(false)
-                  setDistanceFilter(settingsData?.data?.max_distance || 50)
-                  queryClient.invalidateQueries({ queryKey: ['matching'] })
-                  setPage(1)
-                  setAllLoadedPets([])
-                  setCurrentIndex(0)
-                  refetch().then(() => {
-                    setCurrentIndex(0)
-                  })
-                }}
-                className="btn btn-primary"
-              >
-                Réinitialiser la recherche
-              </button>
-              <Link to="/pets" className="btn btn-outline">
-                Gérer mes animaux
-              </Link>
+      <div className="matching-filters-card">
+        <div className="matching-filters-header">
+          <ActivePetBadge variant="default" className="matching-active-pet" />
+          {mainPet.is_matching_active && (
+            <span className="active-indicator" title="Animal actif pour le matching">⭐ Actif</span>
+          )}
+        </div>
+        <div className="matching-filters-body">
+          <p className="matching-filters-hint">
+            Ajustez la priorité de proximité. Plus la valeur est faible, plus les profils proches remontent en premier.
+          </p>
+          <div className="matching-filters-controls">
+            <div className="radius-control">
+              <div className="radius-control-header">
+              <label htmlFor="matching-radius-slider">Priorité de proximité</label>
+                <span>{currentMaxDistance} km</span>
+              </div>
+              <input
+                id="matching-radius-slider"
+                type="range"
+                min={sliderMinDistance}
+                max={MATCHING_MAX_RADIUS}
+                step={MATCHING_RADIUS_STEP}
+                value={currentMaxDistance}
+                onChange={handleRadiusSliderChange}
+                style={sliderTrackStyle}
+              />
             </div>
+            
+            {!isDistanceDefault && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={handleResetFilters}
+              >
+                Réinitialiser le filtre
+              </button>
+            )}
+          </div>
+          <div className="matching-filters-actions">
+            <Link
+              to={`/pets/${mainPet.id}/preferences`}
+              className="btn btn-outline btn-sm"
+            >
+              Préférences de matching
+            </Link>
+            <Link
+              to="/settings"
+              className="btn btn-outline btn-sm"
+            >
+              Paramètres complets
+            </Link>
+            <Link
+              to="/pets"
+              className="btn btn-outline btn-sm"
+              title="Gérer vos animaux et définir l'animal actif pour le matching"
+            >
+              {mainPet?.is_matching_active ? 'Changer d\'animal actif' : 'Définir un animal actif'}
+            </Link>
           </div>
         </div>
       </div>
     )
   }
 
-  if (!currentPet || (pets.length === 0 && !isLoadingMatches && !isEmpty)) {
+  const renderMobileQuickActions = () => {
     return (
-      <div className="matching-page">
-        <div className="container">
-          <div className="empty-state">
-            <div className="empty-icon">🐾</div>
-            <h2>Aucun profil à proposer pour le moment</h2>
-            <p>
-              {canExtendDistance 
-                ? `Vous avez vu tous les profils disponibles dans un rayon de ${currentMaxDistance} km.`
-                : 'Vous avez vu tous les profils disponibles dans votre secteur.'
-              }
-              {canExtendDistance && (
-                <><br />Souhaitez-vous étendre la recherche à un rayon plus large ?</>
-              )}
-            </p>
-            <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666', fontStyle: 'italic' }}>
-              💡 CaniMeet démarre localement. La communauté grandit progressivement. 
-              Revenez régulièrement pour découvrir de nouveaux profils !
-            </p>
-            <div className="empty-state-actions">
-              {canExtendDistance && (
-                <button
-                  onClick={() => extendRadius(nextDistanceTier)}
-                  className="btn btn-primary"
-                >
-                  Étendre la recherche ({nextDistanceTier} km)
-                </button>
-              )}
-              <button
-                onClick={() => {
-                  queryClient.invalidateQueries({ queryKey: ['matching'] })
-                  setPage(1)
-                  setAllLoadedPets([])
-                  setCurrentIndex(0)
-                  refetch().then(() => {
-                    setCurrentIndex(0)
-                  })
-                }}
-                className="btn btn-outline"
-              >
-                Actualiser
-              </button>
-              <Link to="/pets" className="btn btn-outline">
-                Gérer mes animaux
-              </Link>
-            </div>
-          </div>
-        </div>
+      <div className="matching-mobile-quick-actions">
+        <Link to="/subscription" className="btn btn-primary btn-sm" title="Boost de visibilité">
+          🚀 Boost visibilité
+        </Link>
       </div>
     )
   }
@@ -906,6 +1036,34 @@ export default function Matching() {
         </div>
 
         <LegalDisclaimer type="matching" />
+        <div className="matching-status-summary">
+          <div className="status-item">
+            <span className="status-label">Ville actuelle</span>
+            <strong>{locationCityLabel}</strong>
+          </div>
+          <div className="status-item">
+            <span className="status-label">Proximité</span>
+            <strong>{currentMaxDistance} km</strong>
+            <span className="status-hint">
+              Préférence de tri : les profils proches remontent en premier, sans bloquer votre sélection.
+            </span>
+          </div>
+          <div className="status-item">
+            <span className="status-label">Statut</span>
+            <span
+              className={`status-badge ${isPremium ? 'status-badge--premium' : 'status-badge--free'}`}
+            >
+              {isPremium ? 'Premium' : 'Free'}
+            </span>
+            <span className="status-hint">
+              {isPremium
+                ? 'Confort + options avancées (Rewind, filtres, stats)'
+                : 'Fonctionnalités essentielles pour découvrir et matcher'}
+            </span>
+          </div>
+        </div>
+
+        {renderMobileQuickActions()}
         
         {/* Banner de limite atteinte */}
         {!isPremium && limits && (
@@ -920,8 +1078,7 @@ export default function Matching() {
           <div className="matching-info-banner">
             <span className="info-icon">ℹ️</span>
             <p>
-              Plus de profils disponibles dans votre ville. 
-              Voici d'autres profils disponibles dans votre secteur :
+              Voici d'autres profils susceptibles de vous plaire :
             </p>
             <button 
               className="banner-close"
@@ -933,70 +1090,7 @@ export default function Matching() {
           </div>
         )}
 
-        {mainPet && (
-          <div className="matching-filters-card">
-            <div className="matching-filters-header">
-              <ActivePetBadge variant="default" className="matching-active-pet" />
-              {mainPet.is_matching_active && (
-                <span className="active-indicator" title="Animal actif pour le matching">⭐ Actif</span>
-              )}
-            </div>
-            <div className="matching-filters-body">
-              <p className="matching-filters-hint">
-                Ajustez la distance maximale pour affiner les profils proposés pour votre chien actif.
-                Par défaut, le rayon gratuit est pensé autour de 30 km&nbsp;; avec Premium, la recherche
-                peut s’étendre progressivement jusqu’à 200 km.
-              </p>
-
-              <div className="matching-filters-controls">
-                <div className="filter-group">
-                  <label htmlFor="distance-filter">Distance max (km)</label>
-                  <input
-                    id="distance-filter"
-                    type="number"
-                    value={distanceFilter || settingsData?.data?.max_distance || 50}
-                    onChange={handleDistanceFilterChange}
-                    min="1"
-                    max="200"
-                    className="filter-input"
-                  />
-                </div>
-
-                {distanceFilter !== (settingsData?.data?.max_distance || 50) && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={handleResetFilters}
-                  >
-                    Réinitialiser le filtre
-                  </button>
-                )}
-              </div>
-
-              <div className="matching-filters-actions">
-                <Link
-                  to={`/pets/${mainPet.id}/preferences`}
-                  className="btn btn-outline btn-sm"
-                >
-                  Préférences de matching
-                </Link>
-                <Link
-                  to="/settings"
-                  className="btn btn-outline btn-sm"
-                >
-                  Paramètres complets
-                </Link>
-                <Link
-                  to="/pets"
-                  className="btn btn-outline btn-sm"
-                  title="Gérer vos animaux et définir l'animal actif pour le matching"
-                >
-                  {mainPet?.is_matching_active ? 'Changer d\'animal actif' : 'Définir un animal actif'}
-                </Link>
-              </div>
-            </div>
-          </div>
-        )}
+        {renderFiltersCard()}
 
         {isLoadingMore && (
           <div className="loading-more-indicator">
@@ -1005,13 +1099,7 @@ export default function Matching() {
           </div>
         )}
         
-        <MatchingCard
-          pet={currentPet}
-          onLike={handleLike}
-          onPass={handlePass}
-          isPending={isLikePending}
-          getImageUrl={getMatchingImageUrl}
-        />
+        {matchingContent}
       </div>
 
       {lightboxImage && (
@@ -1032,48 +1120,7 @@ export default function Matching() {
         </div>
       )}
 
-      {/* Modale d'élargissement du rayon */}
-      {showExtendRadiusModal && (
-        <div 
-          className="modal-overlay"
-          onClick={() => setShowExtendRadiusModal(false)}
-        >
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>Élargir votre recherche ?</h2>
-              <button 
-                className="modal-close"
-                onClick={() => setShowExtendRadiusModal(false)}
-                aria-label="Fermer"
-              >
-                ×
-              </button>
-            </div>
-            <div className="modal-body">
-              <p>
-                Aucun chien trouvé dans votre zone actuelle ({currentMaxDistance} km).
-              </p>
-              <p>
-                Voulez-vous étendre votre rayon de recherche à <strong>{nextDistanceTier} km</strong> ?
-              </p>
-            </div>
-            <div className="modal-footer">
-              <button
-                onClick={() => extendRadius(nextDistanceTier)}
-                className="btn btn-primary"
-              >
-                Oui, étendre à {nextDistanceTier} km
-              </button>
-              <button
-                onClick={() => setShowExtendRadiusModal(false)}
-                className="btn btn-outline"
-              >
-                Non, garder {currentMaxDistance} km
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Modale de suggestion retirée : l’app garde le feed fluide, sans action bloquante */}
       
       {/* Modal d'upgrade */}
       <UpgradeModal

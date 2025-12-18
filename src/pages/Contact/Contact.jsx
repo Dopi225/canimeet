@@ -70,7 +70,7 @@ export default function Contact() {
               <h3>Questions sur l&apos;utilisation</h3>
               <p>
                 Vous ne savez pas comment utiliser une fonctionnalité ? 
-                Consultez d&apos;abord le <Link to="/onboarding">guide de démarrage</Link> ou 
+                Consultez d&apos;abord le <Link to="/onboarding">guide de prise en main</Link> ou 
                 le <Link to="/legal/cgu">guide utilisateur</Link>.
               </p>
             </div>

@@ -26,7 +26,7 @@ export default function SubscriptionFAQ() {
           <ul>
             <li>10 swipes et 10 likes par jour</li>
             <li>Jusqu’à 2 animaux avec 3 photos chacun</li>
-            <li>Rayon de recherche conseillé de 30 km</li>
+            <li>Découverte standard des profils (tri optimisé)</li>
             <li>1 activité par mois</li>
             <li>Vous ne pouvez pas voir qui vous a liké</li>
           </ul>
@@ -36,7 +36,7 @@ export default function SubscriptionFAQ() {
             <li>Voir qui vous a liké</li>
             <li>Filtres avancés</li>
             <li>Jusqu'à 4 animaux avec 10 photos chacun</li>
-            <li>Rayon jusqu'à 200 km</li>
+            <li>Meilleure pertinence et contrôle des préférences</li>
             <li>5 activités par mois</li>
             <li>Statistiques détaillées</li>
           </ul>
@@ -44,17 +44,17 @@ export default function SubscriptionFAQ() {
       )
     },
     {
-      question: "Comment fonctionne l'essai gratuit de 7 jours ?",
+      question: "Y a-t-il un essai gratuit ?",
       answer: (
         <>
-          <p>L'essai gratuit de 7 jours vous permet de tester toutes les fonctionnalités Premium sans engagement.</p>
-          <ul>
-            <li>✅ Aucune carte bancaire requise pour commencer</li>
-            <li>✅ Accès complet à toutes les fonctionnalités Premium</li>
-            <li>✅ Vous pouvez annuler à tout moment pendant les 7 jours</li>
-            <li>✅ Aucun frais si vous annulez avant la fin de l'essai</li>
-          </ul>
-          <p>Si vous ne cancellez pas, votre abonnement Premium commencera automatiquement après les 7 jours d'essai.</p>
+          <p>
+            Selon l’offre et la configuration de paiement en cours, un essai gratuit peut être proposé avant l’activation de la
+            facturation.
+          </p>
+          <p>
+            Les modalités exactes (durée, conditions, activation) dépendent de l’offre affichée et du parcours de paiement au moment
+            de la souscription.
+          </p>
         </>
       )
     },
@@ -68,7 +68,10 @@ export default function SubscriptionFAQ() {
             <li>Cliquez sur "Gérer mon abonnement"</li>
             <li>Cliquez sur "Annuler l'abonnement"</li>
           </ol>
-          <p><strong>Important :</strong> L'annulation prend effet à la fin de la période payée. Vous conservez l'accès Premium jusqu'à cette date.</p>
+          <p>
+            <strong>Important :</strong> l’annulation marque l’abonnement comme annulé dans l’application. Le statut affiché dépend ensuite des
+            informations reçues côté paiement (si activé).
+          </p>
         </>
       )
     },
@@ -108,9 +111,9 @@ export default function SubscriptionFAQ() {
           <p>Oui, vous pouvez changer de plan à tout moment :</p>
           <ul>
             <li><strong>Gratuit → Premium :</strong> Accès immédiat, paiement mensuel ou annuel</li>
-            <li><strong>Premium → Gratuit :</strong> Annulation, accès jusqu'à la fin de la période payée</li>
+            <li><strong>Premium → Gratuit :</strong> Annulation depuis l’écran Abonnement</li>
           </ul>
-          <p>Les changements de plan prennent effet immédiatement. Un ajustement sera effectué sur votre facture pour refléter le temps restant sur votre ancien plan.</p>
+          <p>Les modalités exactes (durée, renouvellement, facturation) dépendent de l’offre et de la configuration de paiement au moment de la souscription.</p>
         </>
       )
     },
@@ -150,12 +153,11 @@ export default function SubscriptionFAQ() {
         <>
           <p>Si votre paiement échoue :</p>
           <ul>
-            <li>Vous recevrez une notification par email</li>
-            <li>Votre abonnement Premium restera actif pendant 3 jours</li>
-            <li>Stripe tentera automatiquement de réessayer le paiement</li>
-            <li>Si le paiement échoue après plusieurs tentatives, votre compte repassera en mode Gratuit</li>
+            <li>Stripe peut tenter automatiquement de réessayer le paiement, selon la configuration de l’abonnement</li>
+            <li>Le statut de votre abonnement dans l’application dépend des informations reçues via Stripe (webhook)</li>
+            <li>En cas d’interruption de paiement, l’accès Premium peut ne plus être considéré actif</li>
           </ul>
-          <p>Pour éviter cela, vérifiez que votre carte bancaire est valide et dispose de fonds suffisants.</p>
+          <p>En cas de doute, vérifiez votre moyen de paiement côté Stripe et contactez le support via la page Contact.</p>
         </>
       )
     },

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/authStore'
 import logger from '@/lib/logger.js'
 import { debounce } from '@/lib/utils.js'
+import { PHASE_1 } from '@/config/phase1'
 
 /**
  * Hook pour écouter les événements en temps réel via Server-Sent Events (SSE)
@@ -1270,6 +1271,16 @@ export function useRealtime() {
         queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
         queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active' })
         queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
+      }
+
+      // Mode PHASE_1 – Modale contextuelle "like reçu" (déclencheur UI)
+      // NOTE: best-effort, ne doit jamais casser l'existant.
+      if (PHASE_1 && data?.is_liked) {
+        try {
+          window.dispatchEvent(new CustomEvent('phase1:like_received'))
+        } catch {
+          // ignore
+        }
       }
     }
 

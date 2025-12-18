@@ -14,7 +14,6 @@
  * et améliorant les performances de chargement.
  * 
  * @package Core
- * @author PetsMatch Team
  */
 
 class FileUpload {

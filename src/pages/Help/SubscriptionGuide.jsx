@@ -3,7 +3,7 @@ import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import './HelpPages.scss'
 
 export default function SubscriptionGuide() {
-  const { isPremium, planType } = useSubscriptionLimits()
+  const { isPremium } = useSubscriptionLimits()
 
   return (
     <div className="help-page">
@@ -26,7 +26,7 @@ export default function SubscriptionGuide() {
                   <li>✅ Messages illimités</li>
                   <li>✅ Jusqu’à 2 animaux</li>
                   <li>✅ 3 photos par animal</li>
-                  <li>✅ Rayon de 30 km</li>
+                  <li>✅ Découverte standard des profils (tri optimisé)</li>
                   <li>✅ 1 activité par mois</li>
                 </ul>
               </div>
@@ -39,7 +39,7 @@ export default function SubscriptionGuide() {
                   <li>✅ Likes illimités</li>
                   <li>✅ Voir qui vous a liké</li>
                   <li>✅ Filtres avancés</li>
-                  <li>✅ Rayon jusqu'à 200 km</li>
+                  <li>✅ Plus de contrôle et de pertinence</li>
                   <li>✅ Jusqu'à 10 photos par animal</li>
                   <li>✅ Jusqu'à 4 animaux</li>
                   <li>✅ 5 activités par mois</li>
@@ -94,7 +94,10 @@ export default function SubscriptionGuide() {
 
               <div className="faq-item">
                 <h4>Y a-t-il un essai gratuit ?</h4>
-                <p>Oui, nous offrons 7 jours d'essai gratuit pour le plan Premium. Vous pouvez annuler à tout moment pendant cette période sans être facturé.</p>
+                <p>
+                  Selon l’offre et la configuration de paiement en cours, un essai gratuit peut être proposé avant activation de la
+                  facturation.
+                </p>
               </div>
             </div>
           </section>

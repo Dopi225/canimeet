@@ -29,8 +29,10 @@ class LocationController {
         $validator = new Validator();
 
         if (!$validator->validate($data, [
-            'latitude' => 'required|numeric',
-            'longitude' => 'required|numeric',
+            // IMPORTANT: la position exacte n'est jamais obligatoire.
+            // On accepte (ville) OU (latitude/longitude) OU les deux.
+            'latitude' => 'numeric',
+            'longitude' => 'numeric',
             'city' => 'max:100',
             'country' => 'max:100',
             'address' => 'max:500',
@@ -39,29 +41,66 @@ class LocationController {
             Response::error('Validation failed', 400, $validator->getErrors());
         }
         
-        // Validation des coordonnées GPS
-        $latitude = (float)$data['latitude'];
-        $longitude = (float)$data['longitude'];
-        
-        if ($latitude < -90 || $latitude > 90) {
-            Response::error('Latitude must be between -90 and 90', 400);
-        }
-        if ($longitude < -180 || $longitude > 180) {
-            Response::error('Longitude must be between -180 and 180', 400);
-        }
-
-        // Détection automatique de la ville si non fournie
+        // Entrées
         $city = !empty($data['city']) ? trim($data['city']) : null;
         $country = !empty($data['country']) ? trim($data['country']) : null;
         $address = !empty($data['address']) ? trim($data['address']) : null;
         $addressValidated = isset($data['address_validated']) ? (int)(bool)$data['address_validated'] : 0;
-        
-        if (!$city && $latitude && $longitude) {
-            // Utiliser l'API de géolocalisation inverse (Nominatim - OpenStreetMap)
+
+        $hasLat = isset($data['latitude']) && $data['latitude'] !== null && $data['latitude'] !== '' && is_numeric($data['latitude']);
+        $hasLng = isset($data['longitude']) && $data['longitude'] !== null && $data['longitude'] !== '' && is_numeric($data['longitude']);
+
+        $latitude = $hasLat ? (float)$data['latitude'] : null;
+        $longitude = $hasLng ? (float)$data['longitude'] : null;
+
+        // Au moins une information doit être disponible (ville ou coords).
+        if ((!$city || $city === '') && ($latitude === null || $longitude === null)) {
+            Response::error('Veuillez renseigner une ville ou une position', 400);
+        }
+
+        // Si latitude/longitude sont fournis, valider.
+        if ($latitude !== null && $longitude !== null) {
+            if ($latitude < -90 || $latitude > 90) {
+                Response::error('Latitude must be between -90 and 90', 400);
+            }
+            if ($longitude < -180 || $longitude > 180) {
+                Response::error('Longitude must be between -180 and 180', 400);
+            }
+        }
+
+        // Détection automatique de la ville si non fournie (si coords disponibles)
+        if ((!$city || $city === '') && $latitude !== null && $longitude !== null) {
             $city = $this->reverseGeocode($latitude, $longitude);
         }
 
         $location = $this->db->fetchOne("SELECT id, user_id, latitude, longitude, city, country, address, address_validated, last_updated FROM locations WHERE user_id = ?", [$userId]);
+
+        // Si pas de coords fournies mais une ville est fournie, géocoder la ville (précision ville, respect vie privée).
+        // Fallback: conserver les coords existantes si déjà présentes, sinon utiliser un centre pays (best-effort).
+        if (($latitude === null || $longitude === null) && $city) {
+            $coords = $this->geocodeCity($city, $country);
+            if ($coords && isset($coords['latitude']) && isset($coords['longitude'])) {
+                $latitude = (float)$coords['latitude'];
+                $longitude = (float)$coords['longitude'];
+                // Une ville géocodée ne doit pas être traitée comme une adresse validée/exacte.
+                $addressValidated = 0;
+                if (!$address) $address = null;
+            } else {
+                // Si on a déjà une localisation, ne pas casser: garder les anciennes coords
+                if ($location) {
+                    $prevLat = SecurityService::decrypt($location['latitude']);
+                    $prevLng = SecurityService::decrypt($location['longitude']);
+                    $latitude = ($prevLat !== false && is_numeric($prevLat)) ? (float)$prevLat : (is_numeric($location['latitude']) ? (float)$location['latitude'] : 48.8566);
+                    $longitude = ($prevLng !== false && is_numeric($prevLng)) ? (float)$prevLng : (is_numeric($location['longitude']) ? (float)$location['longitude'] : 2.3522);
+                } else {
+                    // Fallback très coarse: centre France (évite un blocage).
+                    $latitude = 46.2276;
+                    $longitude = 2.2137;
+                }
+                $addressValidated = 0;
+                if (!$address) $address = null;
+            }
+        }
 
         // Chiffrer les coordonnées GPS sensibles
         $encryptedLatitude = SecurityService::encrypt((string)$latitude);
@@ -132,6 +171,11 @@ class LocationController {
         // Invalider le cache utilisateur avec matches potentiels
         CacheService::invalidateUser($userId, true);
         
+        // Ajouter un signal de précision (additif, non bloquant) pour l'UI
+        if ($location) {
+            $location['geo_precision'] = ($location['address_validated'] ?? false) ? 'exact' : 'city';
+        }
+
         Response::success($location, 'Localisation mise à jour');
     }
 
@@ -170,6 +214,11 @@ class LocationController {
             $location['address_validated'] = (bool)($location['address_validated'] ?? 0);
         }
         
+        // Signal de précision (additif) pour l'UI
+        if ($location) {
+            $location['geo_precision'] = ($location['address_validated'] ?? false) ? 'exact' : 'city';
+        }
+
         Response::success($location);
     }
 
@@ -208,6 +257,43 @@ class LocationController {
         }
         
         return null; // Retourne null si la détection échoue
+    }
+
+    /**
+     * Géocodage (ville -> coords) : précision ville (pas une position exacte)
+     * Best-effort via Nominatim, sans clé API.
+     */
+    private function geocodeCity($city, $country = null) {
+        $city = trim((string)$city);
+        if ($city === '') return null;
+        $country = $country ? trim((string)$country) : null;
+
+        $q = $country ? ($city . ', ' . $country) : $city;
+        $q = urlencode($q);
+        $url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&q={$q}";
+
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_USERAGENT, 'MattingMatch/1.0');
+        curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($httpCode === 200 && $response) {
+            $data = json_decode($response, true);
+            if (is_array($data) && !empty($data[0]['lat']) && !empty($data[0]['lon'])) {
+                return [
+                    'latitude' => (float)$data[0]['lat'],
+                    'longitude' => (float)$data[0]['lon'],
+                ];
+            }
+        }
+
+        return null;
     }
 }
 

@@ -1,14 +1,23 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import PremiumFeatureLock from '@/components/PremiumFeatureLock/PremiumFeatureLock'
 import UpgradeModal from '@/components/Subscription/UpgradeModal'
+import { useActivePetStore } from '@/store/activePetStore'
+import {
+  clearPremiumMatchingFilters,
+  getPremiumMatchingFilters,
+  hasActivePremiumFilters,
+  normalizePremiumFilters,
+  setPremiumMatchingFilters,
+} from '@/lib/premiumMatchingFilters'
 import './PremiumPages.scss'
 
 export default function PremiumFilters() {
   const { isPremium, upgradeModal, setUpgradeModal } = useSubscriptionLimits()
+  const { activePetId } = useActivePetStore()
   const [filters, setFilters] = useState({
     ageMin: '',
-    ageMax: '',
+    ageMax: '', 
     breed: '',
     sterilized: false,
     vaccinated: false,
@@ -18,18 +27,44 @@ export default function PremiumFilters() {
     sociability: '',
   })
 
+  // Charger les filtres persistés (par animal actif) si Premium.
+  useEffect(() => {
+    if (!isPremium) return
+    const stored = getPremiumMatchingFilters(activePetId)
+    if (!stored) return
+    // Éviter un setState synchrone dans un effect (prévention cascading renders)
+    setTimeout(() => {
+      setFilters(normalizePremiumFilters(stored))
+    }, 0)
+  }, [activePetId, isPremium])
+
+  const hasFilters = useMemo(() => hasActivePremiumFilters(filters), [filters])
+
   const handleFilterChange = (key, value) => {
     if (!isPremium) {
       setUpgradeModal({
         error: {
           message: 'Filtres avancés réservés aux Premium',
-          upgrade_message: 'Passez Premium pour débloquer tous les filtres',
+          upgrade_message: 'Premium permet d’affiner la recherche avec tous les filtres avancés.',
         },
         upgradeAction: 'upgrade_to_premium',
       })
       return
     }
-    setFilters(prev => ({ ...prev, [key]: value }))
+
+    setFilters(prev => {
+      const next = { ...prev, [key]: value }
+      // Persist best-effort
+      setPremiumMatchingFilters(activePetId, next)
+      return next
+    })
+  }
+
+  const handleReset = () => {
+    if (!isPremium) return
+    const empty = normalizePremiumFilters(null)
+    setFilters(empty)
+    clearPremiumMatchingFilters(activePetId)
   }
 
   return (
@@ -37,7 +72,7 @@ export default function PremiumFilters() {
       <div className="container">
         <h1>Filtres Avancés</h1>
         <p className="page-subtitle">
-          Affinez votre recherche avec des critères précis
+          Affinez votre recherche avec des critères précis. Ces filtres s’appliquent au matching.
         </p>
 
         {!isPremium && (
@@ -45,7 +80,21 @@ export default function PremiumFilters() {
             <div className="info-icon">🔍</div>
             <div className="info-content">
               <h3>Fonctionnalité Premium</h3>
-              <p>Passez Premium pour accéder à tous les filtres avancés et trouver le match parfait !</p>
+              <p>Premium ajoute des filtres avancés pour affiner la recherche plus rapidement.</p>
+            </div>
+          </div>
+        )}
+
+        {isPremium && (
+          <div className="premium-info-banner">
+            <div className="info-icon">✅</div>
+            <div className="info-content">
+              <h3>Filtres actifs</h3>
+              <p>
+                {hasFilters
+                  ? 'Vos filtres sont enregistrés et appliqués au matching.'
+                  : 'Aucun filtre actif pour le moment (matching non restreint).'}
+              </p>
             </div>
           </div>
         )}
@@ -120,17 +169,15 @@ export default function PremiumFilters() {
               <select
                 value={filters.energy}
                 onChange={(e) => handleFilterChange('energy', e.target.value)}
-                disabled={!isPremium}
-                className={!isPremium ? 'disabled' : ''}
+                disabled={true}
+                className="disabled"
               >
                 <option value="">Tous</option>
                 <option value="low">Calme</option>
                 <option value="medium">Modéré</option>
                 <option value="high">Énergique</option>
               </select>
-              {!isPremium && (
-                <span className="premium-tooltip">🔒 Premium</span>
-              )}
+              <span className="premium-tooltip">⏳ Selon les infos de profil</span>
             </div>
 
             <div className="filter-group">
@@ -138,17 +185,15 @@ export default function PremiumFilters() {
               <select
                 value={filters.sociability}
                 onChange={(e) => handleFilterChange('sociability', e.target.value)}
-                disabled={!isPremium}
-                className={!isPremium ? 'disabled' : ''}
+                disabled={true}
+                className="disabled"
               >
                 <option value="">Tous</option>
                 <option value="very_social">Très sociable</option>
                 <option value="social">Sociable</option>
                 <option value="reserved">Réservé</option>
               </select>
-              {!isPremium && (
-                <span className="premium-tooltip">🔒 Premium</span>
-              )}
+              <span className="premium-tooltip">⏳ Selon les infos de profil</span>
             </div>
           </div>
 
@@ -189,18 +234,27 @@ export default function PremiumFilters() {
 
           {!isPremium && (
             <div className="premium-cta-section">
-              <p>Débloquez tous les filtres avec Premium</p>
+              <p>Premium permet d’activer l’ensemble des filtres avancés</p>
               <button
                 className="btn btn-primary"
                 onClick={() => setUpgradeModal({
                   error: {
                     message: 'Filtres avancés réservés aux Premium',
-                    upgrade_message: 'Passez Premium pour débloquer tous les filtres',
+                    upgrade_message: 'Premium permet d’affiner la recherche avec tous les filtres avancés.',
                   },
                   upgradeAction: 'upgrade_to_premium',
                 })}
               >
-                Passer Premium
+                Voir Premium
+              </button>
+            </div>
+          )}
+
+          {isPremium && hasFilters && (
+            <div className="premium-cta-section">
+              <p>Besoin de repartir de zéro ?</p>
+              <button className="btn btn-outline" onClick={handleReset}>
+                Réinitialiser les filtres
               </button>
             </div>
           )}

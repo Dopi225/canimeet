@@ -78,38 +78,48 @@ export function usePassedPets() {
   const [persistentPassedPets, setPersistentPassedPets] = useState(loadPersistentPasses)
 
   // Combiner les passes de session et persistants
-  const passedPets = [...new Set([...sessionPassedPets, ...persistentPassedPets])]
+  const passedPets = useMemo(
+    () => [...new Set([...sessionPassedPets, ...persistentPassedPets])],
+    [sessionPassedPets, persistentPassedPets]
+  )
 
   // Réinitialiser les passes de session après déconnexion/reconnexion
   useEffect(() => {
     if (!isAuthenticated) {
       // Déconnexion : vider les passes de session
       sessionStorage.removeItem(sessionKey)
-      setSessionPassedPets([])
+      // Déclencher l'update de state de façon asynchrone pour éviter les cascading renders
+      setTimeout(() => setSessionPassedPets([]), 0)
     } else {
       // Reconnexion : réinitialiser les passes de session (nouvelle session)
       // Vérifier si on a déjà des passes de session, sinon initialiser
       try {
         const stored = sessionStorage.getItem(sessionKey)
         if (!stored) {
-          setSessionPassedPets([])
+          setTimeout(() => setSessionPassedPets([]), 0)
         }
       } catch {
-        setSessionPassedPets([])
+        setTimeout(() => setSessionPassedPets([]), 0)
       }
     }
-  }, [isAuthenticated])
+  }, [isAuthenticated, sessionKey])
 
   // Nettoyer les passes expirés au montage
   useEffect(() => {
     const petIds = loadPersistentPasses()
-    setPersistentPassedPets(petIds)
+    // Déclencher l'update de state de façon asynchrone pour éviter les cascading renders
+    setTimeout(() => setPersistentPassedPets(petIds), 0)
   }, [loadPersistentPasses])
 
   // Recharger les passes quand le chien actif change pour éviter la fuite entre chiens
   useEffect(() => {
-    setSessionPassedPets(loadSessionPasses())
-    setPersistentPassedPets(loadPersistentPasses())
+    const nextSession = loadSessionPasses()
+    const nextPersistent = loadPersistentPasses()
+    // Déclencher l'update de state de façon asynchrone pour éviter les cascading renders
+    setTimeout(() => {
+      setSessionPassedPets(nextSession)
+      setPersistentPassedPets(nextPersistent)
+    }, 0)
   }, [loadSessionPasses, loadPersistentPasses, sessionKey, persistentKey])
 
   // Ajouter un pet à la liste des passes (session + persistant)
@@ -144,6 +154,38 @@ export function usePassedPets() {
     })
   }, [persistentKey, sessionKey])
 
+  /**
+   * Retirer un pet des passes (undo/revoir).
+   * Utilisé notamment par Rewind (Premium) pour ré-afficher un profil.
+   */
+  const removePassedPet = useCallback((petId) => {
+    if (!petId) return
+
+    setSessionPassedPets((prev) => {
+      if (!prev.includes(petId)) return prev
+      const updated = prev.filter((id) => id !== petId)
+      try {
+        sessionStorage.setItem(sessionKey, JSON.stringify(updated))
+      } catch {
+        // ignore
+      }
+      return updated 
+    })
+
+    setPersistentPassedPets((prev) => {
+      if (!prev.includes(petId)) return prev
+      const updated = prev.filter((id) => id !== petId)
+      const now = Date.now()
+      try {
+        const persistentData = updated.map((id) => ({ petId: id, timestamp: now }))
+        localStorage.setItem(persistentKey, JSON.stringify(persistentData))
+      } catch {
+        // ignore
+      }
+      return updated
+    })
+  }, [persistentKey, sessionKey])
+
   // Vérifier si un pet a été passé
   const isPassed = useCallback((petId) => {
     return passedPets.includes(petId)
@@ -166,6 +208,7 @@ export function usePassedPets() {
   return {
     passedPets,
     addPassedPet,
+    removePassedPet,
     isPassed,
     filterPassedPets,
     reset,

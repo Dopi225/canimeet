@@ -3,6 +3,7 @@ import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import PremiumFeatureLock from '@/components/PremiumFeatureLock/PremiumFeatureLock'
 import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import { userApi } from '@/services/api'
+import { PHASE_1 } from '@/config/phase1'
 import './PremiumPages.scss'
 
 export default function PremiumStats() {
@@ -25,18 +26,28 @@ export default function PremiumStats() {
   return (
     <div className="premium-page">
       <div className="container">
-        <h1>Statistiques avancées (Premium)</h1>
+        <h1>Statistiques avancées</h1>
         <p className="page-subtitle">
           Suivez en détail vos performances : vues cumulées, likes, matches et taux de match.
           Les statistiques de base restent visibles dans « Mon profil ».
         </p>
+
+        {PHASE_1 && (
+          <div className="premium-info-banner">
+            <div className="info-icon">📊</div>
+            <div className="info-content">
+              <h3>Stats claires</h3>
+              <p>On affiche l’essentiel (vues, likes, matches) pour vous aider à progresser simplement.</p>
+            </div>
+          </div>
+        )}
 
         {!isPremium && (
           <div className="premium-info-banner">
             <div className="info-icon">📊</div>
             <div className="info-content">
               <h3>Fonctionnalité Premium</h3>
-              <p>Passez Premium pour accéder à vos statistiques détaillées !</p>
+              <p>Premium débloque une vue plus détaillée pour mieux comprendre ce qui fonctionne.</p>
             </div>
           </div>
         )}
@@ -46,7 +57,7 @@ export default function PremiumStats() {
         ) : (
           <PremiumFeatureLock
             feature="stats"
-            message="Passez Premium pour voir vos statistiques"
+            message="Premium permet de voir vos statistiques"
             showBlur={!isPremium}
           >
             <div className="stats-grid">

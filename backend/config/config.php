@@ -8,6 +8,28 @@ require_once __DIR__ . '/load_env.php';
 
 $isProduction = ($_ENV['APP_ENV'] ?? 'development') === 'production';
 
+/**
+ * ============================================================
+ * Feature flag GLOBAL (expérience locale)
+ * ============================================================
+ * NOTE PRODUIT (non-UI):
+ * - On conserve le flag historique PHASE_1 (utilisé partout dans le backend)
+ * - On ajoute un alias "LOCAL_EXPERIENCE" pour activer la même orchestration
+ *   sans dépendre du libellé historique.
+ *
+ * Activation (au choix):
+ * - LOCAL_EXPERIENCE=true
+ * - PHASE_1=true (fallback rétro-compatible)
+ *
+ * Valeur par défaut: false (sécurité).
+ */
+if (!defined('PHASE_1')) {
+    $localExperience = $_ENV['LOCAL_EXPERIENCE'] ?? getenv('LOCAL_EXPERIENCE') ?? null;
+    $phase1 = $_ENV['PHASE_1'] ?? getenv('PHASE_1') ?? 'false';
+    // filter_var gère "true", "false", "1", "0", etc.
+    define('PHASE_1', filter_var($localExperience !== null ? $localExperience : $phase1, FILTER_VALIDATE_BOOLEAN));
+}
+
 // Fonction helper pour récupérer une variable d'environnement requise
 // ⚠️ SÉCURITÉ CRITIQUE : En production, les valeurs par défaut ne sont JAMAIS utilisées pour les secrets
 // Protection contre la redéclaration si config.php est chargé plusieurs fois
@@ -93,6 +115,20 @@ function validateSecret($secret, $key) {
 } // Fin de la protection function_exists
 
 return [
+    // Feature flags / rollout
+    'phase_1' => [
+        'enabled' => PHASE_1,
+        // Rayon "local" utilisé par l'algorithme de feed Phase 1 (km)
+        // NOTE: 15 km recommandé pour éviter l'effet "app vide" au lancement local.
+        'local_radius_km' => (int)($_ENV['PHASE_1_LOCAL_RADIUS_KM'] ?? 15),
+        // Nombre max de profils servis par requête/“session” Phase 1
+        'max_profiles_per_session' => (int)($_ENV['PHASE_1_MAX_PROFILES_PER_SESSION'] ?? 10),
+        // Couches de feed Phase 1
+        'local_min' => (int)($_ENV['PHASE_1_LOCAL_MIN'] ?? 2),
+        'local_max' => (int)($_ENV['PHASE_1_LOCAL_MAX'] ?? 4),
+        // Distance max temporaire Phase 1 (km)
+        'max_distance_km' => (int)($_ENV['PHASE_1_MAX_DISTANCE_KM'] ?? 200),
+    ],
     'database' => [
         'host' => getRequiredEnv('DB_HOST', 'localhost'),
         'port' => getRequiredEnv('DB_PORT', '3306'),

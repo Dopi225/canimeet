@@ -157,7 +157,7 @@ export default function Location() {
       const permission = await checkLocationPermission()
       if (permission && permission.denied) {
         // Si la permission a été refusée, informer l'utilisateur qu'il doit l'activer dans les paramètres
-        toast.error('Permission de géolocalisation refusée. Veuillez l\'activer dans les paramètres de votre navigateur, puis réessayez.', {
+        toast.error('Permission de localisation refusée. Vous pouvez saisir votre ville manuellement.', {
           duration: 8000,
         })
         setIsGettingLocation(false)
@@ -165,7 +165,7 @@ export default function Location() {
         return
       }
 
-      // Récupérer la position GPS et l'adresse en une seule fois
+      // Récupérer la position et l'adresse en une seule fois (optionnel)
       // getCurrentLocationWithAddress() redemandera automatiquement la permission si nécessaire
       // getCurrentLocationWithAddress() fait déjà tout : GPS + géocodage inverse
       const result = await getCurrentLocationWithAddress()
@@ -192,7 +192,7 @@ export default function Location() {
       } else if (result.address) {
         toast.success(`Position détectée : ${result.address}`)
       } else {
-        toast.success('Position GPS récupérée avec succès')
+        toast.success('Position récupérée avec succès')
       }
       
       setIsGettingLocation(false)
@@ -205,11 +205,11 @@ export default function Location() {
       let errorMessage = 'Impossible de récupérer votre position'
       
       if (error.message.includes('Permission') || error.message.includes('refusée')) {
-        errorMessage = 'Permission de géolocalisation refusée. Vous pouvez saisir manuellement votre localisation.'
+        errorMessage = 'Permission de localisation refusée. Vous pouvez saisir votre ville manuellement.'
       } else if (error.message.includes('timeout') || error.message.includes('délai')) {
         errorMessage = 'Délai d\'attente dépassé. Vérifiez votre connexion GPS et réessayez.'
       } else if (error.message.includes('indisponible') || error.message.includes('GPS')) {
-        errorMessage = 'Position GPS indisponible. Vérifiez que votre GPS est activé.'
+        errorMessage = 'Position indisponible. Vous pouvez saisir votre ville manuellement.'
       } else {
         errorMessage = error.message || errorMessage
       }
@@ -252,32 +252,20 @@ export default function Location() {
         ? Number(finalLocation.longitude) 
         : null
       
-      // Si on n'a vraiment aucune coordonnée, le backend nécessite quand même des valeurs
-      // On utilisera des coordonnées par défaut (Paris) pour permettre l'enregistrement
-      // Le backend pourra faire un géocodage direct de la ville
-      if (!finalLocation.latitude || !finalLocation.longitude) {
-        // Coordonnées par défaut (Paris) - le backend pourra les remplacer par géocodage
-        finalLocation.latitude = 48.8566
-        finalLocation.longitude = 2.3522
-      }
-      
-      toast('Ville enregistrée. Les coordonnées GPS seront calculées automatiquement si possible.', {
+      // Ne jamais injecter une position arbitraire : on garde null et le backend géocode la ville (précision ville).
+      toast('Ville enregistrée. La proximité sera estimée à partir de la ville (sans GPS).', {
         icon: 'ℹ️',
         duration: 4000,
       })
-    } else if (!finalLocation.latitude || !finalLocation.longitude || 
-               finalLocation.latitude === 0 || finalLocation.longitude === 0) {
-      // Si pas de GPS valide et pas de ville, on ne peut pas enregistrer
-      toast.error('Veuillez récupérer votre position GPS ou renseigner au moins votre ville')
-      return
     }
+    // Si aucune coordonnée n'est disponible, on conserve null: l'app fonctionne sans position exacte.
     
-    // Validation finale : s'assurer que les coordonnées sont dans les plages valides
-    if (finalLocation.latitude < -90 || finalLocation.latitude > 90) {
+    // Validation finale : s'assurer que les coordonnées (si présentes) sont dans les plages valides
+    if (finalLocation.latitude !== null && (finalLocation.latitude < -90 || finalLocation.latitude > 90)) {
       toast.error('La latitude doit être entre -90 et 90')
       return
     }
-    if (finalLocation.longitude < -180 || finalLocation.longitude > 180) {
+    if (finalLocation.longitude !== null && (finalLocation.longitude < -180 || finalLocation.longitude > 180)) {
       toast.error('La longitude doit être entre -180 et 180')
       return
     }
@@ -316,13 +304,8 @@ export default function Location() {
       return
     }
     
-    // Si pas de coordonnées valides mais qu'on a une ville, utiliser des coordonnées par défaut
-    if ((!dataToSend.latitude || dataToSend.latitude === 0) && dataToSend.city) {
-      dataToSend.latitude = 48.8566 // Paris par défaut
-    }
-    if ((!dataToSend.longitude || dataToSend.longitude === 0) && dataToSend.city) {
-      dataToSend.longitude = 2.3522 // Paris par défaut
-    }
+    // Ne jamais injecter une position arbitraire: si la ville est fournie sans coords,
+    // le backend géocode la ville (précision ville) de manière best-effort.
     
     updateMutation.mutate(dataToSend)
     setShowAddressModal(false)
@@ -348,13 +331,8 @@ export default function Location() {
       return
     }
     
-    // Si pas de coordonnées valides mais qu'on a une ville, utiliser des coordonnées par défaut
-    if ((!dataToSend.latitude || dataToSend.latitude === 0) && dataToSend.city) {
-      dataToSend.latitude = 48.8566 // Paris par défaut
-    }
-    if ((!dataToSend.longitude || dataToSend.longitude === 0) && dataToSend.city) {
-      dataToSend.longitude = 2.3522 // Paris par défaut
-    }
+    // Ne jamais injecter une position arbitraire: si la ville est fournie sans coords,
+    // le backend géocode la ville (précision ville) de manière best-effort.
     
     updateMutation.mutate(dataToSend)
     setShowAddressModal(false)
@@ -365,7 +343,7 @@ export default function Location() {
       <div className="container">
         <h1>Ma localisation</h1>
         <p className="description">
-          Partagez votre localisation pour améliorer le matching et trouver des animaux proches de vous.
+          Ajoutez une ville (ou une position si vous le souhaitez) pour améliorer la pertinence du matching et des activités.
         </p>
 
         <div className="card">
@@ -386,7 +364,7 @@ export default function Location() {
               {(isGettingLocation || isGeocoding) && (
                 <div className="geocoding-status">
                   {isGettingLocation && !isGeocoding && (
-                    <p>📍 Récupération de votre position GPS...</p>
+                    <p>📍 Récupération de votre position...</p>
                   )}
                   {isGeocoding && (
                     <p>🔍 Recherche de l'adresse correspondante...</p>
@@ -479,7 +457,7 @@ export default function Location() {
               )}
               {!locationData.data.address_validated && (
                 <p className="validation-warning">
-                  ⚠️ Votre adresse n'est pas encore validée. Validez-la pour voir les activités filtrées par proximité.
+                  ℹ️ Pour des activités plus proches et des suggestions plus précises, vous pouvez valider votre adresse.
                 </p>
               )}
             </div>

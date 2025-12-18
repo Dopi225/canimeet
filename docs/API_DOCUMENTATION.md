@@ -264,6 +264,8 @@ Authorization: Bearer <token>
 - `page` (optional): Page pour pagination
 - `allow_all_profiles` (optional): Inclure tous les profils (bool)
 
+> **Remarque** : les comptes Free ne reçoivent normalement que des profils situés à au moins 30 km. Un profil proche peut toutefois apparaître occasionnellement comme « Profil proche » avec un badge Premium. Les comptes Premium peuvent accéder aux profils proches et réduire la distance jusqu’à 0 km.
+
 **Response:**
 ```json
 {

@@ -7,6 +7,11 @@ require_once __DIR__ . '/../core/CacheKeyBuilder.php';
 class MatchController {
     private $db;
     private $matchingService;
+    private const MAX_SEARCH_RADIUS_KM = 200;
+    // La distance n'est pas une barrière d'affichage : ces bornes ne servent qu'à borner un paramètre
+    // de préférence (signal interne) pour le tri.
+    private const MIN_FREE_RADIUS_KM = 0;
+    private const MIN_PREMIUM_RADIUS_KM = 0;
 
     public function __construct() {
         $this->db = Database::getInstance();
@@ -58,28 +63,31 @@ class MatchController {
             $limit = $_GET['limit'] ?? 10;
             $offset = ($page - 1) * $limit;
             $cityFilter = $_GET['city'] ?? null; // Filtre par ville optionnel
-            $maxDistanceFilter = isset($_GET['max_distance']) ? (int)$_GET['max_distance'] : null; // Filtre de distance optionnel
-            $allowAllProfiles = isset($_GET['allow_all_profiles']) ? filter_var($_GET['allow_all_profiles'], FILTER_VALIDATE_BOOLEAN) : false; // Fallback national après 200km
+            $requestedRadius = isset($_GET['max_distance']) ? (int)$_GET['max_distance'] : null;
             
-            // Vérification des limites d'abonnement pour le rayon de recherche
             require_once __DIR__ . '/../services/SubscriptionService.php';
             $subscriptionService = new SubscriptionService();
-            
-            if ($maxDistanceFilter !== null) {
-                $radiusCheck = $subscriptionService->checkAction($userId, 'search_radius', ['radius' => $maxDistanceFilter]);
-                if (!$radiusCheck['allowed']) {
-                    Response::error($radiusCheck['error']['message'], 403, [
-                        'upgrade_message' => $radiusCheck['error']['upgrade_message'] ?? null,
-                        'upgrade_action' => $radiusCheck['upgrade_action'] ?? null,
-                    ]);
+            $isPremiumUser = $subscriptionService->isPremium($userId);
+            $maxDistanceFilter = null;
+
+            // ============================================================
+            // Orchestration interne (flag)
+            // ============================================================
+            // - bornes de préférence harmonisées
+            // - plafond de profils par réponse (sécurité)
+            if (defined('PHASE_1') && PHASE_1 === true) {
+                $limit = min(max((int)$limit, 1), 10);
+                $page = 1;
+                $offset = 0;
+                if ($requestedRadius !== null) {
+                    $maxDistanceFilter = min(max($requestedRadius, 0), self::MAX_SEARCH_RADIUS_KM);
+                } else {
+                    $maxDistanceFilter = self::MAX_SEARCH_RADIUS_KM;
                 }
-            }
-            
-            // Si allow_all_profiles est true, vérifier que l'utilisateur est éleveur
-            if ($allowAllProfiles) {
-                $subscription = $subscriptionService->getActiveSubscription($userId);
-                if (!$subscription || $subscription['plan_type'] !== 'breeder') {
-                    Response::error('Recherche nationale réservée aux abonnements Éleveur', 403);
+            } else {
+                $minRadius = $isPremiumUser ? self::MIN_PREMIUM_RADIUS_KM : self::MIN_FREE_RADIUS_KM;
+                if ($requestedRadius !== null) {
+                    $maxDistanceFilter = min(max($requestedRadius, $minRadius), self::MAX_SEARCH_RADIUS_KM);
                 }
             }
 
@@ -89,29 +97,51 @@ class MatchController {
                 'limit' => $limit,
                 'city' => $cityFilter,
                 'max_distance' => $maxDistanceFilter,
-                'allow_all_profiles' => $allowAllProfiles
             ];
             $cacheKey = CacheKeyBuilder::potentialMatches($pet['id'], $cacheParams);
             
-            $result = CacheService::remember($cacheKey, function() use ($pet, $limit, $offset, $cityFilter, $maxDistanceFilter, $allowAllProfiles) {
-                return $this->matchingService->findPotentialMatches($pet['id'], $limit, $offset, $cityFilter, $maxDistanceFilter, false, $allowAllProfiles);
+            $result = CacheService::remember($cacheKey, function() use ($pet, $limit, $offset, $cityFilter, $maxDistanceFilter) {
+                return $this->matchingService->findPotentialMatches($pet['id'], $limit, $offset, $cityFilter, $maxDistanceFilter, false);
             }, 'potential_matches');
 
             // Gérer la nouvelle structure avec métadonnées
             $matches = is_array($result) && isset($result['pets']) ? $result['pets'] : $result;
             $metadata = is_array($result) && isset($result['metadata']) ? $result['metadata'] : null;
 
-            // Si aucun résultat, renvoyer un état clair
+            // Tracking Phase 1 (silencieux) – sans impacter l'UX
+            if (defined('PHASE_1') && PHASE_1 === true) {
+                try {
+                    require_once __DIR__ . '/../services/AnalyticsService.php';
+                    $analytics = new AnalyticsService();
+                    $analytics->trackAction($userId, 'profiles_shown');
+                    if (is_array($metadata) && !empty($metadata['local_selected'])) {
+                        $analytics->trackAction($userId, 'local_profiles_shown');
+                    }
+                } catch (Exception $e) {
+                    // Ignorer silencieusement
+                }
+            }
+
+            // Si aucun résultat, renvoyer un état clair (sans évoquer la distance / le rayon)
             if (empty($matches)) {
-                http_response_code(200);
-                header('Content-Type: application/json');
-                echo json_encode([
+                $payload = [
                     'success' => true,
                     'data' => [],
                     'empty' => true,
-                    'message' => 'Aucun profil disponible pour le moment',
+                    // Micro-copy chaleureuse et actionnable (sans mentionner de contrainte distance)
+                    'message' => 'Aucun profil à afficher pour le moment. Essayez de rafraîchir ou d’ajuster vos préférences.',
                     'metadata' => $metadata
-                ]);
+                ];
+                // Upsell doux uniquement quand la logique de distance Free peut expliquer l'absence
+                // (et jamais lorsque l’orchestration "expérience locale" est active).
+                $isLocalExperience = (defined('PHASE_1') && PHASE_1 === true);
+                if (!$isPremiumUser && !$isLocalExperience) {
+                    $payload['upgrade_hint'] = true;
+                    $payload['upgrade_message'] = 'Premium ajoute du confort (swipes illimités, filtres) et de la clarté (voir qui vous a liké).';
+                }
+                http_response_code(200);
+                header('Content-Type: application/json');
+                echo json_encode($payload);
                 exit;
             }
 
@@ -119,6 +149,12 @@ class MatchController {
             $response = ['data' => $matches];
             if ($metadata) {
                 $response['metadata'] = $metadata;
+            }
+            // Upsell doux et contextualisé (éviter les messages trop agressifs)
+            $isLocalExperience = (defined('PHASE_1') && PHASE_1 === true);
+            if (!$isPremiumUser && !$isLocalExperience) {
+                $response['upgrade_hint'] = true;
+                $response['upgrade_message'] = 'Premium vous fait gagner du temps (qui vous a liké, filtres) et améliore votre visibilité.';
             }
             Response::success($response);
         } catch (PDOException $e) {
@@ -177,6 +213,20 @@ class MatchController {
             $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 20;
             $buffer = isset($_GET['buffer']) ? (int)$_GET['buffer'] : 10;
             $totalNeeded = $limit + $buffer;
+
+            // PHASE 1: pas de hotdeck, max 10 profils par session
+            if (defined('PHASE_1') && PHASE_1 === true) {
+                $totalNeeded = min(max($totalNeeded, 1), 10);
+                $result = $this->matchingService->findPotentialMatches($pet['id'], $totalNeeded, 0, null, self::MAX_SEARCH_RADIUS_KM, true, false);
+                $pets = is_array($result) && isset($result['pets']) ? $result['pets'] : (is_array($result) ? $result : []);
+
+                Response::success([
+                    'data' => array_slice($pets, 0, $totalNeeded),
+                    'source' => 'matching_service_phase_1',
+                    'has_more' => count($pets) > $totalNeeded
+                ]);
+                return;
+            }
 
             // Essayer de récupérer depuis hotdeck cache
             $hotdeck = HotdeckService::getHotdeck($userId);

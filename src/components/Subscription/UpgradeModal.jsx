@@ -30,10 +30,10 @@ export default function UpgradeModal({ isOpen, onClose, error }) {
   
   const handleUpgrade = (planType = 'premium', cycle = 'monthly') => {
     if (!PAYMENTS_ENABLED) {
-      // Paiements désactivés : expérience cohérente avec la bêta
+      // Paiements désactivés : expérience non bloquante
       toast.dismiss()
       toast(
-        "Le paiement est désactivé dans la version bêta.\nVous pouvez continuer à utiliser CaniMeet gratuitement et pré-visualiser les avantages Premium.",
+        "Le paiement est momentanément indisponible.\nVous pouvez continuer à utiliser CaniMeet et découvrir les avantages Premium.",
         {
           icon: '💳',
           duration: 5000,
@@ -56,7 +56,7 @@ export default function UpgradeModal({ isOpen, onClose, error }) {
         
         <div className="modal-header">
           <div className="modal-icon">⭐</div>
-          <h2>Passez Premium</h2>
+          <h2>Découvrir Premium</h2>
         </div>
         
         <div className="modal-body">
@@ -72,10 +72,10 @@ export default function UpgradeModal({ isOpen, onClose, error }) {
           {!PAYMENTS_ENABLED && (
             <div className="payments-disabled-message">
               <p>
-                Les abonnements Premium sont actuellement simulés dans cette version bêta.
+                Les abonnements Premium ne sont pas encore disponibles à l’achat.
               </p>
               <p>
-                Aucune carte bancaire ne sera demandée et aucun débit réel n’aura lieu tant que le paiement ne sera pas officiellement ouvert.
+                Aucune carte bancaire ne sera demandée tant que le paiement n’est pas activé.
               </p>
             </div>
           )}
@@ -86,11 +86,11 @@ export default function UpgradeModal({ isOpen, onClose, error }) {
               <li>✅ Swipes illimités</li>
               <li>✅ Voir qui vous a liké</li>
               <li>✅ Filtres avancés</li>
-              <li>✅ Rayon jusqu'à 200 km</li>
+              <li>✅ Plus de contrôle et de pertinence</li>
               <li>✅ Jusqu'à 10 photos par animal</li>
               <li>✅ Jusqu'à 4 animaux</li>
               <li>✅ Statistiques détaillées de votre profil</li>
-              <li>✅ Boosts de visibilité réguliers</li>
+              <li>✅ Mise en avant régulière</li>
               <li>✅ Matching prioritaire sur les profils actifs</li>
             </ul>
           </div>
@@ -100,7 +100,7 @@ export default function UpgradeModal({ isOpen, onClose, error }) {
               <span className="price">€4.99</span>
               <span className="period">/mois</span>
             </div>
-            <p className="price-note">ou €49.99/an (2 mois offerts) — offre early users prévue au lancement.</p>
+            <p className="price-note">ou €49.99/an (2 mois offerts).</p>
           </div>
         </div>
         
@@ -111,7 +111,7 @@ export default function UpgradeModal({ isOpen, onClose, error }) {
             disabled={isCreatingSession || !PAYMENTS_ENABLED} 
           >
             {!PAYMENTS_ENABLED
-              ? 'Paiement indisponible en bêta'
+              ? 'Paiement indisponible pour le moment'
               : (isCreatingSession ? 'Redirection...' : 'Passer Premium - €4.99/mois')}
           </button>
           <button

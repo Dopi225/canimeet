@@ -1,8 +1,8 @@
-# Screenshots PWA - MattingMatch
+# Screenshots PWA — CaniMeet
 
 ## 📸 Instructions
 
-Ce dossier contient les screenshots pour la PWA MattingMatch.
+Ce dossier contient les screenshots pour la PWA CaniMeet.
 
 ### Structure
 - `web/` - Screenshots pour le web manifest (format landscape et portrait)

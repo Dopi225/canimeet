@@ -9,8 +9,8 @@ export default function Tarifs() {
         <header className="tarifs-hero">
           <h1>Découvrir Premium</h1>
           <p className="page-subtitle">
-            Comparez les plans, visualisez tous les avantages et préparez votre stratégie –
-            dans cette version bêta, tout le parcours de paiement est simulé, aucun débit réel n’a lieu.
+            Comparez les plans, visualisez tous les avantages et choisissez l’offre la plus adaptée –
+            le paiement peut être momentanément indisponible selon la configuration.
           </p>
           <div className="tarifs-hero-actions">
             <Link to="/subscription" className="btn btn-primary btn-sm">
@@ -30,14 +30,14 @@ export default function Tarifs() {
             <div className="tarifs-why-card">
               <h3>Plus de rencontres qualifiées</h3>
               <p>
-                Swipes et likes illimités, matching prioritaire et visibilité boostée
-                pour rencontrer plus rapidement les bons profils pour votre animal.
+                Priorité d’affichage, meilleure visibilité et outils pour gagner du temps
+                et rencontrer plus vite les bons profils pour votre animal.
               </p>
             </div>
             <div className="tarifs-why-card">
               <h3>Contrôle total de vos critères</h3>
               <p>
-                Filtres avancés, rayon étendu, historique des likes et statistiques
+                Filtres avancés, préférences affinées, historique des likes et statistiques
                 détaillées pour comprendre ce qui fonctionne vraiment.
               </p>
             </div>
@@ -51,8 +51,7 @@ export default function Tarifs() {
           </div>
           <p className="tarifs-why-note">
             Vous pouvez à tout moment gérer votre abonnement ou revenir au plan gratuit depuis la page{' '}
-            <Link to="/subscription">Mon abonnement</Link>. En bêta, toutes ces actions sont purement
-            simulées, sans impact de facturation.
+            <Link to="/subscription">Mon abonnement</Link>.
           </p>
         </section>
 
@@ -60,12 +59,11 @@ export default function Tarifs() {
           <h2>Prochaine étape</h2>
           <p>
             Lorsque vous serez prêt à passer Premium, tout se passera depuis l’écran{' '}
-            <Link to="/subscription">Mon abonnement</Link>. Pour l’instant, explorez tranquillement les
-            offres et préparez votre lancement – rien n’est facturé.
+            <Link to="/subscription">Mon abonnement</Link>. Vous pouvez explorer tranquillement les offres et bénéfices.
           </p>
           <div className="tarifs-cta-actions">
             <Link to="/subscription" className="btn btn-primary">
-              Ouvrir « Mon abonnement » (simulation)
+              Ouvrir « Mon abonnement »
             </Link>
           </div>
         </section>
@@ -81,11 +79,11 @@ export default function Tarifs() {
           </div>
           <div className="trust-item">
             <span className="trust-icon">✅</span>
-            <p>Essai gratuit prévu au lancement</p>
+            <p>Essai gratuit (selon offre en cours)</p>
           </div>
           <div className="trust-item">
             <span className="trust-icon">💰</span>
-            <p>Offres spéciales early users au démarrage</p>
+            <p>Offres ponctuelles (selon disponibilité)</p>
           </div>
         </div>
       </div>

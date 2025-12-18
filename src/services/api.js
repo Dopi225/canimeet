@@ -191,6 +191,14 @@ export const locationApi = {
   },
 };
 
+// Tracking (mode PHASE_1)
+export const trackingApi = {
+  track: async (event) => {
+    const response = await api.post('/tracking', { event })
+    return response.data
+  },
+}
+
 // Activities
 export const activityApi = {
   getAll: async (params) => {

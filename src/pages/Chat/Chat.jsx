@@ -605,19 +605,22 @@ export default function Chat() {
           <div className="empty-state">
             <div className="empty-icon">💬</div>
             <h2>Aucune conversation</h2>
-            <p>Commencez à matcher pour discuter avec d'autres propriétaires</p>
+            <p>Les conversations se créent automatiquement après un match (et dans certaines activités).</p>
             <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666', fontStyle: 'italic' }}>
-              💡 CaniMeet est en lancement progressif. Les conversations arrivent au fur et à mesure que vous créez des matches. Votre patience est précieuse !
+              💡 Astuce : complétez 2–3 photos et une description courte — ça aide beaucoup.
             </p>
-            <Link to="/matching" className="btn btn-primary">Découvrir des profils</Link>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
+              <Link to="/matching" className="btn btn-primary">Découvrir des profils</Link>
+              <Link to="/profile" className="btn btn-outline">Soigner mon profil</Link>
+            </div>
           </div>
         ) : displayedConversations.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">{viewMode === 'matches' ? '🐶' : '🏃'}</div>
             <h2>Aucune conversation {viewMode === 'matches' ? 'de match' : "d'activité"}</h2>
-            <p>{viewMode === 'matches' ? "Commencez à matcher pour discuter avec d'autres propriétaires" : 'Rejoignez une activité pour discuter avec les participants'}</p>
+            <p>{viewMode === 'matches' ? "Un match ouvre automatiquement une discussion." : 'Une activité crée un fil de discussion entre participants.'}</p>
             <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666', fontStyle: 'italic' }}>
-              💡 CaniMeet est en lancement progressif. Les conversations arrivent au fur et à mesure que la communauté grandit. Votre patience est précieuse !
+              💡 Astuce : un petit message simple (“Salut ! balade ce week-end ?”) suffit souvent.
             </p>
             {viewMode === 'matches' ? (
               <Link to="/matching" className="btn btn-primary">Découvrir des profils</Link>

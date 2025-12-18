@@ -24,7 +24,6 @@ export function useInstantLike(options = {}) {
     onError,
     distanceFilter,
     page,
-    allowAllProfiles,
     onNextProfile,
   } = options
 
@@ -59,8 +58,8 @@ export function useInstantLike(options = {}) {
       const currentPetId = variables._currentPetId || variables.to_pet_id
       const isPass = variables.is_liked === false
       
-      // HOTFIX 2025-12-11: Utiliser activePetId dans les queryKeys + page + allowAllProfiles
-      const matchingQueryKey = ['matching', activePetId, distanceFilter, page, allowAllProfiles]
+      // HOTFIX 2025-12-11: Utiliser activePetId dans les queryKeys + page
+      const matchingQueryKey = ['matching', activePetId, distanceFilter, page]
       
       // Annuler les requêtes en cours pour éviter les conflits
       await queryClient.cancelQueries({ queryKey: ['matching'], exact: false })

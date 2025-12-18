@@ -39,7 +39,7 @@ export default function Landing() {
             <div className="hero-content">
               <div className="hero-badge">
                 <span className="badge-icon">🚀</span>
-                <span>Communauté en construction - Lancement progressif</span>
+                <span>Rencontres de qualité, près de chez vous</span>
               </div>
               <h1 className="hero-title">
                 Faites se rencontrer
@@ -109,31 +109,31 @@ export default function Landing() {
           </div>
         </section>
 
-        {/* Community Status Section */}
+        {/* Social Proof Section */}
         <section className="social-proof-section">
           <div className="container">
             <div className="section-header">
-              <h2 className="section-title">Une communauté en construction</h2>
+              <h2 className="section-title">Une expérience pensée pour le réel</h2>
               <p className="section-subtitle">
-                CaniMeet démarre localement. Rejoignez-nous pour faire grandir cette communauté bienveillante !
+                Des rencontres pertinentes, des activités utiles, et une messagerie simple — sans blabla.
               </p>
             </div>
             <div className="social-proof-grid">
               <div className="proof-item">
-                <div className="proof-number">🚀</div>
-                <div className="proof-label">Lancement progressif</div>
+                <div className="proof-number">📍</div>
+                <div className="proof-label">Proximité</div>
               </div>
               <div className="proof-item">
                 <div className="proof-number">💚</div>
-                <div className="proof-label">Communauté bienveillante</div>
+                <div className="proof-label">Bienveillance</div>
               </div>
               <div className="proof-item">
                 <div className="proof-number">🔧</div>
-                <div className="proof-label">En amélioration continue</div>
+                <div className="proof-label">Amélioration continue</div>
               </div>
               <div className="proof-item">
                 <div className="proof-number">🤝</div>
-                <div className="proof-label">Vos retours comptent</div>
+                <div className="proof-label">Support & retours</div>
               </div>
             </div>
           </div>
@@ -246,7 +246,7 @@ export default function Landing() {
               <div className="transparency-card">
                 <div className="transparency-icon">❌</div>
                 <h3>Pas une app massive</h3>
-                <p>Nous démarrons localement, progressivement. La communauté grandit au fil du temps, avec vous.</p>
+                <p>Nous privilégions la qualité des échanges plutôt que les promesses marketing.</p>
               </div>
             </div>
           </div>
@@ -267,8 +267,8 @@ export default function Landing() {
                 pour permettre aux propriétaires d&apos;animaux de se rencontrer et d&apos;organiser des activités ensemble.
               </p>
               <p>
-                Nous croyons en une approche <strong>progressive et locale</strong>. Pas de promesses exagérées, 
-                pas de marketing agressif. Juste une plateforme qui fonctionne, qui évolue avec sa communauté, 
+                Nous croyons en une approche <strong>simple et utile</strong>. Pas de promesses exagérées,
+                pas de marketing agressif. Juste une plateforme qui fonctionne, qui s’améliore en continu,
                 et qui reste fidèle à ses valeurs : <strong>simplicité, transparence et bienveillance</strong>.
               </p>
               <div className="why-cta">

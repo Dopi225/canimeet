@@ -1,4 +1,4 @@
-# 🚀 Optimisations Performance - MattingMatch
+# 🚀 Optimisations de performance — CaniMeet
 
 ## Objectif
 Optimiser l'application pour une fluidité maximale, une réduction des re-rendus, et une compatibilité mobile bas de gamme.

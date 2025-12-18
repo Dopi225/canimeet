@@ -1,5 +1,5 @@
 // Service Worker CaniMeet PWA - VERSION ULTRA PERFORMANTE
-const CACHE_VERSION = 'v15';
+const CACHE_VERSION = 'v16';
 const CACHE_NAME = `canimeet-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `canimeet-runtime-${CACHE_VERSION}`;
 const OFFLINE_QUEUE = 'canimeet-offline-queue';
@@ -99,27 +99,27 @@ self.addEventListener('fetch', (event) => {
     const criticalEndpoints = ['/api/matches/potential', '/api/likes', '/api/matching'];
     const isCritical = criticalEndpoints.some(ep => url.pathname.includes(ep));
     
-    // Endpoints de matching : cache agressif pour cartes déjà vues
     const isMatchingEndpoint = url.pathname.includes('/api/matches/potential') || 
                                 url.pathname.includes('/api/matching') ||
                                 url.pathname.includes('/matches/potential/prefetch');
+
+    if (isMatchingEndpoint) {
+      const noCacheRequest = new Request(request, { cache: 'no-store' });
+      event.respondWith(
+        fetch(noCacheRequest)
+          .then(resp => ensureResponse(resp))
+          .catch(() => new Response(JSON.stringify({ success: false, error: 'Hors ligne. Cette fonctionnalité nécessite une connexion.' }), { status: 503, headers: { 'Content-Type': 'application/json' } }))
+      );
+      return;
+    }
 
     event.respondWith(
       caches.open(RUNTIME_CACHE).then(async (cache) => {
         if (isCritical) {
           try {
             const networkResp = await fetch(request);
-            // Pour les endpoints de matching, mettre en cache même si critique
-            if (isMatchingEndpoint && networkResp && networkResp.status === 200) {
-              cache.put(request, networkResp.clone()).catch(() => {});
-            }
             return ensureResponse(networkResp);
           } catch {
-            // Pour matching, essayer le cache même si critique
-            if (isMatchingEndpoint) {
-              const cached = await cache.match(request);
-              if (cached) return cached;
-            }
             return new Response(JSON.stringify({ success: false, error: 'Hors ligne. Cette fonctionnalité nécessite une connexion.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
           }
         }
@@ -127,8 +127,7 @@ self.addEventListener('fetch', (event) => {
         try {
           const networkResp = await fetch(request);
           if (networkResp && networkResp.status === 200) {
-            // Cache agressif pour matching et images
-            if (isMatchingEndpoint || url.pathname.includes('/uploads/')) {
+            if (url.pathname.includes('/uploads/')) {
               cache.put(request, networkResp.clone()).catch(() => {});
             }
           }

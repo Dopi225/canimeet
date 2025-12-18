@@ -13,7 +13,8 @@ export default function PremiumFeatureLock({
   showBlur = true,
   showBadge = true,
   className = '',
-  onClick 
+  onClick,
+  ctaLabel = 'Découvrir Premium'
 }) {
   const { isPremium } = useSubscriptionLimits()
   const navigate = useNavigate()
@@ -47,7 +48,7 @@ export default function PremiumFeatureLock({
           <div className="premium-cta">
             <p className="cta-message">{message}</p>
             <button className="btn btn-primary btn-sm" onClick={(e) => { e.stopPropagation(); handleClick(e) }}>
-              Découvrir Premium
+              {ctaLabel}
             </button>
           </div>
         </div>

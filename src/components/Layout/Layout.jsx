@@ -13,6 +13,10 @@ import { useActivePetStore } from '@/store/activePetStore'
 import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import FeedbackModal from '@/components/FeedbackModal/FeedbackModal'
 import NotificationItem from '@/components/NotificationItem/NotificationItem'
+import Phase1LaunchBanner from '@/components/Phase1LaunchBanner/Phase1LaunchBanner'
+import Phase1Modals from '@/components/Phase1Modals/Phase1Modals'
+import { PHASE_1 } from '@/config/phase1'
+import { trackingApi } from '@/services/api'
 import './Layout.scss'
 
 export default function Layout() {
@@ -52,6 +56,16 @@ export default function Layout() {
   const { activePetId, getActivePetSafe } = useActivePetStore()
   const storeActivePet = getActivePetSafe()
   const { isPremium } = useSubscriptionLimits()
+  
+  // Tracking best-effort (mode PHASE_1)
+  const trackPremiumClick = async () => {
+    if (!PHASE_1) return
+    try {
+      await trackingApi.track('premium_clicks')
+    } catch {
+      // best-effort
+    }
+  }
   
   // Query pour récupérer les données complètes du chien actif (seulement si le store n'a pas toutes les données)
   // Le store est mis à jour instantanément dans useSetActiveDog, donc on l'utilise en priorité
@@ -622,7 +636,7 @@ export default function Layout() {
               className={`sidebar-link ${!isPremium ? 'sidebar-link-premium' : ''}`}
               title="Qui m'a liké (Premium)"
             >
-              <span className="icon">💎</span>
+              <span className="icon">👀</span>
               <span className="label">Qui m'a liké</span>
               {!isPremium && <span className="premium-badge-small">Premium</span>}
             </NavLink>
@@ -719,7 +733,7 @@ export default function Layout() {
                 onClick={() => setFeedbackModalOpen(true)}
                 title="Envoyer un feedback"
               >
-                <span className="icon">💬</span>
+                <span className="icon">📝</span>
               </button>
 
               {/* Bouton notifications mobile */}
@@ -775,6 +789,7 @@ export default function Layout() {
                   to="/subscription"
                   className="topbar-premium-cta"
                   title="Découvrir Premium"
+                  onClick={trackPremiumClick}
                 >
                   <span className="premium-icon">💎</span>
                   <span className="premium-label">Premium</span>
@@ -927,6 +942,46 @@ export default function Layout() {
                   <span className="icon">💖</span>
                   <span className="label">Mes likes</span>
                 </NavLink>
+                <NavLink
+                  to="/premium/likes"
+                  className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                  title="Qui m'a liké (Premium)"
+                >
+                  <span className="icon">👀</span>
+                  <span className="label">Qui m'a liké</span>
+                  {!isPremium && <span className="mobile-premium-badge">Premium</span>}
+                </NavLink>
+                <NavLink
+                  to="/premium/filters"
+                  className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                  title="Filtres avancés (Premium)"
+                >
+                  <span className="icon">🔍</span>
+                  <span className="label">Filtres avancés</span>
+                  {!isPremium && <span className="mobile-premium-badge">Premium</span>}
+                </NavLink>
+                <NavLink
+                  to="/premium/stats"
+                  className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                  title="Statistiques (Premium)"
+                >
+                  <span className="icon">📊</span>
+                  <span className="label">Stats</span>
+                  {!isPremium && <span className="mobile-premium-badge">Premium</span>}
+                </NavLink>
+                <NavLink
+                  to="/premium/rewind"
+                  className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                  title="Rewind (Premium)"
+                >
+                  <span className="icon">⏪</span>
+                  <span className="label">Rewind</span>
+                  {!isPremium && <span className="mobile-premium-badge">Premium</span>}
+                </NavLink>
 
                 <div className="mobile-menu-divider"></div>
 
@@ -977,6 +1032,8 @@ export default function Layout() {
         )}
 
       <main className="main">
+        <Phase1LaunchBanner />
+        <Phase1Modals />
         <Outlet />
       </main>
 
@@ -1005,9 +1062,10 @@ export default function Layout() {
           <span className="bottom-nav-icon">🐶</span>
           <span className="bottom-nav-label">Mes animaux</span>
         </NavLink>
-        <NavLink to="/subscription" className="bottom-nav-item" title="Premium">
-          <span className="bottom-nav-icon">💎</span>
-          <span className="bottom-nav-label">{isPremium ? 'Premium' : 'Passer Premium'}</span>
+        {/* ✅ UX: accès direct à “Qui m’a liké ?” sans surcharger la barre (on remplace l’onglet Abonnement) */}
+        <NavLink to="/premium/likes" className="bottom-nav-item" title="Qui m’a liké ? (Premium)">
+          <span className="bottom-nav-icon">👀</span>
+          <span className="bottom-nav-label">Qui m’a liké ?</span>
         </NavLink>
       </nav>
 

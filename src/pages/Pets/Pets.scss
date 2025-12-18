@@ -90,6 +90,61 @@
     }
   }
 
+  // ------------------------------------------------------------
+  // UX: "profil prêt" (checklist légère par animal)
+  // ------------------------------------------------------------
+  .pet-readiness {
+    margin-top: 8px;
+  }
+
+  .pet-readiness-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: rgba(17, 24, 39, 0.06);
+    color: rgba(17, 24, 39, 0.8);
+  }
+
+  .pet-readiness-badge.ok {
+    background: rgba(16, 185, 129, 0.12);
+    color: #047857;
+  }
+
+  .pet-readiness-badge.todo {
+    background: rgba(245, 158, 11, 0.14);
+    color: #92400e;
+  }
+
+  .pet-readiness-items {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin-top: 6px;
+    font-size: 12px;
+    color: rgba(17, 24, 39, 0.65);
+  }
+
+  .pet-readiness-items .ok {
+    color: rgba(5, 150, 105, 0.95);
+    font-weight: 600;
+  }
+
+  .pet-readiness-items .todo {
+    color: rgba(245, 158, 11, 0.95);
+    font-weight: 600;
+  }
+
+  .pet-actions-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
   .pet-card {
     background: $bg-primary;
     border-radius: $border-radius-lg;

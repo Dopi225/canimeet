@@ -35,12 +35,12 @@ export default function SubscriptionBanner({ limitType, showAlways = false }) {
   
   const messages = {
     swipes: {
-      title: 'Vous avez utilisé tous vos swipes du jour',
-      message: 'Passez Premium pour swiper illimité et découvrir plus de profils !',
+      title: 'Limite atteinte pour aujourd’hui',
+      message: 'Premium supprime cette limite et ajoute des options de confort (filtres, visibilité, “Qui m’a liké ?”).',
     },
     likes: {
       title: 'Limite de likes atteinte',
-      message: 'Passez Premium pour liker illimité et augmenter vos chances de match !',
+      message: 'Premium supprime cette limite et vous donne plus de marge pour découvrir et matcher.',
     },
     messages: {
       title: 'Messagerie toujours disponible',
@@ -62,7 +62,7 @@ export default function SubscriptionBanner({ limitType, showAlways = false }) {
           className="btn btn-primary"
           onClick={() => navigate('/subscription')}
         >
-          Passer Premium 
+          Découvrir Premium
         </button>
       </div>
     </div>

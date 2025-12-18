@@ -207,8 +207,8 @@ export default function Likes() {
         {!Array.isArray(likes) || likes.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">❤️</div>
-            <h2>Aucun like pour le moment</h2>
-            <p>Commencez à liker des profils pour les voir apparaître ici</p>
+            <h2>Votre liste de likes est vide</h2>
+            <p>Explorez quelques profils : vos likes apparaîtront ici pour les retrouver facilement.</p>
             <Link to="/matching" className="btn btn-primary">
               Découvrir des profils
             </Link>

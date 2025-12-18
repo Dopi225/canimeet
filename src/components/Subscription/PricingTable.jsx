@@ -13,10 +13,10 @@ export default function PricingTable() {
   
   const handleUpgrade = (planType, cycle = billingCycle) => {
     if (!PAYMENTS_ENABLED) {
-      // Paiements désactivés : expérience bêta cohérente et non bloquante
+      // Paiements désactivés : expérience non bloquante
       toast.dismiss()
       toast(
-        "Le paiement est désactivé dans la version bêta.\nVous pouvez néanmoins explorer toutes les fonctionnalités Premium en mode démo.",
+        "Le paiement est momentanément indisponible.\nVous pouvez néanmoins explorer les fonctionnalités Premium.",
         {
           icon: '💳',
           duration: 5000,
@@ -42,7 +42,7 @@ export default function PricingTable() {
         'Messages illimités',
       'Jusqu\'à 2 animaux',
         '3 photos/animal',
-        'Rayon 30 km',
+        'Découverte standard des profils (tri optimisé)',
         '1 activité/mois',
       ],
       cta: null,
@@ -58,14 +58,14 @@ export default function PricingTable() {
         'Swipes illimités',
         'Voir qui vous a liké',
         'Filtres avancés',
-        'Rayon jusqu\'à 200 km',
+        'Plus de contrôle et de pertinence',
         'Jusqu\'à 10 photos/animal',
         'Jusqu\'à 4 animaux',
         '5 activités/mois',
         '3 rewinds/jour',
         'Statistiques détaillées de profil',
         'Badge Premium visible sur votre profil',
-        'Boost de visibilité régulier',
+        'Mise en avant régulière',
         'Matching prioritaire sur les profils actifs',
       ],
       cta: PAYMENTS_ENABLED ? 'Passer Premium' : 'Bientôt disponible',
@@ -76,10 +76,9 @@ export default function PricingTable() {
   return (
     <div className="pricing-table">
       {!PAYMENTS_ENABLED && (
-        <div className="pricing-beta-banner">
-          <strong>Version bêta :</strong> les paiements sont désactivés. Vous pouvez parcourir
-          les offres et fonctionnalités comme si Stripe était connecté, mais aucun débit réel
-          n’aura lieu pour le moment.
+        <div className="pricing-info-banner">
+          <strong>Info :</strong> le paiement est momentanément indisponible. Vous pouvez parcourir
+          les offres et fonctionnalités, sans carte bancaire.
         </div>
       )}
       <div className="billing-toggle">

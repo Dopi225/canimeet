@@ -189,7 +189,7 @@ export default function PetPreferences() {
                 <option value="male">Mâle</option>
                 <option value="female">Femelle</option>
               </select>
-              <small>Choisissez le sexe préféré pour le matching (important pour la reproduction)</small>
+              <small>Utile si vous cherchez un compagnon de jeu, une balade… ou un profil compatible pour la reproduction.</small>
             </div>
 
             <div className="form-group">

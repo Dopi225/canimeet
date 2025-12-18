@@ -11,7 +11,6 @@ import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
-import PetCard from '@/components/PetCard/PetCard'
 import logger from '@/lib/logger.js'
 import './Pets.scss'
 
@@ -220,6 +219,16 @@ export default function Pets() {
   const currentPetsLimit = limits?.limits?.pets_per_account ?? 2
   const premiumPetsLimit = limits?.plans?.premium?.pets_per_account ?? 4
   const hasMaxPets = pets.length >= currentPetsLimit
+  
+  // Helper: évaluer rapidement si un profil animal est "prêt" (UX uniquement)
+  const getPetReadiness = (pet) => {
+    const hasPhoto = !!getImageUrl(pet?.profile_picture_url)
+    const hasDescription = !!(pet?.description && String(pet.description).trim().length >= 20)
+    const hasPreferences = !!(pet?.preferences || pet?.preferred_type || pet?.preferred_size || pet?.preferred_gender) // fallback souple
+    const isActiveForMatching = !!pet?.is_matching_active
+    const score = [hasPhoto, hasDescription, hasPreferences, isActiveForMatching].filter(Boolean).length
+    return { hasPhoto, hasDescription, hasPreferences, isActiveForMatching, score }
+  }
 
   return (
     <div className="pets-page">
@@ -271,10 +280,10 @@ export default function Pets() {
                   Limite de {currentPetsLimit} animal{currentPetsLimit > 1 ? 's' : ''} atteinte.
                 </p>
                 <p style={{ margin: '0 0 1rem 0', color: '#856404' }}>
-                  Passez Premium pour jusqu'à {premiumPetsLimit} animaux.
+                  Premium permet de gérer jusqu'à {premiumPetsLimit} animaux.
                 </p>
                 <Link to="/subscription" className="btn btn-primary">
-                  Passer Premium
+                  Découvrir Premium
                 </Link>
               </div>
             )}
@@ -293,42 +302,81 @@ export default function Pets() {
           <div className="pets-grid">
             {pets.map((pet) => (
               <div key={pet.id} className="pet-card">
-                <Link to={`/pets/${pet.id}`} className="pet-card-link">
-                  <div className="pet-image">
-                    {getImageUrl(pet.profile_picture_url) ? (
-                      <LazyImage src={getImageUrl(pet.profile_picture_url)} alt={pet.name} placeholder="🐾" />
-                    ) : (
-                      <div className="pet-placeholder">🐾</div>
-                    )}
-                    {pet.is_matching_active && (
-                      <div className="active-badge" title="Animal actif pour le matching">
-                        ⭐ Actif
+                {(() => {
+                  const readiness = getPetReadiness(pet)
+                  const readyLabel = readiness.score >= 3 ? 'Prêt' : 'À compléter'
+                  return (
+                    <>
+                      <Link to={`/pets/${pet.id}`} className="pet-card-link">
+                        <div className="pet-image">
+                          {getImageUrl(pet.profile_picture_url) ? (
+                            <LazyImage src={getImageUrl(pet.profile_picture_url)} alt={pet.name} placeholder="🐾" />
+                          ) : (
+                            <div className="pet-placeholder">🐾</div>
+                          )}
+                          {pet.is_matching_active && (
+                            <div className="active-badge" title="Animal actif pour le matching">
+                              ⭐ Actif
+                            </div>
+                          )}
+                        </div>
+                        <div className="pet-info">
+                          <h3>{pet.name}</h3>
+                          <p className="pet-type">{pet.type} - {pet.breed || 'Race non spécifiée'}</p>
+                          <p className="pet-age">{pet.age || 'Âge non spécifié'}</p>
+                          
+                          <div className="pet-readiness">
+                            <span className={`pet-readiness-badge ${readiness.score >= 3 ? 'ok' : 'todo'}`}>
+                              {readiness.score >= 3 ? '✅' : '📝'} {readyLabel} ({readiness.score}/4)
+                            </span>
+                            <div className="pet-readiness-items">
+                              <span className={readiness.hasPhoto ? 'ok' : 'todo'}>📷 Photo</span>
+                              <span className={readiness.hasDescription ? 'ok' : 'todo'}>✍️ Description</span>
+                              <span className={readiness.hasPreferences ? 'ok' : 'todo'}>🎯 Préférences</span>
+                              <span className={readiness.isActiveForMatching ? 'ok' : 'todo'}>⭐ Actif</span>
+                            </div>
+                          </div>
+                        </div>
+                      </Link>
+
+                      <div className="pet-actions">
+                        <div className="pet-actions-row">
+                          <button
+                            className={`btn btn-sm ${pet.is_matching_active ? 'btn-primary' : 'btn-outline'}`}
+                            onClick={() => handleSetActive(pet.id, !pet.is_matching_active)}
+                            disabled={setActiveMutation.isPending || processingPetId === pet.id}
+                            title={pet.is_matching_active ? 'Désactiver pour le matching' : 'Activer pour le matching'}
+                          >
+                            {(setActiveMutation.isPending && processingPetId === pet.id) ? (
+                              <>
+                                <span className="spinner-small"></span>
+                                <span>Chargement...</span>
+                              </>
+                            ) : (
+                              pet.is_matching_active ? '⭐ Actif' : 'Activer'
+                            )}
+                          </button>
+
+                          {!readiness.hasPhoto && (
+                            <Link to={`/pets/${pet.id}`} className="btn btn-sm btn-ghost" title="Ajouter une photo">
+                              Ajouter photo
+                            </Link>
+                          )}
+                          {!readiness.hasPreferences && (
+                            <Link to={`/pets/${pet.id}/preferences`} className="btn btn-sm btn-ghost" title="Ajuster les préférences">
+                              Préférences
+                            </Link>
+                          )}
+                          {!readiness.hasDescription && (
+                            <Link to={`/pets/${pet.id}/edit`} className="btn btn-sm btn-ghost" title="Compléter la description">
+                              Description
+                            </Link>
+                          )}
+                        </div>
                       </div>
-                    )}
-                  </div>
-                  <div className="pet-info">
-                    <h3>{pet.name}</h3>
-                    <p className="pet-type">{pet.type} - {pet.breed || 'Race non spécifiée'}</p>
-                    <p className="pet-age">{pet.age || 'Âge non spécifié'}</p>
-                  </div>
-                </Link>
-                <div className="pet-actions">
-                  <button
-                    className={`btn btn-sm ${pet.is_matching_active ? 'btn-primary' : 'btn-outline'}`}
-                    onClick={() => handleSetActive(pet.id, !pet.is_matching_active)}
-                    disabled={setActiveMutation.isPending || processingPetId === pet.id}
-                    title={pet.is_matching_active ? 'Désactiver pour le matching' : 'Activer pour le matching'}
-                  >
-                    {(setActiveMutation.isPending && processingPetId === pet.id) ? (
-                      <>
-                        <span className="spinner-small"></span>
-                        <span>Chargement...</span>
-                      </>
-                    ) : (
-                      pet.is_matching_active ? '⭐ Actif' : 'Activer pour matching'
-                    )}
-                  </button>
-                </div>
+                    </>
+                  )
+                })()}
               </div>
             ))}
           </div>

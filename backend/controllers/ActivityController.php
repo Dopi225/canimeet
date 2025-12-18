@@ -4,6 +4,8 @@ require_once __DIR__ . '/../core/Cache.php';
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
 require_once __DIR__ . '/BlockController.php';
+require_once __DIR__ . '/../core/SecurityService.php';
+require_once __DIR__ . '/../utils/Geo.php';
 
 class ActivityController {
     /**
@@ -29,6 +31,35 @@ class ActivityController {
 
         $where = "a.is_active = 1";
         $queryParams = [];
+
+        // Position utilisateur (best-effort) pour score de pertinence (signal interne, pas un filtre bloquant)
+        $userLocation = null;
+        $userLat = null;
+        $userLon = null;
+        try {
+            $userLocation = $this->db->fetchOne(
+                "SELECT latitude, longitude FROM locations WHERE user_id = ?",
+                [$userId]
+            );
+            if ($userLocation) {
+                $decLat = SecurityService::decrypt($userLocation['latitude'] ?? null);
+                $decLng = SecurityService::decrypt($userLocation['longitude'] ?? null);
+                if ($decLat !== false && is_numeric($decLat)) {
+                    $userLat = (float)$decLat;
+                } elseif (isset($userLocation['latitude']) && is_numeric($userLocation['latitude'])) {
+                    $userLat = (float)$userLocation['latitude'];
+                }
+                if ($decLng !== false && is_numeric($decLng)) {
+                    $userLon = (float)$decLng;
+                } elseif (isset($userLocation['longitude']) && is_numeric($userLocation['longitude'])) {
+                    $userLon = (float)$userLocation['longitude'];
+                }
+            }
+        } catch (Exception $e) {
+            $userLocation = null;
+            $userLat = null;
+            $userLon = null;
+        }
 
         // Exclure les activités des utilisateurs bloqués
         $blockedUserIds = BlockController::getBlockedUserIds($userId);
@@ -81,7 +112,9 @@ class ActivityController {
         ];
         $cacheKey = CacheKeyBuilder::activityList($cacheParams, $page, $limit);
         
-        $result = CacheService::remember($cacheKey, function() use ($where, $queryParams, $limit, $offset) {
+        $result = CacheService::remember($cacheKey, function() use ($where, $queryParams, $limit, $offset, $userLat, $userLon) {
+        // Distance = signal de tri (jamais un filtre bloquant).
+        // IMPORTANT: les coordonnées peuvent être chiffrées côté DB; on calcule donc en PHP (best-effort).
         $activities = $this->db->fetchAll(
             "SELECT a.*, 
                     u.first_name as owner_first_name, u.last_name as owner_last_name,
@@ -96,6 +129,52 @@ class ActivityController {
              LIMIT ? OFFSET ?",
             array_merge($queryParams, [$limit, $offset])
         );
+
+        // Enrichir avec distance_km si on a une position utilisateur et des coords d'activité
+        if (!empty($activities) && $userLat !== null && $userLon !== null) {
+            foreach ($activities as &$a) {
+                $a['distance_km'] = null;
+                if (isset($a['location_latitude'], $a['location_longitude']) && is_numeric($a['location_latitude']) && is_numeric($a['location_longitude'])) {
+                    $a['distance_km'] = haversineDistanceKm(
+                        (float)$userLat,
+                        (float)$userLon,
+                        (float)$a['location_latitude'],
+                        (float)$a['location_longitude']
+                    );
+                }
+            }
+            unset($a);
+        } elseif (!empty($activities)) {
+            foreach ($activities as &$a) {
+                $a['distance_km'] = null;
+            }
+            unset($a);
+        }
+
+        // Trier côté API par pertinence (à venir d'abord, puis plus proches quand dispo)
+        if (!empty($activities)) {
+            usort($activities, function($a, $b) {
+                $now = time();
+                $tA = isset($a['activity_date']) ? strtotime($a['activity_date']) : 0;
+                $tB = isset($b['activity_date']) ? strtotime($b['activity_date']) : 0;
+
+                $isFutureA = $tA >= $now;
+                $isFutureB = $tB >= $now;
+                if ($isFutureA !== $isFutureB) return $isFutureA ? -1 : 1;
+
+                $deltaA = $tA ? abs($tA - $now) : PHP_INT_MAX;
+                $deltaB = $tB ? abs($tB - $now) : PHP_INT_MAX;
+                if ($deltaA !== $deltaB) return $deltaA <=> $deltaB;
+
+                $dA = (isset($a['distance_km']) && $a['distance_km'] !== null) ? (float)$a['distance_km'] : null;
+                $dB = (isset($b['distance_km']) && $b['distance_km'] !== null) ? (float)$b['distance_km'] : null;
+                if ($dA === null && $dB !== null) return 1;
+                if ($dA !== null && $dB === null) return -1;
+                if ($dA !== null && $dB !== null && $dA !== $dB) return $dA <=> $dB;
+
+                return ((int)($a['id'] ?? 0)) <=> ((int)($b['id'] ?? 0));
+            });
+        }
 
         $total = $this->db->fetchOne(
             "SELECT COUNT(*) as total FROM activities a WHERE $where",

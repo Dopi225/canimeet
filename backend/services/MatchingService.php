@@ -1,30 +1,138 @@
 <?php
 /**
- * Service de matching pour PetsMatch
- * 
- * Ce service implémente l'algorithme de compatibilité entre animaux de compagnie.
- * Il calcule un score de compatibilité basé sur plusieurs critères :
- * - Type et race
+ * Service de matching — CaniMeet
+ *
+ * Ce service calcule un score de compatibilité entre profils d’animaux et applique
+ * des règles de proximité et de tri. Les critères exacts et leurs pondérations
+ * peuvent évoluer, mais l’API vise à rester stable et compréhensible.
+ *
+ * Principaux signaux pris en compte (non exhaustif) :
+ * - Type / race
  * - Distance géographique (formule Haversine)
  * - Âge
  * - Stérilisation
  * - Caractère dominant
- * - Taille/poids
- * - Cycle de chaleur (pour la reproduction)
- * - Préférences utilisateur
- * 
+ * - Taille / poids
+ * - Cycle de chaleur (si renseigné)
+ * - Préférences côté animal
+ *
  * @package Services
- * @author PetsMatch Team
  */
 
 require_once __DIR__ . '/../utils/Geo.php';
 require_once __DIR__ . '/../controllers/BlockController.php';
+require_once __DIR__ . '/../core/SecurityService.php';
 
 class MatchingService {
+    // NOTE UX/Produit:
+    // - La distance n'est jamais une barrière d'affichage côté utilisateur.
+    // - Cette valeur sert uniquement de "bucket" de proximité pour le tri (signal interne).
+    private const FREE_MIN_DISTANCE_KM = 30;
+    private const FREE_CITY_TEASER_INTERVAL = 3600; // 1h
+    private const FREE_NEARBY_TEASER_INTERVAL = 1800; // 30 min
+    private const ABSOLUTE_MAX_DISTANCE_KM = 200;
+    // Buckets de proximité (signal interne) – feed en couches sans barrière d'affichage.
+    private const GEO_NEAR_KM = 15;
+    private const GEO_MID_KM = 50;
+    private const GEO_FAR_KM = 120;
+
     private $db;
 
     public function __construct() {
         $this->db = Database::getInstance();
+    }
+
+    /**
+     * Flag global (source: backend/config/config.php -> constante `PHASE_1`)
+     *
+     * Ce flag active un mode alternatif de sélection des profils (logique “deux couches” + limites)
+     * destiné à ajuster le comportement du feed sans modifier le chemin principal.
+     */
+    private function isPhase1Enabled() {
+        return defined('PHASE_1') && PHASE_1 === true;
+    }
+
+    /**
+     * Récupère la config associée au flag `PHASE_1` depuis config.php (avec cache statique).
+     * Note : on consomme le système de configuration existant tel quel.
+     */
+    private function getPhase1Config() {
+        static $phase1 = null;
+        if ($phase1 !== null) return $phase1;
+
+        try {
+            $config = require __DIR__ . '/../config/config.php';
+            $phase1 = $config['phase_1'] ?? [];
+        } catch (Exception $e) {
+            // Fallback ultra-safe (pas de crash) – valeurs par défaut conservatrices
+            $phase1 = [
+                'enabled' => false,
+                'local_radius_km' => 15,
+                'max_profiles_per_session' => 10,
+                'local_min' => 2,
+                'local_max' => 4,
+                'max_distance_km' => self::ABSOLUTE_MAX_DISTANCE_KM,
+            ];
+        }
+
+        return $phase1;
+    }
+
+    /**
+     * Weighted sampling sans remise.
+     *
+     * Utilisé pour sélectionner un sous-ensemble de profils dans un pool de candidats, avec une
+     * pondération configurable (ex. selon des attributs du profil).
+     *
+     * @param array $items
+     * @param int $count
+     * @param callable $weightFn function(array $item): int|float
+     * @return array
+     */
+    private function weightedSample(array $items, $count, callable $weightFn) {
+        $count = (int)$count;
+        if ($count <= 0 || empty($items)) return [];
+
+        $pool = array_values($items);
+        $selected = [];
+
+        while (!empty($pool) && count($selected) < $count) {
+            $weights = [];
+            $total = 0.0;
+            foreach ($pool as $idx => $item) {
+                $w = (float)$weightFn($item);
+                if ($w < 0) $w = 0;
+                $weights[$idx] = $w;
+                $total += $w;
+            }
+
+            // Si tous les poids sont 0, fallback sur sampling uniforme
+            if ($total <= 0) {
+                $randIdx = array_rand($pool);
+                $selected[] = $pool[$randIdx];
+                array_splice($pool, (int)$randIdx, 1);
+                continue;
+            }
+
+            $r = mt_rand() / mt_getrandmax() * $total;
+            $acc = 0.0;
+            $pickedIdx = null;
+            foreach ($weights as $idx => $w) {
+                $acc += $w;
+                if ($r <= $acc) {
+                    $pickedIdx = $idx;
+                    break;
+                }
+            }
+            if ($pickedIdx === null) {
+                $pickedIdx = array_key_last($pool);
+            }
+
+            $selected[] = $pool[$pickedIdx];
+            array_splice($pool, (int)$pickedIdx, 1);
+        }
+
+        return $selected;
     }
 
     /**
@@ -413,9 +521,15 @@ class MatchingService {
      * @return array Liste des animaux potentiels avec leur score de compatibilité et métadonnées
      */
     public function findPotentialMatches($petId, $limit = 20, $offset = 0, $cityFilter = null, $maxDistanceFilter = null, $forceRefresh = false, $allowAllProfiles = false) {
+        // ============================================================
+        // Mode alternatif (flag `PHASE_1`) : sélection en 2 couches + limite de profils par réponse
+        // ============================================================
+        // IMPORTANT : ne pas modifier le comportement du chemin principal lorsque ce mode est désactivé.
+        if ($this->isPhase1Enabled()) {
+            return $this->findPotentialMatchesPhase1($petId, $limit, $cityFilter, $maxDistanceFilter, $forceRefresh);
+        }
+
         // Optimisation : utiliser le cache pour les données fréquemment accédées
-        require_once __DIR__ . '/../core/Cache.php';
-        
         // Cache key basé sur les paramètres de recherche (inclure maxDistanceFilter)
         $cacheKey = "potential_matches_{$petId}_{$limit}_{$offset}_" . md5(($cityFilter ?? '') . '_' . ($maxDistanceFilter ?? ''));
         
@@ -448,6 +562,11 @@ class MatchingService {
         }
 
         $userId = $pet['user_id'];
+
+        // Déterminer le statut d’abonnement (utilisé pour certaines règles et priorités de tri)
+        require_once __DIR__ . '/SubscriptionService.php';
+        $subscriptionService = new SubscriptionService();
+        $isPremiumUser = $subscriptionService->isPremium($userId);
         // Optimisation : sélectionner uniquement les colonnes nécessaires
         // Gestion de la colonne optionnelle preferred_activities
         $sqlPrefsWithActivities = "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, preferred_type, 
@@ -472,9 +591,26 @@ class MatchingService {
         
         // Récupérer la localisation de l'utilisateur actuel pour calculer les distances
         $userLocation = $this->db->fetchOne(
-            "SELECT latitude, longitude, city FROM locations WHERE user_id = ?",
+            "SELECT latitude, longitude, city, address_validated FROM locations WHERE user_id = ?",
             [$userId]
         );
+
+        // Déchiffrer les coords si nécessaires (vie privée) – best-effort
+        $userLat = null;
+        $userLng = null;
+        if ($userLocation) {
+            $decLat = SecurityService::decrypt($userLocation['latitude'] ?? null);
+            $decLng = SecurityService::decrypt($userLocation['longitude'] ?? null);
+
+            if ($decLat !== false && is_numeric($decLat)) $userLat = (float)$decLat;
+            elseif (isset($userLocation['latitude']) && is_numeric($userLocation['latitude'])) $userLat = (float)$userLocation['latitude'];
+
+            if ($decLng !== false && is_numeric($decLng)) $userLng = (float)$decLng;
+            elseif (isset($userLocation['longitude']) && is_numeric($userLocation['longitude'])) $userLng = (float)$userLocation['longitude'];
+
+            $userLocation['latitude'] = $userLat;
+            $userLocation['longitude'] = $userLng;
+        }
         
         // Récupérer les paramètres de distance de l'utilisateur
         // max_distance définit le rayon de recherche en kilomètres
@@ -484,6 +620,7 @@ class MatchingService {
         );
         // Utiliser le filtre fourni ou les paramètres utilisateur
         $maxDistance = $maxDistanceFilter ?? ($userSettings['max_distance'] ?? 50); // Par défaut 50 km
+        $maxDistance = $this->clampMaxSearchDistance($maxDistance);
         
         // Si aucun filtre de ville n'est fourni, utiliser la ville de l'utilisateur par défaut
         if ($cityFilter === null && $userLocation && !empty($userLocation['city'])) {
@@ -543,13 +680,12 @@ class MatchingService {
             $params = array_merge($params, $swipedIds);
         }
 
-        // Stratégie de recherche améliorée avec priorité ville → distance → élargissement → fallback national
-        // PRIORITÉ 1 : Même ville
-        // PRIORITÉ 2 : Rayon défini par l'utilisateur
-        // PRIORITÉ 3 : Élargissement progressif (si allowAllProfiles = false)
-        // PRIORITÉ 4 : Tous les profils (si allowAllProfiles = true)
-        
+        // Sélection en couches :
+        // 1) Même ville (si disponible)
+        // 2) Pool élargi pour "villes voisines" (priorisé via distance en post-traitement)
+        // 3) Fallback global si nécessaire (sans barrière)
         $pets = [];
+        $additionalPool = [];
         $citySearchAttempted = false;
         $radiusSearchAttempted = false;
         $searchStrategy = 'none'; // 'city', 'radius', 'extended', 'all'
@@ -579,12 +715,13 @@ class MatchingService {
             );
         }
         
-        // PRIORITÉ 2 : Si aucun résultat par ville, étendre au rayon défini
-        if (empty($pets) && $citySearchAttempted && !$allowAllProfiles) {
+        // PRIORITÉ 2 : Si aucun résultat par ville (ou deck trop petit), compléter avec un pool élargi.
+        // On ne filtre pas par distance ici : elle sert uniquement au tri.
+        if ((empty($pets) && $citySearchAttempted && !$allowAllProfiles) || ($citySearchAttempted && !$allowAllProfiles && count($pets) < ($limit * 2))) {
             $radiusSearchAttempted = true;
             $searchStrategy = 'radius';
-            // Recherche dans le rayon défini (sans filtre de ville)
-            $pets = $this->db->fetchAll(
+            // Recherche élargie (sans filtre de ville)
+            $additionalPool = $this->db->fetchAll(
                 "SELECT p.id, p.user_id, p.name, p.type, p.gender, p.breed, p.age, p.weight, p.height, 
                         p.color, p.description, p.is_sterilized, p.has_vaccines, p.is_dominant, 
                         p.is_active, p.is_pedigree, p.profile_picture_url, p.created_at, p.updated_at,
@@ -595,7 +732,7 @@ class MatchingService {
                  WHERE $where
                  ORDER BY p.created_at DESC 
                  LIMIT ? OFFSET ?",
-                array_merge($params, [$limit * 2, $offset])
+                array_merge($params, [$limit * 3, $offset])
             );
         } elseif (empty($pets) && !$citySearchAttempted && !$allowAllProfiles) {
             // Si pas de filtre de ville, recherche normale dans le rayon
@@ -636,6 +773,54 @@ class MatchingService {
             );
         }
 
+        // Fusionner le pool ville + pool élargi (en évitant les doublons)
+        if (!empty($additionalPool)) {
+            $seen = [];
+            foreach ($pets as $p) {
+                $seen[(int)($p['id'] ?? 0)] = true;
+            }
+            foreach ($additionalPool as $p) {
+                $pid = (int)($p['id'] ?? 0);
+                if ($pid && empty($seen[$pid])) {
+                    $pets[] = $p;
+                    $seen[$pid] = true;
+                }
+            }
+        }
+
+        // ============================================================
+        // Mise en avant Premium (visibilité) — sans changer la logique métier
+        // ============================================================
+        // Objectif: donner une priorité subtile mais réelle aux profils Premium/Éleveur dans le tri,
+        // sans impacter les règles de distance/compatibilité ni supprimer des profils.
+        //
+        // Implémentation: enrichir les candidats avec owner_is_premium (best-effort, sans crash).
+        $ownerPlanMap = [];
+        try {
+            $ownerUserIds = array_values(array_unique(array_column($pets, 'owner_user_id')));
+            if (!empty($ownerUserIds)) {
+                $placeholders = implode(',', array_fill(0, count($ownerUserIds), '?'));
+                $subs = $this->db->fetchAll(
+                    "SELECT user_id, plan_type, started_at
+                     FROM subscriptions
+                     WHERE user_id IN ($placeholders)
+                       AND status IN ('active', 'trial')
+                       AND (expires_at IS NULL OR expires_at > NOW())
+                     ORDER BY started_at DESC",
+                    $ownerUserIds
+                );
+                foreach ($subs as $s) {
+                    $uid = (int)$s['user_id'];
+                    if (!isset($ownerPlanMap[$uid])) {
+                        $ownerPlanMap[$uid] = $s['plan_type'] ?? 'free';
+                    }
+                }
+            }
+        } catch (Exception $e) {
+            // best-effort : pas de crash si table/colonnes indisponibles
+            $ownerPlanMap = [];
+        }
+
         // Calculer le score de compatibilité pour chaque animal avec distance
         $petsWithScores = [];
         foreach ($pets as $potentialPet) {
@@ -645,10 +830,26 @@ class MatchingService {
             // Utilise la formule Haversine pour calculer la distance géographique
             if ($userLocation && $userLocation['latitude'] && $userLocation['longitude']) {
                 $otherLocation = $this->db->fetchOne(
-                    "SELECT latitude, longitude, city FROM locations WHERE user_id = ?",
+                    "SELECT latitude, longitude, city, address_validated FROM locations WHERE user_id = ?",
                     [$potentialPet['owner_user_id']]
                 );
                 
+                if ($otherLocation) {
+                    $otherLat = null;
+                    $otherLng = null;
+                    $decLat = SecurityService::decrypt($otherLocation['latitude'] ?? null);
+                    $decLng = SecurityService::decrypt($otherLocation['longitude'] ?? null);
+
+                    if ($decLat !== false && is_numeric($decLat)) $otherLat = (float)$decLat;
+                    elseif (isset($otherLocation['latitude']) && is_numeric($otherLocation['latitude'])) $otherLat = (float)$otherLocation['latitude'];
+
+                    if ($decLng !== false && is_numeric($decLng)) $otherLng = (float)$decLng;
+                    elseif (isset($otherLocation['longitude']) && is_numeric($otherLocation['longitude'])) $otherLng = (float)$otherLocation['longitude'];
+
+                    $otherLocation['latitude'] = $otherLat;
+                    $otherLocation['longitude'] = $otherLng;
+                }
+
                 if ($otherLocation && $otherLocation['latitude'] && $otherLocation['longitude']) {
                     // Calcul de la distance en kilomètres via Haversine
                     $distanceKm = haversineDistanceKm(
@@ -658,16 +859,29 @@ class MatchingService {
                         (float)$otherLocation['longitude']
                     );
                     
-                    // Filtrer par distance maximale (paramètre utilisateur)
-                    // Si on a fait une recherche par ville, on accepte tous les résultats de la ville
-                    // Si allowAllProfiles = true, on ignore la distance (fallback national)
-                    // Sinon, on filtre par distance maximale
-                    if (!$allowAllProfiles && !$citySearchAttempted && $distanceKm > $maxDistance) {
-                        continue; // Ignorer cet animal si trop loin
-                    }
+                    // IMPORTANT (UX): la distance ne doit jamais bloquer l'affichage.
+                    // On conserve le paramètre maxDistance comme signal de préférence (priorisation),
+                    // mais on n'exclut pas les profils "au-delà".
+                    $potentialPet['__within_preferred_distance'] = ($maxDistance !== null && $distanceKm !== null && $distanceKm <= (float)$maxDistance);
                     
                     // Ajouter la ville au résultat
                     $potentialPet['owner_city'] = $otherLocation['city'] ?? null;
+                    // Signal de précision (additif): utile pour l'affichage (km exact vs libellé neutre)
+                    $potentialPet['distance_is_precise'] = !empty($userLocation['address_validated']) && !empty($otherLocation['address_validated']);
+                    // Bucket interne "secteur" (utile surtout quand la localisation est ville-only)
+                    if ($distanceKm !== null) {
+                        if ($distanceKm <= self::GEO_NEAR_KM) {
+                            $potentialPet['__geo_bucket'] = 1;
+                        } elseif ($distanceKm <= self::GEO_MID_KM) {
+                            $potentialPet['__geo_bucket'] = 2;
+                        } elseif ($distanceKm <= self::GEO_FAR_KM) {
+                            $potentialPet['__geo_bucket'] = 3;
+                        } else {
+                            $potentialPet['__geo_bucket'] = 4;
+                        }
+                    } else {
+                        $potentialPet['__geo_bucket'] = 9;
+                    }
                 }
             } else {
                 // Si pas de localisation GPS, essayer de récupérer la ville depuis la table locations
@@ -678,6 +892,8 @@ class MatchingService {
                 if ($otherLocation) {
                     $potentialPet['owner_city'] = $otherLocation['city'] ?? null;
                 }
+                $potentialPet['distance_is_precise'] = false;
+                $potentialPet['__geo_bucket'] = 9;
             }
             
             // Filtrer par âge si préférence spécifiée
@@ -706,6 +922,12 @@ class MatchingService {
             // Ajouter les métadonnées au résultat
             $potentialPet['compatibility_score'] = $compatibilityScore;
             $potentialPet['distance_km'] = $distanceKm;
+
+            // Visibilité Premium : enrichir avec statut du propriétaire (subtil, non bloquant)
+            $plan = $ownerPlanMap[(int)$potentialPet['owner_user_id']] ?? 'free';
+            $potentialPet['owner_plan_type'] = $plan;
+            $potentialPet['owner_is_premium'] = in_array($plan, ['premium', 'breeder'], true);
+
             // Optimisation : sélectionner uniquement les colonnes nécessaires
             $potentialPet['images'] = $this->db->fetchAll(
                 "SELECT id, pet_id, image_url, is_primary, created_at FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC",
@@ -749,36 +971,17 @@ class MatchingService {
             }
         }
         
-        // Supprimer les doublons basés sur l'ID de l'animal (sécurité supplémentaire)
-        $seenIds = [];
-        $petsWithScores = array_filter($petsWithScores, function($pet) use (&$seenIds) {
-            if (in_array($pet['id'], $seenIds)) {
-                return false; // Doublon, on l'exclut
-            }
-            $seenIds[] = $pet['id'];
-            return true;
-        });
-        
-        // Réindexer le tableau après filtrage
-        $petsWithScores = array_values($petsWithScores);
-        
-        // Trier par score de compatibilité décroissant, puis par distance croissante
-        // Cela garantit que les meilleurs matches apparaissent en premier
-        usort($petsWithScores, function($a, $b) {
-            // D'abord par score de compatibilité (décroissant)
-            if ($b['compatibility_score'] !== $a['compatibility_score']) {
-                return $b['compatibility_score'] - $a['compatibility_score'];
-            }
-            // En cas d'égalité de score, trier par distance (croissante)
-            $distA = $a['distance_km'] ?? PHP_INT_MAX;
-            $distB = $b['distance_km'] ?? PHP_INT_MAX;
-            return $distA <=> $distB;
-        });
-
-        // Trier par score de compatibilité décroissant (meilleurs matches en premier)
-        usort($petsWithScores, function($a, $b) {
-            return $b['compatibility_score'] - $a['compatibility_score'];
-        });
+        // Appliquer le tri final (distance = signal, jamais barrière) + priorisation légère premium (visibilité)
+        $postProcessResult = $this->applyDistanceMonetizationAndSorting(
+            $userId,
+            $petsWithScores,
+            $userLocation,
+            $maxDistance,
+            $isPremiumUser,
+            $allowAllProfiles
+        );
+        $petsWithScores = $postProcessResult['pets'];
+        $hasNearbyTeaser = $postProcessResult['has_nearby_teaser'];
 
         // Construire la réponse avec métadonnées améliorées
         $result = [
@@ -790,7 +993,9 @@ class MatchingService {
                 'fallback_to_radius' => $citySearchAttempted && $radiusSearchAttempted && !empty($petsWithScores),
                 'allow_all_profiles' => $allowAllProfiles,
                 'total_found' => count($petsWithScores),
-                'max_distance_used' => $maxDistance
+                'max_distance_used' => $maxDistance,
+                'has_nearby_teaser' => $hasNearbyTeaser,
+                'is_premium_user' => $isPremiumUser,
             ]
         ];
 
@@ -802,6 +1007,359 @@ class MatchingService {
 
         // Retourner les résultats avec métadonnées
         return $result;
+    }
+
+    /**
+     * ============================================================
+     * Mode alternatif (flag `PHASE_1`) : feed “deux couches”
+     * ============================================================
+     *
+     * Caractéristiques :
+     * - Réponse plafonnée (sécurité produit) : maximum de profils retournés par appel.
+     * - Deux pools : profils “locaux” (même ville ou proximité) + profils plus éloignés.
+     * - Les profils “pass” peuvent réapparaître (on n’exclut que les likes positifs, comme l’existant).
+     * - Pondération possible lors de la sélection locale (ex. selon le plan du propriétaire du profil).
+     *
+     * Note : cette méthode ne doit être appelée que si le flag `PHASE_1` est activé.
+     */
+    private function findPotentialMatchesPhase1($petId, $limit = 10, $cityFilter = null, $maxDistanceFilter = null, $forceRefresh = false) {
+        $phase1 = $this->getPhase1Config();
+        $maxProfiles = (int)($phase1['max_profiles_per_session'] ?? 10);
+        $maxProfiles = max(1, min(10, $maxProfiles)); // hard cap sécurité produit
+
+        $limit = (int)$limit;
+        if ($limit <= 0) $limit = $maxProfiles;
+        $limit = min($limit, $maxProfiles);
+
+        $localRadiusKm = (int)($phase1['local_radius_km'] ?? 15);
+        $localRadiusKm = max(1, min(50, $localRadiusKm)); // garde-fou
+
+        $localMin = (int)($phase1['local_min'] ?? 2);
+        $localMax = (int)($phase1['local_max'] ?? 4);
+        $localMin = max(0, min($localMin, $maxProfiles));
+        $localMax = max($localMin, min($localMax, $maxProfiles));
+
+        $maxDistance = (int)($phase1['max_distance_km'] ?? self::ABSOLUTE_MAX_DISTANCE_KM);
+        $maxDistance = max(1, min(self::ABSOLUTE_MAX_DISTANCE_KM, $maxDistance));
+        if ($maxDistanceFilter !== null) {
+            // Mode alternatif : mêmes bornes pour tous les plans. On accepte le filtre user, mais on applique un clamp.
+            $maxDistance = max(0, min((int)$maxDistanceFilter, self::ABSOLUTE_MAX_DISTANCE_KM));
+        }
+
+        // Cache key dédiée au mode alternatif (évite collision avec le chemin principal)
+        $cacheKey = "potential_matches_phase1_{$petId}_{$limit}_" . md5(($cityFilter ?? '') . '_' . ($maxDistance ?? '') . '_' . $localRadiusKm);
+        if (!$forceRefresh) {
+            $cached = Cache::get($cacheKey);
+            if ($cached !== null) {
+                return [
+                    'pets' => $cached,
+                    'metadata' => [
+                        'phase_1' => true,
+                        'total_found' => count($cached),
+                        'max_distance_used' => $maxDistance,
+                        'local_radius_km' => $localRadiusKm,
+                    ]
+                ];
+            }
+        }
+
+        // Pet + user context
+        $pet = $this->db->fetchOne(
+            "SELECT id, user_id, type, gender, breed, age, weight, is_sterilized, has_vaccines, is_dominant, is_pedigree 
+             FROM pets WHERE id = ?",
+            [$petId]
+        );
+        if (!$pet) {
+            return ['pets' => [], 'metadata' => ['phase_1' => true, 'total_found' => 0]];
+        }
+        $userId = $pet['user_id'];
+
+        // Préférences (inchangé)
+        $sqlPrefsWithActivities = "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, preferred_type, 
+                    preferred_gender, preferred_breeds, preferred_activities 
+             FROM pet_preferences WHERE pet_id = ?";
+        $sqlPrefsWithoutActivities = "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, preferred_type, 
+                    preferred_gender, preferred_breeds 
+             FROM pet_preferences WHERE pet_id = ?";
+
+        $preferences = $this->db->fetchOneSafe(
+            $sqlPrefsWithActivities,
+            $sqlPrefsWithoutActivities,
+            [$petId],
+            'pet_preferences',
+            'preferred_activities'
+        );
+        if ($preferences && !isset($preferences['preferred_activities'])) {
+            $preferences['preferred_activities'] = [];
+        }
+
+        $userLocation = $this->db->fetchOne(
+            "SELECT latitude, longitude, city FROM locations WHERE user_id = ?",
+            [$userId]
+        );
+
+        // Base query (très proche de l'existant, sans la monétisation distance)
+        $where = "p.id != ? AND p.user_id != ? AND p.is_active = 1";
+        $params = [$petId, $userId];
+
+        // Exclure utilisateurs bloqués
+        $blockedUserIds = BlockController::getBlockedUserIds($userId);
+        if (!empty($blockedUserIds)) {
+            $placeholders = implode(',', array_fill(0, count($blockedUserIds), '?'));
+            $where .= " AND p.user_id NOT IN ($placeholders)";
+            $params = array_merge($params, $blockedUserIds);
+        }
+
+        // Filtres préférences (inchangé)
+        if ($preferences && $preferences['preferred_type'] !== 'any') {
+            $where .= " AND p.type = ?";
+            $params[] = $preferences['preferred_type'];
+        }
+        if ($preferences && isset($preferences['preferred_gender']) && $preferences['preferred_gender'] !== 'any') {
+            $where .= " AND p.gender = ?";
+            $params[] = $preferences['preferred_gender'];
+        }
+
+        // Exclure uniquement likes positifs (is_liked=1) – les pass peuvent réapparaître
+        $swipedPets = $this->db->fetchAll(
+            "SELECT to_pet_id FROM likes WHERE from_pet_id = ? AND is_liked = 1",
+            [$petId]
+        );
+        $swipedIds = array_column($swipedPets, 'to_pet_id');
+        if (!empty($swipedIds)) {
+            $placeholders = implode(',', array_fill(0, count($swipedIds), '?'));
+            $where .= " AND p.id NOT IN ($placeholders)";
+            $params = array_merge($params, $swipedIds);
+        }
+
+        // Récupérer un pool plus large pour pouvoir garantir le local + mix aléatoire
+        $fetchLimit = max(60, $limit * 12); // garde-fou: on veut assez de candidats, mais pas énorme
+        $fetchLimit = min(200, $fetchLimit);
+
+        $candidates = $this->db->fetchAll(
+            "SELECT p.id, p.user_id, p.name, p.type, p.gender, p.breed, p.age, p.weight, p.height, 
+                    p.color, p.description, p.is_sterilized, p.has_vaccines, p.is_dominant, 
+                    p.is_active, p.is_pedigree, p.profile_picture_url, p.created_at, p.updated_at,
+                    COALESCE(p.is_matching_active, 0) as is_matching_active,
+                    u.id as owner_user_id 
+             FROM pets p 
+             JOIN users u ON p.user_id = u.id 
+             WHERE $where
+             ORDER BY p.created_at DESC 
+             LIMIT ?",
+            array_merge($params, [$fetchLimit])
+        );
+
+        // Fallback "anti app vide": si aucun candidat, on élargit à tous les profils (sauf likes positifs)
+        if (empty($candidates)) {
+            $candidates = $this->db->fetchAll(
+                "SELECT p.id, p.user_id, p.name, p.type, p.gender, p.breed, p.age, p.weight, p.height, 
+                        p.color, p.description, p.is_sterilized, p.has_vaccines, p.is_dominant, 
+                        p.is_active, p.is_pedigree, p.profile_picture_url, p.created_at, p.updated_at,
+                        COALESCE(p.is_matching_active, 0) as is_matching_active,
+                        u.id as owner_user_id 
+                 FROM pets p 
+                 JOIN users u ON p.user_id = u.id 
+                 WHERE $where
+                 ORDER BY p.created_at DESC 
+                 LIMIT ?",
+                array_merge($params, [$fetchLimit])
+            );
+        }
+
+        // Récupérer d'un coup le statut d’abonnement des propriétaires (utilisé comme signal de pondération)
+        $ownerUserIds = array_values(array_unique(array_column($candidates, 'owner_user_id')));
+        $ownerPlanMap = [];
+        if (!empty($ownerUserIds)) {
+            $placeholders = implode(',', array_fill(0, count($ownerUserIds), '?'));
+            $subs = $this->db->fetchAll(
+                "SELECT user_id, plan_type, started_at
+                 FROM subscriptions
+                 WHERE user_id IN ($placeholders)
+                   AND status IN ('active', 'trial')
+                   AND (expires_at IS NULL OR expires_at > NOW())
+                 ORDER BY started_at DESC",
+                $ownerUserIds
+            );
+            foreach ($subs as $s) {
+                $uid = (int)$s['user_id'];
+                if (!isset($ownerPlanMap[$uid])) {
+                    $ownerPlanMap[$uid] = $s['plan_type'] ?? 'free';
+                }
+            }
+        }
+
+        // Enrichissement + filtres distance/âge
+        $petsWithScores = [];
+        $userCity = null;
+        if ($userLocation && isset($userLocation['city']) && trim($userLocation['city']) !== '') {
+            $userCity = trim($userLocation['city']);
+        }
+
+        foreach ($candidates as $potentialPet) {
+            $distanceKm = null;
+
+            if ($userLocation && $userLocation['latitude'] && $userLocation['longitude']) {
+                $otherLocation = $this->db->fetchOne(
+                    "SELECT latitude, longitude, city FROM locations WHERE user_id = ?",
+                    [$potentialPet['owner_user_id']]
+                );
+                if ($otherLocation && $otherLocation['latitude'] && $otherLocation['longitude']) {
+                    $distanceKm = haversineDistanceKm(
+                        (float)$userLocation['latitude'],
+                        (float)$userLocation['longitude'],
+                        (float)$otherLocation['latitude'],
+                        (float)$otherLocation['longitude']
+                    );
+
+                    // Mode alternatif : filtrer selon la distance max (si distance connue)
+                    if ($maxDistance > 0 && $distanceKm !== null && $distanceKm > $maxDistance) {
+                        continue;
+                    }
+
+                    $potentialPet['owner_city'] = $otherLocation['city'] ?? null;
+                }
+            } else {
+                // Sans GPS, on peut au moins comparer la ville (si dispo)
+                $otherLocation = $this->db->fetchOne(
+                    "SELECT city FROM locations WHERE user_id = ?",
+                    [$potentialPet['owner_user_id']]
+                );
+                if ($otherLocation) {
+                    $potentialPet['owner_city'] = $otherLocation['city'] ?? null;
+                }
+            }
+
+            // Filtre âge (inchangé)
+            if ($preferences && $preferences['preferred_age_min'] !== null && $preferences['preferred_age_max'] !== null) {
+                $age = $this->extractAgeFromString($potentialPet['age']);
+                if ($age !== null) {
+                    if ($age < $preferences['preferred_age_min'] || $age > $preferences['preferred_age_max']) {
+                        continue;
+                    }
+                }
+            }
+
+            $compatibilityScore = $this->calculateCompatibility($petId, $potentialPet['id'], $distanceKm);
+
+            $potentialPet['is_sterilized'] = (bool)$potentialPet['is_sterilized'];
+            $potentialPet['has_vaccines'] = (bool)$potentialPet['has_vaccines'];
+            $potentialPet['is_dominant'] = (bool)$potentialPet['is_dominant'];
+            $potentialPet['is_active'] = (bool)$potentialPet['is_active'];
+            $potentialPet['is_pedigree'] = isset($potentialPet['is_pedigree']) ? (bool)$potentialPet['is_pedigree'] : false;
+            $potentialPet['is_matching_active'] = isset($potentialPet['is_matching_active']) ? (bool)$potentialPet['is_matching_active'] : false;
+
+            $potentialPet['compatibility_score'] = $compatibilityScore;
+            $potentialPet['distance_km'] = $distanceKm;
+
+            // Statut d’abonnement du propriétaire (signal de pondération / affichage)
+            $plan = $ownerPlanMap[(int)$potentialPet['owner_user_id']] ?? 'free';
+            $potentialPet['owner_plan_type'] = $plan;
+            $potentialPet['owner_is_premium'] = in_array($plan, ['premium', 'breeder'], true);
+
+            $potentialPet['images'] = $this->db->fetchAll(
+                "SELECT id, pet_id, image_url, is_primary, created_at FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC",
+                [$potentialPet['id']]
+            );
+            foreach ($potentialPet['images'] as &$img) {
+                $img['is_primary'] = (bool)$img['is_primary'];
+            }
+            unset($img);
+
+            if (!empty($potentialPet['images'])) {
+                $primaryImage = null;
+                foreach ($potentialPet['images'] as $img) {
+                    if ($img['is_primary']) {
+                        $primaryImage = $img;
+                        break;
+                    }
+                }
+                if (!$primaryImage) {
+                    $primaryImage = $potentialPet['images'][0];
+                }
+                $potentialPet['profile_picture_url'] = $primaryImage['image_url'];
+            } else {
+                $potentialPet['profile_picture_url'] = null;
+            }
+
+            $petsWithScores[] = $potentialPet;
+            if (count($petsWithScores) >= $fetchLimit) {
+                break;
+            }
+        }
+
+        // Couche 1: local (<= localRadiusKm OU même ville) – 2 à 4 garantis si dispo
+        $localCandidates = [];
+        $farCandidates = [];
+
+        foreach ($petsWithScores as $p) {
+            $distanceKm = $p['distance_km'] ?? null;
+            $ownerCity = isset($p['owner_city']) ? trim((string)$p['owner_city']) : null;
+
+            $isSameCity = false;
+            if ($userCity && $ownerCity && $ownerCity !== '') {
+                $isSameCity = (mb_strtolower($userCity) === mb_strtolower($ownerCity));
+            }
+
+            $isLocalByDistance = ($distanceKm !== null && $distanceKm >= 0 && $distanceKm <= $localRadiusKm);
+            if ($isSameCity || $isLocalByDistance) {
+                $localCandidates[] = $p;
+            } else {
+                $farCandidates[] = $p;
+            }
+        }
+
+        // Nombre de locaux à sélectionner (2-4), mais jamais plus que le maxProfiles/limit
+        $desiredLocal = $localMax;
+        if ($localMax > $localMin) {
+            $desiredLocal = random_int($localMin, $localMax);
+        }
+        $desiredLocal = min($desiredLocal, $limit);
+        $localToPick = min($desiredLocal, count($localCandidates));
+
+        // Pondération lors de la sélection locale
+        $selectedLocal = $this->weightedSample(
+            $localCandidates,
+            $localToPick,
+            function($item) {
+                // Pondération: profils dont le propriétaire est Premium/Éleveur
+                return !empty($item['owner_is_premium']) ? 3 : 1;
+            }
+        );
+
+        // Retirer les locaux sélectionnés des autres candidats
+        $selectedIds = array_flip(array_map(function($p) { return (int)$p['id']; }, $selectedLocal));
+        $farCandidates = array_values(array_filter($farCandidates, function($p) use ($selectedIds) {
+            return !isset($selectedIds[(int)$p['id']]);
+        }));
+
+        // Couche 2: éloignés (jusqu'à maxDistance, déjà filtré) – aléatoire
+        shuffle($farCandidates);
+        $remaining = max(0, $limit - count($selectedLocal));
+        $selectedFar = $remaining > 0 ? array_slice($farCandidates, 0, $remaining) : [];
+
+        // Mix final aléatoire
+        $final = array_merge($selectedLocal, $selectedFar);
+        shuffle($final);
+
+        $metadata = [
+            'phase_1' => true,
+            'total_found' => count($final),
+            'max_distance_used' => $maxDistance,
+            'local_radius_km' => $localRadiusKm,
+            'local_selected' => count($selectedLocal),
+            'local_available' => count($localCandidates),
+            'max_profiles_per_session' => $maxProfiles,
+        ];
+
+        if (!$forceRefresh) {
+            Cache::set($cacheKey, $final, 120); // TTL court (varier les résultats)
+        }
+
+        return [
+            'pets' => $final,
+            'metadata' => $metadata,
+        ];
     }
 
     /**
@@ -819,7 +1377,7 @@ class MatchingService {
      * @return array Liste des animaux potentiels avec leur score de compatibilité
      */
     public function findPotentialMatchesV2($petId, $limit = 20, $offset = 0, $cityFilter = null, $maxDistanceFilter = null, $forceRefresh = false, $allowAllProfiles = false) {
-        // Feature flag canary
+        // Garde-fou d’activation (activation partielle possible via configuration)
         if (!$this->shouldUseVectorMatching($petId)) {
             return $this->findPotentialMatches($petId, $limit, $offset, $cityFilter, $maxDistanceFilter, $forceRefresh, $allowAllProfiles);
         }
@@ -888,16 +1446,36 @@ class MatchingService {
             );
             
             // Enrichir avec distance et autres métadonnées
+            // Récupérer l'utilisateur et sa localisation complète (lat/lng + ville)
+            $petOwner = $this->db->fetchOne("SELECT user_id FROM pets WHERE id = ?", [$petId]);
+            if (!$petOwner) {
+                return $this->findPotentialMatches($petId, $limit, $offset, $cityFilter, $maxDistanceFilter, $forceRefresh, $allowAllProfiles);
+            }
+            $userId = $petOwner['user_id'];
+
             $userLocation = $this->db->fetchOne(
-                "SELECT latitude, longitude FROM locations WHERE user_id = ?",
-                [$this->db->fetchOne("SELECT user_id FROM pets WHERE id = ?", [$petId])['user_id']]
+                "SELECT latitude, longitude, city FROM locations WHERE user_id = ?",
+                [$userId]
             );
+
+            // Récupérer les paramètres de distance de l'utilisateur pour appliquer les mêmes règles
+            $userSettings = $this->db->fetchOne(
+                "SELECT max_distance FROM user_settings WHERE user_id = ?",
+                [$userId]
+            );
+            $maxDistance = $maxDistanceFilter ?? ($userSettings['max_distance'] ?? 50);
+            $maxDistance = $this->clampMaxSearchDistance($maxDistance);
+
+            // Monétisation : déterminer si l'utilisateur est Premium / Éleveur
+            require_once __DIR__ . '/SubscriptionService.php';
+            $subscriptionService = new SubscriptionService();
+            $isPremiumUser = $subscriptionService->isPremium($userId);
             
             foreach ($candidates as &$candidate) {
                 // Calculer distance
                 if ($userLocation) {
                     $otherLocation = $this->db->fetchOne(
-                        "SELECT latitude, longitude FROM locations WHERE user_id = ?",
+                        "SELECT latitude, longitude, city FROM locations WHERE user_id = ?",
                         [$candidate['owner_user_id']]
                     );
                     
@@ -909,6 +1487,9 @@ class MatchingService {
                             (float)$otherLocation['latitude'],
                             (float)$otherLocation['longitude']
                         );
+
+                        // Ajouter la ville pour la logique de proximité
+                        $candidate['owner_city'] = $otherLocation['city'] ?? null;
                     }
                 }
                 
@@ -933,16 +1514,31 @@ class MatchingService {
             
             // Ranker les résultats
             $ranked = RankerService::scoreBatch($petId, $candidates);
-            
-            // Appliquer offset et limit
-            $ranked = array_slice($ranked, $offset, $limit);
+
+            // Appliquer les mêmes règles de distance + monétisation + tri que pour l'heuristique
+            $postProcessResult = $this->applyDistanceMonetizationAndSorting(
+                $userId,
+                $ranked,
+                $userLocation,
+                $maxDistance,
+                $isPremiumUser,
+                $allowAllProfiles
+            );
+            $rankedProcessed = $postProcessResult['pets'];
+            $hasNearbyTeaser = $postProcessResult['has_nearby_teaser'];
+
+            // Appliquer offset et limit après post-traitement
+            $rankedProcessed = array_slice($rankedProcessed, $offset, $limit);
             
             return [
-                'pets' => $ranked,
+                'pets' => $rankedProcessed,
                 'metadata' => [
                     'source' => 'vector',
-                    'total_found' => count($ranked),
-                    'vector_db_used' => true
+                    'total_found' => count($rankedProcessed),
+                    'vector_db_used' => true,
+                    'has_nearby_teaser' => $hasNearbyTeaser,
+                    'is_premium_user' => $isPremiumUser,
+                    'max_distance_used' => $maxDistance,
                 ]
             ];
             
@@ -956,8 +1552,22 @@ class MatchingService {
     }
     
     /**
-     * Détermine si on doit utiliser le vector matching (canary rollout)
-     * 
+     * Clamp une préférence de proximité à une valeur raisonnable (0-200 km)
+     */
+    private function clampMaxSearchDistance($distance) {
+        $value = (int)$distance;
+        if ($value < 0) {
+            $value = 0;
+        }
+        return min($value, self::ABSOLUTE_MAX_DISTANCE_KM);
+    }
+
+    /**
+     * Détermine si le chemin “vector matching” doit être utilisé.
+     *
+     * L’activation peut être totale ou partielle via configuration, afin de limiter l’usage
+     * du moteur vectoriel dans certains contextes (tests, observation, validation).
+     *
      * @param int $petId ID du pet
      * @return bool
      */
@@ -970,7 +1580,7 @@ class MatchingService {
                 return false;
             }
             
-            // Hash pet_id pour déterminer si utiliser vector (canary)
+            // Hash pet_id pour déterminer si utiliser le chemin vectoriel (activation partielle)
             $hash = crc32((string)$petId);
             return ($hash % 100) < $canaryPercent;
             
@@ -1003,6 +1613,167 @@ class MatchingService {
         $excluded = array_merge($excluded, array_column($userPets, 'id'));
         
         return array_unique($excluded);
+    }
+
+    /**
+     * Tri final des profils (distance = signal interne, jamais barrière).
+     *
+     * Principes :
+     * - La localisation peut être exacte (GPS) ou approximative (ville). Dans tous les cas: aucun blocage.
+     * - La distance sert à construire un feed "en couches" (ville → secteur → reste), puis à départager.
+     * - Différence Free/Premium : uniquement la priorisation (Premium met davantage en avant la compatibilité),
+     *   sans dépendre d'une logique de rayon strict.
+     *
+     * @param int   $userId
+     * @param array $petsWithScores
+     * @param array|null $userLocation
+     * @param int|null $maxDistance
+     * @param bool $isPremiumUser
+     * @param bool $allowAllProfiles
+     * @return array ['pets' => array, 'has_nearby_teaser' => bool]
+     */
+    private function applyDistanceMonetizationAndSorting($userId, array $petsWithScores, $userLocation, $maxDistance, $isPremiumUser, $allowAllProfiles = false) {
+        if (empty($petsWithScores)) {
+            return [
+                'pets' => $petsWithScores,
+                'has_nearby_teaser' => false,
+            ];
+        }
+
+        $userCity = null;
+        if ($userLocation && isset($userLocation['city']) && trim($userLocation['city']) !== '') {
+            $userCity = trim($userLocation['city']);
+        }
+
+        // Distance = signal de tri uniquement (pas de filtrage Free/Premium).
+        $visiblePets = [];
+
+        foreach ($petsWithScores as $pet) {
+            $distanceKm = isset($pet['distance_km']) ? $pet['distance_km'] : null;
+            $ownerCity = isset($pet['owner_city']) ? $pet['owner_city'] : null;
+
+            $isSameCity = false;
+            if ($userCity && $ownerCity && trim($ownerCity) !== '') {
+                $isSameCity = (mb_strtolower(trim($ownerCity)) === mb_strtolower($userCity));
+            }
+
+            // Bucket proximité (signal interne)
+            $isWithin30 = ($distanceKm !== null && $distanceKm < self::FREE_MIN_DISTANCE_KM);
+            $isWithinPreferred = false;
+            if ($maxDistance !== null && $distanceKm !== null) {
+                $isWithinPreferred = ((float)$distanceKm <= (float)$maxDistance);
+            }
+
+            // Stocker les infos pour le tri
+            $pet['__is_same_city'] = $isSameCity;
+            $pet['__is_within_30'] = $isWithin30;
+            $pet['__is_within_preferred_distance'] = !empty($pet['__within_preferred_distance']) || $isWithinPreferred;
+            $visiblePets[] = $pet;
+        }
+
+        // Ancienne mécanique "aperçu proche" (monétisation distance) neutralisée:
+        // on conserve la distance comme signal, mais on n'exclut plus les profils proches pour Free.
+        $hasNearbyTeaser = false;
+
+        // Supprimer les doublons basés sur l'ID de l'animal (sécurité supplémentaire)
+        $seenIds = [];
+        $visiblePets = array_filter($visiblePets, function($pet) use (&$seenIds) {
+            if (in_array($pet['id'], $seenIds)) {
+                return false; // Doublon, on l'exclut
+            }
+            $seenIds[] = $pet['id'];
+            return true;
+        });
+
+        // Réindexer
+        $visiblePets = array_values($visiblePets);
+
+        // Tri final : ville → préférence → secteur (bucket) → reste
+        // Free vs Premium :
+        // - Hors-ville : Free privilégie davantage la compatibilité ; Premium combine compatibilité puis proximité.
+        // - Dans la ville : on conserve un ressenti "autour de moi" (proximité utile pour départager).
+        usort($visiblePets, function($a, $b) use ($isPremiumUser) {
+            $scoreA = $a['compatibility_score'] ?? 0;
+            $scoreB = $b['compatibility_score'] ?? 0;
+            $distA = isset($a['distance_km']) ? $a['distance_km'] : PHP_INT_MAX;
+            $distB = isset($b['distance_km']) ? $b['distance_km'] : PHP_INT_MAX;
+
+            $isSameCityA = !empty($a['__is_same_city']);
+            $isSameCityB = !empty($b['__is_same_city']);
+            $withinPrefA = !empty($a['__is_within_preferred_distance']);
+            $withinPrefB = !empty($b['__is_within_preferred_distance']);
+            $geoBucketA = isset($a['__geo_bucket']) ? (int)$a['__geo_bucket'] : 9;
+            $geoBucketB = isset($b['__geo_bucket']) ? (int)$b['__geo_bucket'] : 9;
+
+            $bucketA = 99;
+            $bucketB = 99;
+            if ($isSameCityA) $bucketA = 0;
+            else if ($withinPrefA) $bucketA = 1;
+            else if ($geoBucketA >= 1 && $geoBucketA <= 4) $bucketA = 2 + $geoBucketA; // 3..6
+            else if ($distA !== PHP_INT_MAX) $bucketA = 10;
+
+            if ($isSameCityB) $bucketB = 0;
+            else if ($withinPrefB) $bucketB = 1;
+            else if ($geoBucketB >= 1 && $geoBucketB <= 4) $bucketB = 2 + $geoBucketB; // 3..6
+            else if ($distB !== PHP_INT_MAX) $bucketB = 10;
+
+            if ($bucketA !== $bucketB) {
+                return $bucketA <=> $bucketB;
+            }
+
+            // Visibilité Premium (subtil) : si buckets identiques, mettre légèrement en avant les profils Premium/Éleveur.
+            // Ne change pas la distance/compatibilité, agit seulement comme tie-breaker.
+            $ownerPremiumA = !empty($a['owner_is_premium']);
+            $ownerPremiumB = !empty($b['owner_is_premium']);
+            if ($ownerPremiumA !== $ownerPremiumB) {
+                return $ownerPremiumB <=> $ownerPremiumA; // true d'abord
+            }
+
+            // Tie-breakers
+            // - Premium : compatibilité puis proximité (plus précis, y compris hors-ville).
+            // - Free :
+            //    - hors-ville : compatibilité avant proximité (proximité seulement en tie-break)
+            //    - dans la ville : proximité avant compatibilité (ressenti "autour de moi")
+            $bothOutOfCity = (!$isSameCityA && !$isSameCityB);
+
+            if ($isPremiumUser || $bothOutOfCity) {
+                // Premium (toujours) + Free (hors-ville)
+                if ($scoreB !== $scoreA) return $scoreB <=> $scoreA;
+                if ($distA !== $distB) return $distA <=> $distB;
+            } else {
+                // Free (dans la ville)
+                if ($distA !== $distB) return $distA <=> $distB;
+                if ($scoreB !== $scoreA) return $scoreB <=> $scoreA;
+            }
+
+            // Stabilité de tri
+            return ((int)($a['id'] ?? 0)) <=> ((int)($b['id'] ?? 0));
+        });
+
+        return [
+            'pets' => $visiblePets,
+            'has_nearby_teaser' => $hasNearbyTeaser,
+        ];
+    }
+
+    private function getNearbyTeaserState($userId) {
+        $state = Cache::get($this->getNearbyTeaserCacheKey($userId));
+        if (!is_array($state)) {
+            $state = ['city' => 0, 'nearby' => 0];
+        }
+        return array_merge(['city' => 0, 'nearby' => 0], $state);
+    }
+
+    private function persistNearbyTeaserState($userId, array $state) {
+        Cache::set(
+            $this->getNearbyTeaserCacheKey($userId),
+            ['city' => $state['city'] ?? 0, 'nearby' => $state['nearby'] ?? 0],
+            7200
+        );
+    }
+
+    private function getNearbyTeaserCacheKey($userId) {
+        return "matching_free_nearby_teaser_state_{$userId}";
     }
 
     /**

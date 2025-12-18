@@ -1,6 +1,6 @@
-# 🐾 Guide Utilisateur - CaniMeet
+# 🐾 Guide utilisateur — CaniMeet
 
-Bienvenue sur CaniMeet, l'application de mise en relation pour propriétaires d'animaux ! Ce guide vous accompagne dans toutes les fonctionnalités de l'application.
+Bienvenue sur CaniMeet, une plateforme de mise en relation géolocalisée pour propriétaires d’animaux. Ce guide présente les fonctionnalités principales, ainsi que les différences entre le plan gratuit et les options Premium (selon l’offre disponible dans l’application).
 
 ---
 
@@ -39,7 +39,6 @@ CaniMeet est une **Progressive Web App (PWA)**, ce qui signifie que vous pouvez 
 ### Avantages de l'Installation
 - ✅ Accès rapide depuis l'écran d'accueil
 - ✅ Fonctionnement hors ligne (mode limité)
-- ✅ Notifications push
 - ✅ Expérience optimale
 
 ---
@@ -86,7 +85,7 @@ CaniMeet est une **Progressive Web App (PWA)**, ce qui signifie que vous pouvez 
 1. **Accédez à "Mes Animaux"** depuis le menu
 2. **Cliquez sur "Ajouter un animal"**
 3. **Remplissez les informations** :
-   - **Photos** : Ajoutez au moins une photo (jusqu'à 5 photos)
+   - **Photos** : Ajoutez au moins une photo (le nombre maximum dépend de votre plan)
    - **Nom** de l'animal
    - **Espèce** (Chien, Chat, etc.)
    - **Race**
@@ -146,7 +145,7 @@ CaniMeet vous permet de trouver des animaux compatibles pour :
 
 3. **Filtres disponibles** :
    - **Ville** : Rechercher dans une ville spécifique
-   - **Distance** : Rayon de recherche (jusqu'à 50 km)
+   - **Distance** : Rayon de recherche (selon votre plan et vos réglages)
    - **Type d'activité** : Saillie, Promenade, Rencontre
 
 ### Préférences de Matching
@@ -175,7 +174,7 @@ Pour les femelles, vous pouvez enregistrer les périodes de chaleur :
    - Date de fin
    - Notes (optionnel)
 
-4. CaniMeet vous **notifiera** automatiquement des prochaines périodes prévues
+4. CaniMeet peut vous aider à **suivre** vos périodes et à consulter un historique pour mieux anticiper
 
 ### Matches
 
@@ -330,7 +329,7 @@ CaniMeet utilise votre localisation pour :
 ### Questions Générales
 
 **Q : CaniMeet est-il gratuit ?**  
-R : Oui, CaniMeet est entièrement gratuit pour tous les utilisateurs.
+R : CaniMeet propose un **plan gratuit** et peut proposer des options **Premium**. Les offres visibles dans l’application décrivent précisément les fonctionnalités incluses.
 
 **Q : Puis-je utiliser CaniMeet sans compte ?**  
 R : Non, vous devez créer un compte pour utiliser toutes les fonctionnalités.
@@ -347,7 +346,7 @@ R : Oui, allez dans "Paramètres" > "Supprimer mon compte". Cette action est irr
 R : Le matching fonctionne comme un système de "swipe" : vous aimez des animaux, et si l'autre propriétaire vous aime aussi, c'est un match !
 
 **Q : Puis-je voir qui m'a liké ?**  
-R : Oui, allez dans "Mes Likes" pour voir tous les animaux qui vous ont liké.
+R : Cette fonctionnalité dépend de votre plan. En gratuit, vous pouvez voir un **aperçu** et/ou un compteur ; en Premium, vous pouvez consulter la liste des profils qui vous ont liké.
 
 **Q : Que se passe-t-il si je n'aime pas quelqu'un ?**  
 R : Rien ! L'autre personne ne sera pas notifiée, et vous ne verrez plus cet animal dans vos suggestions.
@@ -442,7 +441,7 @@ Si vous rencontrez un problème non résolu :
 4. **Ajoutez des captures d'écran** si possible
 5. **Envoyez** le rapport
 
-Notre équipe examinera votre rapport et vous répondra rapidement.
+Le support examinera votre rapport et pourra vous recontacter si des informations supplémentaires sont nécessaires.
 
 ---
 

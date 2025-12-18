@@ -3,6 +3,19 @@
 // Copiez ce fichier vers config.php et remplissez vos valeurs
 
 return [
+    // ============================================================
+    // Mode PHASE_1 (feature flag)
+    // ============================================================
+    // Activation via variable d'environnement (recommandé):
+    // - PHASE_1=false (par défaut)
+    // - PHASE_1_LOCAL_RADIUS_KM=15
+    // - PHASE_1_MAX_PROFILES_PER_SESSION=10
+    // - PHASE_1_LOCAL_MIN=2
+    // - PHASE_1_LOCAL_MAX=4
+    // - PHASE_1_MAX_DISTANCE_KM=200
+    //
+    // NOTE: La vraie source de vérité est `backend/config/config.php` (chargé via load_env.php).
+    // Ici on documente simplement les variables possibles.
     'database' => [
         'host' => $_ENV['DB_HOST'] ?? 'localhost', // Exemple Hostinger: mysql.hostinger.com
         'dbname' => $_ENV['DB_NAME'] ?? 'canimeet', // Votre nom de base de données

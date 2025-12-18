@@ -18,3 +18,9 @@ $router->get('/realtime/events', 'RealtimeController@streamEvents');
 // Route pour les statistiques de cache (admin uniquement)
 $router->get('/cache/stats', 'CacheController@getStats', ['Middleware::auth']);
 
+// ============================================================
+// PHASE 1 – Tracking produit (auth requis)
+// ============================================================
+// IMPORTANT: route nouvelle, sans impact sur l'existant.
+$router->post('/tracking', 'TrackingController@track', ['Middleware::auth']);
+

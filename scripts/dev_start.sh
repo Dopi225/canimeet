@@ -66,7 +66,7 @@ read -p "Voulez-vous lancer le backfill des embeddings? (o/N): " -n 1 -r
 echo
 if [[ $REPLY =~ ^[Oo]$ ]]; then
     if [ -f "database/scripts/backfill_embeddings.php" ]; then
-        echo "🔄 Lancement du backfill embeddings..."
+        echo "🔄 Exécution du backfill embeddings..."
         php database/scripts/backfill_embeddings.php --batch-size=50 --limit=100
     else
         echo "⚠️  Script de backfill introuvable"

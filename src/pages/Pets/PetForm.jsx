@@ -252,7 +252,7 @@ export default function PetForm() {
       updateMutation.mutate(data)
     } else {
       if (!selectedImages.length) {
-        toast.error('Ajoutez au moins une photo de votre animal pour continuer')
+        toast.error("Pour apparaître dans les suggestions, ajoutez au moins une photo de votre animal.")
         setIsSubmitting(false)
         return
       }

@@ -536,6 +536,28 @@ export default function PetDetail() {
     deletePetMutation.mutate()
   }
 
+  // ------------------------------------------------------------
+  // UX: "profil prêt" (sans modifier la logique métier)
+  // ------------------------------------------------------------
+  const imagesCount = Array.isArray(pet?.images) ? pet.images.length : 0
+  const hasPhoto = !!pet?.profile_picture_url || imagesCount > 0
+  const hasDescription = !!(pet?.description && String(pet.description).trim().length >= 20)
+  const prefs = pet?.preferences
+  const hasPreferences = !!(
+    prefs &&
+    (
+      prefs.preferred_type ||
+      prefs.preferred_size ||
+      prefs.preferred_gender ||
+      (Array.isArray(prefs.preferred_breeds) && prefs.preferred_breeds.length > 0) ||
+      (Array.isArray(prefs.preferred_activities) && prefs.preferred_activities.length > 0) ||
+      prefs.preferred_age_min !== undefined ||
+      prefs.preferred_age_max !== undefined
+    )
+  )
+  // NOTE: le statut "actif" se gère sur l’écran "Mes Animaux" (pour éviter les ambiguïtés).
+  const readinessScore = [hasPhoto, hasDescription, hasPreferences].filter(Boolean).length
+
   return (
     <div className="pet-detail-page">
       <div className="container">
@@ -670,6 +692,50 @@ export default function PetDetail() {
                 </div>
               )}
             </div>
+
+            {isOwner && (
+              <div className="pet-readiness-panel">
+                <div className="pet-readiness-panel__top">
+                  <div className="pet-readiness-panel__badge">
+                    {readinessScore >= 2 ? '✅' : '📝'} Profil {readinessScore >= 2 ? 'bien avancé' : 'à compléter'} ({readinessScore}/3)
+                  </div>
+                  <div className="pet-readiness-panel__hint">
+                    Une photo nette + 2 phrases de description suffisent pour démarrer.
+                  </div>
+                </div>
+
+                <div className="pet-readiness-panel__items">
+                  <span className={hasPhoto ? 'ok' : 'todo'}>📷 Photo{imagesCount > 1 ? ` (${imagesCount})` : ''}</span>
+                  <span className={hasDescription ? 'ok' : 'todo'}>✍️ Description</span>
+                  <span className={hasPreferences ? 'ok' : 'todo'}>🎯 Préférences</span>
+                </div>
+
+                <div className="pet-readiness-panel__actions">
+                  {!hasPhoto && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      Ajouter une photo
+                    </button>
+                  )}
+                  {!hasDescription && (
+                    <Link to={`/pets/${id}/edit`} className="btn btn-sm btn-outline">
+                      Ajouter une description
+                    </Link>
+                  )}
+                  {!hasPreferences && (
+                    <Link to={`/pets/${id}/preferences`} className="btn btn-sm btn-outline">
+                      Régler les préférences
+                    </Link>
+                  )}
+                  <Link to="/pets" className="btn btn-sm btn-ghost" title="Choisir l’animal actif pour le matching">
+                    Choisir l’animal actif
+                  </Link>
+                </div>
+              </div>
+            )}
 
             <div className="pet-owner card">
               <h3>Propriétaire</h3>

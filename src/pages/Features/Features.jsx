@@ -37,7 +37,7 @@ export default function Features() {
                 les préférences de votre compagnon. Notre algorithme analyse la compatibilité en temps réel.
               </p>
               <ul className="feature-list">
-                <li>✓ Filtres par ville et distance</li>
+                <li>✓ Priorisation par ville et proximité</li>
                 <li>✓ Compatibilité calculée automatiquement</li>
                 <li>✓ Profils détaillés et vérifiés</li>
                 <li>✓ Swipe intuitif comme les meilleures apps</li>
@@ -54,7 +54,7 @@ export default function Features() {
               </p>
               <ul className="feature-list">
                 <li>✓ Carte interactive avec Leaflet</li>
-                <li>✓ Recherche par ville et rayon</li>
+                <li>✓ Recherche par ville (et tri par proximité)</li>
                 <li>✓ Organisation simplifiée</li>
                 <li>✓ Notifications pour nouvelles activités</li>
               </ul>
@@ -98,10 +98,10 @@ export default function Features() {
               <h3>Géolocalisation</h3>
               <p>
                 Trouvez des animaux et activités à proximité grâce à notre système de géolocalisation 
-                intelligent avec filtrage par distance.
+                intelligent avec priorisation par proximité.
               </p>
               <ul className="feature-list">
-                <li>✓ Recherche par distance</li>
+                <li>✓ Tri par proximité</li>
                 <li>✓ Carte interactive</li>
                 <li>✓ Confidentialité respectée</li>
                 <li>✓ Mise à jour automatique</li>

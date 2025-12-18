@@ -88,6 +88,19 @@ function MapBounds({ activities, userLocation, activitiesGeocodedCoords }) {
   return null
 }
 
+const ACTIVITY_MAX_RADIUS = 200
+const ACTIVITY_RADIUS_STEP = 5
+const ACTIVITY_SLIDER_TRACK = '#FF6B35'
+const ACTIVITY_SLIDER_BG = '#E5E7EB'
+
+const buildActivitySliderStyle = (value) => {
+  const clamped = Math.min(Math.max(value, 0), ACTIVITY_MAX_RADIUS)
+  const filledPercent = (clamped / ACTIVITY_MAX_RADIUS) * 100
+  return {
+    background: `linear-gradient(90deg, ${ACTIVITY_SLIDER_TRACK} 0%, ${ACTIVITY_SLIDER_TRACK} ${filledPercent}%, ${ACTIVITY_SLIDER_BG} ${filledPercent}%)`
+  }
+}
+
 export default function Activities() {
   const { user } = useAuthStore()
   const { limits, isPremium, upgradeModal, setUpgradeModal } = useSubscriptionLimits()
@@ -121,6 +134,14 @@ export default function Activities() {
     setCityFilterInput(e.target.value) // Mise à jour immédiate de l'input
     debouncedSetCityFilter(value) // Mise à jour du filtre avec debounce
   }, [debouncedSetCityFilter])
+
+  const sliderMinValue = 0
+  const sliderStyle = buildActivitySliderStyle(radiusKm)
+
+  const handleRadiusSliderChange = useCallback((newValue) => {
+    const clamped = Math.min(Math.max(newValue, 0), ACTIVITY_MAX_RADIUS)
+    setRadiusKm(clamped)
+  }, [])
   
   const { data, isLoading } = useQuery({
     queryKey: ['activities', filter, cityFilter],
@@ -232,6 +253,19 @@ export default function Activities() {
 
   const userLocation = locationData?.data
   const myPets = petsData?.data || []
+  const hasExactLocation = !!(
+    userLocation &&
+    userLocation.latitude &&
+    userLocation.longitude &&
+    userLocation.latitude !== 0 &&
+    userLocation.longitude !== 0 &&
+    userLocation.address_validated
+  )
+
+  const activityCityLabel =
+    userLocation?.city?.trim() ||
+    userLocation?.region ||
+    'Votre secteur'
 
   // Géocoder la ville de l'utilisateur pour obtenir les coordonnées exactes
   useEffect(() => {
@@ -292,7 +326,9 @@ export default function Activities() {
   const activitiesWithDistance = useMemo(() => {
     const activities = data?.data ?? []
     return activities.map((activity) => {
-      let distance_km = null
+      // Utiliser en priorité la distance fournie par l’API si présente (plus robuste),
+      // sinon fallback sur un calcul local (quand GPS activité dispo).
+      let distance_km = activity?.distance_km ?? null
       if (
         userLocation?.latitude &&
         userLocation?.longitude &&
@@ -312,14 +348,7 @@ export default function Activities() {
 
   // Filtrer les activités selon les critères
   const filteredActivities = useMemo(() => {
-    let filtered = activitiesWithDistance
-    
-    // Filtrer par distance si l'adresse est validée ET qu'on est en mode carte
-    if (userLocation && userLocation.address_validated && viewMode === 'map') {
-      filtered = filtered.filter(
-        (a) => a.distance_km === null || a.distance_km <= radiusKm
-      )
-    }
+    let filtered = [...activitiesWithDistance]
     
     // Filtrer par ville si un filtre de ville est défini
     if (cityFilter && cityFilter.trim()) {
@@ -330,9 +359,34 @@ export default function Activities() {
         return locationName.includes(cityLower)
       })
     }
-    
+
+    // Tri par pertinence (distance = signal, jamais barrière)
+    const now = Date.now()
+    filtered.sort((a, b) => {
+      const distA = Number.isFinite(a?.distance_km) ? a.distance_km : null
+      const distB = Number.isFinite(b?.distance_km) ? b.distance_km : null
+
+      const withinA = distA !== null ? distA <= radiusKm : false
+      const withinB = distB !== null ? distB <= radiusKm : false
+      if (withinA !== withinB) return withinA ? -1 : 1
+
+      // Activités à venir d'abord (et plus proches dans le temps)
+      const timeA = a?.activity_date ? new Date(a.activity_date).getTime() : null
+      const timeB = b?.activity_date ? new Date(b.activity_date).getTime() : null
+      const deltaA = timeA ? Math.abs(timeA - now) : Number.POSITIVE_INFINITY
+      const deltaB = timeB ? Math.abs(timeB - now) : Number.POSITIVE_INFINITY
+      if (deltaA !== deltaB) return deltaA - deltaB
+
+      // Ensuite distance croissante quand dispo
+      if (distA === null && distB !== null) return 1
+      if (distA !== null && distB === null) return -1
+      if (distA !== null && distB !== null && distA !== distB) return distA - distB
+
+      return (a?.id ?? 0) - (b?.id ?? 0)
+    })
+
     return filtered
-  }, [activitiesWithDistance, userLocation, viewMode, radiusKm, cityFilter])
+  }, [activitiesWithDistance, radiusKm, cityFilter])
 
   // Géocoder les activités sans coordonnées GPS mais avec une ville/adresse
   useEffect(() => {
@@ -444,7 +498,7 @@ export default function Activities() {
                     onClick={() => setUpgradeModal({
                       error: {
                         message: 'Limite mensuelle d\'activités atteinte.',
-                        upgrade_message: 'Passez Premium pour créer jusqu\'à 5 activités/mois.',
+                        upgrade_message: 'Premium augmente cette limite et vous donne plus de liberté pour organiser des sorties.',
                       },
                       upgradeAction: 'upgrade_to_premium',
                     })}
@@ -465,6 +519,32 @@ export default function Activities() {
                 + Créer une activité
               </Link>
             )}
+          </div>
+        </div>
+
+        <div className="activities-status-summary">
+          <div className="status-card">
+            <span className="status-label">Ville actuelle</span>
+            <strong>{activityCityLabel}</strong>
+            <span className="status-hint">Utilisée pour mieux classer les activités</span>
+          </div>
+          <div className="status-card">
+            <span className="status-label">Proximité</span>
+            <strong>{radiusKm} km</strong>
+            <span className="status-hint">
+              Préférence de tri : les activités proches remontent en premier.
+            </span>
+          </div>
+          <div className="status-card">
+            <span className="status-label">Statut</span>
+            <span className={`status-pill ${isPremium ? 'status-pill--premium' : 'status-pill--free'}`}>
+              {isPremium ? 'Premium' : 'Free'}
+            </span>
+            <span className="status-hint">
+              {isPremium
+                ? 'Plus de liberté pour organiser des activités + options avancées'
+                : 'Essentiel pour organiser et rejoindre des activités'}
+            </span>
           </div>
         </div>
 
@@ -495,24 +575,28 @@ export default function Activities() {
           </button>
         </div>
 
+        <div className="radius-control">
+          <div className="radius-control-header">
+            <span>Priorité de proximité</span>
+            <strong>{radiusKm} km</strong>
+          </div>
+          <input
+            type="range"
+            min={sliderMinValue}
+            max={ACTIVITY_MAX_RADIUS}
+            step={ACTIVITY_RADIUS_STEP}
+            value={radiusKm}
+            onChange={(e) => handleRadiusSliderChange(Number(e.target.value))}
+            style={sliderStyle}
+            aria-label="Priorité de proximité"
+          />
+          <p className="radius-control-hint">
+            Ajustez la valeur pour prioriser les activités proches, tout en gardant les autres visibles.
+          </p>
+        </div>
 
         {viewMode === 'map' && (
           <div className="map-filters">
-            {userLocation && userLocation.address_validated && (
-              <div className="proximity-filter">
-                <label>
-                  Rayon de recherche : {radiusKm} km
-                  <input
-                    type="range"
-                    min="5"
-                    max="200"
-                    step="5"
-                    value={radiusKm}
-                    onChange={(e) => setRadiusKm(Number(e.target.value))}
-                  />
-                </label>
-              </div>
-            )}
             <div className="city-filter-section">
               <label className="city-filter-label">Filtrer par ville (optionnel)</label>
               <div className="city-filter-input-group">
@@ -548,10 +632,10 @@ export default function Activities() {
           <div className="address-validation-warning">
             <div className="warning-icon">📍</div>
             <div className="warning-content">
-              <h3>Validez votre adresse pour voir les activités proches</h3>
-              <p>Pour afficher les activités filtrées par proximité, veuillez valider votre adresse de localisation.</p>
+              <h3>Affinez votre localisation</h3>
+              <p>Vous pouvez compléter votre localisation pour améliorer la pertinence et l’affichage sur la carte.</p>
               <Link to="/location" className="btn btn-primary">
-                Valider mon adresse
+                Mettre à jour ma localisation
               </Link>
             </div>
           </div>
@@ -714,7 +798,7 @@ export default function Activities() {
                             📍 Position approximative (géocodée)
                           </small>
                         )}
-                        {activity.distance_km !== null && (
+                        {hasExactLocation && activity.distance_km !== null && (
                           <>
                             <br />
                             <span>~ {Math.round(activity.distance_km)} km</span>
@@ -729,12 +813,12 @@ export default function Activities() {
             </MapContainer>
             {!userLocation && (
               <div className="map-hint">
-                Activez votre localisation pour voir les activités près de chez vous.
+                Activez votre localisation pour mieux classer les activités et les afficher sur la carte.
               </div>
             )}
             {userLocation && !userLocation.address_validated && (
               <div className="map-hint">
-                Validez votre adresse pour filtrer les activités par proximité.
+                Complétez votre localisation pour améliorer la précision sur la carte.
               </div>
             )}
           </div>
@@ -770,35 +854,16 @@ export default function Activities() {
               Créer mon premier animal
             </Link>
           </div>
-        ) : !userLocation ? (
-          <div className="empty-state">
-            <div className="empty-icon">🧭</div>
-            <h2>Configurez votre localisation</h2>
-            <p>Les activités sont basées sur la proximité. Enregistrez votre localisation pour voir celles proches de vous.</p>
-            <Link to="/location" className="btn btn-primary">
-              Configurer ma localisation
-            </Link>
-          </div>
-        ) : !userLocation.address_validated ? (
-          <div className="empty-state">
-            <div className="empty-icon">📍</div>
-            <h2>Validez votre adresse</h2>
-            <p>Pour voir les activités filtrées par proximité, veuillez valider votre adresse de localisation.</p>
-            <Link to="/location" className="btn btn-primary">
-              Valider mon adresse
-            </Link>
-          </div>
         ) : filteredActivities.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">📍</div>
             <h2>Aucune activité disponible</h2>
-            <p>Il n&apos;y a pas encore d&apos;activités dans votre secteur pour le moment.</p>
+            <p>Pour l’instant, aucune activité ne correspond à vos filtres.</p>
             <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666', fontStyle: 'italic' }}>
-              💡 CaniMeet est en lancement progressif. La communauté grandit chaque jour. 
-              Créez la première activité et invitez d&apos;autres propriétaires à vous rejoindre !
+              💡 Astuce : créer une activité est le moyen le plus simple de lancer une rencontre autour d’une balade.
             </p>
             <Link to="/activities/new" className="btn btn-primary">
-              Créer la première activité
+              Créer une activité
             </Link>
           </div>
         ) : useVirtualization ? (
@@ -819,6 +884,7 @@ export default function Activities() {
                   user={user}
                   myPets={petsData?.data || []}
                   getActivityTypeLabel={getActivityTypeLabel}
+                  showExactDistance={hasExactLocation}
                 />
               </div>
             )}
@@ -836,6 +902,7 @@ export default function Activities() {
                 user={user}
                 myPets={petsData?.data || []}
                 getActivityTypeLabel={getActivityTypeLabel}
+                showExactDistance={hasExactLocation}
               />
             ))}
           </div>

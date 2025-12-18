@@ -2,7 +2,7 @@ import { useState, useCallback, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
-import PremiumFeatureLock from '@/components/PremiumFeatureLock/PremiumFeatureLock'
+import { PHASE_1 } from '@/config/phase1'
 import './MatchingCard.scss'
 
 /**
@@ -12,8 +12,13 @@ export default function MatchingCard({
   pet, 
   onLike, 
   onPass, 
+  onRewind,
+  canRewind = false,
+  showRewind = false,
   isPending = false,
-  getImageUrl 
+  getImageUrl,
+  showExactDistance = false,
+  userCity = null,
 }) {
   const { isPremium } = useSubscriptionLimits()
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
@@ -35,7 +40,7 @@ export default function MatchingCard({
       })
     }
     return imgList
-  }, [pet?.profile_picture_url, pet?.images, getImageUrl])
+  }, [pet, getImageUrl])
   
   const hasMultipleImages = images.length > 1
   const maxImagesToShow = isPremium ? images.length : Math.min(images.length, 3)
@@ -128,7 +133,7 @@ export default function MatchingCard({
             )}
             
             {/* Badge compatibilité */}
-            {pet?.compatibility_score && (
+            {pet?.compatibility_score && (!PHASE_1 || isPremium) && (
               <div className="compatibility-badge">
                 <span className="compatibility-score">{pet.compatibility_score}%</span>
                 <span className="compatibility-label">compatibilité</span>
@@ -146,10 +151,23 @@ export default function MatchingCard({
       <div className="card-info">
         <div className="card-header">
           <h2 className="pet-name">{pet?.name || 'Sans nom'}</h2>
-          {pet?.distance !== undefined && pet?.distance !== null && (
-            <span className="pet-distance">📍 {Math.round(pet.distance)} km</span>
+          {showExactDistance && pet?.distance_km !== undefined && pet?.distance_km !== null && (
+            <span className="pet-distance">📍 {Math.round(pet.distance_km)} km</span>
+          )}
+          {!showExactDistance && (
+            <span className="pet-distance">
+              📍 {(() => {
+                const ownerCity = (pet?.owner_city || '').trim()
+                const myCity = (userCity || '').trim()
+                if (ownerCity && myCity && ownerCity.toLowerCase() === myCity.toLowerCase()) return 'Dans votre ville'
+                if (ownerCity) return ownerCity
+                if (myCity) return 'Autour de vous'
+                return 'Autour de vous'
+              })()}
+            </span>
           )}
         </div>
+        {/* La proximité n'est jamais une barrière : pas de teaser "profil proche" bloquant */}
         
         <div className="pet-details">
           <div className="detail-row">
@@ -234,6 +252,18 @@ export default function MatchingCard({
             <>✕ Passer</>
           )}
         </button>
+        {showRewind && (
+          <button
+            type="button"
+            onClick={onRewind}
+            className={`btn btn-outline btn-lg btn-rewind ${isPending ? 'processing' : ''}`}
+            disabled={isPending || !canRewind}
+            aria-label="Revoir le profil précédent"
+            title={canRewind ? 'Revoir le dernier profil passé' : 'Aucun profil à revoir pour le moment'}
+          >
+            ⏪ Rewind
+          </button>
+        )}
         <button
           onClick={onLike}
           className={`btn btn-like btn-lg ${isPending ? 'processing' : ''}`}

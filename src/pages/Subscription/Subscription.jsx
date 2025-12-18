@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { subscriptionApi } from '@/services/api'
 import PricingTable from '@/components/Subscription/PricingTable'
 import SubscriptionCard from '@/components/Subscription/SubscriptionCard'
+import { PHASE_1 } from '@/config/phase1'
 import './Subscription.scss'
 
 export default function Subscription() {
@@ -48,18 +49,19 @@ export default function Subscription() {
 
   const cancelSubscription = useMutation({
     mutationFn: () => subscriptionApi.cancel(),
-    onSuccess: () => {
-      toast.success('Votre abonnement a été marqué comme annulé (simulation bêta).')
+    onSuccess: () => { 
+      toast.success('Votre abonnement a été marqué comme annulé.')
       queryClient.invalidateQueries({ queryKey: ['subscription'] })
       queryClient.invalidateQueries({ queryKey: ['subscription-invoices'] })
     },
     onError: (error) => {
       // Fallback défensif
-      const message = error?.response?.data?.error || "Impossible de simuler l'annulation pour le moment."
+      const message = error?.response?.data?.error || "Impossible d'annuler l'abonnement pour le moment."
       toast.error(message)
     },
   })
 
+  // NOTE: éviter une memoisation trop fine ici (compat React Compiler)
   const sortedInvoices = useMemo(() => {
     if (!Array.isArray(invoices?.data)) return []
     return [...invoices.data].sort((a, b) => {
@@ -67,16 +69,29 @@ export default function Subscription() {
       const db = b.created_at ? new Date(b.created_at).getTime() : 0
       return db - da
     })
-  }, [invoices?.data])
+  }, [invoices])
   
   return (
     <div className="subscription-page">
       <div className="container">
         <h1>{isPremium ? 'Mon abonnement' : 'Découvrir Premium'}</h1>
         <p className="page-subtitle">
-          Débloquez toutes les fonctionnalités premium et augmentez vos chances de trouver le compagnon parfait pour votre animal.
-          Dans cette version bêta, tout le parcours est simulé : aucun paiement réel n’est effectué.
+          Premium est conçu comme un accélérateur : plus de confort, plus de visibilité et plus d’insights.
+          Découvrez Premium en toute tranquillité.
         </p>
+
+        {PHASE_1 && (
+          <div className="premium-info-banner">
+            <div className="info-icon">📍</div>
+            <div className="info-content">
+              <h3>Premium, en pratique</h3>
+              <p>
+                Premium est un <strong>accélérateur</strong> (priorité d’affichage) et des <strong>insights</strong>
+                (compatibilité, likes reçus, stats simples) pour gagner du temps.
+              </p>
+            </div>
+          </div>
+        )}
         
         <div className="subscription-layout">
           <section className="subscription-main">
@@ -100,8 +115,8 @@ export default function Subscription() {
                   </p>
                 )}
                 {!subscription?.expires_at && isPremium && (
-                  <p className="beta-hint">
-                    En bêta, la date de renouvellement est simulée. Aucun prélèvement réel ne sera effectué.
+                  <p className="subscription-hint">
+                    La date de renouvellement peut varier selon votre offre et votre mode de paiement.
                   </p>
                 )}
 
@@ -111,8 +126,7 @@ export default function Subscription() {
                     {(status === 'active' || status === 'trial') ? (
                       <>
                         <p>
-                          Vous pouvez simuler ici l&apos;annulation de votre abonnement, comme si vous passiez par Stripe.
-                          Aucune carte bancaire n&apos;est débitée dans cette version bêta.
+                          Vous pouvez demander l’annulation ici. L’abonnement sera marqué comme annulé dans l’application.
                         </p>
                         <button
                           type="button"
@@ -122,7 +136,7 @@ export default function Subscription() {
                         >
                           {cancelSubscription.isPending
                             ? 'Annulation en cours...'
-                            : 'Annuler mon abonnement (simulation)'}
+                            : 'Annuler mon abonnement'}
                         </button>
                       </>
                     ) : (
@@ -136,9 +150,8 @@ export default function Subscription() {
                         </Link>
                       </>
                     )}
-                    <p className="beta-note">
-                      En version bêta, cette action met uniquement à jour l&apos;état de votre abonnement dans CaniMeet,
-                      sans aucun impact de facturation réelle.
+                    <p className="subscription-note">
+                      Besoin d’aide ? Consultez la page <Link to="/help/subscription-faq">FAQ</Link> ou contactez-nous.
                     </p>
                   </div>
                 )}
@@ -146,9 +159,9 @@ export default function Subscription() {
             </div>
 
             <section className="subscription-benefits">
-              <h2>Avantages débloqués</h2>
+              <h2>Avantages Premium</h2>
               <p className="section-subtitle">
-                Vos avantages dépendent de votre plan actuel. En mode gratuit, vous voyez exactement ce que vous débloquerez en passant Premium.
+                Vos avantages dépendent de votre plan actuel. En gratuit, vous gardez l’essentiel ; Premium ajoute du confort et des insights.
               </p>
               <div className="benefits-grid">
                 <div className={`benefit-card ${isPremium ? 'benefit-card--active' : ''}`}>
@@ -156,7 +169,7 @@ export default function Subscription() {
                   <ul>
                     <li>✅ Swipes illimités (Premium)</li>
                     <li>✅ Matching prioritaire sur les profils actifs</li>
-                    <li>✅ Boosts temporaires de visibilité (Premium+)</li>
+                    <li>✅ Mise en avant renforcée (Premium)</li>
                     <li>✅ Mise en avant automatique de votre profil</li>
                   </ul>
                 </div>
@@ -181,7 +194,7 @@ export default function Subscription() {
                   <ul>
                     <li>✅ Statistiques détaillées de votre profil</li>
                     <li>✅ Taux de réponses et de matches</li>
-                    <li>✅ Accès anticipé aux nouvelles fonctionnalités</li>
+                    <li>✅ Outils d’analyse simples pour ajuster votre profil</li>
                   </ul>
                 </div>
               </div>
@@ -201,8 +214,7 @@ export default function Subscription() {
                 <li>💼 Premium est pensé pour les utilisateurs les plus actifs qui veulent un suivi complet.</li>
               </ul>
             <p className="soft-copy">
-              En version bêta, tout est simulé : vous pouvez explorer les écrans, comprendre la logique et préparer votre
-              stratégie, sans aucun engagement financier.
+              Premium est idéal si vous utilisez l’app régulièrement et souhaitez un maximum de confort et de clarté.
             </p>
             </section>
           </section>
@@ -217,8 +229,7 @@ export default function Subscription() {
               <h3>Historique & statut</h3>
               {sortedInvoices.length === 0 ? (
                 <p className="history-empty">
-                  En bêta, aucun paiement réel n’est enregistré. Lorsque la monétisation sera active, vos factures et
-                  changements de plan apparaîtront ici comme dans un tableau de bord Stripe.
+                  Vos factures et changements de plan apparaîtront ici lorsque la facturation est activée.
                 </p>
               ) : (
                 <table className="history-table">
@@ -263,11 +274,11 @@ export default function Subscription() {
                 </div>
                 <div className="trust-item">
                   <span className="trust-icon">✅</span>
-                  <p>Essai gratuit prévu au lancement</p>
+                  <p>Essai gratuit (selon offre en cours)</p>
                 </div>
                 <div className="trust-item">
                   <span className="trust-icon">💰</span>
-                  <p>Offre spéciale “early users” au démarrage</p>
+                  <p>Offres ponctuelles (selon disponibilité)</p>
                 </div>
               </div>
             </section>
@@ -279,15 +290,13 @@ export default function Subscription() {
           <div className="faq-item">
             <h3>Puis-je annuler mon abonnement ?</h3>
             <p>
-              Oui, l’annulation se fera directement depuis “Mon abonnement”. En version bêta, cette action est simulée :
-              aucun prélèvement n’est réellement stoppé puisque aucun paiement n’est encore effectué.
+              Oui, directement depuis “Mon abonnement”. L’annulation marque l’abonnement comme annulé dans l’application.
             </p>
           </div>
           <div className="faq-item">
             <h3>Y a-t-il un essai gratuit ?</h3>
             <p>
-              L’essai gratuit fait partie de la stratégie de lancement. L’interface est déjà prête pour gérer les périodes
-              d’essai, les renouvellements et les annulations comme avec Stripe.
+              Selon l’offre en cours, un essai gratuit peut être proposé avant activation de la facturation.
             </p>
           </div>
           <div className="faq-item">

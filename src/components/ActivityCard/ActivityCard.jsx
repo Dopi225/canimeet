@@ -13,7 +13,8 @@ const ActivityCard = memo(function ActivityCard({
   isLeaving,
   user,
   myPets,
-  getActivityTypeLabel
+  getActivityTypeLabel,
+  showExactDistance = false,
 }) {
   const navigate = useNavigate()
   // CORRECTION UX : Vérifier si on est le créateur
@@ -49,7 +50,7 @@ const ActivityCard = memo(function ActivityCard({
             <strong>Lieu:</strong> {activity.location_name}
           </div>
         )}
-        {activity.distance_km !== null && (
+        {showExactDistance && activity.distance_km !== null && (
           <div className="info-item">
             <strong>Distance:</strong> ~ {Math.round(activity.distance_km)} km
           </div>

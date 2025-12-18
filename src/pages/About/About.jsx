@@ -32,7 +32,7 @@ export default function About() {
           <p>
             CaniMeet est un <strong>projet porté par un développeur indépendant</strong>, passionné par les animaux 
             et le développement web. Ce n&apos;est pas une startup avec des investisseurs, pas une entreprise avec 
-            une équipe marketing. C&apos;est un projet personnel qui grandit progressivement.
+            une équipe marketing. C&apos;est un projet personnel, construit avec soin.
           </p>
           <p>
             Cette approche nous permet de rester <strong>fidèles à nos valeurs</strong> : simplicité, transparence, 
@@ -44,13 +44,12 @@ export default function About() {
         <section>
           <h2>Notre vision</h2>
           <p>
-            Nous croyons en une approche <strong>progressive et locale</strong>. CaniMeet démarre petit, 
-            localement, et grandit avec sa communauté. Chaque utilisateur compte, chaque retour est précieux.
+            Nous croyons en une approche <strong>simple et utile</strong>. CaniMeet est conçu pour favoriser des rencontres
+            pertinentes autour de votre animal, avec une expérience claire et rassurante.
           </p>
           <p>
-            Notre objectif n&apos;est pas de devenir une app massive du jour au lendemain, mais de créer 
-            une <strong>communauté de qualité</strong>, où les propriétaires d&apos;animaux peuvent se rencontrer 
-            en toute sécurité et bienveillance.
+            Notre objectif est de créer une <strong>communauté de qualité</strong>, où les propriétaires d&apos;animaux
+            peuvent se rencontrer en toute sécurité et bienveillance.
           </p>
         </section>
 
@@ -75,19 +74,19 @@ export default function About() {
         </section>
 
         <section>
-          <h2>Transparence sur le lancement</h2>
+          <h2>Comment fonctionne CaniMeet</h2>
           <p>
-            CaniMeet est en <strong>lancement progressif</strong>. Cela signifie que :
+            CaniMeet vous aide à faire des rencontres pertinentes autour de votre animal :
           </p>
           <ul>
-            <li>🌱 La communauté est en construction - nous démarrons localement</li>
-            <li>🔧 Certaines fonctionnalités peuvent avoir peu d&apos;activité au début (c&apos;est normal !)</li>
-            <li>💬 Vos retours sont essentiels pour faire évoluer le produit</li>
-            <li>🤝 Nous construisons cette communauté ensemble, pas à pas</li>
+            <li>📍 Le matching et les activités s’appuient sur la proximité.</li>
+            <li>✨ On privilégie la pertinence : profils et activités qui ont du sens pour vous.</li>
+            <li>🔒 La sécurité et la modération sont intégrées par défaut.</li>
+            <li>💬 Vos retours aident à améliorer l’expérience au quotidien.</li>
           </ul>
           <p>
-            Si vous ne trouvez pas beaucoup de profils ou d&apos;activités dans votre secteur pour le moment, 
-            c&apos;est normal. La communauté grandit progressivement. Votre participation est précieuse !
+            Astuce : un profil complet (photos, description, préférences) et une localisation à jour
+            augmentent la qualité des recommandations.
           </p>
         </section>
 
@@ -100,7 +99,7 @@ export default function About() {
             <li><strong>Utilisez la plateforme</strong> : créez des profils complets, participez aux activités</li>
             <li><strong>Faites des retours</strong> : utilisez la fonctionnalité Feedback pour signaler des bugs ou proposer des améliorations</li>
             <li><strong>Parlez-en autour de vous</strong> : le bouche-à-oreille est notre meilleur allié</li>
-            <li><strong>Soyez patient</strong> : la communauté grandit progressivement</li>
+            <li><strong>Revenez régulièrement</strong> : de nouvelles suggestions et activités peuvent apparaître.</li>
           </ul>
         </section>
 

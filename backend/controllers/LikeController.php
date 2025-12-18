@@ -12,6 +12,21 @@ class LikeController {
         $this->matchingService = new MatchingService();
     }
 
+    /**
+     * Réponse d’erreur Premium au format attendu par le frontend (sans fuite de data).
+     */
+    private function premiumForbidden($message, $upgradeMessage = null) {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'success' => false,
+            'error' => $message,
+            'upgrade_message' => $upgradeMessage,
+            'upgrade_action' => 'upgrade_to_premium',
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
     public function like() {
         $userId = $GLOBALS['current_user_id'] ?? null;
         if (!$userId) {
@@ -412,6 +427,22 @@ class LikeController {
             require_once __DIR__ . '/../services/AnalyticsService.php';
             $analytics = new AnalyticsService();
             $analytics->trackAction($userId, 'like');
+
+            // ============================================================
+            // PHASE 1 – Tracking produit
+            // ============================================================
+            // Events demandés:
+            // - likes_sent
+            // - matches_created
+            if (defined('PHASE_1') && PHASE_1 === true) {
+                if (($data['is_liked'] ?? true) === true) {
+                    $analytics->trackAction($userId, 'likes_sent');
+                }
+                // match créé seulement si nouveau match (pas already_matched)
+                if (!empty($isMatch) && !empty($matchData) && empty($matchData['already_matched'])) {
+                    $analytics->trackAction($userId, 'matches_created');
+                }
+            }
         } catch (Exception $e) {
             // Ignorer silencieusement
         }
@@ -427,6 +458,17 @@ class LikeController {
         $userId = $GLOBALS['current_user_id'] ?? null;
         if (!$userId) {
             Response::error('Unauthorized', 401);
+        }
+
+        // ✅ Sécurité: les likes reçus (qui m’a liké) sont une option Premium → aucune fuite de données
+        require_once __DIR__ . '/../services/SubscriptionService.php';
+        $subscriptionService = new SubscriptionService();
+        $isPremiumUser = $subscriptionService->isPremium($userId);
+        if (!$isPremiumUser) {
+            $this->premiumForbidden(
+                'Accès Premium requis',
+                'Premium permet de voir qui vous a liké, pour répondre plus vite aux bons profils.'
+            );
         }
 
         $page = $_GET['page'] ?? 1;

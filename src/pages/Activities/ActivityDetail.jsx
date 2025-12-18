@@ -490,7 +490,7 @@ export default function ActivityDetail() {
                   {activity.owner_first_name} {activity.owner_last_name}
                 </p>
                 {/* Afficher tous les chiens organisateurs (participants du créateur) */}
-                {(() => {
+                {/* {(() => {
                   const ownerPets = acceptedParticipants.filter(
                     p => p.user_id === activity.user_id && p.status === 'accepted'
                   )
@@ -530,7 +530,7 @@ export default function ActivityDetail() {
                     )
                   }
                   return null
-                })()}
+                })()} */}
               </div>
             </div>
           </div>

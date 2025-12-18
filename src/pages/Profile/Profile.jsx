@@ -556,14 +556,14 @@ export default function Profile() {
                   <span className="advantage-icon">💎</span>
                   <div>
                     <h4>Plus de visibilité</h4>
-                    <p>Badge Premium, boosts réguliers et priorité dans le matching.</p>
+                    <p>Badge Premium, mise en avant régulière et priorité dans le matching.</p>
                   </div>
                 </div>
                 <div className="advantage-item">
                   <span className="advantage-icon">💕</span>
                   <div>
                     <h4>Plus de matches</h4>
-                    <p>Swipes illimités, rayon étendu et accès à “Qui m’a liké ?”.</p>
+                    <p>Swipes illimités, filtres avancés et accès à “Qui m’a liké ?”.</p>
                   </div>
                 </div>
                 <div className="advantage-item">
@@ -606,7 +606,7 @@ export default function Profile() {
                   <p>
                     {activityId 
                       ? 'Aucun chien participant trouvé pour cette activité.' 
-                      : 'Cet utilisateur n\'a pas encore de chiens enregistrés.'}
+                      : "Aucun profil animal à afficher pour cet utilisateur."}
                   </p>
                 </div>
               ) : (

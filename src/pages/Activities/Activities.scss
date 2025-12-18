@@ -1,3 +1,5 @@
+@import '@/styles/variables.scss';
+
 .activities-page {
   .page-header {
     display: flex;
@@ -51,6 +53,60 @@
     }
   }
 
+  .activities-status-summary {
+    margin-bottom: $spacing-lg;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: $spacing-sm;
+
+    .status-card {
+      border: 1px solid $border-color;
+      border-radius: $border-radius;
+      padding: $spacing-sm;
+      background: $bg-secondary;
+      display: flex;
+      flex-direction: column;
+      gap: $spacing-xxs;
+
+      .status-label {
+        font-size: $font-size-xs;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: $text-secondary;
+      }
+
+      strong {
+        font-size: $font-size-lg;
+        color: $text-primary;
+      }
+
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: $spacing-xs $spacing-sm;
+        border-radius: $border-radius-full;
+        font-size: $font-size-xs;
+        font-weight: 600;
+
+        &--premium {
+          background: rgba($secondary-color, 0.15);
+          color: $secondary-color;
+        }
+
+        &--free {
+          background: rgba($text-secondary, 0.15);
+          color: $text-secondary;
+        }
+      }
+
+      .status-hint {
+        font-size: $font-size-xs;
+        color: $text-secondary;
+      }
+    }
+  }
+
   .filters {
     display: flex;
     gap: $spacing-md;
@@ -74,6 +130,98 @@
         color: white;
         border-color: $primary-color;
       }
+    }
+  }
+
+  .radius-control {
+    margin-bottom: $spacing-lg;
+    padding: $spacing-md;
+    background-color: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: $border-radius;
+    box-shadow: $shadow-sm;
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-xs;
+
+    .radius-control-header {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: $font-size-sm;
+      color: $text-primary;
+    }
+
+    input[type='range'] {
+      width: 100%;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 999px;
+      background: $border-color;
+      cursor: pointer;
+      margin: 0;
+    }
+
+    input[type='range']::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: $primary-color;
+      border: 2px solid white;
+      box-shadow: $shadow;
+    }
+
+    input[type='range']::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: $primary-color;
+      border: 2px solid white;
+    }
+
+    .radius-zone-indicators {
+      display: flex;
+      justify-content: space-between;
+      font-size: $font-size-xs;
+      color: $text-secondary;
+    }
+
+    .radius-free-warning {
+      display: flex;
+      flex-direction: column;
+      gap: $spacing-xs;
+      align-items: flex-start;
+      padding: $spacing-xs $spacing-sm;
+      border: 1px dashed rgba($primary-color, 0.5);
+      border-radius: $border-radius;
+      background: rgba($primary-color, 0.08);
+      font-size: $font-size-xs;
+      color: $text-primary;
+
+      @media (min-width: $breakpoint-md) {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+      }
+    }
+
+    .radius-link {
+      background: none;
+      border: none;
+      color: $primary-color;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: underline;
+      padding: 0;
+    }
+
+    .radius-control-hint {
+      margin: 0;
+      font-size: $font-size-xs;
+      color: $text-secondary;
     }
   }
 
@@ -750,6 +898,18 @@
     text-align: center;
     padding: $spacing-2xl;
     color: $text-secondary;
+  }
+
+  .empty-state .empty-micro-copy {
+    margin-top: $spacing-xs;
+    font-size: $font-size-xs;
+    color: $text-secondary;
+  }
+
+  .empty-state--premium {
+    background: linear-gradient(135deg, rgba($primary-color, 0.12), rgba($accent-color, 0.08));
+    border: 1px solid rgba($primary-color, 0.4);
+    box-shadow: $shadow-sm;
   }
 
   .activities-map {

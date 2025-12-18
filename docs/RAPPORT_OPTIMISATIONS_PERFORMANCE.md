@@ -1,8 +1,8 @@
-# 🚀 Rapport d'Optimisations Performance - MattingMatch
+# 🚀 Rapport d’optimisations de performance — CaniMeet
 
 ## 📊 Résumé Exécutif
 
-Ce document détaille toutes les optimisations de performance appliquées à l'application MattingMatch pour améliorer la fluidité UI, réduire les re-rendus React, optimiser le DOM, et garantir une compatibilité mobile bas de gamme.
+Ce document détaille les optimisations de performance appliquées à l'application CaniMeet pour améliorer la fluidité UI, réduire les re-rendus React, optimiser le DOM, et garantir une compatibilité mobile bas de gamme.
 
 ## ✅ Optimisations Implémentées
 

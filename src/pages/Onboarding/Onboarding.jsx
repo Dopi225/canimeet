@@ -11,7 +11,7 @@ const STEPS = [
     id: 'intro',
     title: 'Bienvenue sur CaniMeet 🐾',
     description:
-      'Nous allons vous guider pour rendre votre profil et celui de votre animal prêts pour le matching, les activités et le chat.',
+      'En quelques étapes, vous allez rendre votre profil (et celui de votre animal) prêt pour des suggestions pertinentes, les activités et la messagerie.',
     actions: [
       {
         label: 'Compris, continuer',
@@ -21,13 +21,13 @@ const STEPS = [
   },
   {
     id: 'pwa-install',
-    title: '📱 Installez CaniMeet sur votre téléphone',
+    title: '📱 Ajouter CaniMeet sur l’écran d’accueil',
     description:
-      'CaniMeet est une Progressive Web App (PWA). Installez-la sur votre téléphone pour une expérience optimale, même hors ligne !',
+      'Ajoutez CaniMeet à votre écran d’accueil pour y accéder plus vite et recevoir vos notifications.',
     content: (
       <div className="pwa-install-content">
         <div className="pwa-benefits">
-          <h3>Avantages de l'installation :</h3>
+          <h3>Pourquoi le faire ?</h3>
           <ul>
             <li>✅ <strong>Accès rapide</strong> : Lancez l'app directement depuis l'écran d'accueil</li>
             <li>✅ <strong>Fonctionnement hors ligne</strong> : Utilisez certaines fonctionnalités sans internet</li>
@@ -77,7 +77,7 @@ const STEPS = [
         </div>
 
         <div className="pwa-tip">
-          <strong>💡 Conseil :</strong> Vous pouvez continuer le tutoriel maintenant et installer l'app plus tard. L'installation n'est pas obligatoire mais fortement recommandée pour une meilleure expérience !
+          <strong>💡 Conseil :</strong> Vous pouvez continuer maintenant et le faire plus tard. Cela reste optionnel.
         </div>
       </div>
     ),
@@ -169,7 +169,7 @@ const STEPS = [
     id: 'location',
     title: '3. Activez votre localisation',
     description:
-      'La localisation permet de trouver des animaux et des activités près de chez vous, avec un filtrage par distance.',
+      'La localisation permet de trouver des animaux et des activités près de chez vous, avec une priorisation par proximité.',
     actions: [
       {
         label: 'Configurer ma localisation',
@@ -248,7 +248,7 @@ const STEPS = [
           <div className="feature-card">
             <div className="feature-icon">🧭</div>
             <h3>Géolocalisation</h3>
-            <p>Trouvez des animaux et activités à proximité avec filtrage par distance</p>
+            <p>Trouvez des animaux et activités à proximité avec une priorisation intelligente</p>
           </div>
 
           <div className="feature-card">
@@ -289,8 +289,8 @@ const STEPS = [
 
           <div className="feature-card">
             <div className="feature-icon">📱</div>
-            <h3>Application PWA</h3>
-            <p>Fonctionne hors ligne, notifications push, installation sur l'écran d'accueil</p>
+            <h3>Accès rapide</h3>
+            <p>Ajout à l’écran d’accueil, notifications, expérience fluide sur mobile</p>
           </div>
         </div>
 
@@ -310,7 +310,7 @@ const STEPS = [
     id: 'done',
     title: 'Vous êtes prêt à utiliser CaniMeet 🎉',
     description:
-      'Votre compte peut maintenant utiliser l\'ensemble des fonctionnalités. N\'hésitez pas à explorer toutes les sections du menu !',
+      'Tout est en place. Vous pouvez explorer les profils, créer des activités et discuter après un match.',
     actions: [
       {
         label: 'Retour à l\'accueil',
@@ -388,13 +388,12 @@ export default function Onboarding() {
     }
     
     if (missingItems.length > 0) {
-      toast.error(
-        `Pour utiliser pleinement CaniMeet, vous devez configurer : ${missingItems.join(' et ')}. ` +
-        'Vous pouvez continuer à explorer, mais certaines fonctionnalités seront limitées.',
-        { duration: 6000 }
+      toast(
+        `Pour des suggestions plus pertinentes, pensez à ajouter : ${missingItems.join(' et ')}.`,
+        { icon: 'ℹ️', duration: 6000 }
       )
     } else {
-      toast.success('Profil validé ! Vous pouvez maintenant utiliser toutes les fonctionnalités.', {
+      toast.success('Parfait — votre profil est prêt.', {
         duration: 4000
       })
     }
@@ -423,7 +422,7 @@ export default function Onboarding() {
     <div className="onboarding-page">
       <div className="container">
         <div className="onboarding-header">
-          <h1>Guide de démarrage</h1>
+          <h1>Guide de prise en main</h1>
           <p className="subtitle">
             Suivez ces quelques étapes pour profiter pleinement de CaniMeet.
           </p>

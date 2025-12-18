@@ -153,11 +153,10 @@ function Matches() {
         {matches.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">💔</div>
-            <h2>Aucun match pour le moment</h2>
-            <p>Continuez à swiper pour trouver des correspondances !</p>
+            <h2>Pas encore de match</h2>
+            <p>Chaque match vient d’un like mutuel. Une bonne description et 2–3 photos aident vraiment.</p>
             <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666', fontStyle: 'italic' }}>
-              💡 CaniMeet est en lancement progressif. Les matches arrivent au fur et à mesure 
-              que la communauté grandit. Votre patience est précieuse !
+              💡 Astuce : élargissez légèrement votre distance si vous voyez toujours la même sélection.
             </p>
             <Link to="/matching" className="btn btn-primary">
               Découvrir des profils

@@ -184,6 +184,7 @@
   // Informations
   .card-info {
     padding: $spacing-xl;
+    margin-bottom: 3.5rem;
     
     .card-header {
       display: flex;
@@ -203,6 +204,32 @@
         font-size: $font-size-sm;
         color: $text-secondary;
         white-space: nowrap;
+      }
+    }
+
+    .nearby-teaser {
+      margin-bottom: $spacing-sm;
+      padding: $spacing-xs $spacing-sm;
+      background: rgba($primary-color, 0.12);
+      border: 1px dashed rgba($primary-color, 0.4);
+      border-radius: $border-radius;
+      display: flex;
+      align-items: center;
+      gap: $spacing-xs;
+      font-size: $font-size-xs;
+      color: $text-primary;
+
+      .teaser-badge {
+        background: rgba($primary-color, 0.15);
+        color: $primary-color;
+        padding: 0 $spacing-xs;
+        border-radius: $border-radius-full;
+        font-size: $font-size-xs;
+        font-weight: 700;
+      }
+
+      .teaser-copy {
+        color: $text-secondary;
       }
     }
     
@@ -400,6 +427,20 @@
       border-radius: 0;
       margin: 0;
       z-index: 10;
+
+      // ✅ MOBILE: éviter que le bouton Rewind “disparaisse” sur petits écrans
+      flex-wrap: wrap;
+
+      .btn {
+        flex: 1 1 45%;
+        font-size: $font-size-base;
+        padding: $spacing-md;
+      }
+
+      .btn-rewind {
+        flex: 1 1 100%;
+        order: -1;
+      }
     }
   }
 }
