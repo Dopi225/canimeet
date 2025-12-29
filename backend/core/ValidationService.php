@@ -31,10 +31,10 @@ class ValidationService {
      * Valide un fichier uploadé
      * AUDIT 2025 : Validation de taille et type MIME réel
      */
-    public static function validateFileUpload($file, $maxSize = 5242880, $allowedTypes = null) {
-        // 5MB par défaut
+    public static function validateFileUpload($file, $maxSize = 15728640, $allowedTypes = null) {
+        // 15MB par défaut
         if ($maxSize === null) {
-            $maxSize = 5242880;
+            $maxSize = 15728640;
         }
         
         // Types MIME autorisés par défaut

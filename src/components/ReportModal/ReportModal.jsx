@@ -41,7 +41,13 @@ export default function ReportModal({
       setType('spam');
       onClose();
       queryClient.invalidateQueries({ queryKey: ['reports'] });
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
+      queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.invalidateQueries({ queryKey: ['matches'] })
+      queryClient.invalidateQueries({ queryKey: ['messages'], exact: false })
+      
+      queryClient.refetchQueries({ queryKey: ['conversations'] }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['matches'] }).catch(() => {})
       queryClient.invalidateQueries({ queryKey: ['matches'] });
       queryClient.invalidateQueries({ queryKey: ['blocks'] });
       queryClient.refetchQueries({ queryKey: ['conversations'] });

@@ -91,16 +91,35 @@ class PaymentService {
      * 
      * ⚠️ SANS SDK : La vérification de signature n'est pas possible (sécurité réduite)
      * ✅ AVEC SDK : Vérification automatique de la signature (recommandé)
+     * 
+     * SÉCURITÉ : Vérification IP whitelist Stripe + token secret optionnel
      */
     public function handleWebhook($payload, $signature) {
         $endpointSecret = $_ENV['STRIPE_WEBHOOK_SECRET'] ?? '';
         
-        // SANS SDK : Parser le JSON manuellement
-        // ⚠️ ATTENTION : Sans vérification de signature, n'importe qui peut envoyer des webhooks
-        // En production, utilisez une IP whitelist ou un token secret pour sécuriser
+        // CRITIQUE : Vérifier l'IP source (whitelist Stripe)
+        $this->validateWebhookSource();
         
+        // CRITIQUE : Vérifier le token secret si configuré
+        $webhookToken = $_ENV['STRIPE_WEBHOOK_TOKEN'] ?? null;
+        if ($webhookToken) {
+            $providedToken = $_GET['token'] ?? $_SERVER['HTTP_X_WEBHOOK_TOKEN'] ?? null;
+            if ($providedToken !== $webhookToken) {
+                Logger::warning('Stripe webhook rejected: invalid token', [
+                    'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
+                    'has_token' => !empty($providedToken)
+                ]);
+                throw new Exception('Invalid webhook token');
+            }
+        }
+        
+        // SANS SDK : Parser le JSON manuellement
         $event = json_decode($payload, true);
         if (!$event || !isset($event['type'])) {
+            Logger::warning('Stripe webhook rejected: invalid payload', [
+                'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
+                'payload_preview' => substr($payload, 0, 100)
+            ]);
             throw new Exception('Payload invalide');
         }
         
@@ -566,6 +585,91 @@ class PaymentService {
      */
     public function getPublicKey() {
         return $this->stripePublicKey;
+    }
+    
+    /**
+     * Valide que le webhook provient bien de Stripe (IP whitelist)
+     * CRITIQUE : Protection contre les webhooks malveillants
+     * 
+     * IPs Stripe officielles (mises à jour régulièrement) :
+     * https://stripe.com/docs/ips
+     */
+    private function validateWebhookSource() {
+        $clientIp = $_SERVER['REMOTE_ADDR'] ?? '';
+        
+        // Vérifier X-Forwarded-For si derrière un proxy
+        $forwardedFor = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '';
+        if (!empty($forwardedFor)) {
+            $ips = explode(',', $forwardedFor);
+            $clientIp = trim($ips[0]);
+        }
+        
+        // IPs Stripe officielles (mises à jour 2025)
+        // Source : https://stripe.com/docs/ips
+        $stripeIps = [
+            // Webhooks Stripe (principales)
+            '3.18.12.63', '3.130.192.231', '13.235.14.237', '13.235.122.149',
+            '18.211.135.69', '35.154.171.200', '52.15.183.38', '54.187.174.169',
+            '54.187.205.235', '54.187.216.72', '54.241.31.99', '54.241.31.102',
+            '54.241.34.107', '54.241.34.108', '54.241.34.109', '54.241.34.110',
+            // IPs additionnelles (ranges)
+            '3.5.140.0/22', '18.228.0.0/16', '35.164.0.0/16', '52.15.0.0/16',
+            '54.187.0.0/16', '54.241.0.0/16'
+        ];
+        
+        // Vérifier si l'IP est dans la whitelist
+        $isValid = false;
+        foreach ($stripeIps as $stripeIp) {
+            if (strpos($stripeIp, '/') !== false) {
+                // CIDR notation
+                if ($this->ipInRange($clientIp, $stripeIp)) {
+                    $isValid = true;
+                    break;
+                }
+            } else {
+                // IP exacte
+                if ($clientIp === $stripeIp) {
+                    $isValid = true;
+                    break;
+                }
+            }
+        }
+        
+        // En développement, permettre les IPs locales (pour tests)
+        $isDevelopment = ($_ENV['APP_ENV'] ?? 'production') !== 'production';
+        if ($isDevelopment && (
+            $clientIp === '127.0.0.1' || 
+            $clientIp === '::1' || 
+            strpos($clientIp, '192.168.') === 0 ||
+            strpos($clientIp, '10.') === 0
+        )) {
+            $isValid = true;
+        }
+        
+        if (!$isValid) {
+            Logger::warning('Stripe webhook rejected: IP not in whitelist', [
+                'ip' => $clientIp,
+                'forwarded_for' => $forwardedFor,
+                'user_agent' => $_SERVER['HTTP_USER_AGENT'] ?? 'unknown'
+            ]);
+            throw new Exception('Webhook source not authorized');
+        }
+    }
+    
+    /**
+     * Vérifie si une IP est dans une plage CIDR
+     */
+    private function ipInRange($ip, $range) {
+        if (strpos($range, '/') === false) {
+            return $ip === $range;
+        }
+        
+        list($subnet, $mask) = explode('/', $range);
+        $ipLong = ip2long($ip);
+        $subnetLong = ip2long($subnet);
+        $maskLong = -1 << (32 - (int)$mask);
+        
+        return ($ipLong & $maskLong) === ($subnetLong & $maskLong);
     }
     
     /**

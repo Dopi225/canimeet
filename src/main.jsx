@@ -7,6 +7,8 @@ import { initCsrf } from './lib/csrf.js'
 import { setupOfflineSync } from './lib/offlineQueue.js'
 import { initPerformanceMonitoring } from './lib/performance.js'
 import { initMonitoring } from './lib/monitoring.js'
+import { prefetchCriticalRoutes } from './lib/prefetchCriticalRoutes.js'
+import { useAuthStore } from './store/authStore.js'
 import logger from './lib/logger.js'
 import 'leaflet/dist/leaflet.css'
 import './styles/leaflet-overrides.scss'
@@ -208,20 +210,23 @@ if ('serviceWorker' in navigator) {
   })
 }
 
-// Configuration optimisée de React Query pour PWA - AUDIT 2025
-// - staleTime: 30s pour réduire les refetch inutiles tout en gardant l'instantanéité
-// - Le cache backend (3-5s) gère la performance, React Query utilise staleTime pour éviter refetch excessifs
-// - refetchOnWindowFocus: true pour données toujours fraîches
-// - refetchOnMount: true (par défaut) pour garantir données à jour au mount
-// - refetchOnReconnect: true pour refetch à la reconnexion (important)
-// Note: staleTime: 30s permet d'éviter les refetch inutiles tout en gardant l'instantanéité via invalidations
+// 🔥 CONFIGURATION REACT QUERY - PRODUIT RÉFLEXE INSTANTANÉ
+// OBJECTIF : Perception de temps réel absolu, zéro décalage
+// 
+// STRATÉGIE :
+// - staleTime: 0 = TOUJOURS considérer les données comme périmées
+// - Refetch immédiat sur TOUTE interaction (focus, mount, reconnect)
+// - Invalidations ciblées pour propagation instantanée
+// - Cache court (2min) pour performance sans sacrifier fraîcheur
+// 
+// RÉSULTAT : L'app semble VIVANTE, INSTANTANÉE, RÉACTIVE
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 30 * 1000, // 30 secondes = données considérées fraîches, évite refetch inutiles
-      refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre (données fraîches)
-      refetchOnReconnect: true, // Refetch à la reconnexion (important)
-      refetchOnMount: true, // Refetch au mount si stale (équilibre performance/fraîcheur)
+      staleTime: 0, // 🔥 CRITIQUE : 0 = toujours stale, refetch immédiat
+      refetchOnWindowFocus: true, // 🔥 Refetch immédiat au retour sur l'app
+      refetchOnReconnect: true, // 🔥 Refetch immédiat à la reconnexion
+      refetchOnMount: 'always', // 🔥 TOUJOURS refetch au mount (données fraîches garanties)
       retry: (failureCount, error) => {
         // Retry intelligent : seulement pour erreurs réseau, pas pour 4xx
         if (error?.response?.status >= 400 && error?.response?.status < 500) {
@@ -229,8 +234,8 @@ const queryClient = new QueryClient({
         }
         return failureCount < 2 // Retry max 2 fois pour erreurs réseau
       },
-      refetchInterval: false, // Pas de polling automatique (géré par realtime SSE)
-      gcTime: 5 * 60 * 1000, // Cache conservé 5 minutes (pour performance)
+      refetchInterval: false, // Pas de polling global (géré par query individuelle)
+      gcTime: 2 * 60 * 1000, // 🔥 Cache court (2min) pour fraîcheur maximale
       // HOTFIX 2025-12-11: Gestion d'erreurs globale pour queries (429 non-fatale)
       // NOTE: onError est appelé pour chaque erreur, même pendant les retries
       onError: (error) => {
@@ -344,6 +349,15 @@ try {
       </QueryClientProvider>
     </StrictMode>,
   )
+
+  // Précharger en idle les pages les plus consultées (navigation instantanée)
+  let isAuthenticated
+  try {
+    isAuthenticated = useAuthStore?.getState?.()?.isAuthenticated
+  } catch {
+    isAuthenticated = undefined
+  }
+  prefetchCriticalRoutes({ pathname: window.location.pathname, isAuthenticated })
 } catch (error) {
   logger.error('Erreur lors du rendu de l\'application:', error)
   rootElement.innerHTML = `

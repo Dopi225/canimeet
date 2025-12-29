@@ -5,60 +5,60 @@
  * Vérifie: DB, cache, storage, services externes
  */
 
+// Charger l'environnement en premier pour savoir si on est en production
+@require_once __DIR__ . '/../config/load_env.php';
+$isProduction = ($_ENV['APP_ENV'] ?? 'production') === 'production';
+
 // Gestionnaire d'erreurs pour capturer les erreurs fatales (AVANT tout chargement)
-register_shutdown_function(function() {
+register_shutdown_function(function() use ($isProduction) {
     $error = error_get_last();
     if ($error && in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR])) {
         http_response_code(500);
         header('Content-Type: application/json');
-        // Pour healthz, toujours afficher les détails pour le debug
+        // SÉCURITÉ : en production, ne pas exposer les détails internes
         echo json_encode([
             'success' => false,
-            'error' => $error['message'],
-            'file' => $error['file'],
-            'line' => $error['line'],
-            'type' => $error['type']
+            'error' => $isProduction ? 'Une erreur interne est survenue' : $error['message'],
+            'file' => $isProduction ? null : $error['file'],
+            'line' => $isProduction ? null : $error['line'],
+            'type' => $isProduction ? null : $error['type']
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
         exit;
     }
 });
 
 // Gestionnaire d'exceptions non capturées
-set_exception_handler(function($exception) {
+set_exception_handler(function($exception) use ($isProduction) {
     http_response_code(500);
     header('Content-Type: application/json');
-    // Pour healthz, toujours afficher les détails pour le debug
+    // SÉCURITÉ : en production, ne pas exposer les détails internes
     echo json_encode([
         'success' => false,
-        'error' => $exception->getMessage(),
-        'file' => $exception->getFile(),
-        'line' => $exception->getLine(),
-        'trace' => explode("\n", $exception->getTraceAsString())
+        'error' => $isProduction ? 'Une erreur interne est survenue' : $exception->getMessage(),
+        'file' => $isProduction ? null : $exception->getFile(),
+        'line' => $isProduction ? null : $exception->getLine(),
+        'trace' => $isProduction ? null : explode("\n", $exception->getTraceAsString())
     ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
     exit;
 });
 
 // Gestionnaire d'erreurs pour capturer les warnings/notices qui peuvent causer des problèmes
-set_error_handler(function($errno, $errstr, $errfile, $errline) {
+set_error_handler(function($errno, $errstr, $errfile, $errline) use ($isProduction) {
     // Ne pas capturer les warnings/notices, seulement les erreurs fatales
     if (in_array($errno, [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR])) {
         http_response_code(500);
         header('Content-Type: application/json');
         echo json_encode([
             'success' => false,
-            'error' => $errstr,
-            'file' => $errfile,
-            'line' => $errline,
-            'type' => $errno
+            'error' => $isProduction ? 'Une erreur interne est survenue' : $errstr,
+            'file' => $isProduction ? null : $errfile,
+            'line' => $isProduction ? null : $errline,
+            'type' => $isProduction ? null : $errno
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
         exit;
     }
     return false; // Laisser PHP gérer les autres erreurs
 });
-
-// IMPORTANT: Charger load_env.php EN PREMIER pour que les variables d'environnement soient disponibles
-// Utiliser @ pour éviter les erreurs fatales si le fichier n'existe pas
-@require_once __DIR__ . '/../config/load_env.php';
 
 header('Content-Type: application/json');
 
@@ -273,6 +273,25 @@ if (!$criticalHealthy) {
 } else {
     $health['status'] = 'healthy';
     http_response_code(200);
+}
+
+// SÉCURITÉ : en production, supprimer les champs sensibles (paths, traces, messages internes)
+if ($isProduction) {
+    // Nettoyage générique des services
+    if (isset($health['services']) && is_array($health['services'])) {
+        foreach ($health['services'] as $serviceName => $serviceData) {
+            if (!is_array($serviceData)) continue;
+            unset(
+                $health['services'][$serviceName]['path'],
+                $health['services'][$serviceName]['error_message'],
+                $health['services'][$serviceName]['error_file'],
+                $health['services'][$serviceName]['error_line'],
+                $health['services'][$serviceName]['trace'],
+                $health['services'][$serviceName]['file'],
+                $health['services'][$serviceName]['line']
+            );
+        }
+    }
 }
 
 echo json_encode($health, JSON_PRETTY_PRINT);

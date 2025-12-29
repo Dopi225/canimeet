@@ -56,7 +56,13 @@ class MatchController {
             }, 'pet_list', 2);
 
             if (!$pet) {
-                Response::error('Aucun animal trouvé. Créez d\'abord un profil animal.', 404);
+                // 🔥 FIX UX : Message amélioré avec guidance
+                Response::error([
+                    'message' => 'Aucun animal trouvé. Créez d\'abord un profil animal.',
+                    'action' => 'create_pet',
+                    'action_label' => 'Créer un profil animal',
+                    'action_url' => '/pets/new'
+                ], 404);
             }
 
             $page = $_GET['page'] ?? 1;
@@ -207,7 +213,13 @@ class MatchController {
             }
 
             if (!$pet) {
-                Response::error('Aucun animal trouvé. Créez d\'abord un profil animal.', 404);
+                // 🔥 FIX UX : Message amélioré avec guidance
+                Response::error([
+                    'message' => 'Aucun animal trouvé. Créez d\'abord un profil animal.',
+                    'action' => 'create_pet',
+                    'action_label' => 'Créer un profil animal',
+                    'action_url' => '/pets/new'
+                ], 404);
             }
 
             $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 20;
@@ -232,14 +244,31 @@ class MatchController {
             $hotdeck = HotdeckService::getHotdeck($userId);
             
             if ($hotdeck && count($hotdeck) >= $totalNeeded) {
-                // CRITIQUE : Filtrer les profils récemment swipés du hotdeck
+                // 🔥 FIX CRITIQUE : Filtrer les profils récemment swipés du hotdeck
                 // Même si le hotdeck existe, il peut contenir des profils swipés récemment
-                $recentlySwipedIds = HotdeckService::getRecentlySwipedPets($pet['id'], 5);
+                $recentlySwipedIds = HotdeckService::getRecentlySwipedPets($pet['id'], 10); // Augmenter à 10 pour plus de sécurité
                 if (!empty($recentlySwipedIds)) {
                     $hotdeck = array_filter($hotdeck, function($petId) use ($recentlySwipedIds) {
                         return !in_array($petId, $recentlySwipedIds);
                     });
                     $hotdeck = array_values($hotdeck); // Réindexer
+                }
+                
+                // 🔥 FIX CRITIQUE : Filtrer aussi les profils déjà likés/passés
+                // Vérifier dans la table likes pour éviter toute réapparition
+                if (!empty($hotdeck)) {
+                    $placeholders = implode(',', array_fill(0, count($hotdeck), '?'));
+                    $alreadyLikedOrPassed = $this->db->fetchAll(
+                        "SELECT DISTINCT to_pet_id FROM likes WHERE from_pet_id = ? AND to_pet_id IN ($placeholders)",
+                        array_merge([$pet['id']], $hotdeck)
+                    );
+                    $excludedIds = array_column($alreadyLikedOrPassed, 'to_pet_id');
+                    if (!empty($excludedIds)) {
+                        $hotdeck = array_filter($hotdeck, function($petId) use ($excludedIds) {
+                            return !in_array($petId, $excludedIds);
+                        });
+                        $hotdeck = array_values($hotdeck); // Réindexer
+                    }
                 }
                 
                 // Si après filtrage on n'a plus assez, régénérer

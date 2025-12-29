@@ -768,7 +768,7 @@ data: {"type":"new_match","match_id":1}
 
 - Toutes les dates sont au format ISO 8601 (UTC)
 - Les images doivent être au format JPEG, PNG, GIF ou WebP
-- Taille maximale des images: 5 MB
+- Taille maximale des images: 15 MB
 - Les requêtes POST/PUT/PATCH nécessitent un token CSRF (header `X-CSRF-Token`)
 
 ---

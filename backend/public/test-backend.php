@@ -4,6 +4,16 @@
  * Accès: https://votre-domaine.com/api/test-backend.php
  */
 
+// SÉCURITÉ (PROD): ne jamais exposer un endpoint de test en production
+@require_once __DIR__ . '/../config/load_env.php';
+$isProduction = ($_ENV['APP_ENV'] ?? 'production') === 'production';
+if ($isProduction) {
+    http_response_code(404);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['success' => false, 'error' => 'Not found']);
+    exit;
+}
+
 // Gestionnaire d'erreurs pour éviter les 500 silencieux
 register_shutdown_function(function() {
     $error = error_get_last();

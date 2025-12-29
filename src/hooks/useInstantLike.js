@@ -57,6 +57,7 @@ export function useInstantLike(options = {}) {
     onMutate: async (variables) => {
       const currentPetId = variables._currentPetId || variables.to_pet_id
       const isPass = variables.is_liked === false
+      const currentPetKey = currentPetId ? String(currentPetId) : null
       
       // HOTFIX 2025-12-11: Utiliser activePetId dans les queryKeys + page
       const matchingQueryKey = ['matching', activePetId, distanceFilter, page]
@@ -78,7 +79,7 @@ export function useInstantLike(options = {}) {
         queryClient.setQueryData(matchingQueryKey, (oldData) => {
           if (!oldData) return oldData
           const petsList = oldData.data?.data || oldData.data || []
-          const filteredPets = petsList.filter(pet => pet.id !== currentPetId)
+          const filteredPets = petsList.filter(pet => String(pet?.id) !== currentPetKey)
           return oldData.data?.data ? {
             ...oldData,
             data: {
@@ -97,7 +98,7 @@ export function useInstantLike(options = {}) {
           (oldData) => {
             if (!oldData) return oldData
             const petsList = oldData.data?.data || oldData.data || []
-            const filteredPets = petsList.filter(pet => pet.id !== currentPetId)
+            const filteredPets = petsList.filter(pet => String(pet?.id) !== currentPetKey)
             if (oldData.data?.data) {
               return {
                 ...oldData,
@@ -139,14 +140,14 @@ export function useInstantLike(options = {}) {
         // Récupérer les données du profil actuel pour l'optimistic update sur likedPets
         const currentMatches = queryClient.getQueryData(matchingQueryKey)
         const petsList = currentMatches?.data?.data || currentMatches?.data || []
-        const likedPet = petsList.find(pet => pet.id === currentPetId)
+        const likedPet = petsList.find(pet => String(pet?.id) === currentPetKey)
         
         // Retirer immédiatement le profil de la liste (AVANT la requête)
         // Cela garantit que même si la requête est lente, le profil ne réapparaît pas
         queryClient.setQueryData(matchingQueryKey, (oldData) => {
           if (!oldData) return oldData
           const petsList = oldData.data?.data || oldData.data || []
-          const filteredPets = petsList.filter(pet => pet.id !== currentPetId)
+          const filteredPets = petsList.filter(pet => String(pet?.id) !== currentPetKey)
           return oldData.data?.data ? {
             ...oldData,
             data: {
@@ -165,7 +166,7 @@ export function useInstantLike(options = {}) {
           (oldData) => {
             if (!oldData) return oldData
             const petsList = oldData.data?.data || oldData.data || []
-            const filteredPets = petsList.filter(pet => pet.id !== currentPetId)
+            const filteredPets = petsList.filter(pet => String(pet?.id) !== currentPetKey)
             if (oldData.data?.data) {
               return {
                 ...oldData,
@@ -278,9 +279,17 @@ export function useInstantLike(options = {}) {
         return
       }
 
+      // UX AMÉLIORÉ : Feedback pour PASS
       // HOTFIX 2025-12-11: Utiliser activePetId dans les invalidations
       // Pour PASS : c'est déjà fait dans onMutate (instantané) + refetch avec délai
       if (isPass) {
+        // Feedback discret pour le pass
+        toast.success('Profil passé', { 
+          duration: 1500,
+          icon: '👋',
+          style: { fontSize: '0.875rem' }
+        })
+        
         // DÉLAI CRITIQUE : Attendre 500ms pour que le backend invalide le hotdeck
         setTimeout(() => {
           queryClient.invalidateQueries({ queryKey: ['matching', activePetId], exact: false, refetchType: 'none' })
@@ -291,6 +300,13 @@ export function useInstantLike(options = {}) {
         }, 500) // 500ms pour laisser le temps au backend d'invalider
         return
       }
+      
+      // UX AMÉLIORÉ : Feedback pour LIKE (sans match)
+      toast.success('Like envoyé ❤️', { 
+        duration: 2000,
+        icon: '❤️',
+        style: { fontSize: '0.875rem' }
+      })
 
       // Pour LIKE : le profil a déjà été retiré et on est passé au suivant
       // CRITIQUE : Délayer le refetch pour laisser le temps au backend d'invalider le hotdeck

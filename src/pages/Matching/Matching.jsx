@@ -13,25 +13,30 @@ const MATCHING_SLIDER_TRACK = '#FF6B35'
 const MATCHING_SLIDER_BG = '#E5E7EB'
 
 const getMatchingImageUrl = (imageUrl) => {
-  if (!imageUrl) return null
+  // Protection : vérifier que imageUrl est une string valide
+  if (!imageUrl || typeof imageUrl !== 'string') return null
   
-  let processedUrl = imageUrl
+  // Nettoyer l'URL (supprimer les espaces)
+  const cleanedUrl = imageUrl.trim()
+  if (!cleanedUrl) return null
+  
+  let processedUrl = cleanedUrl
   
   // Si l'URL commence par /uploads, ajouter /api devant
-  if (imageUrl.startsWith('/uploads')) {
-    processedUrl = `/api${imageUrl}`
+  if (cleanedUrl.startsWith('/uploads')) {
+    processedUrl = `/api${cleanedUrl}`
   }
   // Si l'URL commence déjà par /api, la retourner telle quelle
-  else if (imageUrl.startsWith('/api')) {
-    processedUrl = imageUrl
+  else if (cleanedUrl.startsWith('/api')) {
+    processedUrl = cleanedUrl
   }
   // Si c'est une URL complète (http/https), la retourner telle quelle
-  else if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
-    processedUrl = imageUrl
+  else if (cleanedUrl.startsWith('http://') || cleanedUrl.startsWith('https://')) {
+    processedUrl = cleanedUrl
   }
   // Sinon, retourner telle quelle (LazyImage gérera le fallback)
   else {
-    processedUrl = imageUrl
+    processedUrl = cleanedUrl
   }
   
   // IMPORTANT : Retourner l'URL originale telle quelle
@@ -109,7 +114,8 @@ export default function Matching() {
       const stored = sessionStorage.getItem(SESSION_EXCLUDED_PETS_KEY)
       if (!stored) return new Set()
       const array = JSON.parse(stored)
-      return new Set(array)
+      // Normaliser en string pour éviter les bugs number vs string (comparaisons strictes)
+      return new Set(Array.isArray(array) ? array.map((id) => String(id)) : [])
     } catch {
       return new Set()
     }
@@ -139,6 +145,29 @@ export default function Matching() {
   
   const matchingDistanceKey = sanitizedDistanceFilter
 
+  // Query pour la localisation - Optimisé
+  const { data: locationData, isLoading: isLoadingLocation } = useQuery({
+    queryKey: ['location'],
+    queryFn: () => locationApi.getLocation(),
+    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
+    refetchOnReconnect: true,
+    refetchOnMount: 'always', // Toujours refetch au mount
+    retry: 1,
+    refetchInterval: false,
+    gcTime: 2 * 60 * 1000,
+  })
+
+  // Vérifier si la localisation est configurée (pour désactiver la query si nécessaire)
+  const userLocation = locationData?.data
+  
+  // Vérifier que l'utilisateur a configuré sa localisation (OBLIGATOIRE)
+  // Défini ici pour être utilisé dans la query enabled
+  const hasLocation = !!(
+    userLocation &&
+    (userLocation.city || (userLocation.latitude && userLocation.longitude))
+  )
+
   // Query pour les matches potentiels - Optimisé pour < 0.5s
   // HOTFIX: queryKey inclut activeDogId pour isoler les résultats par chien
   const {
@@ -153,7 +182,7 @@ export default function Matching() {
       page: page,
       max_distance: matchingDistanceKey,
     }),
-    enabled: !!activePetId, // Ne pas charger si pas de chien actif
+    enabled: !!activePetId && hasLocation, // Ne pas charger si pas de chien actif OU pas de localisation
     staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
     refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre (données fraîches)
     refetchOnReconnect: true,
@@ -168,19 +197,6 @@ export default function Matching() {
     queryKey: ['pets', { user_id: user?.id }],
     queryFn: () => petApi.getAll({ user_id: user?.id }),
     enabled: !!user?.id,
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
-    refetchOnReconnect: true,
-    refetchOnMount: 'always', // Toujours refetch au mount
-    retry: 1,
-    refetchInterval: false,
-    gcTime: 2 * 60 * 1000,
-  })
-
-  // Query pour la localisation - Optimisé
-  const { data: locationData, isLoading: isLoadingLocation } = useQuery({
-    queryKey: ['location'],
-    queryFn: () => locationApi.getLocation(),
     staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
     refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
     refetchOnReconnect: true,
@@ -233,21 +249,44 @@ export default function Matching() {
     })
   }, [matchingDistanceKey, activePetId])
 
-  // Si le deck est vide (tout a été passé dans la session), permettre une relance sans dépendre d'une logique de distance.
-  const resetSessionDeck = useCallback(() => {
-    try {
-      sessionStorage.removeItem(SESSION_EXCLUDED_PETS_KEY)
-    } catch {
-      // ignore
-    }
+  // 🔥 STRICT : Relancer/Recharger = reset pagination + reset deck UI + invalidation ciblée
+  // IMPORTANT: ne JAMAIS vider les exclusions (likes/passes/exclus de session)
+  const strictReloadPendingRef = useRef(false)
+  const [strictReloadToken, setStrictReloadToken] = useState(0)
+
+  const strictResetAndReloadSelection = useCallback(() => {
+    strictReloadPendingRef.current = true
+
+    // Reset UI instantané (sans toucher aux exclusions)
     startTransition(() => {
-      setRecentlyLikedPets(new Set())
+      setIsLoadingMore(false)
       setPage(1)
       setAllLoadedPets([])
       setCurrentIndex(0)
     })
-    queryClient.invalidateQueries({ queryKey: ['matching'] })
-  }, [SESSION_EXCLUDED_PETS_KEY, queryClient])
+
+    // Déclencher l’effet de refetch après que page=1 soit appliqué
+    setStrictReloadToken(Date.now())
+  }, [])
+
+  // Quand le reset est appliqué, invalider/refetch le matching de façon ciblée
+  useEffect(() => {
+    if (!strictReloadPendingRef.current) return
+    if (!activePetId) return
+    if (page !== 1) return
+
+    strictReloadPendingRef.current = false
+
+    // Invalidation ciblée: matching pour ce chien + cette distance (toutes pages)
+    queryClient.invalidateQueries({
+      queryKey: ['matching', activePetId, matchingDistanceKey],
+      exact: false,
+      refetchType: 'active',
+    })
+
+    // Best-effort: forcer aussi le refetch du query actif (page=1)
+    refetch?.().catch(() => {})
+  }, [strictReloadToken, page, activePetId, matchingDistanceKey, queryClient, refetch])
 
   // Accumuler les chiens chargés au fur et à mesure
   useEffect(() => {
@@ -257,7 +296,7 @@ export default function Matching() {
         // 🔥 BUG 2 FIX : Filtrer les profils récemment likés/passés pour éviter qu'ils réapparaissent
         const filteredByRecent = newPets.filter(pet => {
           // Si le profil est dans la liste des récemment likés, l'exclure
-          return !recentlyLikedPets.has(pet.id)
+          return !recentlyLikedPets.has(String(pet?.id))
         })
         
         // 🔥 BUG 2 FIX : Filtrer systématiquement les likes et passes AVANT d'ajouter à allLoadedPets
@@ -307,7 +346,7 @@ export default function Matching() {
     let filtered = allPets.filter(pet => {
       // Si le profil est dans la liste des exclus, l'exclure TOUJOURS
       // Même si le refetch le ramène, il sera filtré ici
-      return !recentlyLikedPets.has(pet.id)
+      return !recentlyLikedPets.has(String(pet?.id))
     })
     
     // Filtres Premium (persistés) — appliqués AVANT les filtres de session
@@ -386,10 +425,11 @@ export default function Matching() {
       // Passage INSTANTANÉ au prochain profil (optimistic update)
       // Retirer le profil liké/passé de allLoadedPets pour mise à jour immédiate
       if (petIdToRemove) {
+        const petKeyToRemove = String(petIdToRemove)
         // Enregistrer le profil liké/passé pour éviter qu'il réapparaisse
         // CRITIQUE : Ajouter à la liste permanente de la session (sessionStorage)
         setRecentlyLikedPets(prev => {
-          const newSet = new Set([...prev, petIdToRemove])
+          const newSet = new Set([...prev, petKeyToRemove])
           // Sauvegarder immédiatement dans sessionStorage
           try {
             sessionStorage.setItem(SESSION_EXCLUDED_PETS_KEY, JSON.stringify(Array.from(newSet)))
@@ -403,7 +443,7 @@ export default function Matching() {
         // Ne pas utiliser startTransition ici car on veut une mise à jour immédiate
         setAllLoadedPets(prev => {
           // Retirer le profil liké/passé
-          const filtered = prev.filter(pet => pet.id !== petIdToRemove)
+          const filtered = prev.filter(pet => String(pet?.id) !== petKeyToRemove)
           
           // Calculer immédiatement le nouvel index basé sur la nouvelle longueur
           const currentIndexValue = currentIndexRef.current
@@ -435,7 +475,7 @@ export default function Matching() {
           if (!oldData) return oldData
           const petsList = oldData.data?.data || oldData.data || []
           // Retirer le profil liké/passé
-          let filteredPets = petsList.filter(pet => pet.id !== petIdToRemove)
+          let filteredPets = petsList.filter(pet => String(pet?.id) !== petKeyToRemove)
           // 🔥 BUG 2 FIX : Filtrer aussi les autres profils likés/passés du cache
           // pour garantir qu'ils ne réapparaissent jamais, même après un refetch
           filteredPets = filterLikedPets(filterPassedPets(filteredPets))
@@ -460,7 +500,7 @@ export default function Matching() {
             if (!oldData) return oldData
             const petsList = oldData.data?.data || oldData.data || []
             // Retirer le profil liké/passé et filtrer les autres
-            let filteredPets = petsList.filter(pet => pet.id !== petIdToRemove)
+            let filteredPets = petsList.filter(pet => String(pet?.id) !== petKeyToRemove)
             filteredPets = filterLikedPets(filterPassedPets(filteredPets))
             return oldData.data?.data ? {
               ...oldData,
@@ -548,7 +588,7 @@ export default function Matching() {
   }, [shouldShowOtherCitiesNotification])
   
   const myPets = useMemo(() => myPetsData?.data || [], [myPetsData?.data])
-  const userLocation = locationData?.data
+  // userLocation est déjà défini plus haut (ligne 157) pour la vérification de hasLocation
   
   const locationCityLabel =
     userLocation?.city?.trim() ||
@@ -562,6 +602,9 @@ export default function Matching() {
   
   // 🔥 INSTANTANÉ : Utiliser getActivePetSafe() pour garantir des données non-null
   const storeActivePet = getActivePetSafe()
+  
+  // userLocation est déjà défini plus haut (ligne 157) pour la vérification de hasLocation
+  // Réutiliser la même variable pour éviter les duplications
   
   // Calculer le chien actif : priorité absolue au store (INSTANTANÉ), puis aux données React Query
   const mainPet = useMemo(() => {
@@ -782,28 +825,52 @@ export default function Matching() {
     setDistanceFilter(nextDistance)
   }, [settingsData?.data?.max_distance, sliderMinDistance])
 
-  // Skeleton pendant le chargement initial
+  // ✅ UX POLISH : État de chargement avec feedback visuel rassurant
   if (isLoadingMatches || isLoadingPets || isLoadingLocation || isLoadingSettings) {
     return (
       <div className="matching-page">
         <div className="container">
-          <SkeletonCard className="matching-skeleton-card" />
+          <div style={{ textAlign: 'center', padding: '2rem 0' }}>
+            <SkeletonCard className="matching-skeleton-card" />
+            <p style={{ marginTop: '1rem', color: '#6B7280', fontSize: '0.875rem' }}>
+              Recherche de profils compatibles...
+            </p>
+          </div>
         </div>
       </div>
     )
   }
 
-  // Vérifications prérequis
+  // UX AMÉLIORÉ : États vides plus guidants
   if (!myPets.length) {
     return (
       <div className="matching-page">
         <div className="container">
           <div className="empty-state">
             <div className="empty-icon">🐾</div>
-            <h2>Ajoutez un animal pour commencer</h2>
-            <p>Le matching nécessite au moins un profil animal complet.</p>
+            <h2>Créez le profil de votre animal</h2>
+            <p style={{ marginBottom: '1rem' }}>
+              Pour commencer à découvrir des compagnons de balade, vous devez d'abord créer le profil de votre animal.
+            </p>
+            <div style={{ 
+              marginBottom: '1.5rem', 
+              padding: '1rem', 
+              backgroundColor: '#f0fdf4', 
+              borderRadius: '8px',
+              border: '1px solid #86efac'
+            }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#16a34a' }}>
+                <strong>💡 Un profil complet augmente vos chances :</strong>
+                <br />
+                • Ajoutez plusieurs photos de votre animal
+                <br />
+                • Remplissez la description et les informations de santé
+                <br />
+                • Configurez vos préférences de matching
+              </p>
+            </div>
             <Link to="/pets/new" className="btn btn-primary">
-              Créer mon premier animal
+              ➕ Créer mon premier animal
             </Link>
           </div>
         </div>
@@ -811,24 +878,69 @@ export default function Matching() {
     )
   }
 
-  // Protection contre undefined - vérifier que mainPet existe et a les propriétés nécessaires
+  // UX AMÉLIORÉ : Message plus clair pour animal actif manquant
   if (!mainPet) {
     return (
       <div className="matching-page">
         <div className="container">
           <div className="empty-state">
             <div className="empty-icon">🐾</div>
-            <h2>Aucun animal actif</h2>
-            <p>Veuillez définir un animal actif pour le matching.</p>
-            <Link to="/pets" className="btn btn-primary">
-              Gérer mes animaux
+            <h2>Sélectionnez un animal actif</h2>
+            <p style={{ marginBottom: '1rem' }}>
+              Pour découvrir des matches, vous devez d'abord sélectionner un animal actif depuis la page d'accueil.
+            </p>
+            <div style={{ 
+              marginBottom: '1.5rem', 
+              padding: '1rem', 
+              backgroundColor: '#f0f9ff', 
+              borderRadius: '8px',
+              border: '1px solid #bae6fd'
+            }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1' }}>
+                💡 L'animal actif est utilisé pour le matching. Vous pouvez le changer à tout moment depuis la page d'accueil.
+              </p>
+            </div>
+            <Link to="/" className="btn btn-primary">
+              ← Retour à l'accueil
             </Link>
           </div>
         </div>
       </div>
     )
   }
-  
+
+  // UX AMÉLIORÉ : Guidance pour localisation
+  if (!hasLocation) {
+    return (
+      <div className="matching-page">
+        <div className="container">
+          <div className="empty-state">
+            <div className="empty-icon">📍</div>
+            <h2>Configurez votre localisation</h2>
+            <p style={{ marginBottom: '1rem' }}>
+              Pour découvrir des profils près de chez vous, vous devez d'abord configurer votre localisation.
+            </p>
+            <div style={{ 
+              marginBottom: '1.5rem', 
+              padding: '1rem', 
+              backgroundColor: '#fef3c7', 
+              borderRadius: '8px',
+              border: '1px solid #fde047'
+            }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#d97706' }}>
+                💡 Votre localisation est utilisée uniquement pour trouver des propriétaires près de chez vous. 
+                Elle n'est jamais partagée avec d'autres utilisateurs.
+              </p>
+            </div>
+            <Link to="/location" className="btn btn-primary">
+              📍 Configurer ma localisation
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   if (!mainPet.preferences) {
     return (
       <div className="matching-page">
@@ -869,10 +981,30 @@ export default function Matching() {
           <div className="empty-state">
             <div className="empty-icon">⚠️</div>
             <h2>Impossible de charger les profils</h2>
-            <p>{message}</p>
-            <Link to="/pets" className="btn btn-outline">
-              Vérifier mes animaux
-            </Link>
+            <p style={{ marginBottom: '1rem', color: '#6B7280' }}>{message}</p>
+            <div style={{ 
+              marginBottom: '1.5rem', 
+              padding: '0.75rem', 
+              backgroundColor: '#fef3c7', 
+              borderRadius: '8px',
+              border: '1px solid #fde047'
+            }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#d97706', lineHeight: '1.5' }}>
+                💡 <strong>Conseil :</strong> Assurez-vous que votre animal actif est bien configuré et que votre localisation est définie.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <Link to="/pets" className="btn btn-primary">
+                🐾 Vérifier mes animaux
+              </Link>
+              <button
+                onClick={() => refetch()}
+                className="btn btn-outline"
+                aria-label="Réessayer de charger les profils"
+              >
+                🔄 Réessayer
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -884,54 +1016,158 @@ export default function Matching() {
 
   const filteredPetsEmpty = pets.length === 0
   const showNoProfilesEmptyState = !isLoadingMatches && filteredPetsEmpty
+  
+  // Vérifier si c'est un nouvel utilisateur (pas encore de likes/passes)
+  const isNewUser = recentlyLikedPets.size === 0 && allLoadedPets.length === 0 && !potentialData?.data?.data?.length
+  
+  // Vérifier si l'utilisateur n'a pas de localisation configurée
+  const hasNoLocation = !userLocation || (!userLocation.city && !userLocation.latitude)
+  
   const premiumFiltersActive = (() => {
     if (!isPremium) return false
     const stored = normalizePremiumFilters(getPremiumMatchingFilters(activePetId))
     return hasActivePremiumFilters(stored)
   })()
 
-  const matchingEmptyState = (
+  // UX AMÉLIORÉ : États vides plus clairs et guidants
+  const matchingEmptyState = isNewUser ? (
+    <div className="empty-state">
+      <div className="empty-icon">👋</div>
+      <h2>Bienvenue sur CaniMeet !</h2>
+      {hasNoLocation ? (
+        <>
+          <p className="empty-micro-copy">
+            <strong>Première étape :</strong> Configurez votre localisation pour découvrir des profils près de chez vous.
+            <br />
+            <span style={{ fontSize: '0.9rem', opacity: 0.8, marginTop: '0.5rem', display: 'block' }}>
+              C'est rapide et sécurisé. Nous utilisons uniquement votre ville ou une zone approximative.
+            </span>
+          </p>
+          <div className="empty-state-actions">
+            <Link to="/location" className="btn btn-primary">
+              📍 Configurer ma localisation
+            </Link>
+            <Link to="/onboarding" className="btn btn-ghost" style={{ marginTop: '0.5rem' }}>
+              Voir le guide de démarrage
+            </Link>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="empty-micro-copy">
+            {potentialData?.data?.data?.length === 0 ? (
+              <>
+                <strong>Pas encore de profils dans votre zone.</strong>
+                <br />
+                <span style={{ fontSize: '0.9rem', opacity: 0.8, marginTop: '0.5rem', display: 'block' }}>
+                  Créez une activité ou planifiez une balade pour rencontrer d'autres propriétaires et augmenter votre visibilité !
+                </span>
+              </>
+            ) : (
+              <>
+                <strong>Chargement des profils...</strong>
+                <br />
+                <span style={{ fontSize: '0.9rem', opacity: 0.8, marginTop: '0.5rem', display: 'block' }}>
+                  Nous recherchons des profils compatibles près de chez vous.
+                </span>
+              </>
+            )}
+          </p>
+          <div className="empty-state-actions">
+            {potentialData?.data?.data?.length === 0 && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={strictResetAndReloadSelection}
+              >
+                🔄 Relancer la recherche
+              </button>
+            )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', width: '100%', marginTop: '1rem' }}>
+              <Link to="/activities/new" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
+                🎯 Créer une activité
+              </Link>
+              <Link to="/home" className="btn btn-secondary" style={{ width: '100%', justifyContent: 'center' }}>
+                🚶 Planifier une balade
+              </Link>
+            </div>
+          </div>
+          <div className="empty-state-suggestions" style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid rgba(0,0,0,0.1)' }}>
+            <p className="empty-micro-copy" style={{ marginBottom: '0.75rem', fontSize: '0.875rem', opacity: 0.9 }}>
+              <strong>💡 Pourquoi créer une activité ?</strong>
+              <br />
+              Les activités augmentent votre visibilité et permettent aux autres propriétaires de vous découvrir. C'est le meilleur moyen de rencontrer de nouveaux profils !
+            </p>
+          </div>
+        </>
+      )}
+    </div>
+  ) : (
     <div className="empty-state">
       <div className="empty-icon">🐾</div>
-      <h2>On a fait le tour de cette sélection</h2>
+      <h2>Vous avez parcouru tous les profils disponibles</h2>
       <p className="empty-micro-copy">
-        Vous avez parcouru la sélection actuelle. Relancez pour revoir des profils, ou ajustez vos préférences pour varier les propositions.
+        <strong>Bonne nouvelle :</strong> Vous avez vu tous les profils de cette sélection !
+        <br />
+        <span style={{ fontSize: '0.9rem', opacity: 0.8, marginTop: '0.5rem', display: 'block' }}>
+          De nouveaux profils apparaissent régulièrement. En attendant, créez une activité pour rencontrer d'autres propriétaires.
+        </span>
       </p>
       {premiumFiltersActive && (
-        <p className="empty-micro-copy" style={{ marginTop: '0.75rem' }}>
-          Astuce : vos filtres Premium sont actifs. Si vous ne voyez rien, essayez de les ajuster ou de les réinitialiser.
+        <div style={{ 
+          marginTop: '1rem', 
+          padding: '0.75rem', 
+          backgroundColor: 'rgba(255, 107, 53, 0.1)', 
+          borderRadius: '8px',
+          border: '1px solid rgba(255, 107, 53, 0.2)'
+        }}>
+          <p className="empty-micro-copy" style={{ margin: 0, fontSize: '0.875rem' }}>
+            <strong>💎 Filtres Premium actifs</strong>
+            <br />
+            Vos filtres peuvent limiter les résultats. Essayez de les ajuster pour voir plus de profils.
         </p>
+        </div>
       )}
-      <div className="empty-state-actions">
-        <button type="button" className="btn btn-primary" onClick={resetSessionDeck}>
-          Relancer une sélection
-        </button>
+      <div className="empty-state-actions" style={{ marginTop: '1.5rem' }}>
         <button
           type="button"
-          className="btn btn-outline"
-          onClick={() => refetch?.()}
+          className="btn btn-primary"
+          onClick={strictResetAndReloadSelection}
         >
-          Recharger la sélection
+          🔄 Revoir des profils
         </button>
         {premiumFiltersActive && (
-          <Link to="/premium/filters" className="btn btn-ghost">
-            Ajuster mes filtres
+          <Link to="/premium/filters" className="btn btn-outline" style={{ marginTop: '0.5rem' }}>
+            ⚙️ Ajuster mes filtres Premium
           </Link>
         )}
-        <Link to="/activities/new" className="btn btn-ghost">
-          Créer une activité
-        </Link>
+      </div>
+      <div className="empty-state-suggestions" style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid rgba(0,0,0,0.1)' }}>
+        <p className="empty-micro-copy" style={{ marginBottom: '0.75rem', fontWeight: 600, color: 'var(--color-primary, #FF6B35)' }}>
+          💡 Rencontrez plus de profils en étant actif !
+        </p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <Link to="/activities/new" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
+            🎯 Créer une activité
+          </Link>
+          <Link to="/home" className="btn btn-secondary" style={{ width: '100%', justifyContent: 'center' }}>
+            🚶 Planifier une balade
+          </Link>
+        </div>
+        <p className="empty-micro-copy" style={{ marginTop: '0.75rem', fontSize: '0.875rem', opacity: 0.8 }}>
+          Les activités et balades augmentent votre visibilité et permettent aux autres propriétaires de vous découvrir.
+        </p>
       </div>
     </div>
   )
 
-  const matchingContent = showNoProfilesEmptyState ? matchingEmptyState : (
+  const matchingContent = showNoProfilesEmptyState || !currentPet ? matchingEmptyState : (
     <MatchingCard
       pet={currentPet}
       onLike={handleLike}
       onPass={handlePass}
       onRewind={handleRewind}
-      // ✅ Teasing Premium : visible aussi pour les comptes Free (mais l’action reste verrouillée)
+      // ✅ Teasing Premium : visible aussi pour les comptes Free (mais l'action reste verrouillée)
       showRewind={true}
       canRewind={rewind.stack.length > 0}
       isPending={isLikePending}

@@ -52,6 +52,13 @@ class LikeController {
             Response::error('to_pet_id must be a positive integer', 400);
         }
         
+        // 🔥 NOUVEAU : Validation et normalisation du paramètre 'source' (walk, map, matching)
+        $source = null;
+        if (isset($data['source']) && !empty($data['source'])) {
+            $allowedSources = ['walk', 'map', 'matching'];
+            $source = in_array($data['source'], $allowedSources) ? $data['source'] : null;
+        }
+        
         // Vérification des limites d'abonnement
         require_once __DIR__ . '/../services/SubscriptionService.php';
         $subscriptionService = new SubscriptionService();
@@ -134,35 +141,65 @@ class LikeController {
             
             if ($existingLike) {
                 // Like existe déjà - idempotence: mettre à jour si nécessaire
-                $this->db->query(
-                    "UPDATE likes SET is_liked = ? WHERE id = ?",
-                    [$data['is_liked'] ?? true, $existingLike['id']]
-                );
+                // 🔥 NOUVEAU : Mettre à jour aussi le source si fourni
+                if ($source !== null) {
+                    $this->db->query(
+                        "UPDATE likes SET is_liked = ?, source = ? WHERE id = ?",
+                        [$data['is_liked'] ?? true, $source, $existingLike['id']]
+                    );
+                } else {
+                    $this->db->query(
+                        "UPDATE likes SET is_liked = ? WHERE id = ?",
+                        [$data['is_liked'] ?? true, $existingLike['id']]
+                    );
+                }
                 $likeId = $existingLike['id'];
             } else {
                 // Créer le like
                 try {
+                    // 🔥 NOUVEAU : Inclure le champ source dans l'insertion
                     $this->db->query(
-                        "INSERT INTO likes (from_pet_id, to_pet_id, from_user_id, to_user_id, is_liked) 
-                         VALUES (?, ?, ?, ?, ?)",
-                        [$fromPet['id'], $toPetId, $userId, $toPet['user_id'], $data['is_liked'] ?? true]
+                        "INSERT INTO likes (from_pet_id, to_pet_id, from_user_id, to_user_id, is_liked, source) 
+                         VALUES (?, ?, ?, ?, ?, ?)",
+                        [$fromPet['id'], $toPetId, $userId, $toPet['user_id'], $data['is_liked'] ?? true, $source]
                     );
                     $likeId = $this->db->lastInsertId();
                     $isNewLike = true;
                 } catch (PDOException $e) {
-                    // Gestion idempotence: si duplicate key, récupérer le like existant
-                    if ($e->getCode() === '23000') {
+                    // 🔥 FIX CRITIQUE : Gestion idempotence renforcée
+                    // Si duplicate key (contrainte unique), récupérer le like existant
+                    if ($e->getCode() === '23000' || strpos($e->getMessage(), 'Duplicate entry') !== false) {
                         $existingLike = $this->db->fetchOne(
                             "SELECT id, from_pet_id, to_pet_id, is_liked FROM likes WHERE from_pet_id = ? AND to_pet_id = ?",
                             [$fromPet['id'], $toPetId]
                         );
                         if ($existingLike) {
+                            // 🔥 FIX : Mettre à jour le like existant si nécessaire
+                            // 🔥 NOUVEAU : Mettre à jour aussi le source si fourni
+                            if ($source !== null) {
+                                $this->db->query(
+                                    "UPDATE likes SET is_liked = ?, source = ? WHERE id = ?",
+                                    [$data['is_liked'] ?? true, $source, $existingLike['id']]
+                                );
+                            } else {
+                                $this->db->query(
+                                    "UPDATE likes SET is_liked = ? WHERE id = ?",
+                                    [$data['is_liked'] ?? true, $existingLike['id']]
+                                );
+                            }
                             $likeId = $existingLike['id'];
+                            $isNewLike = false;
                         } else {
-                            throw $e;
+                            // Si on ne trouve pas le like malgré l'erreur duplicate, logger et continuer
+                            Logger::warning('LikeController::like - Duplicate key but like not found', [
+                                'from_pet_id' => $fromPet['id'],
+                                'to_pet_id' => $toPetId,
+                                'error' => $e->getMessage()
+                            ]);
+                            throw $e; // Re-lancer l'erreur pour rollback
                         }
                     } else {
-                        throw $e;
+                        throw $e; // Autre erreur, re-lancer
                     }
                 }
             }
@@ -175,7 +212,8 @@ class LikeController {
                 'from_user_id' => $userId,
                 'to_user_id' => $toPet['user_id'],
                 'is_liked' => $data['is_liked'] ?? true,
-                'is_new' => $isNewLike
+                'is_new' => $isNewLike,
+                'source' => $source // 🔥 NOUVEAU : Inclure la source du like
             ]);
             
             // Valider la transaction
@@ -186,6 +224,58 @@ class LikeController {
                 $subscriptionService->incrementDailyCount($userId, 'swipes');
                 if (($data['is_liked'] ?? true) === true) {
                     $subscriptionService->incrementDailyCount($userId, 'likes');
+                }
+            }
+            
+            // 🔥 NOUVEAU : Créer une notification spéciale si le like vient de la balade/carte
+            // Seulement pour les nouveaux likes (pas les passes) et si source = 'walk' ou 'map'
+            if ($isNewLike && ($data['is_liked'] ?? true) === true && in_array($source, ['walk', 'map'])) {
+                $fromPetInfo = $this->db->fetchOne("SELECT name, profile_picture_url FROM pets WHERE id = ?", [$fromPet['id']]);
+                $fromUserInfo = $this->db->fetchOne("SELECT first_name FROM users WHERE id = ?", [$userId]);
+                
+                $sourceLabel = $source === 'walk' ? 'balade' : 'carte';
+                $message = "{$fromUserInfo['first_name']} vous a liké depuis la {$sourceLabel} ! 🚶❤️";
+                
+                // Créer la notification pour l'utilisateur qui a reçu le like
+                // 🔥 NOTE : related_like_id peut ne pas exister dans la table, on l'omet si nécessaire
+                try {
+                    $this->db->query(
+                        "INSERT INTO notifications (user_id, type, title, message, related_like_id) 
+                         VALUES (?, 'like', ?, ?, ?)",
+                        [
+                            $toPet['user_id'],
+                            '❤️ Nouveau like depuis la ' . $sourceLabel,
+                            $message,
+                            $likeId
+                        ]
+                    );
+                } catch (Exception $e) {
+                    // Si related_like_id n'existe pas, créer sans ce champ
+                    $this->db->query(
+                        "INSERT INTO notifications (user_id, type, title, message) 
+                         VALUES (?, 'like', ?, ?)",
+                        [
+                            $toPet['user_id'],
+                            '❤️ Nouveau like depuis la ' . $sourceLabel,
+                            $message
+                        ]
+                    );
+                }
+                $notificationId = $this->db->lastInsertId();
+                
+                // Invalider le cache des notifications
+                CacheService::invalidateNotifications($toPet['user_id']);
+                
+                // Émettre événement temps réel pour la notification
+                $realtimeService = RealtimeService::getInstance();
+                $notification = $this->db->fetchOne(
+                    "SELECT id, user_id, type, title, message, is_read, created_at 
+                     FROM notifications WHERE id = ?", 
+                    [$notificationId]
+                );
+                if ($notification) {
+                    $notification['is_read'] = (bool)$notification['is_read'];
+                    $realtimeService->emit($toPet['user_id'], 'notification_created', ['notification' => $notification]);
                 }
             }
             

@@ -106,6 +106,24 @@ if ($path !== '/') {
 
 // PRIORITÉ 2 : Servir les fichiers statiques (uploads) avant le routage
 if (preg_match('#^/uploads/#', $path)) {
+    // SÉCURITÉ : empêcher la traversée de répertoires via /api/uploads/../...
+    // (Le path est normalisé plus haut mais peut encore contenir ".." en entrée)
+    $decodedPath = urldecode($path);
+    if (strpos($decodedPath, '..') !== false) {
+        http_response_code(400);
+        header('Content-Type: application/json');
+        echo json_encode(['error' => 'Invalid path']);
+        exit;
+    }
+
+    $uploadsRoot = realpath(__DIR__ . '/uploads');
+    if ($uploadsRoot === false) {
+        http_response_code(500);
+        header('Content-Type: application/json');
+        echo json_encode(['error' => 'Uploads directory not available']);
+        exit;
+    }
+
     $filePath = __DIR__ . $path;
     
     // Si le fichier n'existe pas avec l'extension demandée, essayer WebP
@@ -118,11 +136,25 @@ if (preg_match('#^/uploads/#', $path)) {
         }
     }
     
-    if (file_exists($filePath) && is_file($filePath)) {
+    // SÉCURITÉ : vérifier que le fichier final est bien DANS le dossier uploads
+    // (realpath résout les symlinks et neutralise les chemins relatifs)
+    $realFilePath = (file_exists($filePath) && is_file($filePath)) ? realpath($filePath) : false;
+    if ($realFilePath !== false) {
+        $uploadsRootWithSep = rtrim($uploadsRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        $realFilePathWithSep = rtrim($realFilePath, DIRECTORY_SEPARATOR);
+        if (strpos($realFilePathWithSep, $uploadsRootWithSep) !== 0) {
+            http_response_code(403);
+            header('Content-Type: application/json');
+            echo json_encode(['error' => 'Access denied']);
+            exit;
+        }
+    }
+
+    if ($realFilePath !== false && is_file($realFilePath)) {
         // Déterminer le type MIME
-        $mimeType = mime_content_type($filePath);
+        $mimeType = mime_content_type($realFilePath);
         if (!$mimeType) {
-            $extension = pathinfo($filePath, PATHINFO_EXTENSION);
+            $extension = pathinfo($realFilePath, PATHINFO_EXTENSION);
             $mimeTypes = [
                 'jpg' => 'image/jpeg',
                 'jpeg' => 'image/jpeg',
@@ -134,12 +166,13 @@ if (preg_match('#^/uploads/#', $path)) {
         }
         
         header('Content-Type: ' . $mimeType);
-        header('Content-Length: ' . filesize($filePath));
+        header('Content-Length: ' . filesize($realFilePath));
         header('Cache-Control: public, max-age=31536000'); // Cache 1 an
-        readfile($filePath);
+        readfile($realFilePath);
         exit;
     } else {
         http_response_code(404);
+        header('Content-Type: application/json');
         echo json_encode(['error' => 'File not found']);
         exit;
     }
@@ -251,6 +284,9 @@ require_once __DIR__ . '/../routes/feedback.php';
 
 // Routes subscription
 require_once __DIR__ . '/../routes/subscription.php';
+require_once __DIR__ . '/../routes/walk_status.php';
+require_once __DIR__ . '/../routes/walk_history.php';
+require_once __DIR__ . '/../routes/push.php';
 
 // Dispatch
 $router->dispatch();

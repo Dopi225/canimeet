@@ -5,33 +5,33 @@
 @media (display-mode: standalone) {
   body {
     // Améliorer le padding pour les safe areas
-    padding-top: env(safe-area-inset-top);
-    padding-bottom: env(safe-area-inset-bottom);
-    padding-left: env(safe-area-inset-left);
-    padding-right: env(safe-area-inset-right);
+    padding-top: env(safe-area-inset-top, 0);
+    padding-bottom: env(safe-area-inset-bottom, 0);
+    padding-left: env(safe-area-inset-left, 0);
+    padding-right: env(safe-area-inset-right, 0);
   }
   
   // Container principal optimisé pour PWA
   .container,
   .main {
-    padding-left: calc($spacing-md + env(safe-area-inset-left));
-    padding-right: calc($spacing-md + env(safe-area-inset-right));
-    padding-top: calc($spacing-md + env(safe-area-inset-top));
-    padding-bottom: calc($spacing-md + env(safe-area-inset-bottom));
+    padding-left: calc($spacing-md + env(safe-area-inset-left, 0));
+    padding-right: calc($spacing-md + env(safe-area-inset-right, 0));
+    padding-top: calc($spacing-md + env(safe-area-inset-top, 0));
+    padding-bottom: calc($spacing-md + env(safe-area-inset-bottom, 0));
   }
   
   // Topbar optimisée pour PWA
   .topbar {
-    padding-top: calc(env(safe-area-inset-top) + 0.5rem);
-    padding-left: calc(env(safe-area-inset-left) + 1rem);
-    padding-right: calc(env(safe-area-inset-right) + 1rem);
+    padding-top: calc(env(safe-area-inset-top, 0) + 0.5rem);
+    padding-left: calc(env(safe-area-inset-left, 0) + 1rem);
+    padding-right: calc(env(safe-area-inset-right, 0) + 1rem);
   }
   
   // Bottom navigation optimisée pour PWA
   .bottom-nav {
-    padding-bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
-    padding-left: calc(env(safe-area-inset-left) + 0.5rem);
-    padding-right: calc(env(safe-area-inset-right) + 0.5rem);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0) + 0.5rem);
+    padding-left: calc(env(safe-area-inset-left, 0) + 0.5rem);
+    padding-right: calc(env(safe-area-inset-right, 0) + 0.5rem);
   }
 }
 
@@ -83,8 +83,8 @@
   // Réduire les espacements pour maximiser l'espace
   .container {
     padding: $spacing-md;
-    padding-left: calc($spacing-md + env(safe-area-inset-left));
-    padding-right: calc($spacing-md + env(safe-area-inset-right));
+    padding-left: calc($spacing-md + env(safe-area-inset-left, 0));
+    padding-right: calc($spacing-md + env(safe-area-inset-right, 0));
   }
   
   // Touch targets optimisés

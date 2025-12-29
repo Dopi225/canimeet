@@ -2,7 +2,7 @@
 
 .help-page {
   padding: $spacing-xl;
-  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   
   .container {
     max-width: 900px;

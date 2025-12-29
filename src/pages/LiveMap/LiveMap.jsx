@@ -1,0 +1,1341 @@
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
+import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet'
+import { defaultMapOptions, tileLayerOptions, osmTileUrl, createUserIcon } from '@/lib/leafletConfig'
+import { walkStatusApi, locationApi, likeApi } from '@/services/api'
+import { useAuthStore } from '@/store/authStore'
+import { useActivePetStore } from '@/store/activePetStore'
+import { geocodeCity } from '@/lib/geocoding'
+import { useGeolocation } from '@/hooks/useGeolocation'
+import LazyImage from '@/components/LazyImage/LazyImage'
+import ProximityAlert from '@/components/ProximityAlert/ProximityAlert'
+import MapUserPopup from '@/components/MapUserPopup/MapUserPopup'
+import MapUserListItem from '@/components/MapUserListItem/MapUserListItem'
+import toast from 'react-hot-toast'
+import logger from '@/lib/logger'
+import 'leaflet/dist/leaflet.css'
+import './LiveMap.scss' 
+
+// Icônes personnalisées pour les différents statuts
+import L from 'leaflet'
+
+const createWalkingNowIcon = () => {
+  return L.divIcon({
+    className: 'canimeet-walking-marker',
+    html: `
+      <div style="
+        background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        border: 4px solid white;
+        box-shadow: 0 4px 16px rgba(16, 185, 129, 0.4), 0 0 0 4px rgba(16, 185, 129, 0.1);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        position: relative;
+        animation: pulse 2s ease-in-out infinite;
+      ">🚶</div>
+    `,
+    iconSize: [42, 42],
+    iconAnchor: [21, 42],
+    popupAnchor: [0, -42],
+  })
+}
+
+const createAvailableIcon = () => {
+  return L.divIcon({
+    className: 'canimeet-available-marker',
+    html: `
+      <div style="
+        background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        border: 3px solid white;
+        box-shadow: 0 4px 12px rgba(245, 158, 11, 0.35), 0 0 0 3px rgba(245, 158, 11, 0.1);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        position: relative;
+      ">🐾</div>
+    `,
+    iconSize: [36, 36],
+    iconAnchor: [18, 36],
+    popupAnchor: [0, -36],
+  })
+}
+
+const createPlannedIcon = () => {
+  return L.divIcon({
+    className: 'canimeet-planned-marker',
+    html: `
+      <div style="
+        background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        border: 3px solid white;
+        box-shadow: 0 4px 12px rgba(59, 130, 246, 0.35), 0 0 0 3px rgba(59, 130, 246, 0.1);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        position: relative;
+      ">📅</div>
+    `,
+    iconSize: [36, 36],
+    iconAnchor: [18, 36],
+    popupAnchor: [0, -36],
+  })
+}
+
+// Composant pour centrer la carte sur la position de l'utilisateur
+function MapCenter({ center, zoom }) {
+  const map = useMap()
+  const hasCenteredRef = useRef(false)
+
+  useEffect(() => {
+    if (!map || !center || !Array.isArray(center) || center.length < 2) return
+    
+    const [lat, lon] = center
+    if (typeof lat !== 'number' || typeof lon !== 'number' || isNaN(lat) || isNaN(lon)) return
+    
+    try {
+      if (!hasCenteredRef.current) {
+        map.setView(center, zoom || 13, { animate: true })
+        hasCenteredRef.current = true
+      } else {
+        // Si la position change après le centrage initial, recentrer avec animation douce
+        const currentCenter = map.getCenter()
+        const distance = map.distance(currentCenter, center)
+        // Ne recentrer que si la distance est significative (> 100m)
+        if (distance > 100) {
+          map.flyTo(center, zoom || 13, { duration: 1.5 })
+        }
+      }
+    } catch (error) {
+      logger.warn('[LiveMap] Erreur lors du centrage de la carte:', error)
+    }
+  }, [map, center, zoom])
+
+  return null
+}
+
+// Composant pour mettre à jour les bounds et déclencher le rafraîchissement
+function MapBoundsUpdater({ onBoundsChange, onZoomChange }) {
+  const map = useMap()
+  const lastBoundsRef = useRef(null)
+  const lastZoomRef = useRef(null)
+
+  useEffect(() => {
+    if (!map || typeof onBoundsChange !== 'function' || typeof onZoomChange !== 'function') return
+    
+    const updateBounds = () => {
+      try {
+        if (!map) return
+
+        const bounds = map.getBounds()
+        const zoom = map.getZoom()
+
+        if (!bounds || typeof zoom !== 'number' || isNaN(zoom)) return
+
+        const boundsData = {
+          north: bounds.getNorth(),
+          south: bounds.getSouth(),
+          east: bounds.getEast(),
+          west: bounds.getWest(),
+        }
+
+        // Vérifier que les bounds sont valides
+        if (typeof boundsData.north !== 'number' || typeof boundsData.south !== 'number' ||
+            typeof boundsData.east !== 'number' || typeof boundsData.west !== 'number' ||
+            isNaN(boundsData.north) || isNaN(boundsData.south) ||
+            isNaN(boundsData.east) || isNaN(boundsData.west)) {
+          return
+        }
+
+        // Ne déclencher que si les bounds ont significativement changé
+        const boundsChanged = !lastBoundsRef.current || 
+          Math.abs(lastBoundsRef.current.north - boundsData.north) > 0.01 ||
+          Math.abs(lastBoundsRef.current.south - boundsData.south) > 0.01 ||
+          Math.abs(lastBoundsRef.current.east - boundsData.east) > 0.01 ||
+          Math.abs(lastBoundsRef.current.west - boundsData.west) > 0.01
+
+        const zoomChanged = lastZoomRef.current !== zoom
+
+        if (boundsChanged || zoomChanged) {
+          lastBoundsRef.current = boundsData
+          lastZoomRef.current = zoom
+          onBoundsChange(boundsData, zoom)
+          if (zoomChanged) {
+            onZoomChange(zoom)
+          }
+        }
+      } catch (error) {
+        logger.warn('[LiveMap] Erreur lors de la mise à jour des bounds:', error)
+      }
+    }
+
+    // Mettre à jour au chargement
+    updateBounds()
+
+    // Écouter les événements de la carte
+    map.on('moveend', updateBounds)
+    map.on('zoomend', updateBounds)
+
+    return () => {
+      map.off('moveend', updateBounds)
+      map.off('zoomend', updateBounds)
+    }
+  }, [map, onBoundsChange, onZoomChange])
+
+  return null
+}
+
+export default function LiveMap() {
+  const { user } = useAuthStore()
+  const { activePetId, pets } = useActivePetStore()
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const { getCurrentPosition } = useGeolocation({ timeout: 10000 })
+  
+  // États pour la refonte UX/UI
+  const [bounds, setBounds] = useState(null)
+  const [zoom, setZoom] = useState(13)
+  const [mapVisible, setMapVisible] = useState(true)
+  const [connectionType, setConnectionType] = useState('wifi')
+  const [batteryLevel, setBatteryLevel] = useState(100)
+  const [legendExpanded, setLegendExpanded] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const boundsTimeoutRef = useRef(null)
+
+  // Tracking des likes depuis la carte (max 2/jour)
+  const getMapLikesToday = useCallback(() => {
+    try {
+      const today = new Date().toDateString()
+      const stored = localStorage.getItem(`map_likes_${today}`)
+      return stored ? JSON.parse(stored) : []
+    } catch (error) {
+      logger.warn('[LiveMap] Erreur lors de la récupération des likes:', error)
+      return []
+    }
+  }, [])
+
+  const [mapLikesToday, setMapLikesToday] = useState(() => {
+    try {
+      return getMapLikesToday()
+    } catch (error) {
+      logger.warn('[LiveMap] Erreur lors de l\'initialisation des likes:', error)
+      return []
+    }
+  })
+
+  useEffect(() => {
+    try {
+      const today = new Date().toDateString()
+      localStorage.setItem(`map_likes_${today}`, JSON.stringify(mapLikesToday))
+    } catch (error) {
+      logger.warn('[LiveMap] Erreur lors de la sauvegarde des likes:', error)
+    }
+  }, [mapLikesToday])
+
+  // 🔥 REFONTE UX/UI : Query pour vérifier si l'utilisateur est en balade
+  const { data: myWalkStatusData } = useQuery({
+    queryKey: ['walk-status', 'my', activePetId],
+    queryFn: async () => {
+      if (!activePetId) return null
+      return await walkStatusApi.getMyStatus(activePetId)
+    },
+    enabled: !!user && !!activePetId,
+    staleTime: 0,
+    refetchInterval: 10000,
+  })
+
+  const myWalkStatus = myWalkStatusData?.data || null
+  const isWalking = myWalkStatus?.status === 'walking_now'
+  const walkStartTime = myWalkStatus?.start_time || null
+
+  // 🔥 PHASE 1 : Mutation pour terminer la balade depuis l'indicateur de visibilité
+  const endWalkMutation = useMutation({
+    mutationFn: async (petId) => {
+      return await walkStatusApi.endWalk(petId)
+    },
+    onMutate: async () => {
+      // Optimistic update immédiat
+      await queryClient.cancelQueries({ queryKey: ['walk-status', 'my', activePetId] })
+      const previousStatus = queryClient.getQueryData(['walk-status', 'my', activePetId])
+      
+      queryClient.setQueryData(['walk-status', 'my', activePetId], (old) => ({
+        ...old,
+        data: { ...old?.data, status: 'offline', start_time: null }
+      }))
+      
+      return { previousStatus }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['walk-status'] })
+      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'] })
+      toast.success('Balade terminée ! 🎉', { duration: 3000, icon: '✅' })
+    },
+    onError: (error, variables, context) => {
+      if (context?.previousStatus) {
+        queryClient.setQueryData(['walk-status', 'my', activePetId], context.previousStatus)
+      }
+      toast.error('Erreur lors de la fin de balade', { duration: 3000 })
+    }
+  })
+
+  const handleEndWalk = useCallback(() => {
+    if (!activePetId || endWalkMutation.isPending) return
+    endWalkMutation.mutate(activePetId)
+  }, [activePetId, endWalkMutation])
+
+  // 🔥 NOUVEAU : Mutation pour liker depuis la carte avec source 'map'
+  const likeFromMapMutation = useMutation({
+    mutationFn: async ({ toPetId, source = 'map' }) => {
+      if (!activePetId) {
+        throw new Error('Aucun animal actif')
+      }
+      return await likeApi.like({
+        from_pet_id: activePetId,
+        to_pet_id: toPetId,
+        is_liked: true,
+        source: source, // 🔥 NOUVEAU : Indiquer que le like vient de la carte/balade
+      })
+    },
+    onMutate: ({ toPetId }) => {
+      // 🔥 REFONTE UX/UI : Feedback visuel immédiat
+      setLikingPetId(toPetId)
+    },
+    onSuccess: (data, variables) => {
+      setMapLikesToday(prev => [...prev, variables.toPetId])
+      setLikingPetId(null)
+      queryClient.invalidateQueries({ queryKey: ['likes'] })
+      queryClient.invalidateQueries({ queryKey: ['matches'] })
+      
+      // 🔥 PHASE 6 : Haptic feedback de succès
+      if ('vibrate' in navigator) {
+        navigator.vibrate([50, 30, 50])
+      }
+      
+      // 🔥 REFONTE UX/UI : Gérer l'ouverture automatique du chat si c'est un match
+      if (data?.match && data?.conversation_id) {
+        // 🔥 PHASE 6 : Haptic feedback spécial pour match !
+        if ('vibrate' in navigator) {
+          navigator.vibrate([100, 50, 100, 50, 150])
+        }
+        
+        toast.success(
+          () => (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <div style={{ fontWeight: 600, fontSize: '1rem' }}>
+                🎉 Match !
+              </div>
+              <div style={{ fontSize: '0.875rem', color: '#666' }}>
+                Vous pouvez maintenant discuter
+              </div>
+            </div>
+          ),
+          {
+            duration: 5000,
+            icon: '💬',
+            position: 'top-center',
+          }
+        )
+        // Rediriger vers le chat après un court délai
+        setTimeout(() => {
+          navigate(`/chat/${data.conversation_id}?type=match`)
+        }, 2000)
+      } else {
+        toast.success('Like envoyé ! ❤️', {
+          duration: 2000,
+          icon: '❤️',
+        })
+      }
+    },
+    onError: (error) => {
+      setLikingPetId(null)
+      logger.error('[LiveMap] Erreur like:', error)
+      const errorMsg = error?.response?.data?.error || error?.message || 'Erreur lors du like'
+      toast.error(errorMsg, {
+        duration: 3000,
+      })
+    },
+  })
+
+  // 🔥 PHASE 6 : Helper pour haptic feedback
+  const triggerHaptic = useCallback((type = 'light') => {
+    if ('vibrate' in navigator) {
+      switch (type) {
+        case 'success':
+          navigator.vibrate([50, 30, 50])
+          break
+        case 'error':
+          navigator.vibrate([100, 50, 100])
+          break
+        case 'impact':
+          navigator.vibrate(30)
+          break
+        default:
+          navigator.vibrate(10)
+      }
+    }
+  }, [])
+
+  // 🔥 NOUVEAU : Handler pour liker depuis la carte (source: 'map')
+  const handleLikeFromMap = useCallback((petId, source = 'map') => {
+    if (mapLikesToday.length >= 2) {
+      triggerHaptic('error')
+      toast.error('Limite de 2 likes par jour depuis la carte atteinte')
+      return
+    }
+    if (mapLikesToday.includes(petId)) {
+      triggerHaptic('error')
+      toast.error('Vous avez déjà liké ce profil aujourd\'hui')
+      return
+    }
+    triggerHaptic('impact')
+    likeFromMapMutation.mutate({ toPetId: petId, source })
+  }, [mapLikesToday, likeFromMapMutation, triggerHaptic])
+  
+  // 🔥 NOUVEAU : Handler pour liker depuis la balade (source: 'walk')
+  const handleLikeFromWalk = useCallback((petId) => {
+    handleLikeFromMap(petId, 'walk')
+  }, [handleLikeFromMap])
+
+  // 🔥 REFONTE UX/UI : État pour suivre les likes en cours (feedback visuel)
+  const [likingPetId, setLikingPetId] = useState(null)
+
+  // 🔥 REFONTE UX/UI : Mutation pour démarrer une balade depuis la carte
+  const startWalkMutation = useMutation({
+    mutationFn: async ({ petId }) => {
+      // 🔥 FIX CRITIQUE #1 : Démarrer immédiatement sans attendre GPS
+      const updatePromise = walkStatusApi.updateStatus({
+        pet_id: petId,
+        status: 'walking_now',
+      })
+
+      // 🔥 FIX CRITIQUE #1 : Récupérer GPS en arrière-plan
+      getCurrentPosition()
+        .then((gpsPosition) => {
+          if (gpsPosition) {
+            walkStatusApi.updateStatus({
+              pet_id: petId,
+              status: 'walking_now',
+              latitude: gpsPosition.latitude,
+              longitude: gpsPosition.longitude,
+            }).catch((error) => {
+              logger.warn('[LiveMap] Erreur mise à jour GPS:', error)
+            })
+          }
+        })
+        .catch((error) => {
+          logger.warn('[LiveMap] GPS non disponible:', error)
+        })
+
+      return await updatePromise
+    },
+    onMutate: async ({ petId }) => {
+      await queryClient.cancelQueries({ queryKey: ['walk-status', 'my', petId] })
+      await queryClient.cancelQueries({ queryKey: ['walk-status', 'map-data'] })
+      
+      const previousStatus = queryClient.getQueryData(['walk-status', 'my', petId])
+      const previousMapData = queryClient.getQueryData(['walk-status', 'map-data'])
+      
+      // 🔥 FIX CRITIQUE #2 : Mise à jour optimiste du statut
+      queryClient.setQueryData(['walk-status', 'my', petId], (oldData) => {
+        if (!oldData) {
+          return {
+            success: true,
+            data: {
+              status: 'walking_now',
+              pet_id: petId,
+              start_time: new Date().toISOString()
+            }
+          }
+        }
+        return {
+          ...oldData,
+          data: {
+            ...oldData.data,
+            status: 'walking_now',
+            start_time: new Date().toISOString()
+          }
+        }
+      })
+      
+      // 🔥 FIX CRITIQUE #2 : Ajouter l'utilisateur actuel dans le cache de la carte
+      const currentUser = user
+      const currentPet = pets?.find(p => p.id === petId)
+      
+      if (currentUser && currentPet) {
+        queryClient.setQueryData(['walk-status', 'map-data'], (oldData) => {
+          const newWalkingNow = oldData?.data?.walking_now || []
+          const userAlreadyInList = newWalkingNow.some(item => item.user_id === currentUser.id && item.pet_id === petId)
+          
+          if (!userAlreadyInList) {
+            newWalkingNow.unshift({
+              id: `${currentUser.id}_${petId}`,
+              user_id: currentUser.id,
+              pet_id: petId,
+              lat: null,
+              lon: null,
+              pet_name: currentPet.name,
+              owner_name: `${currentUser.first_name || ''} ${currentUser.last_name || ''}`.trim(),
+              start_time: new Date().toISOString(),
+              privacy_level: 'exact',
+              _optimistic: true
+            })
+          }
+          
+          return {
+            ...oldData,
+            data: {
+              ...oldData?.data,
+              walking_now: newWalkingNow
+            }
+          }
+        })
+      }
+      
+      return { previousStatus, previousMapData }
+    },
+    onSuccess: () => {
+      // 🔥 PHASE 6 : Haptic feedback de succès
+      if ('vibrate' in navigator) {
+        navigator.vibrate([50, 30, 50])
+      }
+      
+      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false })
+      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'] })
+      queryClient.invalidateQueries({ queryKey: ['walk-status', 'nearby'] })
+      queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false }).catch(() => {})
+      
+      toast.success('Balade démarrée ! 🚶 Vous êtes visible sur la carte', {
+        duration: 3000,
+        icon: '🐾',
+      })
+    },
+    onError: (error, variables, context) => {
+      // 🔥 FIX CRITIQUE #5 : Rollback visible en cas d'erreur
+      if (context?.previousStatus) {
+        queryClient.setQueryData(['walk-status', 'my', variables.petId], context.previousStatus)
+      }
+      
+      // 🔥 FIX CRITIQUE #5 : Rollback aussi du cache de la carte
+      if (context?.previousMapData) {
+        queryClient.setQueryData(['walk-status', 'map-data'], context.previousMapData)
+      }
+      
+      logger.error('[LiveMap] Erreur démarrage balade:', error)
+      const errorMsg = error?.response?.data?.error || error?.message || 'Erreur lors du démarrage de la balade'
+      
+      // 🔥 FIX CRITIQUE #5 : Toast d'erreur amélioré
+      toast.error(errorMsg, {
+        duration: 6000,
+        icon: '❌',
+        style: {
+          animation: 'shake 0.5s ease-in-out',
+        },
+      })
+      
+      // 🔥 FIX CRITIQUE #5 : Haptic feedback pour erreur
+      if ('vibrate' in navigator) {
+        navigator.vibrate([100, 50, 100])
+      }
+    },
+  })
+
+  // 🔥 REFONTE UX/UI : Handler pour démarrer une balade avec protection race condition
+  const handleStartWalk = useCallback(() => {
+    // 🔥 FIX CRITIQUE #3 : Empêcher les clics multiples (race condition)
+    if (startWalkMutation.isPending) {
+      return
+    }
+    
+    if (!user) {
+      toast.error('Connectez-vous pour démarrer une balade')
+      return
+    }
+    if (!pets || pets.length === 0) {
+      toast.error('Créez d\'abord un profil pour votre animal')
+      navigate('/pets/new')
+      return
+    }
+    if (!activePetId && pets.length > 1) {
+      toast('Sélectionnez un animal pour démarrer la balade', { icon: '🐾' })
+      return
+    }
+    const petId = activePetId || pets[0].id
+    startWalkMutation.mutate({ petId })
+  }, [user, pets, activePetId, startWalkMutation, navigate])
+
+  // Détecter le type de connexion
+  useEffect(() => {
+    if ('connection' in navigator) {
+      const updateConnection = () => {
+        const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection
+        if (conn) {
+          const effectiveType = conn.effectiveType || '4g'
+          setConnectionType(effectiveType === 'wifi' ? 'wifi' : effectiveType)
+        }
+      }
+      updateConnection()
+      if ('connection' in navigator) {
+        const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection
+        if (conn) {
+          conn.addEventListener('change', updateConnection)
+          return () => conn.removeEventListener('change', updateConnection)
+        }
+      }
+    }
+  }, [])
+
+  // Détecter le niveau de batterie
+  useEffect(() => {
+    if ('getBattery' in navigator) {
+      navigator.getBattery().then((battery) => {
+        setBatteryLevel(Math.round(battery.level * 100))
+        battery.addEventListener('levelchange', () => {
+          setBatteryLevel(Math.round(battery.level * 100))
+        })
+      })
+    }
+  }, [])
+
+  // 🔥 FIX CRITIQUE : Calculer l'intervalle de rafraîchissement adaptatif
+  // Réduire l'intervalle de base pour données plus fraîches
+  const calculateRefreshInterval = useCallback(() => {
+    if (!mapVisible) return 30000 // 30 secondes si carte cachée (réduit de 2 minutes)
+
+    // 🔥 FIX CRITIQUE : Réduire polling base à 5s pour données plus fraîches
+    // Base selon le type de statut (on utilise walking_now comme base)
+    let baseInterval = 5000 // 5s pour walking_now (réduit de 10s)
+
+    // Facteur zoom
+    let zoomFactor = 1
+    if (zoom < 12) zoomFactor = 2
+    else if (zoom < 15) zoomFactor = 1
+    else zoomFactor = 0.5
+
+    // Facteur connexion
+    let connectionFactor = 1
+    if (connectionType === 'wifi') connectionFactor = 1
+    else if (connectionType === '4g') connectionFactor = 1.5
+    else connectionFactor = 2
+
+    // Facteur batterie
+    let batteryFactor = 1
+    if (batteryLevel > 50) batteryFactor = 1
+    else if (batteryLevel > 20) batteryFactor = 1.5
+    else batteryFactor = 2
+
+    return baseInterval * zoomFactor * connectionFactor * batteryFactor
+  }, [mapVisible, zoom, connectionType, batteryLevel])
+
+  // 🔥 FIX CRITIQUE : Query pour les données de la carte
+  // Permettre query même sans bounds (avec valeurs par défaut)
+  const {
+    data: mapData,
+    isLoading,
+  } = useQuery({
+    queryKey: ['walk-status', 'map-data', bounds, zoom],
+    queryFn: () => {
+      // 🔥 FIX : Si bounds pas encore défini, utiliser bounds par défaut (France entière)
+      const queryBounds = bounds || {
+        north: 51.5,
+        south: 41.0,
+        east: 10.0,
+        west: -5.0
+      }
+      return walkStatusApi.getMapData({
+        north: queryBounds.north,
+        south: queryBounds.south,
+        east: queryBounds.east,
+        west: queryBounds.west,
+        zoom: zoom || 6,
+      })
+    },
+    enabled: !!user && mapVisible, // 🔥 FIX : Ne plus dépendre de bounds !== null
+    staleTime: 5000, // 🔥 FIX CRITIQUE : Réduire staleTime à 5s pour données plus fraîches
+    refetchInterval: calculateRefreshInterval,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+  })
+
+  // 🔥 FIX CRITIQUE : Écouter les événements SSE pour invalidation immédiate
+  useEffect(() => {
+    const handleWalkStatusChanged = () => {
+      // 🔥 FIX CRITIQUE : Invalider TOUTES les variantes de map-data (sans dépendre de bounds/zoom)
+      queryClient.invalidateQueries({ 
+        queryKey: ['walk-status', 'map-data'], 
+        refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+        exact: false // Invalider toutes les variantes (avec ou sans bounds/zoom)
+      })
+      
+      // 🔥 FIX CRITIQUE : Forcer un refetch immédiat de TOUTES les variantes, même si query inactive
+      // Utiliser refetchType: 'all' pour forcer le refetch même si la query n'est pas active
+      queryClient.refetchQueries({ 
+        queryKey: ['walk-status', 'map-data'],
+        refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+        exact: false // Refetch toutes les variantes
+      }).catch(() => {})
+    }
+    
+    window.addEventListener('walk-status-changed', handleWalkStatusChanged)
+    return () => {
+      window.removeEventListener('walk-status-changed', handleWalkStatusChanged)
+    }
+  }, [queryClient]) // 🔥 FIX : Ne plus dépendre de bounds pour éviter recréation écouteur
+
+  // 🔥 REFONTE UX/UI : Extraire les données (simplifié pour React Compiler)
+  // 🔥 FIX : Vérifications de sécurité pour éviter les erreurs
+  const walkingNow = Array.isArray(mapData?.data?.walking_now) ? mapData.data.walking_now : 
+                     Array.isArray(mapData?.walking_now) ? mapData.walking_now : []
+  const availableToday = Array.isArray(mapData?.data?.available_today) ? mapData.data.available_today : 
+                         Array.isArray(mapData?.available_today) ? mapData.available_today : []
+  const planned = Array.isArray(mapData?.data?.planned) ? mapData.data.planned : 
+                  Array.isArray(mapData?.planned) ? mapData.planned : []
+  
+  // 🔥 REFONTE UX/UI : Ouvrir automatiquement le drawer s'il y a des utilisateurs (une seule fois)
+  const drawerAutoOpenedRef = useRef(false)
+  useEffect(() => {
+    if (!drawerAutoOpenedRef.current && (walkingNow.length > 0 || availableToday.length > 0 || planned.length > 0)) {
+      // Utiliser setTimeout pour éviter les cascades de rendu
+      setTimeout(() => {
+        setDrawerOpen(true)
+        drawerAutoOpenedRef.current = true
+      }, 100)
+    }
+  }, [walkingNow.length, availableToday.length, planned.length])
+  
+  // Logger pour debugging si données vides mais mapData existe
+  useEffect(() => {
+    if (mapData && walkingNow.length === 0 && (availableToday.length > 0 || planned.length > 0)) {
+      logger.debug('[LiveMap] walking_now vide mais autres données présentes:', {
+        mapDataKeys: Object.keys(mapData || {}),
+        dataKeys: Object.keys(mapData?.data || {}),
+        availableToday: availableToday.length,
+        planned: planned.length
+      })
+    }
+  }, [mapData, walkingNow.length, availableToday.length, planned.length])
+
+  // 🔥 FIX : Debounce sur les changements de bounds pour éviter trop de requêtes
+  // Note: boundsTimeoutRef est déjà déclaré plus haut (ligne 178)
+  const handleBoundsChange = useCallback((newBounds, newZoom) => {
+    // Annuler le timeout précédent
+    if (boundsTimeoutRef.current) {
+      clearTimeout(boundsTimeoutRef.current)
+    }
+    
+    // Débouncer les changements de bounds (attendre 300ms après le dernier mouvement)
+    boundsTimeoutRef.current = setTimeout(() => {
+      setBounds(newBounds)
+      setZoom(newZoom)
+    }, 300)
+  }, [])
+
+  const handleZoomChange = useCallback((newZoom) => {
+    setZoom(newZoom)
+  }, [])
+
+  // Détecter la visibilité de la carte
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      setMapVisible(!document.hidden)
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }, [])
+
+  // Récupérer la localisation de l'utilisateur (ville depuis le profil)
+  const { data: locationData } = useQuery({
+    queryKey: ['location'],
+    queryFn: () => locationApi.getLocation(),
+    staleTime: 5 * 60 * 1000, // 5 minutes
+    refetchOnWindowFocus: false,
+  })
+
+  const userLocation = locationData?.data
+
+  // Géocoder la ville de l'utilisateur pour centrer la carte
+  const [cityCoordinates, setCityCoordinates] = useState(null)
+  const [userGPSLocation, setUserGPSLocation] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+
+    const fetchCityCoordinates = async () => {
+      // Priorité 1 : Utiliser les coordonnées GPS si disponibles
+      if (userLocation?.latitude && userLocation?.longitude) {
+        const lat = Number(userLocation.latitude)
+        const lon = Number(userLocation.longitude)
+        if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+          if (!cancelled) {
+            setCityCoordinates({ latitude: lat, longitude: lon })
+            setUserGPSLocation({ lat, lon })
+          }
+          return
+        }
+      }
+
+      // Priorité 2 : Géocoder la ville si disponible
+      if (userLocation?.city && !userLocation?.latitude && !userLocation?.longitude) {
+        try {
+          const coords = await geocodeCity(userLocation.city, userLocation.country || 'FR')
+          if (!cancelled) {
+            setCityCoordinates({ latitude: coords.latitude, longitude: coords.longitude })
+            setUserGPSLocation({ lat: coords.latitude, lon: coords.longitude })
+          }
+        } catch (error) {
+          logger.warn('[LiveMap] Impossible de géocoder la ville:', error)
+          if (!cancelled) {
+            setCityCoordinates(null)
+            setUserGPSLocation(null)
+          }
+        }
+      } else if (!cancelled) {
+        setCityCoordinates(null)
+        setUserGPSLocation(null)
+      }
+    }
+
+    fetchCityCoordinates()
+
+    return () => {
+      cancelled = true
+    }
+  }, [userLocation])
+
+  // Centrer la carte sur la ville de l'utilisateur ou Paris par défaut
+  const center = useMemo(() => {
+    if (cityCoordinates) {
+      return [cityCoordinates.latitude, cityCoordinates.longitude]
+    }
+    return [48.8566, 2.3522] // Paris par défaut
+  }, [cityCoordinates])
+
+  const formatDuration = (startTime) => {
+    if (!startTime) return ''
+    const start = new Date(startTime)
+    const now = new Date()
+    const diffMinutes = Math.round((now - start) / 60000)
+    if (diffMinutes < 60) return `${diffMinutes} min`
+    const hours = Math.floor(diffMinutes / 60)
+    const minutes = diffMinutes % 60
+    return `${hours}h${minutes > 0 ? minutes : ''}`
+  }
+
+  // 🔥 FIX : Protection globale pour éviter les erreurs de rendu
+  if (!user) {
+    return (
+      <div className="live-map-page">
+        <div className="map-loading">
+          <span>Chargement...</span>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="live-map-page">
+      {/* 🔥 PHASE 2 : Alerte de proximité temps réel */}
+      <ProximityAlert />
+      
+      {/* 🔥 PHASE 1 : Indicateur "Vous êtes visible sur la carte" */}
+      {isWalking && user && (
+        <div className="visibility-indicator">
+          <span className="visibility-dot"></span>
+          <div className="visibility-text">
+            <span className="visibility-main">🟢 Visible sur la carte</span>
+            <span className="visibility-sub">
+              {walkStartTime ? `En balade depuis ${formatDuration(walkStartTime)}` : 'En balade'}
+            </span>
+          </div>
+          <button 
+            className="btn-end-walk"
+            onClick={handleEndWalk}
+            disabled={endWalkMutation.isPending}
+          >
+            {endWalkMutation.isPending ? '...' : 'Terminer'}
+          </button>
+        </div>
+      )}
+      
+      {/* 🔥 REFONTE UX/UI : Header compact avec légende collapsible */}
+      <div className="live-map-header">
+        <div className="header-top">
+          <div className="header-title-group">
+            <h1>Carte Vivante</h1>
+            <span className="header-emoji">🗺️</span>
+          </div>
+          <button
+            className="btn-legend-toggle"
+            onClick={() => setLegendExpanded(!legendExpanded)}
+            aria-label={legendExpanded ? 'Masquer la légende' : 'Afficher la légende'}
+            title={legendExpanded ? 'Masquer la légende' : 'Afficher la légende'}
+          >
+            {legendExpanded ? '▼' : '▲'} Légende
+          </button>
+        </div>
+        
+        {legendExpanded && (
+          <div className="map-legend">
+            <div className="legend-item">
+              <div className="legend-icon walking-now"></div>
+              <span>En balade</span>
+            </div>
+            <div className="legend-item">
+              <div className="legend-icon available"></div>
+              <span>Disponible</span>
+            </div>
+            <div className="legend-item">
+              <div className="legend-icon planned"></div>
+              <span>Prévue</span>
+            </div>
+            <div className="legend-item">
+              <div className="legend-icon fuzzy"></div>
+              <span>Zone floue</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="live-map-container">
+        <MapContainer
+          center={center}
+          zoom={zoom}
+          style={{ height: '100%', width: '100%' }}
+          {...defaultMapOptions}
+        >
+          <TileLayer url={osmTileUrl} {...tileLayerOptions} />
+          
+          {/* Centrer la carte sur la ville de l'utilisateur */}
+          <MapCenter center={center} zoom={13} />
+          
+          <MapBoundsUpdater
+            onBoundsChange={handleBoundsChange}
+            onZoomChange={handleZoomChange}
+          />
+
+          {/* Marqueur utilisateur (si position GPS disponible) */}
+          {userGPSLocation && (
+            <Marker position={[userGPSLocation.lat, userGPSLocation.lon]} icon={createUserIcon()}>
+              <Popup>
+                <div className="popup-content">
+                  <div style={{ 
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    gap: '0.5rem', 
+                    marginBottom: '0.5rem',
+                    justifyContent: 'center'
+                  }}>
+                    <span style={{ fontSize: '1.5rem' }}>📍</span>
+                    <strong style={{ fontSize: '1.1rem' }}>Vous êtes ici</strong>
+                  </div>
+                  {userLocation?.city && (
+                    <div style={{ 
+                      padding: '0.5rem', 
+                      background: 'rgba(255, 107, 53, 0.1)', 
+                      borderRadius: '8px'
+                    }}>
+                      <small style={{ display: 'block', fontWeight: 600, color: '#FF6B35' }}>
+                        {userLocation.city}
+                      </small>
+                    </div>
+                  )}
+                </div>
+              </Popup>
+            </Marker>
+          )}
+
+          {/* Marqueurs "En balade maintenant" - REFONTE UX/UI */}
+          {walkingNow.filter(item => item && item.lat && item.lon).map((item) => (
+            <Marker
+              key={`walking-${item.id}`}
+              position={[item.lat, item.lon]}
+              icon={createWalkingNowIcon()}
+            >
+              <Popup>
+                <MapUserPopup
+                  item={item}
+                  type="walking"
+                  onLike={activePetId && item.pet_id ? () => handleLikeFromWalk(item.pet_id) : null}
+                  isLiked={item.pet_id ? mapLikesToday.includes(item.pet_id) : false}
+                  isDisabled={mapLikesToday.length >= 2 || !activePetId}
+                  isPending={likingPetId === item.pet_id}
+                  likesRemaining={mapLikesToday.length > 0 ? 2 - mapLikesToday.length : undefined}
+                  formatDuration={formatDuration}
+                />
+              </Popup>
+            </Marker>
+          ))}
+
+          {/* Marqueurs "Disponible aujourd'hui" - REFONTE UX/UI */}
+          {availableToday.filter(item => item && item.lat && item.lon).map((item) => (
+            <div key={`available-${item.id}`}>
+              <Marker
+                position={[item.lat, item.lon]}
+                icon={createAvailableIcon()}
+              >
+                <Popup>
+                  <MapUserPopup
+                    item={item}
+                    type="available"
+                    onLike={activePetId && item.pet_id ? () => handleLikeFromMap(item.pet_id, 'map') : null}
+                    isLiked={item.pet_id ? mapLikesToday.includes(item.pet_id) : false}
+                    isDisabled={mapLikesToday.length >= 2 || !activePetId}
+                    isPending={likingPetId === item.pet_id}
+                    likesRemaining={mapLikesToday.length > 0 ? 2 - mapLikesToday.length : undefined}
+                    formatDuration={formatDuration}
+                  />
+                  {item.privacy_level === 'fuzzy' && (
+                    <div className="privacy-notice">
+                      🔒 Position approximative
+                    </div>
+                  )}
+                </Popup>
+              </Marker>
+              {item.privacy_level === 'fuzzy' && (
+                <Circle
+                  center={[item.lat, item.lon]}
+                  radius={100}
+                  pathOptions={{
+                    color: '#F59E0B',
+                    fillColor: '#F59E0B',
+                    fillOpacity: 0.1,
+                    weight: 1,
+                    dashArray: '5, 5',
+                  }}
+                />
+              )}
+            </div>
+          ))}
+
+          {/* Marqueurs "Balade prévue" - REFONTE UX/UI */}
+          {planned.filter(item => item && item.lat && item.lon).map((item) => (
+            <Marker
+              key={`planned-${item.id}`}
+              position={[item.lat, item.lon]}
+              icon={createPlannedIcon()}
+            >
+              <Popup>
+                <MapUserPopup
+                  item={item}
+                  type="planned"
+                  onLike={activePetId && item.pet_id ? () => handleLikeFromMap(item.pet_id, 'map') : null}
+                  isLiked={item.pet_id ? mapLikesToday.includes(item.pet_id) : false}
+                  isDisabled={mapLikesToday.length >= 2 || !activePetId}
+                  isPending={likingPetId === item.pet_id}
+                  likesRemaining={mapLikesToday.length > 0 ? 2 - mapLikesToday.length : undefined}
+                  formatDuration={formatDuration}
+                />
+                {item.location_name && (
+                  <div className="location-notice">
+                    📍 {item.location_name}
+                  </div>
+                )}
+              </Popup>
+            </Marker>
+          ))}
+        </MapContainer>
+      </div>
+
+      {/* 🔥 REFONTE UX/UI : États améliorés */}
+      {isLoading && (
+        <div className="map-loading">
+          <div className="spinner"></div>
+          <span>Chargement de la carte...</span>
+        </div>
+      )}
+
+      {/* 🔥 PHASE 5 : État vide engageant avec animations et CTA clair */}
+      {!isLoading && walkingNow.length === 0 && availableToday.length === 0 && planned.length === 0 && (
+        <div className="map-empty-state">
+          <div className="empty-visual">
+            <div className="empty-icon-container">
+              <span className="empty-icon-main">🐕</span>
+              <span className="empty-icon-secondary">🗺️</span>
+            </div>
+            <div className="empty-pulse-ring"></div>
+          </div>
+          
+          <h3 className="empty-title">La carte est calme...</h3>
+          <p className="empty-subtitle">Personne n'est en balade dans cette zone pour le moment</p>
+          
+          {/* CTA Principal */}
+          {!isWalking && user && activePetId && (
+            <div className="empty-cta-main">
+              <button 
+                className="btn-start-walk-hero" 
+                onClick={handleStartWalk}
+                disabled={startWalkMutation.isPending}
+              >
+                {startWalkMutation.isPending ? (
+                  <>
+                    <span className="spinner-small"></span>
+                    <span>Démarrage...</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="btn-icon-large">🚶</span>
+                    <div className="btn-text-group">
+                      <span className="btn-text-main">Soyez le premier !</span>
+                      <span className="btn-text-sub">Démarrer ma balade maintenant</span>
+                    </div>
+                  </>
+                )}
+              </button>
+              <p className="cta-hint">Votre position sera visible des autres propriétaires</p>
+            </div>
+          )}
+          
+          {/* Suggestions secondaires */}
+          <div className="empty-state-suggestions">
+            <div className="suggestion-item" onClick={() => navigate('/activities/new?type=walk')}>
+              <span className="suggestion-icon">📅</span>
+              <div className="suggestion-content">
+                <strong>Planifier une balade</strong>
+                <p>Organisez votre sortie à l'avance</p>
+              </div>
+              <span className="suggestion-arrow">→</span>
+            </div>
+            <div className="suggestion-item" onClick={() => navigate('/settings#notifications')}>
+              <span className="suggestion-icon">🔔</span>
+              <div className="suggestion-content">
+                <strong>Activer les alertes</strong>
+                <p>Soyez notifié des balades proches</p>
+              </div>
+              <span className="suggestion-arrow">→</span>
+            </div>
+          </div>
+          
+          {/* Message encourageant */}
+          <p className="empty-encouragement">
+            💡 Les balades sont plus fréquentes entre <strong>8h-10h</strong> et <strong>17h-20h</strong>
+          </p>
+        </div>
+      )}
+
+      {/* 🔥 PHASE 2 : Compteur de likes restants (toujours visible) */}
+      {user && activePetId && (
+        <div className={`likes-counter-floating ${mapLikesToday.length >= 2 ? 'exhausted' : ''}`}>
+          <span className="likes-icon">{mapLikesToday.length >= 2 ? '💔' : '❤️'}</span>
+          <span className="likes-count">{Math.max(0, 2 - mapLikesToday.length)}</span>
+          <span className="likes-label">{mapLikesToday.length >= 2 ? 'Plus de likes' : 'likes restants'}</span>
+        </div>
+      )}
+
+      {/* 🔥 REFONTE UX/UI : CTA principal flottant si pas en balade */}
+      {!isWalking && user && activePetId && (
+        <button
+          className="btn-start-walk-floating"
+          onClick={handleStartWalk}
+          disabled={startWalkMutation.isPending}
+          aria-label="Démarrer une balade"
+        >
+          {startWalkMutation.isPending ? (
+            <>
+              <span className="spinner-small"></span>
+              <span>Démarrage...</span>
+            </>
+          ) : (
+            <>
+              <span className="btn-icon">🚶</span>
+              <span>Démarrer ma balade</span>
+            </>
+          )}
+        </button>
+      )}
+
+      {/* 🔥 PHASE 4 : Drawer rétractable amélioré avec geste swipe */}
+      {(walkingNow.length > 0 || availableToday.length > 0 || planned.length > 0) && (
+        <div 
+          className={`map-drawer ${drawerOpen ? 'open' : ''}`}
+          onTouchStart={(e) => {
+            // Enregistrer la position de départ pour le swipe
+            e.currentTarget.dataset.touchStart = e.touches[0].clientY
+          }}
+          onTouchMove={(e) => {
+            const startY = parseFloat(e.currentTarget.dataset.touchStart || '0')
+            const currentY = e.touches[0].clientY
+            const diff = currentY - startY
+            
+            // Si swipe vers le bas et drawer ouvert, ou swipe vers le haut et drawer fermé
+            if (diff > 50 && drawerOpen) {
+              setDrawerOpen(false)
+              e.currentTarget.dataset.touchStart = currentY
+            } else if (diff < -50 && !drawerOpen) {
+              setDrawerOpen(true)
+              e.currentTarget.dataset.touchStart = currentY
+            }
+          }}
+        >
+          <button
+            className="drawer-toggle"
+            onClick={() => setDrawerOpen(!drawerOpen)}
+            aria-label={drawerOpen ? 'Fermer le panneau' : 'Ouvrir le panneau'}
+          >
+            <div className="drawer-handle"></div>
+            <div className="drawer-row">
+              <span className="drawer-icon">{drawerOpen ? '▼' : '▲'}</span>
+              <span className="drawer-label">
+                {drawerOpen ? 'Masquer' : 'Voir'} {walkingNow.length + availableToday.length + planned.length} {walkingNow.length + availableToday.length + planned.length > 1 ? 'personnes' : 'personne'}
+              </span>
+              <span className="drawer-badge">
+                {walkingNow.length + availableToday.length + planned.length}
+              </span>
+            </div>
+          </button>
+        
+        {drawerOpen && (
+          <div className="drawer-content">
+            {/* 🔥 PHASE 3 : Skeleton loading pendant le chargement */}
+            {isLoading && (
+              <div className="skeleton-list">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="skeleton-item">
+                    <div className="skeleton-avatar"></div>
+                    <div className="skeleton-content">
+                      <div className="skeleton-line skeleton-line-medium"></div>
+                      <div className="skeleton-line skeleton-line-short"></div>
+                    </div>
+                    <div className="skeleton-button"></div>
+                  </div>
+                ))}
+              </div>
+            )}
+            
+            {/* Stats - Affichées seulement si pas en chargement */}
+            {!isLoading && (
+              <>
+                <div className="map-stats">
+                  <div className="stat-item">
+                    <span className="stat-value">{walkingNow.length}</span>
+                    <span className="stat-label">En balade</span>
+                  </div>
+                  <div className="stat-item">
+                    <span className="stat-value">{availableToday.length}</span>
+                    <span className="stat-label">Disponibles</span>
+                  </div>
+                  <div className="stat-item">
+                    <span className="stat-value">{planned.length}</span>
+                    <span className="stat-label">Prévues</span>
+                  </div>
+                  {walkingNow.length > 0 && userGPSLocation && (
+                    <div className="stat-item proximity-indicator">
+                      <span className="stat-value">
+                        {walkingNow.filter(w => {
+                          if (!w.distance_km) return false
+                          return w.distance_km < 0.5
+                        }).length}
+                      </span>
+                      <span className="stat-label">À proximité</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Liste des utilisateurs - REFONTE UX/UI */}
+            {(walkingNow.length > 0 || availableToday.length > 0 || planned.length > 0) && (
+              <div className="walk-users-list">
+                <h3 className="users-list-title">
+                  🚶 À proximité
+                </h3>
+          
+                {/* Liste des utilisateurs en balade - Triés par distance */}
+                {walkingNow.length > 0 && (
+                  <div className="users-section">
+                    <h4 className="section-title section-walking">
+                      En balade ({walkingNow.length})
+                    </h4>
+                    <div className="users-items">
+                      {[...walkingNow]
+                        .filter(item => item)
+                        .sort((a, b) => (a.distance_km || 999) - (b.distance_km || 999))
+                        .map((item) => (
+                        <MapUserListItem
+                          key={`list-walking-${item.id}`}
+                          item={item}
+                          type="walking"
+                          onLike={activePetId && item.pet_id ? () => handleLikeFromWalk(item.pet_id) : null}
+                          isLiked={item.pet_id ? mapLikesToday.includes(item.pet_id) : false}
+                          isDisabled={mapLikesToday.length >= 2 || !activePetId}
+                          isPending={likingPetId === item.pet_id}
+                          formatDuration={formatDuration}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Liste des utilisateurs disponibles - Triés par distance */}
+                {availableToday.length > 0 && (
+                  <div className="users-section">
+                    <h4 className="section-title section-available">
+                      Disponibles ({availableToday.length})
+                    </h4>
+                    <div className="users-items">
+                      {[...availableToday]
+                        .filter(item => item)
+                        .sort((a, b) => (a.distance_km || 999) - (b.distance_km || 999))
+                        .map((item) => (
+                        <MapUserListItem
+                          key={`list-available-${item.id}`}
+                          item={item}
+                          type="available"
+                          onLike={activePetId && item.pet_id ? () => handleLikeFromMap(item.pet_id, 'map') : null}
+                          isLiked={item.pet_id ? mapLikesToday.includes(item.pet_id) : false}
+                          isDisabled={mapLikesToday.length >= 2 || !activePetId}
+                          isPending={likingPetId === item.pet_id}
+                          formatDuration={formatDuration}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Liste des balades prévues - Triées par heure */}
+                {planned.length > 0 && (
+                  <div className="users-section">
+                    <h4 className="section-title section-planned">
+                      Prévues ({planned.length})
+                    </h4>
+                    <div className="users-items">
+                      {[...planned]
+                        .filter(item => item)
+                        .sort((a, b) => {
+                          if (!a.planned_time || !b.planned_time) return 0
+                          return new Date(a.planned_time) - new Date(b.planned_time)
+                        })
+                        .map((item) => (
+                        <MapUserListItem
+                          key={`list-planned-${item.id}`}
+                          item={item}
+                          type="planned"
+                          onLike={activePetId && item.pet_id ? () => handleLikeFromMap(item.pet_id, 'map') : null}
+                          isLiked={item.pet_id ? mapLikesToday.includes(item.pet_id) : false}
+                          isDisabled={mapLikesToday.length >= 2 || !activePetId}
+                          isPending={likingPetId === item.pet_id}
+                          formatDuration={formatDuration}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+              </>
+            )}
+          </div>
+        )}
+        </div>
+      )}
+    </div>
+  )
+}
+

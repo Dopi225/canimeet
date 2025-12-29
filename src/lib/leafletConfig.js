@@ -96,6 +96,37 @@ export const createUserIcon = () => {
   })
 }
 
+// Phase 2: Créer une icône pour les utilisateurs en balade maintenant
+export const createWalkingNowIcon = () => {
+  return L.divIcon({
+    className: 'canimeet-walking-marker',
+    html: `
+      <div style="
+        background-color: #22c55e;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        border: 3px solid white;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+        animation: pulse 2s infinite;
+      ">🚶</div>
+      <style>
+        @keyframes pulse {
+          0%, 100% { transform: scale(1); opacity: 1; }
+          50% { transform: scale(1.1); opacity: 0.8; }
+        }
+      </style>
+    `,
+    iconSize: [32, 32],
+    iconAnchor: [16, 32],
+    popupAnchor: [0, -32],
+  })
+}
+
 // Gérer les permissions de géolocalisation avec fallback
 export const requestLocationPermission = () => {
   return new Promise((resolve, reject) => {

@@ -1,0 +1,342 @@
+@import '../../styles/variables.scss';
+
+.walk-streak-widget {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.1), rgba(220, 38, 38, 0.1));
+  border-radius: $border-radius-lg;
+  padding: $spacing-lg;
+  margin-bottom: $spacing-xl;
+  border: 2px solid rgba(239, 68, 68, 0.3);
+  box-shadow: $shadow-md;
+  transition: all $transition-smooth;
+  animation: fadeInUp 0.6s ease-out;
+  position: relative;
+  overflow: hidden;
+
+  // Effet de brillance selon le niveau
+  &::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(circle, rgba(239, 68, 68, 0.1) 0%, transparent 70%);
+    animation: rotate 20s linear infinite;
+    opacity: 0.5;
+  }
+
+  &.starter {
+    background: linear-gradient(135deg, rgba(34, 197, 94, 0.1), rgba(22, 163, 74, 0.1));
+    border-color: rgba(34, 197, 94, 0.3);
+  }
+
+  &.dedicated {
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(37, 99, 235, 0.1));
+    border-color: rgba(59, 130, 246, 0.3);
+  }
+
+  &.champion {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(217, 119, 6, 0.15));
+    border-color: rgba(245, 158, 11, 0.4);
+    animation: pulse-fire 2s ease-in-out infinite;
+  }
+
+  &.expert {
+    background: linear-gradient(135deg, rgba(168, 85, 247, 0.15), rgba(147, 51, 234, 0.15));
+    border-color: rgba(168, 85, 247, 0.4);
+    animation: pulse-expert 2s ease-in-out infinite;
+  }
+
+  &.legend {
+    background: linear-gradient(135deg, rgba(234, 179, 8, 0.2), rgba(202, 138, 4, 0.2));
+    border-color: rgba(234, 179, 8, 0.5);
+    animation: pulse-legend 2s ease-in-out infinite;
+    box-shadow: 0 8px 32px rgba(234, 179, 8, 0.3);
+  }
+
+  .streak-header {
+    display: flex;
+    align-items: center;
+    gap: $spacing-md;
+    margin-bottom: $spacing-md;
+    position: relative;
+    z-index: 1;
+  }
+
+  .streak-icon {
+    font-size: 2.5rem;
+    line-height: 1;
+    flex-shrink: 0;
+    animation: bounce-subtle 2s ease-in-out infinite;
+  }
+
+  .streak-info {
+    flex: 1;
+
+    h3 {
+      font-size: $font-size-xl;
+      font-weight: 700;
+      color: $text-primary;
+      margin: 0 0 $spacing-xs / 2 0;
+    }
+
+    .streak-message {
+      font-size: $font-size-sm;
+      color: $text-secondary;
+      margin: 0;
+      font-weight: 600;
+    }
+  }
+
+  .streak-display {
+    position: relative;
+    z-index: 1;
+  }
+
+  .streak-value {
+    text-align: center;
+    margin-bottom: $spacing-md;
+  }
+
+  .streak-number {
+    display: block;
+    font-size: 3rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, #EF4444, #DC2626);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    font-family: 'Baloo 2', sans-serif;
+    line-height: 1;
+    margin-bottom: $spacing-xs;
+    animation: pulse-streak 2s ease-in-out infinite;
+
+    .starter & {
+      background: linear-gradient(135deg, #22C55E, #16A34A);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .dedicated & {
+      background: linear-gradient(135deg, #3B82F6, #2563EB);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .champion & {
+      background: linear-gradient(135deg, #F59E0B, #D97706);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .expert & {
+      background: linear-gradient(135deg, #A855F7, #9333EA);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .legend & {
+      background: linear-gradient(135deg, #EAB308, #CA8A04);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+  }
+
+  .streak-label {
+    display: block;
+    font-size: $font-size-sm;
+    color: $text-secondary;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .streak-progress {
+    margin-top: $spacing-md;
+  }
+
+  .progress-bar {
+    width: 100%;
+    height: 8px;
+    background: rgba(0, 0, 0, 0.1);
+    border-radius: $border-radius-full;
+    overflow: hidden;
+    margin-bottom: $spacing-xs;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #EF4444, #DC2626);
+    border-radius: $border-radius-full;
+    transition: width 0.5s ease-out;
+    animation: shimmer 2s ease-in-out infinite;
+
+    .starter & {
+      background: linear-gradient(90deg, #22C55E, #16A34A);
+    }
+
+    .dedicated & {
+      background: linear-gradient(90deg, #3B82F6, #2563EB);
+    }
+
+    .champion & {
+      background: linear-gradient(90deg, #F59E0B, #D97706);
+    }
+
+    .expert & {
+      background: linear-gradient(90deg, #A855F7, #9333EA);
+    }
+
+    .legend & {
+      background: linear-gradient(90deg, #EAB308, #CA8A04);
+    }
+  }
+
+  .progress-label {
+    font-size: $font-size-xs;
+    color: $text-secondary;
+    text-align: center;
+    font-weight: 600;
+  }
+
+  .streak-complete {
+    text-align: center;
+    padding: $spacing-md;
+    background: rgba(234, 179, 8, 0.1);
+    border-radius: $border-radius-lg;
+    color: #CA8A04;
+    font-weight: 700;
+    font-size: $font-size-sm;
+    margin-top: $spacing-md;
+  }
+
+  .milestone-badge {
+    display: flex;
+    align-items: center;
+    gap: $spacing-sm;
+    padding: $spacing-md;
+    background: linear-gradient(135deg, rgba(234, 179, 8, 0.15), rgba(202, 138, 4, 0.15));
+    border: 2px solid rgba(234, 179, 8, 0.4);
+    border-radius: $border-radius-lg;
+    margin-top: $spacing-md;
+    position: relative;
+    z-index: 1;
+    animation: celebrate-milestone 0.6s ease-out;
+
+    .badge-icon {
+      font-size: 1.5rem;
+      animation: bounce-celebration 1s ease-in-out infinite;
+    }
+
+    .badge-text {
+      flex: 1;
+      font-weight: 700;
+      color: #CA8A04;
+      font-size: $font-size-sm;
+    }
+  }
+
+  // Mobile
+  @media (max-width: 767px) {
+    padding: $spacing-md;
+
+    .streak-icon {
+      font-size: 2rem;
+    }
+
+    .streak-info h3 {
+      font-size: $font-size-lg;
+    }
+
+    .streak-number {
+      font-size: 2.5rem;
+    }
+  }
+}
+
+// Animations
+@keyframes pulse-streak {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes pulse-fire {
+  0%, 100% {
+    box-shadow: 0 4px 16px rgba(245, 158, 11, 0.2);
+  }
+  50% {
+    box-shadow: 0 4px 24px rgba(245, 158, 11, 0.4);
+  }
+}
+
+@keyframes pulse-expert {
+  0%, 100% {
+    box-shadow: 0 4px 16px rgba(168, 85, 247, 0.2);
+  }
+  50% {
+    box-shadow: 0 4px 24px rgba(168, 85, 247, 0.4);
+  }
+}
+
+@keyframes pulse-legend {
+  0%, 100% {
+    box-shadow: 0 4px 20px rgba(234, 179, 8, 0.3);
+  }
+  50% {
+    box-shadow: 0 4px 32px rgba(234, 179, 8, 0.5);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes celebrate-milestone {
+  0% {
+    transform: scale(0.8);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1.05);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes bounce-celebration {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-8px) rotate(-5deg);
+  }
+  75% {
+    transform: translateY(-8px) rotate(5deg);
+  }
+}
+
+@keyframes rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+

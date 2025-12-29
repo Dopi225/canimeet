@@ -34,6 +34,35 @@ export default function ChatConversation() {
   // 🔥 INSTANTANÉ : Écouter les changements dans le cache pour mise à jour immédiate
   usePageSync(['messages', conversationId, 'conversations'])
   
+  // 🔥 FIX CRITIQUE : Écouter les événements new-message pour refetch immédiat
+  useEffect(() => {
+    if (!isValidId) return
+    
+    const handleNewMessage = (event) => {
+      const { conversationId: eventConversationId } = event.detail || {}
+      
+      // Refetch immédiatement si c'est pour cette conversation
+      if (eventConversationId === conversationId) {
+        // 🔥 FIX CRITIQUE : Refetch immédiatement pour les deux types de conversations, même si query inactive
+        const conversationTypes = ['match', 'activity']
+        Promise.all(
+          conversationTypes.map((type) => {
+            const queryKey = ['messages', conversationId, type]
+            return queryClient.refetchQueries({ 
+              queryKey,
+              refetchType: 'all' // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+            }).catch(() => {})
+          })
+        ).catch(() => {})
+      }
+    }
+    
+    window.addEventListener('new-message', handleNewMessage)
+    return () => {
+      window.removeEventListener('new-message', handleNewMessage)
+    }
+  }, [queryClient, conversationId, isValidId])
+  
   const [message, setMessage] = useState('')
   const messagesEndRef = useRef(null)
   const lastSendRef = useRef(0)
@@ -244,12 +273,21 @@ export default function ChatConversation() {
         }, 100)
       }
       
-      // 🔥 BUG 3 FIX : Vérifier que l'ID est valide avant d'invalider
+      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       if (isValidId) {
         queryClient.invalidateQueries({ queryKey: ['messages', conversationId, conversationType] })
+        // 🔥 FIX CRITIQUE : Refetch immédiatement pour afficher les nouveaux messages reçus, même si query inactive
+        queryClient.refetchQueries({ 
+          queryKey: ['messages', conversationId, conversationType],
+          refetchType: 'all' // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+        }).catch(() => {})
+        // 🔥 FIX CRITIQUE : Refetch conversations pour mettre à jour les badges, même si query inactive
+        queryClient.refetchQueries({ 
+          queryKey: ['conversations'],
+          refetchType: 'all' // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+        }).catch(() => {})
       }
-      queryClient.invalidateQueries({ refetchType: 'active' })
     },
     onError: (error, variables, context) => {
       // 🔥 BUG 3 FIX : Vérifier que l'ID est valide avant de restaurer
@@ -583,8 +621,13 @@ export default function ChatConversation() {
     },
     onSuccess: () => {
       toast.success('Conversation supprimée')
+      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
+      queryClient.invalidateQueries({ queryKey: ['messages'], exact: false })
+      
+      queryClient.refetchQueries({ queryKey: ['conversations'] }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['matches'] }).catch(() => {})
       queryClient.invalidateQueries({ refetchType: 'active' })
       navigate('/chat')
     },
@@ -651,13 +694,49 @@ export default function ChatConversation() {
       showRetry = true
     }
     
+    // UX AMÉLIORÉ : Messages d'erreur plus clairs et guidants
     return (
       <div className="chat-conversation-page">
         <div className="container">
           <div className="empty-state">
-            <div className="empty-icon">⚠️</div>
+            <div className="empty-icon">
+              {title.includes('introuvable') || title.includes('invalide') ? '🔍' : 
+               title.includes('autorisé') || title.includes('interdit') ? '🚫' : '⚠️'}
+            </div>
             <h2>{title}</h2>
-            <p>{message}</p>
+            <p style={{ marginBottom: '1rem' }}>{message}</p>
+            
+            {/* UX AMÉLIORÉ : Guidance contextuelle selon le type d'erreur */}
+            {title.includes('introuvable') && (
+              <div style={{ 
+                marginBottom: '1rem', 
+                padding: '0.75rem', 
+                backgroundColor: '#f0f9ff', 
+                borderRadius: '8px',
+                border: '1px solid #bae6fd'
+              }}>
+                <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1' }}>
+                  💡 Cette conversation a peut-être été supprimée ou n'existe plus. 
+                  Retournez à la liste de vos conversations pour voir les messages actifs.
+                </p>
+              </div>
+            )}
+            
+            {title.includes('autorisé') && (
+              <div style={{ 
+                marginBottom: '1rem', 
+                padding: '0.75rem', 
+                backgroundColor: '#fef2f2', 
+                borderRadius: '8px',
+                border: '1px solid #fecaca'
+              }}>
+                <p style={{ margin: 0, fontSize: '0.875rem', color: '#991b1b' }}>
+                  💡 Vous n'avez pas accès à cette conversation. 
+                  Cela peut arriver si l'un des participants a bloqué l'autre ou si la conversation a été supprimée.
+                </p>
+              </div>
+            )}
+            
             <div className="error-actions" style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
               {showRetry && (
                 <button
@@ -665,11 +744,18 @@ export default function ChatConversation() {
                   className="btn btn-primary"
                   disabled={isLoading}
                 >
-                  {isLoading ? 'Chargement...' : 'Réessayer'}
+                  {isLoading ? (
+                    <>
+                      <span className="spinner-small"></span>
+                      <span>Chargement...</span>
+                    </>
+                  ) : (
+                    '🔄 Réessayer'
+                  )}
                 </button>
               )}
               <Link to="/chat" className="btn btn-outline">
-                Retour aux conversations
+                ← Retour aux conversations
               </Link>
             </div>
           </div>

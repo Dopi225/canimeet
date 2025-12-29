@@ -1,142 +1,489 @@
-# CaniMeet
+# 🐾 CaniMeet
 
-Plateforme de **mise en relation géolocalisée** pour propriétaires d’animaux. L’application met en avant la **proximité** et la **compatibilité** afin de faciliter des rencontres pertinentes (promenades, socialisation, reproduction), avec messagerie et activités.
+Application de mise en relation pour propriétaires d'animaux - Saillies, promenades, rencontres sociales et chat.
 
----
+## 🎨 Identité Visuelle
 
-## Fonctionnement (vue produit)
+- **Nom** : CaniMeet
+- **Ton** : Ludique, fun, simpliste, générationnel
+- **Style** : Joyeux, arrondi, friendly, micro-interactions légères
 
-- **Profils** : gestion de profils d’animaux (photos, informations, préférences).
-- **Matching** : suggestions de profils selon la localisation, des filtres et des critères de compatibilité.
-- **Interactions** : likes, matches et conversations associées.
-- **Activités** : création et participation à des activités géolocalisées.
-- **Modération** : signalement, blocage et outils d’administration (selon droits).
-- **Freemium & Premium** : plans et limites gérés côté backend (voir section dédiée).
+### Palette de Couleurs
+- **Primaire** : Jaune solaire `#FFD700`
+- **Secondaire** : Orange vif `#FF6B35`
+- **Accent** : Vert pomme `#32CD32`
+- **Background** : Bleu pastel clair `#E0F7FA`
+- **Texte** : Gris très foncé `#212121`
+- **Succès** : `#7CFC00`
+- **Erreur** : `#FF3B30`
 
-> Le détail des algorithmes internes est volontairement abstrait. Les règles fonctionnelles et les limites restent documentées de manière factuelle.
+### Typographie
+- **Titres & CTA** : Baloo 2
+- **Corps de texte** : Nunito
 
----
-
-## Freemium & Premium (référence)
-
-Les plans et limites sont appliqués côté backend (et reflétés côté frontend).
-
-Références maintenues :
-- `docs/STRATEGIE_MONETISATION_FREEMIUM.md` (plans & droits)
-- `docs/REGLES_LIMITATIONS_FREEMIUM.md` (limites + proximité)
-
-Point notable sur la **proximité** :
-- En plan gratuit, les profils à moins de 30 km ne sont pas affichés de manière standard ; un profil proche peut apparaître ponctuellement comme aperçu.
-- En Premium/Éleveur, les profils proches sont accessibles dans le rayon autorisé.
-
----
-
-## Architecture technique
-
-### Frontend
-
-- React (Vite)
-- React Router
-- TanStack Query (cache requêtes)
-- Zustand (état global)
-- Sass
-- PWA (Service Worker + manifest)
-
-### Backend
-
-- PHP (API REST)
-- MySQL/MariaDB
-- Authentification JWT
-- Server-Sent Events (SSE) pour certains événements temps réel
-
-Documentation technique :
-- `docs/ARCHITECTURE_TECHNIQUE.md`
-- `docs/API_DOCUMENTATION.md`
-
----
-
-## Structure du dépôt (principaux dossiers)
+## 📋 Architecture du Projet
 
 ```
-build/          # Frontend compilé (sortie Vite)
-backend/        # API PHP (controllers, services, routes, public/)
-database/       # Schémas, migrations et scripts SQL/PHP
-docs/           # Documentation interne (technique, API, paiement)
-public/         # Assets PWA (manifest, sw.js, offline.html…)
-src/            # Frontend React (pages, composants, hooks, store)
-uploads/        # Stockage fichiers (profils, animaux, messages)
+CaniMeet/
+├── build/              # Frontend React compilé (à copier à la racine sur Hostinger)
+├── backend/            # Backend PHP + API REST
+│   ├── config/
+│   │   └── config.php  # Configuration (DB, JWT, CORS)
+│   ├── controllers/    # Contrôleurs API
+│   ├── core/           # Classes de base (Database, JWT, Router, etc.)
+│   ├── routes/          # Définition des routes
+│   ├── services/       # Services métier
+│   └── public/          # Point d'entrée (index.php)
+│       └── uploads/     # Images uploadées
+├── database/
+│   ├── CANIMEET_DATABASE_FINAL.sql  # Script SQL complet (création de toutes les tables)
+│   └── REINITIALISATION_COMPLETE.sql  # Script SQL de réinitialisation (vide toutes les tables)
+├── public/
+│   ├── manifest.json   # Manifest PWA
+│   └── sw.js           # Service Worker
+├── src/                # Code source React
+├── uploads/            # Dossier uploads (à la racine, pour accès direct)
+├── .htaccess           # Configuration Apache (routing SPA + API)
+└── README.md            # Ce fichier
 ```
 
----
-
-## Installation (développement)
+## 🚀 Déploiement sur Hostinger
 
 ### Prérequis
 
-- Node.js (pour le build frontend)
-- PHP 8.1+
-- MySQL/MariaDB
+- Compte Hostinger avec accès FTP/SFTP ou File Manager
+- Base de données MySQL créée via le panneau Hostinger
+- Accès à phpMyAdmin (fourni par Hostinger)
+- Node.js installé localement (pour compiler le frontend)
 
-### 1) Frontend
+### Étape 1 : Compilation du Frontend
 
 ```bash
+# Installer les dépendances
 npm install
-npm run dev
+
+# Compiler le frontend React
+npm run build
 ```
 
-Le serveur Vite est configuré pour proxifier `/api` vers le backend (voir `vite.config.js`).
+Le dossier `build/` sera créé avec tous les fichiers statiques compilés.
 
-### 2) Backend (exemple en serveur PHP intégré)
+### Étape 2 : Upload sur Hostinger
 
-Depuis la racine du projet :
+#### A. Frontend (dossier `build/`)
+
+**Copiez TOUT le contenu de `build/` directement à la racine de `public_html/`**
+
+```
+public_html/
+├── index.html          ← Depuis build/index.html
+├── assets/             ← Depuis build/assets/
+└── vite.svg            ← Depuis build/vite.svg (si présent)
+```
+
+#### B. Backend (dossier `backend/`)
+
+**Créez le dossier `backend/` dans `public_html/` et copiez tout son contenu**
+
+```
+public_html/
+└── backend/
+    ├── config/
+    ├── controllers/
+    ├── core/
+    ├── routes/
+    ├── services/
+    ├── public/
+    │   ├── index.php
+    │   ├── healthz.php
+    │   └── uploads/     ← Créer ce dossier avec permissions 755
+    └── logs/            ← Créer ce dossier avec permissions 755
+```
+
+#### C. Dossier Uploads
+
+**Créez le dossier `uploads/` à la racine de `public_html/`**
+
+```
+public_html/
+└── uploads/
+    ├── profiles/       ← Créer avec permissions 755
+    ├── pets/           ← Créer avec permissions 755
+    └── messages/       ← Créer avec permissions 755
+```
+
+#### D. Fichiers PWA
+
+**Copiez les fichiers PWA à la racine de `public_html/`**
+
+```
+public_html/
+├── manifest.json       ← Depuis public/manifest.json
+└── sw.js               ← Depuis public/sw.js
+```
+
+#### E. Fichier `.htaccess`
+
+**Copiez le fichier `.htaccess` à la racine de `public_html/`**
+
+### Étape 3 : Configuration
+
+#### 3.1 Base de Données
+
+1. **Récupérez vos identifiants MySQL depuis Hostinger**
+2. **Configurez `backend/config/config.php` :**
+
+```php
+<?php
+return [
+    'database' => [
+        'host' => 'localhost', // ou 'mysql.hostinger.com' selon Hostinger
+        'dbname' => 'u123456789_canimeet', // Votre nom de base
+        'username' => 'u123456789_admin', // Votre utilisateur MySQL
+        'password' => 'VOTRE_MOT_DE_PASSE', // Votre mot de passe
+        'charset' => 'utf8mb4'
+    ],
+    'jwt' => [
+        'secret' => 'GÉNÉREZ-UN-SECRET-ALÉATOIRE-MINIMUM-32-CARACTÈRES-ICI', // ⚠️ CHANGEZ CECI !
+        'algorithm' => 'HS256',
+        'expiration' => 86400
+    ],
+    'cors' => [
+        'allowed_origins' => [
+            'https://votre-domaine.com', // Remplacez par votre domaine
+        ],
+        'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+        'allowed_headers' => ['Content-Type', 'Authorization', 'X-Requested-With']
+    ],
+    'email' => [
+        'smtp_host' => 'smtp.hostinger.com',
+        'smtp_port' => 587,
+        'smtp_username' => 'noreply@votre-domaine.com',
+        'smtp_password' => 'VOTRE_MOT_DE_PASSE_EMAIL',
+        'sender_email' => 'noreply@votre-domaine.com',
+        'sender_name' => 'CaniMeet'
+    ],
+    // ... reste de la config
+];
+```
+
+**🔐 Générer un secret JWT sécurisé :**
 
 ```bash
-php -S localhost:8000 -t backend/public
+# Sur Linux/Mac
+openssl rand -base64 32
+
+# Sur Windows (PowerShell)
+[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Minimum 0 -Maximum 256 }))
 ```
 
-### 3) Base de données
+#### 3.2 Permissions des Dossiers
 
-- Importer `database/CANIMEET_DATABASE_FINAL.sql` (schéma complet).
-- Références : `database/README.md`
+**Via File Manager Hostinger :**
+- `backend/public/uploads/` → **755**
+- `backend/logs/` → **755**
+- `uploads/` → **755**
+- `uploads/profiles/` → **755**
+- `uploads/pets/` → **755**
+- `uploads/messages/` → **755**
 
-### 4) Configuration backend
+### Étape 4 : Création de la Base de Données
 
-Configurer `backend/config/config.php` (ou partir de `backend/config/config.php.example`) :
-- paramètres DB
-- secret JWT
-- CORS (origines autorisées)
-- configuration email (si utilisée)
+1. **Accédez à phpMyAdmin** depuis le panneau Hostinger
+2. **Sélectionnez votre base de données**
+3. **Onglet "SQL"**
+4. **Ouvrez le fichier** `database/CANIMEET_DATABASE_FINAL.sql`
+5. **Copiez-collez TOUT le contenu** dans la zone SQL
+6. **Cliquez sur "Exécuter"**
 
----
+Le script créera automatiquement toutes les tables nécessaires avec l'encodage UTF8MB4.
 
-## Déploiement (Apache / hébergement mutualisé)
+#### Réinitialisation de la Base de Données
 
-Le dépôt est structuré pour un déploiement “SPA + API” :
+Si vous devez vider toutes les tables et réinitialiser les auto-incréments (sans modifier la structure) :
 
-- **Frontend** : copier le contenu de `build/` à la racine web (ex. `public_html/`).
-- **Backend** : copier `backend/` dans un sous-dossier (ex. `public_html/backend/`).
-- **Uploads** : créer le dossier `uploads/` (et sous-dossiers) avec des permissions adaptées.
-- **Routing** : utiliser `.htaccess` pour le routage SPA + accès API (selon serveur).
+1. **Accédez à phpMyAdmin**
+2. **Sélectionnez votre base de données**
+3. **Onglet "SQL"**
+4. **Ouvrez le fichier** `database/REINITIALISATION_COMPLETE.sql`
+5. **Copiez-collez TOUT le contenu** dans la zone SQL
+6. **Cliquez sur "Exécuter"**
 
-Une fois déployé, un endpoint de santé est disponible :
-- `backend/public/healthz.php`
+⚠️ **Attention** : Ce script vide toutes les données de toutes les tables. La structure des tables est préservée, mais toutes les données seront supprimées.
 
----
+### Étape 5 : Vérification
 
-## Paiement (Stripe)
+#### Test de santé du Backend
 
-Le backend prévoit une intégration Stripe basée sur **Payment Links** (sans SDK côté serveur).
+```
+https://votre-domaine.com/backend/public/healthz.php
+```
 
-Références :
-- `docs/GUIDE_IMPLEMENTATION_MONETISATION.md`
-- `docs/INSTALLATION_STRIPE.md`
+**Résultat attendu :**
+```json
+{"status":"ok","timestamp":"2025-11-27T21:00:00+00:00"}
+```
 
----
+#### Test du Frontend
 
-## Notes de sécurité
+**Accédez à :**
+```
+https://votre-domaine.com/
+```
 
-- Ne jamais versionner les secrets (DB, JWT, Stripe, SMTP).
-- Restreindre les origines CORS en production.
-- Protéger les répertoires d’uploads (pas d’exécution de scripts).
+Vous devriez voir l'application CaniMeet se charger.
 
+## 🎯 Fonctionnalités
 
+### ✅ Implémentées
+
+- ✅ **Authentification JWT** avec gestion des suspensions/bannissements
+- ✅ **Mot de passe oublié** : Flow complet (email, token, reset)
+- ✅ **CRUD animaux** : Création, modification, suppression
+- ✅ **Upload d'images multiples** avec compression
+- ✅ **Matching avancé** : Filtres par ville et distance, cache intelligent
+- ✅ **Chat en temps réel** : Polling adaptatif, lightbox pour images
+- ✅ **Périodes de chaleur** : Suivi et prédiction
+- ✅ **Préférences de matching** : Taille, âge, race, genre
+- ✅ **Notifications** : Suppression, codes couleur, animations
+- ✅ **Activités** : Création, participation, conversations automatiques
+- ✅ **Localisation** : Leaflet avec configuration optimisée
+- ✅ **Feedback utilisateur** : Système de bug report et suggestions
+- ✅ **Signalement & Blocage** : Modération complète
+- ✅ **Dashboard admin** : Gestion des signalements et modération
+- ✅ **PWA** : Service Worker, Manifest, mode offline
+- ✅ **RGPD** : Consentements, logs légaux, rétention des données
+- ✅ **Sécurité** : Rate limiting, CSRF, XSS/SQL Injection prevention
+
+## 📚 Structure de la Base de Données
+
+### Tables Principales
+
+**Tables Utilisateurs & Authentification :**
+- `users` - Utilisateurs (avec suspensions, bannissements)
+- `user_settings` - Paramètres utilisateurs
+- `user_consents` - Consentements RGPD
+- `user_warnings` - Avertissements utilisateurs
+- `device_sessions` - Sessions d'appareils (single device login)
+- `refresh_tokens` - Tokens de rafraîchissement
+- `password_reset_tokens` - Tokens de réinitialisation
+- `jwt_blacklist` - Liste noire des tokens JWT
+
+**Tables Animaux :**
+- `pets` - Animaux (avec `is_pedigree`, `is_matching_active`)
+- `pet_images` - Images des animaux
+- `pet_preferences` - Préférences de matching
+- `pet_views` - Vues de profils d'animaux
+- `heat_periods` - Périodes de chaleur
+
+**Tables Matching & Interactions :**
+- `matches` - Matches entre animaux
+- `likes` - Likes entre animaux
+- `conversations` - Conversations de chat
+- `messages` - Messages dans les conversations (UTF8MB4)
+- `notifications` - Notifications utilisateurs
+
+**Tables Activités :**
+- `activities` - Activités (promenades, saillies, rencontres)
+- `activity_participants` - Participants aux activités
+- `activity_conversations` - Conversations d'activités
+- `activity_messages` - Messages d'activités (UTF8MB4)
+
+**Tables Sécurité & Modération :**
+- `reports` - Signalements
+- `blocks` - Blocages d'utilisateurs
+- `moderation_violations` - Violations de modération
+- `audit_logs` - Logs d'audit (admin)
+- `behavior_logs` - Logs de comportement
+- `ip_blocks` - Blocages d'adresses IP
+- `captcha_challenges` - Défis CAPTCHA
+
+**Tables Autres :**
+- `locations` - Localisations des utilisateurs
+- `feedbacks` - Feedback et bug reports
+- `legal_logs` - Logs légaux
+- `realtime_events` - Événements en temps réel (SSE)
+
+**📄 Fichiers SQL :**
+- `database/CANIMEET_DATABASE_FINAL.sql` - Création complète de toutes les tables
+- `database/REINITIALISATION_COMPLETE.sql` - Réinitialisation (vide toutes les tables et réinitialise les auto-incréments)
+
+## 📝 Endpoints API Principaux
+
+### Authentification
+- `POST /api/auth/register` - Inscription
+- `POST /api/auth/login` - Connexion
+- `POST /api/auth/forgot-password` - Demande de réinitialisation
+- `POST /api/auth/reset-password` - Réinitialisation avec token
+- `GET /api/auth/me` - Profil utilisateur actuel
+
+### Utilisateurs
+- `GET /api/users/profile` - Profil utilisateur
+- `PUT /api/users/profile` - Mettre à jour le profil
+- `POST /api/users/profile-picture` - Upload photo de profil
+- `PUT /api/users/password` - Modifier le mot de passe
+
+### Animaux (Pets)
+- `GET /api/pets` - Liste des animaux
+- `GET /api/pets/:id` - Détails d'un animal
+- `POST /api/pets` - Créer un animal
+- `PUT /api/pets/:id` - Mettre à jour un animal
+- `DELETE /api/pets/:id` - Supprimer un animal
+- `POST /api/pets/:id/images` - Upload image
+- `PUT /api/pets/:id/preferences` - Préférences de matching
+- `PUT /api/pets/:id/heat-period` - Période de chaleur
+
+### Matching
+- `GET /api/matches/potential?city=&max_distance=` - Animaux compatibles (avec filtres)
+- `GET /api/matches` - Liste des matches
+- `GET /api/matches/:id` - Détails d'un match
+
+### Likes
+- `POST /api/likes` - Liker un animal
+- `GET /api/likes` - Liste des likes
+
+### Chat
+- `GET /api/conversations` - Liste des conversations
+- `GET /api/conversations/:id/messages` - Messages d'une conversation
+- `POST /api/conversations/:id/messages` - Envoyer un message
+
+### Activités
+- `GET /api/activities` - Liste des activités
+- `GET /api/activities/:id` - Détails d'une activité
+- `POST /api/activities` - Créer une activité
+- `POST /api/activities/:id/join` - Rejoindre une activité
+- `DELETE /api/activities/:id/leave` - Quitter une activité
+
+### Notifications
+- `GET /api/notifications` - Liste des notifications
+- `PUT /api/notifications/:id/read` - Marquer comme lue
+- `DELETE /api/notifications/:id` - Supprimer une notification
+
+### Localisation
+- `GET /api/location` - Localisation actuelle
+- `PUT /api/location` - Mettre à jour la localisation
+
+### Feedback
+- `POST /api/feedback` - Envoyer un feedback/bug report
+
+### Signalements & Blocage
+- `POST /api/reports` - Signaler un utilisateur/animal
+- `POST /api/blocks` - Bloquer un utilisateur
+- `GET /api/blocks` - Liste des utilisateurs bloqués
+- `DELETE /api/blocks/:userId` - Débloquer un utilisateur
+
+### Admin
+- `GET /api/admin/reports` - Liste des signalements (admin)
+- `POST /api/admin/reports/:id/action` - Traiter un signalement (admin)
+- `GET /api/admin/feedback` - Liste des feedbacks (admin)
+
+## 🐛 Dépannage
+
+### Erreur 404 sur les Routes API
+
+**Solution :**
+1. Vérifiez que `.htaccess` est bien à la racine de `public_html/`
+2. Vérifiez que `mod_rewrite` est activé sur Hostinger
+3. Testez : `https://votre-domaine.com/backend/public/healthz.php`
+
+### Erreur CORS
+
+**Solution :**
+1. Vérifiez `backend/config/config.php` → `allowed_origins`
+2. Ajoutez votre domaine exact (avec ou sans www)
+3. Videz le cache du navigateur
+
+### Images Non Uploadées
+
+**Solution :**
+1. Vérifiez les permissions : `backend/public/uploads/` → 755
+2. Vérifiez que le dossier existe
+3. Vérifiez les logs : `backend/logs/YYYY-MM-DD.log`
+
+### Erreur de Connexion à la Base de Données
+
+**Solution :**
+1. Vérifiez `backend/config/config.php` → identifiants MySQL
+2. Vérifiez que la base de données existe dans Hostinger
+3. Testez la connexion via phpMyAdmin
+
+### Réinitialisation de la Base de Données
+
+**Pour vider toutes les tables et réinitialiser les auto-incréments :**
+1. Utilisez le script `database/REINITIALISATION_COMPLETE.sql` dans phpMyAdmin
+2. Le script préserve la structure des tables (pas de DROP TABLE)
+3. Toutes les données seront supprimées
+4. Les auto-incréments seront réinitialisés à 1
+
+### Frontend Ne Charge Pas
+
+**Solution :**
+1. Vérifiez que `index.html` est bien à la racine de `public_html/`
+2. Vérifiez que `assets/` contient les fichiers JS/CSS
+3. Vérifiez la console du navigateur (F12) pour les erreurs
+4. Vérifiez que `.htaccess` est présent et correct
+
+## 🔒 Sécurité
+
+### Checklist de Sécurité
+
+- [ ] `JWT_SECRET` changé et sécurisé (32+ caractères)
+- [ ] `backend/config/config.php` avec permissions 644 (lecture seule)
+- [ ] Dossier `uploads/` avec `.htaccess` (empêche exécution PHP)
+- [ ] `.htaccess` présent et configuré
+- [ ] Base de données avec mot de passe fort
+- [ ] HTTPS activé (certificat SSL)
+- [ ] Logs activés et surveillés
+- [ ] Permissions des dossiers correctes (755 pour dossiers, 644 pour fichiers)
+
+### Fichiers à NE JAMAIS Partager
+
+- `backend/config/config.php` (contient les mots de passe)
+- `backend/logs/*.log` (contient des informations sensibles)
+- `.env` (si vous en utilisez un)
+
+## 📞 Support
+
+Pour toute question ou problème :
+
+1. **Vérifiez les logs** : `backend/logs/YYYY-MM-DD.log`
+2. **Testez l'API** : `https://votre-domaine.com/backend/public/healthz.php`
+3. **Vérifiez la console navigateur** (F12) pour les erreurs frontend
+4. **Consultez la documentation Hostinger** pour les problèmes serveur
+
+## 🗄️ Maintenance de la Base de Données
+
+### Scripts SQL Disponibles
+
+- **`CANIMEET_DATABASE_FINAL.sql`** : Création complète de toutes les tables avec leurs contraintes, index et encodage UTF8MB4
+- **`REINITIALISATION_COMPLETE.sql`** : Réinitialisation complète (vide toutes les tables et réinitialise les auto-incréments)
+
+### Réinitialisation Complète
+
+Le script `REINITIALISATION_COMPLETE.sql` :
+- ✅ Désactive les clés étrangères temporairement
+- ✅ Vide toutes les 33 tables avec `TRUNCATE TABLE` dans le bon ordre
+- ✅ Réinitialise tous les auto-incréments à 1
+- ✅ Réactive les clés étrangères
+- ✅ Préserve la structure des tables (aucun `DROP TABLE`)
+
+**Utilisation :**
+1. Ouvrez phpMyAdmin
+2. Sélectionnez votre base de données
+3. Onglet "SQL"
+4. Copiez-collez le contenu de `database/REINITIALISATION_COMPLETE.sql`
+5. Cliquez sur "Exécuter"
+
+⚠️ **Attention** : Toutes les données seront supprimées définitivement !
+
+## 🎉 Déploiement Réussi !
+
+Votre application CaniMeet est maintenant prête pour les tests utilisateurs !
+
+**Prochaines étapes :**
+1. Créez un compte administrateur via l'API
+2. Testez toutes les fonctionnalités
+3. Configurez les backups automatiques (via Hostinger)
+4. Surveillez les logs régulièrement
+
+**Bon déploiement ! 🚀**

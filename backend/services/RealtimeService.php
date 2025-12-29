@@ -111,5 +111,101 @@ class RealtimeService {
              WHERE created_at < DATE_SUB(NOW(), INTERVAL 1 HOUR)"
         );
     }
+    
+    /**
+     * Phase 3: Émet un événement pour les utilisateurs à proximité d'un point GPS
+     * @param int $sourceUserId ID de l'utilisateur source (exclu des destinataires)
+     * @param string $event Type d'événement 
+     * @param array $data Données de l'événement
+     * @param float $radiusKm Rayon en kilomètres
+     */
+    public function emitToNearbyUsers($sourceUserId, $event, $data, $radiusKm = 5.0) {
+        try {
+            require_once __DIR__ . '/../core/SecurityService.php';
+            require_once __DIR__ . '/../utils/Geo.php';
+            
+            // Récupérer la position de l'utilisateur source
+            $sourceLocation = $this->db->fetchOne(
+                "SELECT latitude, longitude FROM locations WHERE user_id = ?",
+                [$sourceUserId]
+            );
+            
+            if (!$sourceLocation) {
+                return; // Pas de localisation, on ne peut pas calculer la proximité
+            }
+            
+            // Décrypter les coordonnées
+            $sourceLat = null;
+            $sourceLon = null;
+            try {
+                $decLat = SecurityService::decrypt($sourceLocation['latitude'] ?? null);
+                $decLng = SecurityService::decrypt($sourceLocation['longitude'] ?? null);
+                if ($decLat !== false && is_numeric($decLat)) {
+                    $sourceLat = (float)$decLat;
+                } elseif (isset($sourceLocation['latitude']) && is_numeric($sourceLocation['latitude'])) {
+                    $sourceLat = (float)$sourceLocation['latitude'];
+                }
+                if ($decLng !== false && is_numeric($decLng)) {
+                    $sourceLon = (float)$decLng;
+                } elseif (isset($sourceLocation['longitude']) && is_numeric($sourceLocation['longitude'])) {
+                    $sourceLon = (float)$sourceLocation['longitude'];
+                }
+            } catch (Exception $e) {
+                return; // Erreur de décryptage
+            }
+            
+            if ($sourceLat === null || $sourceLon === null) {
+                return;
+            }
+            
+            // Récupérer tous les utilisateurs avec localisation (approximation rapide)
+            // On utilise une approximation rectangulaire pour la performance
+            // Puis on filtre précisément avec haversine
+            $allUsers = $this->db->fetchAll(
+                "SELECT DISTINCT l.user_id, l.latitude, l.longitude
+                 FROM locations l
+                 JOIN users u ON l.user_id = u.id
+                 WHERE l.user_id != ?
+                   AND u.is_active = 1
+                   AND l.latitude IS NOT NULL
+                   AND l.longitude IS NOT NULL",
+                [$sourceUserId]
+            );
+            
+            $nearbyUserIds = [];
+            foreach ($allUsers as $user) {
+                try {
+                    $userLat = SecurityService::decrypt($user['latitude'] ?? null);
+                    $userLon = SecurityService::decrypt($user['longitude'] ?? null);
+                    if ($userLat === false || !is_numeric($userLat)) {
+                        $userLat = $user['latitude'];
+                    }
+                    if ($userLon === false || !is_numeric($userLon)) {
+                        $userLon = $user['longitude'];
+                    }
+                    
+                    if (is_numeric($userLat) && is_numeric($userLon)) {
+                        $distance = haversineDistanceKm($sourceLat, $sourceLon, (float)$userLat, (float)$userLon);
+                        if ($distance <= $radiusKm) {
+                            $nearbyUserIds[] = $user['user_id'];
+                        }
+                    }
+                } catch (Exception $e) {
+                    continue;
+                }
+            }
+            
+            // Émettre l'événement aux utilisateurs à proximité
+            if (!empty($nearbyUserIds)) {
+                $this->emitToUsers($nearbyUserIds, $event, $data);
+            }
+        } catch (Exception $e) {
+            Logger::warning('Failed to emit to nearby users', [
+                'error' => $e->getMessage(),
+                'source_user_id' => $sourceUserId,
+                'event' => $event
+            ]);
+        }
+    }
 }
 

@@ -25,9 +25,11 @@ export default function MatchingCard({
   
   // Récupérer toutes les images disponibles
   const images = useMemo(() => {
+    if (!pet || !getImageUrl) return []
     const imgList = []
     if (pet?.profile_picture_url) {
-      imgList.push(getImageUrl(pet.profile_picture_url))
+      const url = getImageUrl(pet.profile_picture_url)
+      if (url) imgList.push(url)
     }
     if (pet?.images && Array.isArray(pet.images)) {
       pet.images.forEach(img => {
@@ -75,6 +77,11 @@ export default function MatchingCard({
       'reserve': 'Réservé'
     }
     tags.push(tempMap[pet.temperament] || pet.temperament)
+  }
+
+  // Protection : ne pas rendre si pet est null
+  if (!pet) {
+    return null
   }
 
   return (

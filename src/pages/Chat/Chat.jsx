@@ -30,6 +30,8 @@ const ConversationItem = memo(function ConversationItem({
   const [isSwiping, setIsSwiping] = useState(false)
   const [showReportModal, setShowReportModal] = useState(false)
   const [swipeAction, setSwipeAction] = useState(null) // 'delete' | 'block' | 'report' | null
+  const [showMenu, setShowMenu] = useState(false) // 🔥 FIX : Menu 3 points
+  const menuRef = useRef(null) // 🔥 FIX : Ref pour fermer le menu au clic extérieur
 
   const itemRef = useRef(null)
   const startXRef = useRef(0)
@@ -259,6 +261,76 @@ const ConversationItem = memo(function ConversationItem({
           <p className="conversation-preview">{conversation.last_message || 'Aucun message'}</p>
         </div>
 
+        {/* 🔥 FIX : Menu 3 points pour actions rapides */}
+        <div className="conversation-menu-wrapper" ref={menuRef}>
+          <button
+            type="button"
+            className="conversation-menu-trigger"
+            onClick={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              setShowMenu(!showMenu)
+            }}
+            aria-label="Menu d'actions"
+            aria-expanded={showMenu}
+          >
+            <span className="menu-dots">⋯</span>
+          </button>
+          
+          {showMenu && (
+            <div className="conversation-menu-dropdown">
+              {canBlockOrReport && (
+                <>
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setShowMenu(false)
+                      handleReportOpen()
+                    }}
+                    disabled={isReporting}
+                  >
+                    <span className="menu-icon">🚨</span>
+                    <span className="menu-text">Signaler</span>
+                  </button>
+                  
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setShowMenu(false)
+                      handleBlock()
+                    }}
+                    disabled={isBlocking}
+                  >
+                    <span className="menu-icon">🚫</span>
+                    <span className="menu-text">Bloquer</span>
+                  </button>
+                </>
+              )}
+              
+              <button
+                type="button"
+                className="menu-item menu-item-danger"
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setShowMenu(false)
+                  handleDelete()
+                }}
+                disabled={isDeleting}
+              >
+                <span className="menu-icon">🗑️</span>
+                <span className="menu-text">Supprimer</span>
+              </button>
+            </div>
+          )}
+        </div>
+
         <div className="conversation-actions-buttons">
           {canBlockOrReport && (
             <>
@@ -405,8 +477,13 @@ export default function Chat() {
     },
     onSuccess: () => {
       toast.success('Conversation supprimée')
+      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
+      queryClient.invalidateQueries({ queryKey: ['messages'], exact: false })
+      
+      queryClient.refetchQueries({ queryKey: ['conversations'] }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['matches'] }).catch(() => {})
       queryClient.invalidateQueries({ refetchType: 'active' })
     },
     onError: (err, vars, ctx) => {
@@ -450,10 +527,16 @@ export default function Chat() {
     },
     onSuccess: () => {
       toast.success("Utilisateur bloqué. La conversation a été supprimée.")
+      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['blocks'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
       queryClient.invalidateQueries({ queryKey: ['matching'] })
+      queryClient.invalidateQueries({ queryKey: ['messages'], exact: false })
+      
+      queryClient.refetchQueries({ queryKey: ['conversations'] }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['blocks'] }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['matches'] }).catch(() => {})
       queryClient.invalidateQueries({ refetchType: 'active' })
     },
     onError: (err, vars, ctx) => {
@@ -490,9 +573,14 @@ export default function Chat() {
     },
     onSuccess: () => {
       toast.success('Signalement envoyé. La conversation a été supprimée.')
+      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
       queryClient.invalidateQueries({ queryKey: ['blocks'] })
+      queryClient.invalidateQueries({ queryKey: ['messages'], exact: false })
+      
+      queryClient.refetchQueries({ queryKey: ['conversations'] }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['matches'] }).catch(() => {})
       queryClient.invalidateQueries({ refetchType: 'active' })
     },
     onError: (err, vars, ctx) => {
@@ -535,11 +623,16 @@ export default function Chat() {
   }, [location.search])
 
   /* --- Early UI states (loading / error) --- */
+  // ✅ UX POLISH : État de chargement plus rassurant
   if (isLoading) {
     return (
       <div className="chat-page">
         <div className="container">
-          <div className="loading-state">Chargement des conversations...</div>
+          <div className="loading-state">
+            <div className="spinner-large"></div>
+            <p style={{ marginTop: '1rem', marginBottom: '0.5rem' }}>Chargement de vos conversations...</p>
+            <small style={{ opacity: 0.7, color: '#6B7280' }}>Cela ne prend que quelques instants</small>
+          </div>
         </div>
       </div>
     )
@@ -551,8 +644,32 @@ export default function Chat() {
         <div className="container">
           <div className="empty-state">
             <div className="empty-icon">⚠️</div>
-            <h2>Erreur lors du chargement</h2>
-            <p>{error.response?.data?.error || 'Impossible de charger les conversations'}</p>
+            <h2>Impossible de charger vos conversations</h2>
+            <p style={{ marginBottom: '1rem' }}>
+              {error.response?.data?.error || 'Une erreur est survenue lors du chargement.'}
+            </p>
+            <div style={{ 
+              marginBottom: '1rem', 
+              padding: '0.75rem', 
+              backgroundColor: '#f0f9ff', 
+              borderRadius: '8px',
+              border: '1px solid #bae6fd'
+            }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1' }}>
+                💡 Vérifiez votre connexion internet et réessayez. Si le problème persiste, contactez le support.
+              </p>
+            </div>
+            <button
+              onClick={() => {
+                queryClient.invalidateQueries({ queryKey: ['conversations'] })
+                queryClient.refetchQueries({ queryKey: ['conversations'] })
+              }}
+              className="btn btn-primary"
+              disabled={isLoading}
+              aria-label="Réessayer de charger les conversations"
+            >
+              {isLoading ? '⏳ Chargement...' : '🔄 Réessayer'}
+            </button>
           </div>
         </div>
       </div>
@@ -566,8 +683,8 @@ export default function Chat() {
         <div className="page-header">
           <h1>Messages</h1>
           <p className="page-subtitle">
-            Retrouvez ici tous vos échanges avec les autres propriétaires : messages issus de vos matches
-            et des activités auxquelles vous participez.
+            Retrouvez ici tous vos echanges avec les autres proprietaires : messages issus de vos matches
+            et des activites auxquelles vous participez.
           </p>
           <div className="page-header-actions">
             <div className="view-toggle" aria-label="Filtrer les conversations" role="tablist">
@@ -601,31 +718,73 @@ export default function Chat() {
           </div>
         </div>
 
+        {/* UX AMÉLIORÉ : États vides plus guidants et rassurants */}
         {conversations.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">💬</div>
-            <h2>Aucune conversation</h2>
-            <p>Les conversations se créent automatiquement après un match (et dans certaines activités).</p>
-            <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666', fontStyle: 'italic' }}>
-              💡 Astuce : complétez 2–3 photos et une description courte — ça aide beaucoup.
+            <h2>Vous n'avez pas encore de conversations</h2>
+            <p style={{ marginBottom: '1rem' }}>
+              Les conversations se créent automatiquement lorsque vous faites un match avec un autre propriétaire, 
+              ou lorsque vous participez à une activité.
             </p>
+            <div style={{ 
+              marginBottom: '1.5rem', 
+              padding: '1rem', 
+              backgroundColor: '#f0fdf4', 
+              borderRadius: '8px',
+              border: '1px solid #86efac'
+            }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#16a34a' }}>
+                <strong>💡 Pour recevoir vos premiers messages :</strong>
+                <br />
+                • Complétez le profil de votre animal avec plusieurs photos et une description
+                <br />
+                • Explorez les profils dans la section Matching
+                <br />
+                • Participez à des activités pour rencontrer d'autres propriétaires
+            </p>
+            </div>
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <Link to="/matching" className="btn btn-primary">Découvrir des profils</Link>
-              <Link to="/profile" className="btn btn-outline">Soigner mon profil</Link>
+              <Link to="/matching" className="btn btn-primary">
+                🐾 Découvrir des profils
+              </Link>
+              <Link to="/profile" className="btn btn-outline">
+                ✏️ Compléter mon profil
+              </Link>
             </div>
           </div>
         ) : displayedConversations.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">{viewMode === 'matches' ? '🐶' : '🏃'}</div>
-            <h2>Aucune conversation {viewMode === 'matches' ? 'de match' : "d'activité"}</h2>
-            <p>{viewMode === 'matches' ? "Un match ouvre automatiquement une discussion." : 'Une activité crée un fil de discussion entre participants.'}</p>
-            <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666', fontStyle: 'italic' }}>
-              💡 Astuce : un petit message simple (“Salut ! balade ce week-end ?”) suffit souvent.
+            <h2>
+              Aucune conversation {viewMode === 'matches' ? 'de match' : "d'activité"}
+            </h2>
+            <p style={{ marginBottom: '1rem' }}>
+              {viewMode === 'matches' 
+                ? "Vous n'avez pas encore de conversations issues de matches. Faites un match pour commencer à discuter !"
+                : "Vous n'avez pas encore de conversations liées à des activités. Rejoignez une activité pour échanger avec les participants !"}
             </p>
+            <div style={{ 
+              marginBottom: '1.5rem', 
+              padding: '1rem', 
+              backgroundColor: '#fef3c7', 
+              borderRadius: '8px',
+              border: '1px solid #fde047'
+            }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#d97706' }}>
+                <strong>💡 Astuce :</strong> {viewMode === 'matches' 
+                  ? "Un profil complet avec plusieurs photos augmente vos chances de recevoir des likes. N'hésitez pas à faire le premier pas en likant les profils qui vous intéressent !"
+                  : "Les activités sont un excellent moyen de rencontrer d'autres propriétaires. Rejoignez une balade ou créez votre propre activité !"}
+              </p>
+            </div>
             {viewMode === 'matches' ? (
-              <Link to="/matching" className="btn btn-primary">Découvrir des profils</Link>
+              <Link to="/matching" className="btn btn-primary">
+                🐾 Découvrir des profils
+              </Link>
             ) : (
-              <Link to="/activities" className="btn btn-primary">Voir les activités</Link>
+              <Link to="/activities" className="btn btn-primary">
+                🏃 Voir les activités
+              </Link>
             )}
           </div>
         ) : (

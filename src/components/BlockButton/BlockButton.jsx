@@ -62,12 +62,13 @@ export default function BlockButton({ userId, isBlocked, onBlockChange }) {
     },
     onSuccess: () => {
       toast.success('Utilisateur bloqué');
-      // CRITIQUE : Invalider et refetch immédiat pour toutes les vues
+      // 🔥 FIX CRITIQUE : Invalider et refetch immédiat pour toutes les vues
       queryClient.invalidateQueries({ queryKey: ['blocks'] });
       queryClient.invalidateQueries({ queryKey: ['pets'] });
       queryClient.invalidateQueries({ queryKey: ['matches'] });
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
       queryClient.invalidateQueries({ queryKey: ['potential-matches'] });
+      queryClient.invalidateQueries({ queryKey: ['messages'], exact: false });
       // Refetch immédiat pour toutes les variantes
       queryClient.refetchQueries({ queryKey: ['blocks'], exact: false });
       queryClient.refetchQueries({ queryKey: ['matches'], exact: false });
@@ -116,12 +117,13 @@ export default function BlockButton({ userId, isBlocked, onBlockChange }) {
     },
     onSuccess: () => {
       toast.success('Utilisateur débloqué');
-      // CRITIQUE : Invalider et refetch immédiat pour toutes les vues
+      // 🔥 FIX CRITIQUE : Invalider et refetch immédiat pour toutes les vues
       queryClient.invalidateQueries({ queryKey: ['blocks'] });
       queryClient.invalidateQueries({ queryKey: ['pets'] });
       queryClient.invalidateQueries({ queryKey: ['matches'] });
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
       queryClient.invalidateQueries({ queryKey: ['potential-matches'] });
+      queryClient.invalidateQueries({ queryKey: ['messages'], exact: false });
       // Refetch immédiat pour toutes les variantes
       queryClient.refetchQueries({ queryKey: ['blocks'], exact: false });
       queryClient.refetchQueries({ queryKey: ['matches'], exact: false });

@@ -23,11 +23,11 @@
 }
 
 .chat-conversation-page {
-  padding-top: calc(env(safe-area-inset-top) + 1rem);
-  padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
-  padding-left: calc(env(safe-area-inset-left) + 1rem);
-  padding-right: calc(env(safe-area-inset-right) + 1rem);
-  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding-top: calc(env(safe-area-inset-top, 0) + 1rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0) + 1rem);
+  padding-left: calc(env(safe-area-inset-left, 0) + 1rem);
+  padding-right: calc(env(safe-area-inset-right, 0) + 1rem);
+  min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
 
   .chat-header-actions {
     display: flex;
@@ -223,12 +223,12 @@
     display: flex;
     flex-direction: column;
     // ✅ MOBILE UX: Hauteur adaptative pour mobile
-    height: calc(100vh - 200px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    height: calc(100vh - 200px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
     min-height: 400px;
     max-height: 800px;
 
     @media (max-width: $breakpoint-md) {
-      height: calc(100vh - 180px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+      height: calc(100vh - 180px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
       min-height: 300px;
       max-height: none;
       border-radius: $border-radius;
@@ -342,7 +342,7 @@
 
   .message-form {
     padding: $spacing-md $spacing-lg;
-    padding-bottom: calc($spacing-md + env(safe-area-inset-bottom));
+    padding-bottom: calc($spacing-md + env(safe-area-inset-bottom, 0));
     border-top: 1px solid $border-color;
     background: rgba(255, 255, 255, 0.98);
     // ❌ PERFORMANCE: backdrop-filter réduit

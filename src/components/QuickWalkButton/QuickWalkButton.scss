@@ -1,0 +1,225 @@
+@import '@/styles/variables.scss';
+
+.quick-walk-button {
+  position: fixed !important;
+  bottom: 24px;
+  right: 24px;
+  z-index: 1000;
+  
+  // Ajustement pour éviter chevauchement avec bottom-nav sur mobile
+  @media (max-width: 768px) {
+    bottom: calc(80px + env(safe-area-inset-bottom, 0));
+  }
+  
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 28px;
+  
+  background: $gradient-primary;
+  color: white;
+  border: none;
+  border-radius: 50px;
+  box-shadow: $shadow-colored;
+  
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all $transition-spring;
+  overflow: visible;
+  position: relative;
+
+  // Effet de brillance animé
+  &::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.3) 0%, transparent 70%);
+    opacity: 0;
+    transition: opacity $transition-base;
+    pointer-events: none;
+  }
+  
+  &:hover:not(:disabled) {
+    transform: translateY(-4px) scale(1.02);
+    box-shadow: $shadow-colored-hover;
+
+    &::before {
+      opacity: 1;
+    }
+  }
+  
+  &:active:not(:disabled) {
+    transform: translateY(-2px) scale(0.98);
+    box-shadow: $shadow-colored-active;
+  }
+  
+  &:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+  }
+  
+  .button-icon {
+    font-size: 24px;
+    line-height: 1;
+    transition: transform $transition-spring;
+    position: relative;
+    z-index: 1;
+  }
+
+  &:hover:not(:disabled) .button-icon {
+    transform: scale(1.1) rotate(5deg);
+  }
+  
+  .button-text {
+    font-size: 16px;
+    white-space: nowrap;
+    position: relative;
+    z-index: 1;
+  }
+  
+  // État "En traitement"
+  &.processing {
+    background: linear-gradient(135deg, #9CA3AF 0%, #6B7280 100%);
+    animation: pulse-processing 1.5s ease-in-out infinite;
+    cursor: wait;
+  }
+  
+  // État "En balade"
+  &.walking {
+    background: $gradient-success;
+    box-shadow: $shadow-success;
+    animation: pulse-walking-button 2s ease-in-out infinite;
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      border-radius: 50px;
+      background: radial-gradient(circle, rgba(16, 185, 129, 0.3) 0%, transparent 70%);
+      transform: translate(-50%, -50%);
+      animation: ripple-walking 2s ease-out infinite;
+    }
+  }
+
+  // Animation pulse subtile si pas en balade (attire l'œil)
+  &:not(.walking):not(.processing) {
+    animation: pulse-subtle-button 3s ease-in-out infinite;
+  }
+
+  // Badge contextuel (personnes proches)
+  .button-badge {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    background: linear-gradient(135deg, #EF4444, #DC2626);
+    color: white;
+    border-radius: 50%;
+    min-width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    border: 3px solid white;
+    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4);
+    animation: pulse-badge-button 2s ease-in-out infinite;
+    z-index: 10;
+  }
+}
+
+// Animations pour le bouton
+@keyframes pulse-subtle-button {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: $shadow-colored;
+  }
+  50% {
+    transform: scale(1.02);
+    box-shadow: $shadow-colored-hover;
+  }
+}
+
+@keyframes pulse-badge-button {
+  0%, 100% { 
+    transform: scale(1);
+    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4);
+  }
+  50% { 
+    transform: scale(1.15);
+    box-shadow: 0 6px 16px rgba(239, 68, 68, 0.6);
+  }
+}
+
+@keyframes pulse-processing {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes pulse-walking-button {
+  0%, 100% {
+    box-shadow: $shadow-success;
+  }
+  50% {
+    box-shadow: $shadow-success-hover;
+  }
+}
+
+@keyframes ripple-walking {
+  0% {
+    width: 100%;
+    height: 100%;
+    opacity: 0.5;
+  }
+  100% {
+    width: 150%;
+    height: 150%;
+    opacity: 0;
+  }
+}
+
+// Responsive mobile
+@media (max-width: 768px) {
+  .quick-walk-button {
+    bottom: 20px;
+    right: 20px;
+    padding: 14px 20px;
+    font-size: 16px;
+    
+    .button-icon {
+      font-size: 20px;
+    }
+    
+    .button-text {
+      font-size: 14px;
+    }
+  }
+}
+
+// Masquer sur très petits écrans si nécessaire
+@media (max-width: 360px) {
+  .quick-walk-button {
+    .button-text {
+      display: none; // Afficher seulement l'icône
+    }
+    padding: 16px;
+    border-radius: 50%;
+    width: 56px;
+    height: 56px;
+    justify-content: center;
+  }
+}
+

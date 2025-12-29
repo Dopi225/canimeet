@@ -25,7 +25,7 @@ export function useActivityActions() {
   const { setParticipation, removeParticipation } = useActivityParticipationStore()
   
   // Protection contre les double-clicks : timestamp de la dernière action
-  const lastActionRef = useRef({ join: 0, leave: 0 })
+  const lastActionRef = useRef({ join: 0, leave: 0, cancel: 0 })
   const DEBOUNCE_DELAY = 400 // 400ms pour éviter les double-clicks
 
   const joinMutation = useMutation({
@@ -147,7 +147,7 @@ export function useActivityActions() {
       return { previousActivities, previousActivity }
     },
     onSuccess: async (response, variables) => {
-      const { activityId, petId } = variables
+      const { activityId } = variables
       
       // Le store a déjà été mis à jour dans onMutate, on confirme juste
       toast.success('Participation enregistrée avec succès !')
@@ -222,7 +222,7 @@ export function useActivityActions() {
         ...(isRetryable && {
           action: {
             label: 'Réessayer',
-            onClick: () => joinActivity({ activityId: variables.activityId, petId: variables.petId })
+            onClick: () => handleJoin({ activityId: variables.activityId, petId: variables.petId })
           }
         })
       })
@@ -422,7 +422,7 @@ export function useActivityActions() {
                 p => p.user_id === user?.id && p.status === 'accepted'
               )
               if (participant) {
-                leaveActivity({ activityId: variables.activityId, petId: participant.pet_id })
+                handleLeave({ activityId: variables.activityId, petId: participant.pet_id })
               }
             }
           }
@@ -468,11 +468,97 @@ export function useActivityActions() {
     leaveMutation.mutate(variables)
   }, [joinMutation, leaveMutation, DEBOUNCE_DELAY])
 
+  const cancelMutation = useMutation({
+    mutationFn: (activityId) => activityApi.cancel(activityId),
+    onMutate: async (activityId) => {
+      // Annuler les requêtes en cours
+      await queryClient.cancelQueries({ queryKey: ['activity', activityId] })
+      await queryClient.cancelQueries({ queryKey: ['activities'], exact: false })
+      
+      // Snapshot des valeurs précédentes
+      const previousActivity = queryClient.getQueryData(['activity', activityId])
+      const previousActivities = queryClient.getQueriesData({ queryKey: ['activities'], exact: false })
+      
+      // Mise à jour optimiste : marquer comme annulée
+      const cacheTimestamp = Date.now()
+      
+      queryClient.setQueriesData(
+        { queryKey: ['activities'], exact: false },
+        (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.map(a =>
+              a.id === activityId 
+                ? { ...a, status: 'cancelled', _updatedAt: cacheTimestamp } 
+                : a
+            ),
+            _cacheUpdated: cacheTimestamp
+          }
+        }
+      )
+      
+      queryClient.setQueryData(['activity', activityId], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: { ...oldData.data, status: 'cancelled', _updatedAt: cacheTimestamp },
+          _cacheUpdated: cacheTimestamp
+        }
+      })
+      
+      return { previousActivity, previousActivities }
+    },
+    onSuccess: (response, activityId) => {
+      toast.success('Activité annulée. Les participants ont été notifiés.')
+      
+      // Invalider en arrière-plan
+      invalidateActive(['activities'])
+      invalidateActive(['activity', activityId])
+      
+      // Refetch en arrière-plan
+      queryClient.refetchQueries({ queryKey: ['activities'], exact: false }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['activity', activityId] }).catch(() => {})
+    },
+    onError: (error, activityId, context) => {
+      // Rollback
+      if (context?.previousActivity) {
+        queryClient.setQueryData(['activity', activityId], context.previousActivity)
+      }
+      if (context?.previousActivities) {
+        context.previousActivities.forEach(([queryKey, data]) => {
+          queryClient.setQueryData(queryKey, data)
+        })
+      }
+      
+      const errorMessage = getErrorMessage(error, 'Erreur lors de l\'annulation')
+      toast.error(errorMessage, { duration: 5000 })
+    }
+  })
+
+  const handleCancel = useCallback((activityId) => {
+    const now = Date.now()
+    const lastCancel = lastActionRef.current.cancel || 0
+    
+    if (now - lastCancel < DEBOUNCE_DELAY) {
+      return // Ignorer le double-click
+    }
+    
+    if (cancelMutation.isPending) {
+      return // Ignorer si une action est déjà en cours
+    }
+    
+    lastActionRef.current.cancel = now
+    cancelMutation.mutate(activityId)
+  }, [cancelMutation, DEBOUNCE_DELAY])
+
   return {
     joinActivity: handleJoin,
     leaveActivity: handleLeave,
+    cancelActivity: handleCancel,
     isJoining: joinMutation.isPending,
     isLeaving: leaveMutation.isPending,
+    isCancelling: cancelMutation.isPending,
   }
 }
 

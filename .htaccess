@@ -27,15 +27,7 @@
     RewriteRule ^ - [L]
     
     # ============================================
-    # PRIORITÉ 3a : Exception pour les fichiers de debug PHP
-    # ============================================
-    # Servir directement les fichiers debug_*.php depuis backend/public/
-    RewriteCond %{REQUEST_URI} ^/api/(debug_[^/]+\.php)$
-    RewriteCond %{DOCUMENT_ROOT}/backend/public/%1 -f
-    RewriteRule ^api/(debug_[^/]+\.php)$ backend/public/$1 [L]
-    
-    # ============================================
-    # PRIORITÉ 3b : API - Rediriger /api vers /backend/public/index.php
+    # PRIORITÉ 3 : API - Rediriger /api vers /backend/public/index.php
     # ============================================
     RewriteCond %{REQUEST_URI} ^/api/
     RewriteRule ^api/?(.*)$ backend/public/index.php [L]

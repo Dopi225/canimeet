@@ -411,7 +411,7 @@ R : Vous ne recevrez plus de notifications concernant cette activité, mais la c
 3. Actualisez la page de chat
 
 **Les photos ne s'envoient pas :**
-1. Vérifiez la taille de la photo (maximum 5 MB)
+1. Vérifiez la taille de la photo (maximum 15 MB)
 2. Vérifiez votre connexion internet
 3. Réessayez avec une autre photo
 

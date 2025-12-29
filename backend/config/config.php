@@ -162,7 +162,7 @@ return [
     ],
     'upload' => [
         'path' => __DIR__ . '/../public/uploads/',
-        'max_size' => 5242880, // 5MB
+        'max_size' => 15728640, // 15MB
         'allowed_types' => ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
     ],
     'rate_limit' => [

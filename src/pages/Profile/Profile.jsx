@@ -271,7 +271,7 @@ export default function Profile() {
       return
     }
     if (file.size > 5 * 1024 * 1024) {
-      toast.error('L’image est trop volumineuse (max 5 Mo)')
+      toast.error('L’image est trop volumineuse (max 15 Mo)')
       return
     }
 
@@ -280,6 +280,10 @@ export default function Profile() {
 
   const profile = profileData?.data || (isViewingOtherProfile ? null : user)
   const stats = statsData?.data
+  const isVerified =
+    profile?.is_verified === true ||
+    profile?.is_verified === 1 ||
+    profile?.is_verified === '1'
 
   // ID invalide dans l'URL
   if (hasUserIdParam && targetUserId === null) {
@@ -401,7 +405,9 @@ export default function Profile() {
           <div className="profile-info">
             <h1>
               {profile?.first_name} {profile?.last_name}
-              {profile?.is_verified && <span className="verified-badge">✔ Vérifié</span>}
+              <span className={`verification-badge ${isVerified ? 'is-verified' : 'is-unverified'}`}>
+                {isVerified ? '✔ Vérifié' : 'Non vérifié'}
+              </span>
             </h1>
             <p className="profile-email">{profile?.email}</p>
             <p className="profile-city">{profile?.city || 'Ville non renseignée'}</p>

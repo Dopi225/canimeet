@@ -1,5 +1,5 @@
 // Service Worker CaniMeet PWA - VERSION ULTRA PERFORMANTE
-const CACHE_VERSION = 'v16';
+const CACHE_VERSION = 'v17';
 const CACHE_NAME = `canimeet-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `canimeet-runtime-${CACHE_VERSION}`;
 const OFFLINE_QUEUE = 'canimeet-offline-queue';
@@ -43,14 +43,26 @@ self.addEventListener('install', (event) => {
 // ACTIVATION
 self.addEventListener('activate', (event) => {
   logger.log('Activation SW', CACHE_VERSION);
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(
-        keys.filter(key => key.startsWith('canimeet-') && key !== CACHE_NAME && key !== RUNTIME_CACHE && key !== OFFLINE_QUEUE)
-            .map(key => caches.delete(key).then(() => logger.log('Cache supprimé:', key)))
-      ))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    // Accélère les navigations : le navigateur peut précharger la requête pendant le boot du SW
+    try {
+      if (self.registration?.navigationPreload) {
+        await self.registration.navigationPreload.enable();
+        logger.log('Navigation preload activé');
+      }
+    } catch (e) {
+      logger.warn('Navigation preload non supporté:', e);
+    }
+
+    const keys = await caches.keys();
+    await Promise.all(
+      keys
+        .filter(key => key.startsWith('canimeet-') && key !== CACHE_NAME && key !== RUNTIME_CACHE && key !== OFFLINE_QUEUE)
+        .map(key => caches.delete(key).then(() => logger.log('Cache supprimé:', key)))
+    );
+
+    await self.clients.claim();
+  })());
 });
 
 // FETCH : stratégie ultra-performante
@@ -59,6 +71,54 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
 
   if (request.method !== 'GET') return; // Ignore POST/PUT/DELETE
+
+  // NAVIGATION (SPA) : Network First + Navigation Preload + fallback cache (app shell)
+  // -> Rend l'app "instantanée" au relancement et robuste hors ligne pour toutes les routes
+  const isSameOrigin = url.origin === self.location.origin;
+  if (request.mode === 'navigate' && isSameOrigin) {
+    event.respondWith((async () => {
+      const cache = await caches.open(RUNTIME_CACHE);
+      try {
+        // Si navigation preload disponible, on la consomme en priorité
+        const preloadResp = await event.preloadResponse;
+        if (preloadResp) {
+          if (preloadResp.status === 200 && preloadResp.type === 'basic') {
+            cache.put(request, preloadResp.clone()).catch(() => {});
+          }
+          return ensureResponse(preloadResp);
+        }
+
+        // Sinon, fetch réseau classique
+        const networkResp = await fetch(request);
+        if (networkResp && networkResp.status === 200 && networkResp.type === 'basic') {
+          cache.put(request, networkResp.clone()).catch(() => {});
+        }
+        return ensureResponse(networkResp);
+      } catch {
+        // Fallback : d'abord la navigation en cache, sinon l'app shell
+        const cachedNav = await cache.match(request);
+        if (cachedNav) return cachedNav;
+        const shell =
+          (await caches.match('/index.html')) ||
+          (await caches.match('/')) ||
+          (await caches.match('/offline.html'));
+        return shell || new Response('Hors ligne', { status: 503 });
+      }
+    })());
+
+    // 👇 Empêche l’annulation prématurée du preload
+    event.waitUntil(
+      (async () => {
+        try {
+          await event.preloadResponse;
+        } catch (e) {
+          logger.warn('Erreur preload:', e);
+        }
+      })()
+    );
+
+    return;
+  }
 
   // SSE
   const isSSE = url.pathname.includes('/realtime/events') || url.href.includes('/realtime/events');
@@ -141,33 +201,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Pages HTML : Network First avec fallback cache
-  const isPage = url.pathname === '/' || url.pathname.startsWith('/matching') || url.pathname.startsWith('/chat');
-  if (isPage) {
-    event.respondWith(
-      fetch(request)
-        .then(async (resp) => {
-          if (resp && resp.status === 200 && resp.type === 'basic') {
-            const cache = await caches.open(RUNTIME_CACHE);
-            cache.put(request, resp.clone()).catch(() => {});
-          }
-          return ensureResponse(resp);
-        })
-        .catch(async () => {
-          const cached = await caches.match(request);
-          if (cached) return cached;
-          const offline = await caches.match('/offline.html');
-          return offline || new Response('Hors ligne', { status: 503 });
-        })
-    );
-    return;
-  }
-
   // Fallback global
   event.respondWith(
     fetch(request).catch(async () => (await caches.match(request)) || new Response('Hors ligne', { status: 503 }))
   );
 });
+
 
 // CLEAN CACHE : taille et ancienneté
 // Augmenté pour garder plus de cartes et images en cache
@@ -227,4 +266,79 @@ setInterval(() => cleanOldCache().catch(logger.error), 60 * 60 * 1000);
 self.addEventListener('message', (event) => {
   if (!event.data) return;
   if (event.data.type === 'SKIP_WAITING') self.skipWaiting().then(() => self.clients.claim());
+});
+
+// PUSH NOTIFICATIONS : Recevoir les notifications push même quand l'app est fermée
+self.addEventListener('push', (event) => {
+  logger.log('[SW] Push notification reçue', event);
+  
+  let notificationData = { 
+    title: 'CaniMeet',
+    body: 'Vous avez une nouvelle notification',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    tag: 'canimeet-notification',
+    requireInteraction: false,
+    data: {},
+  };
+
+  // Parser les données du push
+  if (event.data) {
+    try {
+      const data = event.data.json();
+      notificationData = {
+        ...notificationData,
+        title: data.title || notificationData.title,
+        body: data.body || data.message || notificationData.body,
+        icon: data.icon || notificationData.icon,
+        badge: data.badge || notificationData.badge,
+        tag: data.tag || notificationData.tag,
+        requireInteraction: data.requireInteraction || false,
+        data: data.data || {},
+      };
+    } catch {
+      // Si ce n'est pas du JSON, utiliser comme texte
+      notificationData.body = event.data.text() || notificationData.body;
+    }
+  }
+
+  // Afficher la notification
+  event.waitUntil(
+    self.registration.showNotification(notificationData.title, {
+      body: notificationData.body,
+      icon: notificationData.icon,
+      badge: notificationData.badge,
+      tag: notificationData.tag,
+      requireInteraction: notificationData.requireInteraction,
+      data: notificationData.data,
+      vibrate: [200, 100, 200],
+      actions: notificationData.data.actions || [],
+    })
+  );
+});
+
+// CLICK NOTIFICATION : Ouvrir l'app quand l'utilisateur clique sur une notification
+self.addEventListener('notificationclick', (event) => {
+  logger.log('[SW] Notification cliquée', event);
+  
+  event.notification.close();
+
+  const notificationData = event.notification.data || {};
+  const urlToOpen = notificationData.url || '/';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      // Si une fenêtre est déjà ouverte, la focus
+      for (let i = 0; i < clientList.length; i++) {
+        const client = clientList[i];
+        if (client.url === urlToOpen && 'focus' in client) {
+          return client.focus();
+        }
+      }
+      // Sinon, ouvrir une nouvelle fenêtre
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(urlToOpen);
+      }
+    })
+  );
 });

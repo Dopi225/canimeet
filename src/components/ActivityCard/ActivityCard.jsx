@@ -33,7 +33,20 @@ const ActivityCard = memo(function ActivityCard({
     <div className="activity-card">
       <div className="activity-header">
         <h3>{activity.title}</h3>
-        <span className="activity-type">{getActivityTypeLabel(activity.activity_type)}</span>
+        <div className="activity-badges">
+          <span className="activity-type">{getActivityTypeLabel(activity.activity_type)}</span>
+          {/* 🔥 NOUVEAU : Badge de statut de l'activité */}
+          {activity.status === 'cancelled' && (
+            <span className="activity-status cancelled" title="Cette activité a été annulée">
+              ❌ Annulée
+            </span>
+          )}
+          {activity.status === 'completed' && (
+            <span className="activity-status completed" title="Cette activité est terminée">
+              ✅ Terminée
+            </span>
+          )}
+        </div>
       </div>
 
       {activity.description && (

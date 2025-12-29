@@ -3,12 +3,14 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { userApi, authApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
+import { usePushNotifications } from '@/hooks/usePushNotifications'
 import toast from 'react-hot-toast'
 import './Settings.scss'
 
 export default function Settings() {
   const queryClient = useQueryClient()
   const { logout } = useAuthStore()
+  const { isSupported, isSubscribed, isLoading: isPushLoading, subscribe, unsubscribe } = usePushNotifications()
   
   const defaultFormData = useMemo(() => ({
     notifications_enabled: true,
@@ -222,6 +224,37 @@ export default function Settings() {
               />
               <span>Activer les notifications</span>
             </label>
+
+            {/* Push Notifications Natives */}
+            {isSupported && (
+              <div className="push-notifications-section">
+                <label className="switch-label">
+                  <input
+                    type="checkbox"
+                    checked={isSubscribed}
+                    onChange={async (e) => {
+                      if (e.target.checked) {
+                        await subscribe()
+                      } else {
+                        await unsubscribe()
+                      }
+                    }}
+                    disabled={isPushLoading}
+                  />
+                  <span>
+                    Notifications push natives
+                    <small className="setting-description">
+                      Recevez des alertes même quand l'app est fermée
+                    </small>
+                  </span>
+                </label>
+                {!isSubscribed && (
+                  <p className="setting-hint">
+                    Activez pour recevoir des notifications contextuelles (balades prévues, proximité, feedback)
+                  </p>
+                )}
+              </div>
+            )}
 
             <h2>Localisation</h2>
             <label className="switch-label">

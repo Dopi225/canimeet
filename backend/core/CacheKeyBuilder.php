@@ -25,6 +25,7 @@ class CacheKeyBuilder {
     const PREFIX_NOTIFICATION = 'notification';
     const PREFIX_SETTINGS = 'settings';
     const PREFIX_STATS = 'stats';
+    const PREFIX_WALK_STATUS = 'walk_status';
     
     /**
      * Construit une clé de cache pour un profil utilisateur

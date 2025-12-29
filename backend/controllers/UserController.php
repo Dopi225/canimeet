@@ -179,6 +179,22 @@ class UserController {
                 Response::error('No file uploaded', 400);
             }
 
+            // 🔥 FIX CRITIQUE : Validation taille image (max 5MB)
+            $maxSize = 5 * 1024 * 1024; // 5MB
+            if ($_FILES['profile_picture']['size'] > $maxSize) {
+                Response::error('L\'image est trop grande. Taille maximale : 5MB', 400);
+            }
+            
+            // 🔥 FIX CRITIQUE : Validation type MIME
+            $allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $mimeType = finfo_file($finfo, $_FILES['profile_picture']['tmp_name']);
+            finfo_close($finfo);
+            
+            if (!in_array($mimeType, $allowedTypes)) {
+                Response::error('Type de fichier non autorisé. Formats acceptés : JPEG, PNG, GIF, WebP', 400);
+            }
+
             $fileUpload = new FileUpload();
             $filepath = $fileUpload->upload($_FILES['profile_picture'], 'profiles/');
 

@@ -490,6 +490,9 @@ export function useRealtime() {
           case 'like_sent':
             handleLikeSent(data)
             break
+          case 'walk_status_changed':
+            handleWalkStatusChanged(data)
+            break
         }
       }
     }
@@ -579,6 +582,31 @@ export function useRealtime() {
         const conversationId = data.conversation_id
         const newMessage = data.message
         
+        // 🔥 FIX CRITIQUE : Logger pour debugging
+        logger.debug('[Realtime] 📨 Message reçu via SSE:', {
+          conversationId,
+          messageId: newMessage.id,
+          senderId: newMessage.sender_user_id,
+          hasText: !!newMessage.message_text,
+          messagePreview: newMessage.message_text?.substring(0, 50),
+          messageStructure: Object.keys(newMessage)
+        })
+        
+        // 🔥 FIX CRITIQUE : Normaliser le message pour garantir la compatibilité
+        // S'assurer que tous les champs nécessaires sont présents
+        if (!newMessage.sender_user_id && newMessage.sender_id) {
+          newMessage.sender_user_id = newMessage.sender_id
+        }
+        if (!newMessage.conversation_id) {
+          newMessage.conversation_id = conversationId
+        }
+        if (typeof newMessage.is_read === 'undefined') {
+          newMessage.is_read = false
+        }
+        if (!newMessage.image_url && newMessage.media_url) {
+          newMessage.image_url = newMessage.media_url
+        }
+        
         // CORRECTION : Mettre à jour pour les deux types de conversations (match et activity)
         // La queryKey dans ChatConversation est ['messages', conversationId, conversationType]
         const conversationTypes = ['match', 'activity']
@@ -593,9 +621,18 @@ export function useRealtime() {
             
             // Vérifier si le message existe déjà
             const exists = currentMessages.some(msg => msg.id === newMessage.id)
-            if (exists) return
+            if (exists) {
+              logger.debug('[Realtime] Message déjà présent dans le cache, ignoré:', newMessage.id)
+              return
+            }
             
-            // Ajouter le nouveau message
+            // 🔥 FIX CRITIQUE : Ajouter le nouveau message au cache
+            logger.debug('[Realtime] Ajout du message au cache:', {
+              queryKey,
+              messageId: newMessage.id,
+              currentMessagesCount: currentMessages.length
+            })
+            
             queryClient.setQueryData(queryKey, {
               ...oldData,
               data: {
@@ -603,26 +640,50 @@ export function useRealtime() {
                 data: [...currentMessages, newMessage]
               }
             })
+          } else {
+            logger.debug('[Realtime] Pas de cache existant pour cette conversation:', queryKey)
           }
         })
         
-        // CORRECTION : Toujours forcer un refetch pour garantir que les messages apparaissent
+        // 🔥 FIX CRITIQUE : Toujours forcer un refetch immédiat pour garantir l'affichage instantané
         // Même si le cache a été mis à jour, on invalide ET on refetch pour synchronisation complète
         // Cela garantit que les messages apparaissent même si la conversation n'est pas encore chargée
         queryClient.invalidateQueries({ 
           queryKey: ['messages', conversationId], 
-          refetchType: 'active',
+          refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
           exact: false 
         })
         
-        // CORRECTION : Toujours forcer un refetch immédiat pour garantir l'affichage instantané
-        // Même si le cache a été mis à jour, on refetch pour s'assurer que tout est synchronisé
+        // 🔥 FIX CRITIQUE : Forcer un refetch immédiat pour toutes les conversations, même si query inactive
+        // Utiliser Promise.all pour refetch toutes les variantes en parallèle
+        Promise.all(
+          conversationTypes.map((conversationType) => {
+            const queryKey = ['messages', conversationId, conversationType]
+            return queryClient.refetchQueries({ 
+              queryKey,
+              refetchType: 'all' // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+            }).then(() => {
+              // 🔥 FIX CRITIQUE : Dispatcher un événement personnalisé pour déclencher le scroll automatique
+              // Cela permet à ChatConversation de savoir qu'un nouveau message est arrivé
+              window.dispatchEvent(new CustomEvent('new-message', {
+                detail: { conversationId, messageId: newMessage.id }
+              }))
+            }).catch(() => {})
+          })
+        ).catch(() => {})
+        
+        // Invalider aussi la liste des conversations pour mettre à jour le badge de non-lus
+        queryClient.invalidateQueries({ 
+          queryKey: ['conversations'], 
+          refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+          exact: false 
+        })
+        
+        // 🔥 FIX CRITIQUE : Refetch immédiat des conversations pour mettre à jour les badges, même si query inactive
         queryClient.refetchQueries({ 
-          queryKey: ['messages', conversationId], 
-          exact: false 
-        })
-        
-        queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+          queryKey: ['conversations'],
+          refetchType: 'all' // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+        }).catch(() => {})
       }
     }
 
@@ -1282,6 +1343,39 @@ export function useRealtime() {
           // ignore
         }
       }
+    }
+
+    // 🔥 FIX CRITIQUE : Handler pour changements de statut de balade
+    const handleWalkStatusChanged = (data) => {
+      logger.debug('[Realtime] 🚶 Changement statut balade:', data)
+      
+      // Invalider immédiatement toutes les queries de walk-status
+      queryClient.invalidateQueries({ 
+        queryKey: ['walk-status'], 
+        refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+        exact: false 
+      })
+      
+      // Invalider aussi les queries de carte vivante
+      queryClient.invalidateQueries({ 
+        queryKey: ['walk-status', 'map-data'], 
+        refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+        exact: false 
+      })
+      
+      // Invalider les queries nearby
+      queryClient.invalidateQueries({ 
+        queryKey: ['walk-status', 'nearby'], 
+        refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+        exact: false 
+      })
+      
+      // 🔥 FIX CRITIQUE : Forcer un refetch immédiat pour la carte, même si query inactive
+      queryClient.refetchQueries({ 
+        queryKey: ['walk-status', 'map-data'],
+        refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+        exact: false 
+      }).catch(() => {})
     }
 
     const handleLikeSent = (data) => {

@@ -56,8 +56,10 @@ export default function Register() {
     <div className="auth-page">
       <div className="auth-container">
         <div className="auth-card">
-          <h1 className="auth-title">Inscription</h1>
-          <p className="auth-subtitle">Créez votre compte MattingMatch</p>
+          <h1 className="auth-title">Créer un compte</h1>
+          <p className="auth-subtitle">
+            Rejoignez MattingMatch pour trouver des compagnons de balade et organiser des activités pour votre animal.
+          </p>
 
           <form onSubmit={handleSubmit} className="auth-form">
             <div className="form-group">
@@ -73,7 +75,12 @@ export default function Register() {
             </div>
 
             <div className="form-group">
-              <label htmlFor="password">Mot de passe</label>
+              <label htmlFor="password">
+                Mot de passe
+                <span style={{ fontSize: '0.875rem', fontWeight: 'normal', opacity: 0.7, display: 'block', marginTop: '0.25rem' }}>
+                  Minimum 6 caractères
+                </span>
+              </label>
               <div className="password-field">
                 <input
                   type={showPassword ? 'text' : 'password'}
@@ -83,6 +90,7 @@ export default function Register() {
                   required
                   minLength={6}
                   disabled={registerMutation.isPending}
+                  placeholder="Choisissez un mot de passe sécurisé"
                 />
                 <button
                   type="button"
@@ -93,6 +101,11 @@ export default function Register() {
                   {showPassword ? '🙈' : '👁️'}
                 </button>
               </div>
+              {formData.password && formData.password.length > 0 && formData.password.length < 6 && (
+                <small style={{ color: '#ef4444', display: 'block', marginTop: '0.25rem' }}>
+                  ⚠️ Le mot de passe doit contenir au moins 6 caractères
+                </small>
+              )}
             </div>
 
             <div className="form-group">
@@ -120,30 +133,46 @@ export default function Register() {
             </div>
 
             <div className="form-group">
-              <label htmlFor="phone_number">Téléphone (optionnel)</label>
+              <label htmlFor="phone_number">
+                Téléphone
+                <span style={{ fontSize: '0.875rem', fontWeight: 'normal', opacity: 0.7, display: 'block', marginTop: '0.25rem' }}>
+                  Optionnel - Utile pour organiser des rencontres
+                </span>
+              </label>
               <input
                 type="tel"
                 id="phone_number"
                 value={formData.phone_number}
                 onChange={(e) => setFormData({ ...formData, phone_number: e.target.value })}
                 disabled={registerMutation.isPending}
+                placeholder="ex: 06 12 34 56 78"
               />
             </div>
 
             <div className="form-group">
-              <label htmlFor="city">Ville (optionnel)</label>
+              <label htmlFor="city">
+                Ville
+                <span style={{ fontSize: '0.875rem', fontWeight: 'normal', opacity: 0.7, display: 'block', marginTop: '0.25rem' }}>
+                  Optionnel - Pour trouver des propriétaires près de chez vous
+                </span>
+              </label>
               <input
                 type="text"
                 id="city"
                 value={formData.city}
                 onChange={(e) => setFormData({ ...formData, city: e.target.value })}
                 disabled={registerMutation.isPending}
+                placeholder="ex: Paris, Lyon, Marseille..."
               />
             </div>
 
-            {/* Consentements RGPD obligatoires */}
+            {/* UX AMÉLIORÉ : Consentements avec explications claires */}
             <div className="consents-section">
-              <h3>Consentements obligatoires</h3>
+              <h3>Consentements et conditions</h3>
+              <p style={{ fontSize: '0.875rem', color: '#666', marginBottom: '1rem' }}>
+                Pour créer votre compte, vous devez accepter les conditions obligatoires. 
+                Les autres consentements sont optionnels et peuvent être modifiés plus tard.
+              </p>
               
               <div className="consent-item required">
                 <label className="consent-checkbox">
@@ -156,6 +185,9 @@ export default function Register() {
                   />
                   <span>
                     J'accepte les <Link to="/legal/cgu" target="_blank">Conditions Générales d'Utilisation</Link> *
+                    <small style={{ display: 'block', fontSize: '0.75rem', opacity: 0.7, marginTop: '0.25rem' }}>
+                      Obligatoire pour utiliser la plateforme
+                    </small>
                   </span>
                 </label>
               </div>
@@ -171,6 +203,9 @@ export default function Register() {
                   />
                   <span>
                     J'accepte la <Link to="/legal/privacy" target="_blank">Politique de Confidentialité</Link> (RGPD) *
+                    <small style={{ display: 'block', fontSize: '0.75rem', opacity: 0.7, marginTop: '0.25rem' }}>
+                      Obligatoire - Protection de vos données personnelles
+                    </small>
                   </span>
                 </label>
               </div>
@@ -184,7 +219,10 @@ export default function Register() {
                     disabled={registerMutation.isPending}
                   />
                   <span>
-                    J'accepte le partage de ma localisation pour le matching (optionnel)
+                    Partager ma localisation pour le matching
+                    <small style={{ display: 'block', fontSize: '0.75rem', opacity: 0.7, marginTop: '0.25rem' }}>
+                      Optionnel - Permet de trouver des propriétaires près de chez vous
+                    </small>
                   </span>
                 </label>
               </div>
@@ -198,7 +236,10 @@ export default function Register() {
                     disabled={registerMutation.isPending}
                   />
                   <span>
-                    J'accepte de participer à des saillies/reproduction (optionnel)
+                    Être contacté pour des demandes de reproduction
+                    <small style={{ display: 'block', fontSize: '0.75rem', opacity: 0.7, marginTop: '0.25rem' }}>
+                      Optionnel - Si vous souhaitez que d'autres propriétaires puissent vous contacter pour la reproduction
+                    </small>
                   </span>
                 </label>
               </div>
@@ -212,7 +253,10 @@ export default function Register() {
                     disabled={registerMutation.isPending}
                   />
                   <span>
-                    J'accepte d'utiliser la messagerie pour communiquer avec d'autres utilisateurs (optionnel)
+                    Recevoir des messages de la plateforme
+                    <small style={{ display: 'block', fontSize: '0.75rem', opacity: 0.7, marginTop: '0.25rem' }}>
+                      Optionnel - Notifications importantes et actualités (vous pouvez vous désabonner à tout moment)
+                    </small>
                   </span>
                 </label>
               </div>

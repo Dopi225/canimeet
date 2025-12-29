@@ -1,0 +1,157 @@
+import { useState } from 'react'
+import LazyImage from '@/components/LazyImage/LazyImage'
+import { getImageUrl, safeImage } from '@/lib/imageUtils'
+import './MapUserPopup.scss'
+
+/**
+ * Composant popup amélioré pour les utilisateurs sur la carte
+ * 
+ * Justification UX : Popup épurée avec photo, hiérarchie claire, actions visibles
+ */
+export default function MapUserPopup({ 
+  item, 
+  type, // 'walking' | 'available' | 'planned'
+  onLike,
+  isLiked,
+  isDisabled,
+  isPending,
+  likesRemaining,
+  formatDuration
+}) {
+  const [imageError, setImageError] = useState(false)
+  
+  // 🔥 FIX : Vérification de sécurité pour éviter les erreurs
+  if (!item) {
+    return null
+  }
+  
+  const imageUrl = item?.pet_picture 
+    ? getImageUrl(safeImage(item.pet_picture))
+    : null
+
+  const getTypeConfig = () => {
+    switch (type) {
+      case 'walking':
+        return {
+          icon: '🚶',
+          color: '#10B981',
+          bgColor: 'rgba(16, 185, 129, 0.1)',
+          label: 'En balade'
+        }
+      case 'available':
+        return {
+          icon: '🐾',
+          color: '#F59E0B',
+          bgColor: 'rgba(245, 158, 11, 0.1)',
+          label: 'Disponible'
+        }
+      case 'planned':
+        return {
+          icon: '📅',
+          color: '#3B82F6',
+          bgColor: 'rgba(59, 130, 246, 0.1)',
+          label: 'Prévue'
+        }
+      default:
+        return {
+          icon: '🐾',
+          color: '#FF6B35',
+          bgColor: 'rgba(255, 107, 53, 0.1)',
+          label: ''
+        }
+    }
+  }
+
+  const config = getTypeConfig()
+
+  return (
+    <div className="map-user-popup">
+      {/* Photo */}
+      <div className="popup-avatar">
+        {imageUrl && !imageError ? (
+          <LazyImage
+            src={imageUrl}
+            alt={item.pet_name || 'Animal'}
+            className="avatar-image"
+            placeholder="🐾"
+            onError={() => setImageError(true)}
+          />
+        ) : (
+          <div className="avatar-placeholder">{config.icon}</div>
+        )}
+        <div className={`status-badge status-${type}`}></div>
+      </div>
+
+      {/* Nom */}
+      <h3 className="popup-name">{item.pet_name || 'Animal'}</h3>
+      
+      {/* Propriétaire */}
+      <p className="popup-owner">{item.owner_name}</p>
+
+      {/* Informations contextuelles */}
+      <div className="popup-info">
+        {item.distance_km !== undefined && (
+          <div className="info-item">
+            <span className="info-icon">📍</span>
+            <span className="info-text">{item.distance_km} km</span>
+          </div>
+        )}
+        
+        {type === 'walking' && item.start_time && formatDuration && (
+          <div className="info-item">
+            <span className="info-icon">⏱️</span>
+            <span className="info-text">{formatDuration(item.start_time)}</span>
+          </div>
+        )}
+        
+        {type === 'planned' && item.planned_time && (
+          <div className="info-item">
+            <span className="info-icon">⏰</span>
+            <span className="info-text">
+              {new Date(item.planned_time).toLocaleDateString('fr-FR', {
+                day: 'numeric',
+                month: 'short',
+              })} à {new Date(item.planned_time).toLocaleTimeString('fr-FR', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Action Like */}
+      {onLike && (
+        <button
+          className={`btn-like-popup ${isLiked ? 'liked' : ''} ${isPending ? 'pending' : ''}`}
+          onClick={onLike}
+          disabled={isDisabled || isPending}
+          title={isLiked ? 'Déjà liké' : isDisabled ? 'Limite atteinte' : 'Liker ce profil'}
+        >
+          {isPending ? (
+            <>
+              <span className="spinner-small"></span>
+              <span>Envoi...</span>
+            </>
+          ) : isLiked ? (
+            <>
+              <span className="like-icon">✓</span>
+              <span>Liké</span>
+            </>
+          ) : (
+            <>
+              <span className="like-icon">❤️</span>
+              <span>Liker</span>
+            </>
+          )}
+        </button>
+      )}
+
+      {/* Compteur de likes restants (compact) */}
+      {likesRemaining !== undefined && likesRemaining > 0 && likesRemaining < 2 && (
+        <p className="likes-remaining">{likesRemaining} restant{likesRemaining > 1 ? 's' : ''}</p>
+      )}
+    </div>
+  )
+}
+

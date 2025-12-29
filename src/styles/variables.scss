@@ -1,40 +1,51 @@
 // Variables SCSS - CaniMeet Design System
-// 🎨 Palette CaniMeet - Version moderne et ludique
-$primary-color: #FFD700; // Jaune solaire
-$primary-dark: #FFC700;
-$primary-light: #FFE44D;
-// Gradients modernes
-$gradient-primary: linear-gradient(135deg, #FFD700 0%, #FF6B35 100%);
-$gradient-primary-soft: linear-gradient(135deg, rgba(255, 215, 0, 0.1) 0%, rgba(255, 107, 53, 0.1) 100%);
+// 🎨 Palette CaniMeet - Version moderne, ludique et engageante (Refonte UX/UI 2025)
+// 
+// PRINCIPE : Orange vif comme primaire (énergie, action) + Jaune solaire comme secondaire (joie, optimisme)
+// 
+$primary-color: #FF6B35; // Orange vif - Énergie, action, engagement
+$primary-dark: #E55A2B;
+$primary-light: #FF8C5A;
+$primary-ultra-light: #FFF7ED; // Background très clair
+
+$secondary-color: #FFD700; // Jaune solaire - Joie, optimisme, chaleur
+$secondary-dark: #FFC700;
+$secondary-light: #FFE44D;
+
+// Gradients modernes et engageants
+$gradient-primary: linear-gradient(135deg, #FF6B35 0%, #FFD700 100%);
+$gradient-primary-soft: linear-gradient(135deg, rgba(255, 107, 53, 0.12) 0%, rgba(255, 215, 0, 0.12) 100%);
+$gradient-primary-hover: linear-gradient(135deg, #E55A2B 0%, #FFC700 100%);
 $gradient-sunset: linear-gradient(135deg, #FF6B35 0%, #FFD700 50%, #32CD32 100%);
 $gradient-ocean: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-$gradient-success: linear-gradient(135deg, #10b981 0%, #059669 100%);
+$gradient-success: linear-gradient(135deg, #10B981 0%, #059669 100%);
+$gradient-success-soft: linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(5, 150, 105, 0.1) 100%);
 $gradient-warm: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+
 // Alias pour compatibilité avec d'anciens styles
 $primary: $primary-color;
-
-$secondary-color: #FF6B35; // Orange vif
-$secondary-dark: #E55A2B;
-$secondary-light: #FF8C5A;
-// Alias éventuel
 $secondary: $secondary-color;
 
-$accent-color: #32CD32; // Vert pomme
-$accent-dark: #28B828;
-$accent-light: #50E050;
+$accent-color: #10B981; // Vert émeraude - Succès, nature, positivité
+$accent-dark: #059669;
+$accent-light: #34D399;
 
-$success-color: #7CFC00; // Succès CaniMeet
-$warning-color: #FF6B35; // Utilise l'orange comme warning
-$error-color: #FF3B30; // Erreur CaniMeet
-$info-color: #32CD32; // Utilise le vert comme info
+$success-color: #10B981; // Vert émeraude (cohérent avec accent)
+$warning-color: #F59E0B; // Ambre - Attention mais pas alarmant
+$error-color: #EF4444; // Rouge moderne - Erreur claire
+$info-color: #3B82F6; // Bleu moderne - Information
 
-$text-primary: #212121; // Gris très foncé
-$text-secondary: #6b7280;
-$text-light: #9ca3af;
+$text-primary: #1F2937; // Gris foncé moderne (meilleur contraste)
+$text-secondary: #6B7280; // Gris moyen
+$text-light: #9CA3AF; // Gris clair
+$text-inverse: #FFFFFF; // Blanc pour fonds colorés
 
-$bg-primary: #ffffff;
-$bg-secondary: #E0F7FA; // Bleu pastel clair (background CaniMeet)
-$bg-dark: #111827;
+$bg-primary: #FFFFFF; // Blanc pur
+$bg-secondary: #F9FAFB; // Gris très clair (plus moderne que bleu pastel)
+$bg-tertiary: #FFF7ED; // Orange très clair (accent doux)
+$bg-dark: #111827; // Noir pour dark mode (futur)
+$bg-overlay: rgba(0, 0, 0, 0.5); // Overlay pour modals
+
 // Alias utilisé par certains anciens styles
 $bg-body: $bg-secondary;
 
@@ -46,19 +57,41 @@ $border-radius-lg: 16px;
 $border-radius-xl: 20px;
 $border-radius-full: 9999px;
 
+// Ombres modernes avec profondeur
 $shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
 $shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
 $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
 $shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
 $shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-$shadow-colored: 0 8px 24px rgba(255, 215, 0, 0.25);
-$shadow-colored-hover: 0 12px 32px rgba(255, 107, 53, 0.3);
+$shadow-2xl: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
 
-// Animations
-$transition-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
-$transition-base: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-$transition-slow: 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-$transition-bounce: 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+// Ombres colorées pour éléments interactifs
+$shadow-colored: 0 8px 24px rgba(255, 107, 53, 0.25);
+$shadow-colored-hover: 0 12px 32px rgba(255, 107, 53, 0.35);
+$shadow-colored-active: 0 4px 12px rgba(255, 107, 53, 0.2);
+$shadow-success: 0 8px 24px rgba(16, 185, 129, 0.25);
+$shadow-success-hover: 0 12px 32px rgba(16, 185, 129, 0.35);
+
+// Animations - Courbes modernes et naturelles
+$transition-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1); // Standard Material
+$transition-base: 0.3s cubic-bezier(0.4, 0, 0.2, 1); // Standard Material
+$transition-slow: 0.5s cubic-bezier(0.4, 0, 0.2, 1); // Transitions lentes
+$transition-bounce: 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55); // Bounce ludique
+$transition-smooth: 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94); // Smooth et naturel
+$transition-spring: 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); // Spring effect
+
+// Nouvelles courbes d'animation avancées
+$ease-out-expo: cubic-bezier(0.19, 1, 0.22, 1); // Exponentielle sortie
+$ease-out-back: cubic-bezier(0.34, 1.56, 0.64, 1); // Rebond sortie
+$ease-in-out-back: cubic-bezier(0.68, -0.55, 0.265, 1.55); // Rebond entrée/sortie
+
+// Durées d'animation pour micro-interactions
+$duration-instant: 0.1s; // Feedback immédiat (tap)
+$duration-fast: 0.2s; // Hover rapide
+$duration-base: 0.3s; // Transitions standards
+$duration-slow: 0.5s; // Transitions lentes
+$duration-slower: 0.8s; // Animations complexes
+$duration-celebration: 1s; // Célébrations
 
 $spacing-xxs: 0.125rem;
 $spacing-xs: 0.25rem;

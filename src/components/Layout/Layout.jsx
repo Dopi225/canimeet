@@ -15,6 +15,7 @@ import FeedbackModal from '@/components/FeedbackModal/FeedbackModal'
 import NotificationItem from '@/components/NotificationItem/NotificationItem'
 import Phase1LaunchBanner from '@/components/Phase1LaunchBanner/Phase1LaunchBanner'
 import Phase1Modals from '@/components/Phase1Modals/Phase1Modals'
+import FloatingActions from '@/components/FloatingActions/FloatingActions'
 import { PHASE_1 } from '@/config/phase1'
 import { trackingApi } from '@/services/api'
 import './Layout.scss'
@@ -147,7 +148,7 @@ export default function Layout() {
       // Exécuter tous les prefetchs en parallèle (non bloquant)
       Promise.all(prefetchPromises).catch(() => {})
     }
-  }, [isAuthenticated, user, location.pathname, queryClient])
+  }, [isAuthenticated, user, location.pathname, queryClient, activePetId])
   
   // Synchroniser le token du store avec sessionStorage si nécessaire
   useEffect(() => {
@@ -325,7 +326,7 @@ export default function Layout() {
         const readIds = JSON.parse(stored)
         return new Set(readIds)
       }
-    } catch (e) {
+    } catch {
       // Ignorer les erreurs de localStorage
     }
     return new Set()
@@ -401,13 +402,13 @@ export default function Layout() {
           localReadNotifications.push(id)
           localStorage.setItem('notifications_read', JSON.stringify(localReadNotifications))
         }
-      } catch (e) {
+      } catch {
         // Ignorer les erreurs de localStorage
       }
       
       return { previousNotifications, previousUnreadCount }
     },
-    onSuccess: (response, id) => {
+    onSuccess: (response) => {
       // HOTFIX: Si en queue, ne pas invalider (déjà mis à jour localement)
       if (response?.queued) {
         // La sync se fera automatiquement quand online
@@ -480,7 +481,7 @@ export default function Layout() {
           }
         })
         localStorage.setItem('notifications_read', JSON.stringify(localReadNotifications))
-      } catch (e) {
+      } catch {
         // Ignorer les erreurs de localStorage
       }
       
@@ -564,13 +565,13 @@ export default function Layout() {
     }
   }, [isAuthenticated, navigate, location.pathname])
 
-  // Afficher un loader pendant la vérification ou si non authentifié
+  // ✅ UX POLISH: État de chargement plus rassurant
   if (!isAuthenticated) {
     return (
       <div className="layout">
         <div className="layout-loading">
           <div className="spinner" />
-          <p>Chargement...</p>
+          <p style={{ marginTop: '1rem', color: '#6B7280', fontSize: '0.9375rem' }}>Chargement...</p>
         </div>
       </div>
     )
@@ -613,6 +614,10 @@ export default function Layout() {
             <NavLink to="/activities" className="sidebar-link" title="Activités">
               <span className="icon">📍</span>
               <span className="label">Activités</span>
+            </NavLink>
+            <NavLink to="/walk-history" className="sidebar-link" title="Mes balades">
+              <span className="icon">📊</span>
+              <span className="label">Mes balades</span>
             </NavLink>
             <NavLink to="/chat" className="sidebar-link" title="Messages">
               <span className="icon">💬</span>
@@ -925,6 +930,10 @@ export default function Layout() {
                   <span className="icon">📍</span>
                   <span className="label">Activités</span>
                 </NavLink>
+                <NavLink to="/walk-history" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">📊</span>
+                  <span className="label">Mes balades</span>
+                </NavLink>
                 <NavLink to="/chat" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
                   <span className="icon">💬</span>
                   <span className="label">Messages</span>
@@ -1035,21 +1044,23 @@ export default function Layout() {
         <Phase1LaunchBanner />
         <Phase1Modals />
         <Outlet />
+        {/* Boutons d'actions flottants (localisation, balade) */}
+        <FloatingActions />
       </main>
 
-      {/* Barre de navigation en bas pour mobile/PWA */}
+      {/* Barre de navigation en bas pour mobile/PWA - Phase 3 optimisée */}
       <nav className="bottom-nav">
-        <NavLink to="/home" className="bottom-nav-item" title="Accueil">
+        <NavLink to="/" className="bottom-nav-item" title="Accueil" end>
           <span className="bottom-nav-icon">🏠</span>
           <span className="bottom-nav-label">Accueil</span>
+        </NavLink>
+        <NavLink to="/live-map" className="bottom-nav-item" title="Carte vivante">
+          <span className="bottom-nav-icon">🗺️</span>
+          <span className="bottom-nav-label">Carte</span>
         </NavLink>
         <NavLink to="/matching" className="bottom-nav-item" title="Découvrir">
           <span className="bottom-nav-icon">💕</span>
           <span className="bottom-nav-label">Matching</span>
-        </NavLink>
-        <NavLink to="/activities" className="bottom-nav-item" title="Activités">
-          <span className="bottom-nav-icon">📍</span>
-          <span className="bottom-nav-label">Activités</span>
         </NavLink>
         <NavLink to="/chat" className="bottom-nav-item" title="Messages">
           <span className="bottom-nav-icon">💬</span>
@@ -1060,12 +1071,7 @@ export default function Layout() {
         </NavLink>
         <NavLink to="/pets" className="bottom-nav-item" title="Mes animaux">
           <span className="bottom-nav-icon">🐶</span>
-          <span className="bottom-nav-label">Mes animaux</span>
-        </NavLink>
-        {/* ✅ UX: accès direct à “Qui m’a liké ?” sans surcharger la barre (on remplace l’onglet Abonnement) */}
-        <NavLink to="/premium/likes" className="bottom-nav-item" title="Qui m’a liké ? (Premium)">
-          <span className="bottom-nav-icon">👀</span>
-          <span className="bottom-nav-label">Qui m’a liké ?</span>
+          <span className="bottom-nav-label">Animaux</span>
         </NavLink>
       </nav>
 

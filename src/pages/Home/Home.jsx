@@ -13,6 +13,12 @@ import logger from '@/lib/logger'
 import toast from 'react-hot-toast'
 import WalkFeedbackModal from '@/components/WalkFeedbackModal/WalkFeedbackModal'
 import QuickWalkButton from '@/components/QuickWalkButton/QuickWalkButton'
+import WalkQuickActions from '@/components/WalkQuickActions/WalkQuickActions'
+import WalkImminentWidget from '@/components/WalkImminentWidget/WalkImminentWidget'
+import NearbyWalkersWidget from '@/components/NearbyWalkersWidget/NearbyWalkersWidget'
+import WalkStreakWidget from '@/components/WalkStreakWidget/WalkStreakWidget'
+import WalkSuggestionCard from '@/components/WalkSuggestionCard/WalkSuggestionCard'
+import { useWalkReminder } from '@/hooks/useWalkReminder'
 import './Home.scss'
 
 // Composant modal de planification rapide
@@ -135,12 +141,30 @@ export default function Home() {
   // 🔥 INSTANTANÉ : Écouter les changements dans le cache pour mise à jour immédiate
   usePageSync(['pets', 'walk_status'])
 
+  // 🔥 PHASE 1 : Rappels de balade planifiée
+  useWalkReminder()
+
+  // 🔥 FIX CRITIQUE : Écouter les événements walk-status-changed pour refetch immédiat
+  useEffect(() => { 
+    const handleWalkStatusChanged = () => {
+      // Refetch immédiatement toutes les queries walk-status
+      queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['walk-status', 'my', activePetId] }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['walk-status', 'nearby'] }).catch(() => {})
+    }
+    
+    window.addEventListener('walk-status-changed', handleWalkStatusChanged)
+    return () => {
+      window.removeEventListener('walk-status-changed', handleWalkStatusChanged)
+    }
+  }, [queryClient, activePetId])
+
   // États pour les modals
   const [quickWalkModalOpen, setQuickWalkModalOpen] = useState(false)
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false)
   const [lastEndedWalk, setLastEndedWalk] = useState(null)
 
-  // Query pour les pets - AMÉLIORATION INSTANTANÉITÉ
+  // 🔥 Query pour les pets - INSTANTANÉ
   const {
     data: petsData,
     isLoading: isLoadingPets,
@@ -154,39 +178,30 @@ export default function Home() {
       return await petApi.getAll({ user_id: user.id })
     },
     enabled: !!user && !!user?.id,
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
-    refetchOnReconnect: true,
-    refetchOnMount: 'always', // Toujours refetch au mount
     retry: 1,
-    refetchInterval: false,
-    gcTime: 5 * 60 * 1000,
+    gcTime: 2 * 60 * 1000,
   })
 
-  // Query pour le statut de balade de l'animal actif - AMÉLIORATION INSTANTANÉITÉ
-  const {
-    data: myWalkStatusData,
-  } = useQuery({
+  // 🔥 Query pour le statut de balade de l'animal actif - TEMPS RÉEL
+  // Note: Utilisé indirectement via WalkQuickActions qui affiche le statut
+  useQuery({
     queryKey: ['walk-status', 'my', activePetId],
     queryFn: async () => {
       if (!activePetId) return null
       return await walkStatusApi.getMyStatus(activePetId)
     },
     enabled: !!activePetId,
-    staleTime: 0,
-    refetchInterval: 15000, // 🔥 AMÉLIORATION : Refetch toutes les 15 secondes (au lieu de 30)
-    refetchOnWindowFocus: true, // 🔥 AJOUT : Refetch immédiat au retour sur l'app
+    refetchInterval: 10000, // 🔥 Polling 10s pour temps réel
     gcTime: 2 * 60 * 1000,
   })
 
-  // Query pour les statuts de balade proches
+  // 🔥 Query pour les statuts de balade proches - TEMPS RÉEL
   const {
     data: nearbyWalksData,
   } = useQuery({
     queryKey: ['walk-status', 'nearby'],
     queryFn: () => walkStatusApi.getNearby(),
-    staleTime: 30000, // 30s
-    refetchInterval: 30000,
+    refetchInterval: 10000, // 🔥 Polling 10s pour temps réel
     gcTime: 2 * 60 * 1000,
   })
 
@@ -196,27 +211,65 @@ export default function Home() {
   } = useQuery({
     queryKey: ['walk-history', 'recent'],
     queryFn: () => walkHistoryApi.getHistory({ limit: 5 }),
-    staleTime: 5 * 60 * 1000, // 5 minutes
-    gcTime: 10 * 60 * 1000, // 10 minutes
+    gcTime: 5 * 60 * 1000,
   })
 
   // Mémoïsations
   const pets = useMemo(() => petsData?.data || [], [petsData?.data])
-  const myWalkStatus = useMemo(() => myWalkStatusData?.data || null, [myWalkStatusData])
-  const nearbyWalks = useMemo(() => nearbyWalksData?.data || [], [nearbyWalksData])
-  const recentWalks = useMemo(() => recentWalksData?.data?.data || [], [recentWalksData])
-
-
 
   // Mutation pour démarrer une balade
   const startWalkMutation = useMutation({
     mutationFn: async ({ petId, status, options = {} }) => {
-      return await walkStatusApi.updateStatus(petId, status, options)
+      return await walkStatusApi.updateStatus({ pet_id: petId, status, ...options })
+    },
+    onMutate: async ({ petId, status, options = {} }) => {
+      // 🔥 FIX CRITIQUE : Mise à jour optimiste immédiate
+      // Annuler les requêtes en cours pour éviter les conflits
+      await queryClient.cancelQueries({ queryKey: ['walk-status', 'my', petId] })
+      await queryClient.cancelQueries({ queryKey: ['walk-status', 'nearby'] })
+      
+      // Snapshot des valeurs précédentes
+      const previousMyStatus = queryClient.getQueryData(['walk-status', 'my', petId])
+      const previousNearby = queryClient.getQueryData(['walk-status', 'nearby'])
+      
+      // Mise à jour optimiste : mettre à jour immédiatement le cache
+      queryClient.setQueryData(['walk-status', 'my', petId], (oldData) => {
+        if (!oldData) {
+          return {
+            success: true,
+            data: {
+              status: status,
+              pet_id: petId,
+              start_time: status === 'walking_now' ? new Date().toISOString() : null,
+              ...options
+            }
+          }
+        }
+        return {
+          ...oldData,
+          data: {
+            ...oldData.data,
+            status: status,
+            start_time: status === 'walking_now' ? new Date().toISOString() : oldData.data?.start_time,
+            ...options
+          }
+        }
+      })
+      
+      return { previousMyStatus, previousNearby }
     },
     onSuccess: (data, variables) => {
-      // Invalider les queries pour mettre à jour immédiatement
-      queryClient.invalidateQueries({ queryKey: ['walk-status'] })
+      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
+      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false })
+      queryClient.invalidateQueries({ queryKey: ['walk-history'] })
+      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'] })
       queryClient.invalidateQueries({ queryKey: ['pets'] })
+      
+      // Forcer un refetch immédiat pour toutes les queries actives
+      queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['walk-status', 'nearby'] }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'] }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['walk-history'] }).catch(() => {})
 
       if (variables.status === 'walking_now') {
         toast.success('Balade démarrée ! Bonne promenade 🐾')
@@ -225,7 +278,15 @@ export default function Home() {
         toast.success('Balade planifiée ! 📅')
       }
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // 🔥 FIX CRITIQUE : Rollback en cas d'erreur
+      if (context?.previousMyStatus) {
+        queryClient.setQueryData(['walk-status', 'my', variables.petId], context.previousMyStatus)
+      }
+      if (context?.previousNearby) {
+        queryClient.setQueryData(['walk-status', 'nearby'], context.previousNearby)
+      }
+      
       logger.error('[Home] Erreur start walk:', error)
       toast.error('Erreur lors du démarrage de la balade')
     },
@@ -255,37 +316,9 @@ export default function Home() {
     }
   }, [user, isLoadingPets, isFetchingPets, petsData, startLoading, stopLoading])
 
-  // Onboarding automatique lors de la première utilisation
-  useEffect(() => {
-    // Ne rien faire si pas d'utilisateur
-    if (!user) return
-    // Ne rien faire si on est en train de charger (sans cache)
-    if (isLoadingPets || (isFetchingPets && !petsData)) return
-    // Ne rien faire si on a des pets
-    if (pets.length > 0) return
-    // Ne rien faire si pas de données (attendre qu'elles soient chargées)
-    if (!petsData) return
-    // Ne rien faire s'il y a une erreur
-    if (petsError) return
-
-    try {
-      const hasSeen = localStorage.getItem('hasSeenOnboarding') === 'true'
-      if (!hasSeen) {
-        logger.debug('[Home] Redirection vers onboarding - premier animal')
-        // Utiliser setTimeout pour éviter les erreurs de navigation pendant le rendu
-        setTimeout(() => {
-          try {
-            navigate('/onboarding', { replace: true })
-          } catch (navError) {
-            logger.error('[Home] Erreur lors de la navigation vers onboarding:', navError)
-          }
-        }, 0)
-      }
-    } catch (error) {
-      // Ignorer les erreurs de stockage
-      logger.warn('[Home] Erreur lors de la vérification onboarding:', error)
-    }
-  }, [user, petsData, pets.length, isLoadingPets, isFetchingPets, petsError, navigate])
+  // 🔥 PHASE 4 : Onboarding progressif (non-bloquant)
+  // Plus de redirection forcée - l'utilisateur découvre l'app immédiatement
+  const showOnboardingHint = pets.length === 0 && petsData && !isLoadingPets && !isFetchingPets
 
   // Gestion du retry en cas d'erreur
   const handleRetry = useCallback(() => {
@@ -298,27 +331,49 @@ export default function Home() {
   const queryEnabled = !!user && !!user?.id
   const isActuallyLoading = queryEnabled && (isLoadingPets || (isFetchingPets && !hasCachedData))
 
+  // ✅ UX POLISH: État de chargement plus rassurant
   if (showLoader && isActuallyLoading) {
     return (
       <div className="home-page">
         <div className="container">
-          <div className="loading-state">Chargement...</div>
+          <div className="loading-state" style={{ textAlign: 'center', padding: '3rem 0' }}>
+            <div className="spinner-large" style={{ margin: '0 auto' }}></div>
+            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Chargement...</p>
+            <small style={{ opacity: 0.7, color: '#6B7280' }}>Cela ne prend que quelques instants</small>
+          </div>
         </div>
       </div>
     )
   }
 
-  // Afficher l'état d'erreur avec possibilité de retry
+  // ✅ UX POLISH : État d'erreur plus rassurant et guidant
   if (petsError && !petsData && !isLoadingPets && !isFetchingPets) {
     return (
       <div className="home-page">
         <div className="container">
           <div className="empty-state">
             <div className="empty-icon">⚠️</div>
-            <h2>Erreur lors du chargement</h2>
-            <p>{petsError.response?.data?.error || petsError.message || 'Impossible de charger vos animaux'}</p>
-            <button onClick={handleRetry} className="btn btn-primary">
-              Réessayer
+            <h2>Impossible de charger vos animaux</h2>
+            <p style={{ marginBottom: '1rem', color: '#6B7280' }}>
+              {petsError.response?.data?.error || petsError.message || 'Une erreur est survenue lors du chargement.'}
+            </p>
+            <div style={{ 
+              marginBottom: '1.5rem', 
+              padding: '0.75rem', 
+              backgroundColor: '#f0f9ff', 
+              borderRadius: '8px',
+              border: '1px solid #bae6fd'
+            }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1', lineHeight: '1.5' }}>
+                💡 <strong>Pas de panique !</strong> Vérifiez votre connexion internet et réessayez. Si le problème persiste, contactez le support.
+              </p>
+            </div>
+            <button 
+              onClick={handleRetry} 
+              className="btn btn-primary"
+              aria-label="Réessayer de charger les animaux"
+            >
+              🔄 Réessayer
             </button>
           </div>
         </div>
@@ -329,22 +384,53 @@ export default function Home() {
   return (
     <div className="home-page">
       <div className="container">
-        {/* Section Hero simple et claire */}
+        {/* UX AMÉLIORÉ : Section Hero avec hiérarchie claire */}
         <div className="hero-simple-section">
           <div className="hero-emoji">🐾</div>
-          <h1>Canimeet</h1>
+          <h1>Bienvenue sur MattingMatch</h1>
           <p className="hero-subtitle">
-            Connectez-vous avec d'autres propriétaires d'animaux
+            Trouvez des compagnons de balade et organisez des activités pour votre animal
           </p>
         </div>
 
-        {/* Centre de commande balade - Actions principales */}
-        <WalkQuickActions onWalkStarted={() => navigate('/live-map')} />
+      {/* 🔥 PHASE 1 : Widget "Balade Imminente" - Statut proéminent */}
+      {user && activePetId && (
+        <WalkImminentWidget />
+      )}
 
-        {/* Section Mes Animaux - Simplifiée */}
-        {pets.length > 0 && (
+      {/* 🔥 PHASE 2 : Widget "Qui est autour" - Activité locale */}
+      <NearbyWalkersWidget />
+
+      {/* 🔥 PHASE 3 : Widget "Streak" - Jours consécutifs */}
+      {user && activePetId && (
+        <WalkStreakWidget />
+      )}
+
+      {/* 🔥 PHASE 3 : Suggestion intelligente de balade */}
+      {user && activePetId && (
+        <WalkSuggestionCard />
+      )}
+
+      {/* 🔥 COMPAGNON DE BALADE - Centre de commande principal */}
+      <div className="walk-command-center">
+        <WalkQuickActions onWalkStarted={() => navigate('/live-map')} pets={pets} />
+      </div>
+
+      {/* UX AMÉLIORÉ : Section Mes Animaux avec hiérarchie claire */}
+      {pets.length > 0 && (
           <div className="my-pets-section">
-            <h2>Mes Animaux</h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+              <h2>Mes Animaux</h2>
+              {activePetId && (
+                <span style={{ fontSize: '0.875rem', color: '#666', fontWeight: 500 }}>
+                  {pets.find(p => p.id === activePetId)?.name || 'Animal actif'} sélectionné
+                </span>
+              )}
+            </div>
+            <p style={{ fontSize: '0.875rem', color: '#666', marginBottom: '1rem' }}>
+              Sélectionnez un animal pour utiliser les fonctionnalités de l'application. 
+              L'animal actif est utilisé pour le matching et les activités.
+            </p>
             <div className="pets-grid">
               {pets.map((pet) => {
                 const safeImageUrl = safeImage(pet.profile_picture_url)
@@ -355,7 +441,10 @@ export default function Home() {
                   <div
                     key={pet.id}
                     className={`pet-card ${isActive ? 'active' : ''}`}
-                    onClick={() => setActivePet(pet.id)}
+                    onClick={() => {
+                      setActivePet(pet.id)
+                      toast.success(`${pet.name} est maintenant l'animal actif`, { duration: 2000 })
+                    }}
                   >
                     {imageUrl ? (
                       <LazyImage
@@ -377,84 +466,165 @@ export default function Home() {
               })}
             </div>
             {pets.length >= 2 ? (
-              <div className="pets-limit-message">
-                <span className="limit-icon">⚠️</span>
-                <span className="limit-text">Limite de 2 animaux atteinte</span>
+              <div className="pets-limit-message" style={{ 
+                padding: '0.75rem', 
+                backgroundColor: '#fef3c7', 
+                borderRadius: '8px',
+                border: '1px solid #fde047',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem'
+              }}>
+                <span className="limit-icon">ℹ️</span>
+                <span className="limit-text">
+                  Limite de 2 animaux atteinte. 
+                  <small style={{ display: 'block', fontSize: '0.75rem', opacity: 0.8, marginTop: '0.25rem' }}>
+                    Vous pouvez modifier ou supprimer un animal existant pour en ajouter un autre.
+                  </small>
+                </span>
               </div>
             ) : (
               <Link to="/pets/new" className="btn btn-primary">
-                Ajouter un animal
+                ➕ Ajouter un animal
               </Link>
             )}
           </div>
         )}
 
-        {/* Section Actions principales - Simplifiées */}
-        <div className="main-actions-section">
-          <h2>Actions principales</h2>
-          <div className="main-actions-grid">
-            <Link to="/matching" className="main-action-card">
-              <div className="action-icon">💕</div>
-              <h3>Matching</h3>
-              <p>Trouvez des partenaires pour votre animal</p>
+      {/* 🔥 NAVIGATION RÉFLEXE - AVANT/PENDANT/APRÈS la balade */}
+      <div className="reflexive-navigation">
+        <div className="nav-section">
+          <h2 className="nav-section-title">
+            <span className="nav-icon">🚶</span>
+            Avant la balade
+          </h2>
+          <div className="nav-cards">
+            <Link to="/live-map" className="nav-card nav-card-primary">
+              <div className="card-icon">🗺️</div>
+              <div className="card-content">
+                <h3>Carte Vivante</h3>
+                <p>Qui est en balade maintenant ?</p>
+              </div>
             </Link>
 
-            <Link to="/live-map" className="main-action-card">
-              <div className="action-icon">🗺️</div>
-              <h3>Carte Vivante</h3>
-              <p>Voir qui est en balade autour de vous</p>
-            </Link>
-
-            <Link to="/activities" className="main-action-card">
-              <div className="action-icon">📍</div>
-              <h3>Activités</h3>
-              <p>Organisez des promenades et événements</p>
-            </Link>
-
-            <Link to="/matches" className="main-action-card">
-              <div className="action-icon">❤️</div>
-              <h3>Mes Matches</h3>
-              <p>Voir vos correspondances</p>
+            <Link to="/activities" className="nav-card">
+              <div className="card-icon">📍</div>
+              <div className="card-content">
+                <h3>Activités</h3>
+                <p>Rejoindre ou créer une balade</p>
+              </div>
             </Link>
           </div>
         </div>
 
-        {/* Section Actions secondaires - Collapsées */}
-        <div className="secondary-actions-section">
-          <details className="actions-details">
-            <summary className="actions-summary">
-              <span>Autres actions</span>
-              <span className="expand-icon">▼</span>
-            </summary>
-            <div className="secondary-actions-grid">
-              <Link to="/chat" className="secondary-action-card">
-                <div className="action-icon">💬</div>
-                <span>Messages</span>
-              </Link>
+        <div className="nav-section">
+          <h2 className="nav-section-title">
+            <span className="nav-icon">💕</span>
+            Rencontres
+          </h2>
+          <div className="nav-cards">
+            <Link to="/matching" className="nav-card nav-card-primary">
+              <div className="card-icon">💕</div>
+              <div className="card-content">
+                <h3>Matching</h3>
+                <p>Découvrir de nouveaux compagnons</p>
+              </div>
+            </Link>
 
-              <Link to="/settings" className="secondary-action-card">
-                <div className="action-icon">⚙️</div>
-                <span>Paramètres</span>
-              </Link>
+            <Link to="/matches" className="nav-card">
+              <div className="card-icon">❤️</div>
+              <div className="card-content">
+                <h3>Mes Matches</h3>
+                <p>Vos correspondances</p>
+              </div>
+            </Link>
+          </div>
+        </div>
 
-              <Link to="/walk-history" className="secondary-action-card">
-                <div className="action-icon">📊</div>
-                <span>Historique</span>
-              </Link>
+        <div className="nav-section">
+          <h2 className="nav-section-title">
+            <span className="nav-icon">💬</span>
+            Communication
+          </h2>
+          <div className="nav-cards">
+            <Link to="/chat" className="nav-card">
+              <div className="card-icon">💬</div>
+              <div className="card-content">
+                <h3>Messages</h3>
+                <p>Discuter avec vos matches</p>
+              </div>
+            </Link>
+
+            <Link to="/walk-history" className="nav-card">
+              <div className="card-icon">📊</div>
+              <div className="card-content">
+                <h3>Historique</h3>
+                <p>Vos balades passées</p>
+              </div>
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* 🔥 PHASE 4 : Contenu "Vivant" même sans profil */}
+      {showOnboardingHint && (
+        <div className="first-session-content">
+          {/* Indicateurs de "Vivant" */}
+          <div className="live-indicators">
+            <div className="live-indicator">
+              <span className="indicator-icon">🚶</span>
+              <div className="indicator-content">
+                <span className="indicator-value">{nearbyWalksData?.data?.length || 0}</span>
+                <span className="indicator-label">en balade maintenant</span>
+              </div>
             </div>
-          </details>
-        </div>
+            <div className="live-indicator">
+              <span className="indicator-icon">📍</span>
+              <div className="indicator-content">
+                <span className="indicator-value">{recentWalksData?.data?.data?.length || 0}</span>
+                <span className="indicator-label">balades récentes</span>
+              </div>
+            </div>
+          </div>
 
-        {pets.length === 0 && petsData && !isLoadingPets && !isFetchingPets && (
-          <div className="empty-state">
-            <div className="empty-icon">🐾</div>
-            <h2>Commencez par créer un profil pour votre animal</h2>
-            <p>Ajoutez votre premier animal pour commencer à matcher !</p>
-            <Link to="/pets/new" className="btn btn-primary">
-              Créer un profil animal
+          {/* Call-to-action engageant */}
+          <div className="onboarding-cta">
+            <div className="cta-icon">🐾</div>
+            <h2>Rejoignez la communauté Canimeet</h2>
+            <p>Créez le profil de votre animal pour découvrir des compagnons de balade autour de vous</p>
+            <Link to="/pets/new" className="btn btn-primary btn-large">
+              <span className="btn-icon">✨</span>
+              Créer mon premier profil
+            </Link>
+            <Link to="/live-map" className="btn btn-ghost">
+              <span className="btn-icon">🗺️</span>
+              Découvrir la carte en mode visiteur
             </Link>
           </div>
-        )}
+
+          {/* Activités publiques visibles */}
+          {nearbyWalksData?.data && nearbyWalksData.data.length > 0 && (
+            <div className="public-activities">
+              <h3>🌟 Activité en temps réel</h3>
+              <div className="activities-list">
+                {nearbyWalksData.data.slice(0, 3).map((walk, index) => (
+                  <div key={index} className="activity-item">
+                    <span className="activity-icon">🐕</span>
+                    <div className="activity-info">
+                      <span className="activity-text">
+                        Un {walk.pet_type || 'animal'} est en balade
+                      </span>
+                      <span className="activity-time">
+                        {walk.distance ? `à ${Math.round(walk.distance)}km` : 'près de vous'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       </div>
 
       {/* Modal de planification rapide */}

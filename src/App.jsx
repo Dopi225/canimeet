@@ -30,6 +30,10 @@ const Location = lazy(() => import('./pages/Location/Location'))
 const Activities = lazy(() => import('./pages/Activities/Activities'))
 const ActivityForm = lazy(() => import('./pages/Activities/ActivityForm'))
 const ActivityDetail = lazy(() => import('./pages/Activities/ActivityDetail'))
+const WalkHistory = lazy(() => import('./pages/WalkHistory/WalkHistory'))
+const WalkStats = lazy(() => import('./pages/WalkStats/WalkStats'))
+const LiveMap = lazy(() => import('./pages/LiveMap/LiveMap'))
+const StartWalk = lazy(() => import('./pages/StartWalk/StartWalk'))
 const Admin = lazy(() => import('./pages/Admin/Admin'))
 const Onboarding = lazy(() => import('./pages/Onboarding/Onboarding'))
 const CGU = lazy(() => import('./pages/Legal/CGU'))
@@ -53,7 +57,7 @@ const SubscriptionGuide = lazy(() => import('./pages/Help/SubscriptionGuide'))
 const SubscriptionFAQ = lazy(() => import('./pages/Help/SubscriptionFAQ'))
 const PaymentHelp = lazy(() => import('./pages/Help/PaymentHelp'))
 
-// Composant de chargement
+// ✅ UX POLISH: Composant de chargement harmonisé avec le design system
 const LoadingFallback = () => (
   <div style={{ 
     display: 'flex', 
@@ -61,17 +65,24 @@ const LoadingFallback = () => (
     alignItems: 'center', 
     minHeight: '100vh',
     flexDirection: 'column',
-    gap: '1rem'
+    gap: '1rem',
+    background: 'linear-gradient(135deg, #F9FAFB 0%, #FFF7ED 50%, #FEF3C7 100%)',
+    padding: '2rem'
   }}>
     <div style={{
-      width: '40px',
-      height: '40px',
-      border: '4px solid #f3f3f3',
-      borderTop: '4px solid #3498db',
+      width: '48px',
+      height: '48px',
+      border: '4px solid rgba(255, 107, 53, 0.1)',
+      borderTop: '4px solid #FF6B35',
       borderRadius: '50%',
-      animation: 'spin 1s linear infinite'
+      animation: 'spin 0.8s linear infinite'
     }} />
-    <p style={{ color: '#666' }}>Chargement...</p>
+    <p style={{ 
+      color: '#6B7280', 
+      fontSize: '0.9375rem',
+      fontWeight: 500,
+      margin: 0
+    }}>Chargement...</p>
     <style>{`
       @keyframes spin {
         0% { transform: rotate(0deg); }
@@ -133,6 +144,10 @@ function App() {
           <Route path="/activities/new" element={<ActivityForm />} />
           <Route path="/activities/:id" element={<ActivityDetail />} />
           <Route path="/activities/:id/edit" element={<ActivityForm />} />
+          <Route path="/walk-history" element={<WalkHistory />} />
+          <Route path="/walk-stats" element={<WalkStats />} />
+          <Route path="/live-map" element={<LiveMap />} />
+          <Route path="/start-walk" element={<StartWalk />} />
           <Route path="/subscription" element={<Subscription />} />
           <Route path="/subscription/success" element={<SubscriptionSuccess />} />
           <Route path="/subscription/cancel" element={<SubscriptionCancel />} />

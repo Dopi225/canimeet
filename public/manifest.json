@@ -31,6 +31,13 @@
   "categories": ["social", "lifestyle", "dating"],
   "shortcuts": [
     {
+      "name": "Je sors",
+      "short_name": "Je sors",
+      "description": "Démarrer une balade en 1 clic",
+      "url": "/start-walk",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
       "name": "Découvrir",
       "short_name": "Matching",
       "description": "Découvrir de nouveaux profils",

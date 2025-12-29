@@ -1,0 +1,465 @@
+@import '@/styles/variables.scss';
+
+.walk-feedback-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: $spacing-lg;
+}
+
+.walk-feedback-modal {
+  background: $bg-primary;
+  border-radius: $border-radius-xl;
+  padding: $spacing-2xl;
+  max-width: 520px;
+  width: 100%;
+  box-shadow: $shadow-2xl;
+  animation: slideInUpModal 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  position: relative;
+  overflow: hidden;
+
+  // Effet de brillance subtil
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: $gradient-primary;
+    border-radius: $border-radius-xl $border-radius-xl 0 0;
+  }
+
+  h2 {
+    font-size: $font-size-2xl;
+    margin-bottom: $spacing-sm;
+    text-align: center;
+    color: $text-primary;
+    font-family: 'Baloo 2', sans-serif;
+    font-weight: 800;
+    background: $gradient-primary;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .feedback-subtitle {
+    text-align: center;
+    color: $text-secondary;
+    margin-bottom: $spacing-xl;
+    font-size: $font-size-base;
+    line-height: 1.6;
+  }
+
+  .feedback-options {
+    display: flex;
+    gap: $spacing-md;
+    margin-bottom: $spacing-xl;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .feedback-option {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: $spacing-lg $spacing-md;
+    border: 3px solid $border-color;
+    border-radius: $border-radius-lg;
+    background: $bg-secondary;
+    cursor: pointer;
+    transition: all $transition-spring;
+    min-width: 110px;
+    position: relative;
+    overflow: hidden;
+
+    // Effet de brillance au hover
+    &::before {
+      content: '';
+      position: absolute;
+      top: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      background: radial-gradient(circle, rgba(255, 107, 53, 0.1) 0%, transparent 70%);
+      opacity: 0;
+      transition: opacity $transition-base;
+    }
+
+    &.active {
+      border-color: $primary-color;
+      background: $gradient-primary-soft;
+      transform: scale(1.08);
+      box-shadow: $shadow-colored;
+
+      &::before {
+        opacity: 1;
+      }
+
+      .option-emoji {
+        transform: scale(1.2) rotate(5deg);
+        filter: drop-shadow(0 4px 8px rgba(255, 107, 53, 0.3));
+      }
+
+      .option-label {
+        color: $primary-color;
+        font-weight: 700;
+      }
+    }
+
+    &:hover:not(.active) {
+      border-color: rgba(255, 107, 53, 0.5);
+      transform: translateY(-4px) scale(1.03);
+      box-shadow: $shadow-md;
+
+      &::before {
+        opacity: 0.5;
+      }
+
+      .option-emoji {
+        transform: scale(1.1);
+      }
+    }
+
+    &:active {
+      transform: scale(0.98);
+    }
+
+    .option-emoji {
+      font-size: 3rem;
+      margin-bottom: $spacing-sm;
+      transition: all $transition-spring;
+      position: relative;
+      z-index: 1;
+    }
+
+    .option-label {
+      font-weight: 600;
+      color: $text-primary;
+      font-size: $font-size-sm;
+      transition: all $transition-base;
+      position: relative;
+      z-index: 1;
+    }
+  }
+
+  .feedback-message {
+    margin-bottom: $spacing-xl;
+
+    label {
+      display: block;
+      margin-bottom: $spacing-sm;
+      color: $text-primary;
+      font-weight: 500;
+    }
+
+    textarea {
+      width: 100%;
+      padding: $spacing-md;
+      border: 1px solid $border-color;
+      border-radius: $border-radius;
+      font-size: $font-size-base;
+      font-family: inherit;
+      resize: vertical;
+      min-height: 80px;
+    }
+
+    .char-count {
+      display: block;
+      text-align: right;
+      font-size: $font-size-xs;
+      color: $text-secondary;
+      margin-top: $spacing-xs;
+    }
+  }
+
+  .modal-actions {
+    display: flex;
+    gap: $spacing-md;
+    justify-content: flex-end;
+  }
+}
+
+// 🎉 Célébration post-balade - Flux APRÈS balade
+.celebration-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+  animation: fadeInCelebration 0.4s ease-in;
+  backdrop-filter: blur(8px);
+}
+
+.celebration-content {
+  background: white;
+  padding: 3rem 2.5rem;
+  border-radius: $border-radius-xl;
+  text-align: center;
+  max-width: 90%;
+  animation: scaleInCelebration 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  box-shadow: $shadow-2xl;
+  position: relative;
+  overflow: hidden;
+
+  // Effet de brillance en arrière-plan
+  &::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(circle, rgba(255, 107, 53, 0.1) 0%, transparent 50%);
+    animation: rotate 10s linear infinite;
+  }
+  
+  .celebration-emoji {
+    font-size: 6rem;
+    animation: bounce-celebration-emoji 0.8s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+    margin-bottom: 1rem;
+    position: relative;
+    z-index: 1;
+    filter: drop-shadow(0 4px 12px rgba(255, 107, 53, 0.3));
+  }
+  
+  .celebration-text {
+    font-size: 1.75rem;
+    font-weight: 800;
+    margin-bottom: 0.5rem;
+    color: $primary-color;
+    font-family: 'Baloo 2', sans-serif;
+    position: relative;
+    z-index: 1;
+    animation: fadeInUp 0.6s ease-out 0.2s both;
+  }
+  
+  .celebration-subtext {
+    font-size: 1.1rem;
+    color: $text-secondary;
+    margin-top: 0.5rem;
+    line-height: 1.6;
+    position: relative;
+    z-index: 1;
+    animation: fadeInUp 0.6s ease-out 0.3s both;
+  }
+
+  .celebration-stats {
+    display: flex;
+    gap: 2rem;
+    justify-content: center;
+    margin-top: 2rem;
+    padding-top: 2rem;
+    border-top: 2px solid rgba(255, 107, 53, 0.1);
+    position: relative;
+    z-index: 1;
+    animation: fadeInUp 0.6s ease-out 0.4s both;
+  }
+
+  .stat-item {
+    text-align: center;
+    animation: scaleInStat 0.5s ease-out both;
+    
+    @for $i from 1 through 4 {
+      &:nth-child(#{$i}) {
+        animation-delay: #{0.4 + $i * 0.1}s;
+      }
+    }
+    
+    &.highlight {
+      .stat-value {
+        background: linear-gradient(135deg, #F59E0B, #D97706);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        animation: pulse-stat-highlight 2s ease-in-out infinite;
+      }
+      
+      .stat-label {
+        color: #D97706;
+        font-weight: 700;
+      }
+    }
+    
+    &.streak {
+      .stat-value {
+        background: linear-gradient(135deg, #EF4444, #DC2626);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        animation: pulse-stat-fire 2s ease-in-out infinite;
+      }
+      
+      .stat-label {
+        color: #DC2626;
+        font-weight: 700;
+      }
+    }
+    
+    .stat-value {
+      font-size: 2rem;
+      font-weight: 800;
+      color: $primary-color;
+      margin-bottom: 0.5rem;
+      font-family: 'Baloo 2', sans-serif;
+      background: $gradient-primary;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      animation: pulse-stat 2s ease-in-out infinite;
+    }
+    
+    .stat-label {
+      font-size: 0.85rem;
+      color: $text-secondary;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      font-weight: 600;
+    }
+  }
+
+  .celebration-encouragement {
+    margin-top: 1.5rem;
+    padding: 1rem 1.5rem;
+    background: $gradient-primary-soft;
+    border-radius: $border-radius-lg;
+    font-size: 1rem;
+    color: $primary-color;
+    font-weight: 600;
+    border: 2px solid rgba(255, 107, 53, 0.2);
+    position: relative;
+    z-index: 1;
+    animation: fadeInUp 0.6s ease-out 0.5s both;
+    
+    &.milestone {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(251, 191, 36, 0.15));
+      border-color: rgba(245, 158, 11, 0.4);
+      color: #D97706;
+      font-weight: 700;
+      font-size: 1.1rem;
+      animation: pulse-encouragement 2s ease-in-out infinite;
+    }
+  }
+}
+
+// Animations pour la célébration
+@keyframes fadeInCelebration {
+  from { 
+    opacity: 0;
+    backdrop-filter: blur(0px);
+  }
+  to { 
+    opacity: 1;
+    backdrop-filter: blur(8px);
+  }
+}
+
+@keyframes scaleInCelebration {
+  from {
+    transform: scale(0.3) rotate(-10deg);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes bounce-celebration-emoji {
+  0% {
+    transform: translateY(0) scale(0.3) rotate(0deg);
+    opacity: 0;
+  }
+  50% {
+    transform: translateY(-20px) scale(1.1) rotate(10deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes scaleInStat {
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes pulse-stat {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes pulse-stat-highlight {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.3));
+  }
+  50% {
+    transform: scale(1.08);
+    filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.5));
+  }
+}
+
+@keyframes pulse-stat-fire {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.3));
+  }
+  50% {
+    transform: scale(1.1);
+    filter: drop-shadow(0 0 12px rgba(239, 68, 68, 0.6));
+  }
+}
+
+@keyframes pulse-encouragement {
+  0%, 100% {
+    box-shadow: 0 4px 16px rgba(245, 158, 11, 0.2);
+  }
+  50% {
+    box-shadow: 0 4px 24px rgba(245, 158, 11, 0.4);
+  }
+}
+
+@keyframes rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes slideInUpModal {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
