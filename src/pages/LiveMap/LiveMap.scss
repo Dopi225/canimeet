@@ -158,10 +158,87 @@
     flex: 1;
     position: relative;
     min-height: 0; // Important pour que la carte prenne toute la hauteur
+    // 🔥 FIX : Pas d'isolation pour permettre aux états d'être au-dessus de la carte
   }
 
-  .map-loading {
+  // 🔥 MODAL STABLE : Styles pour tous les modals avec position fixed
+  // 🔥 FIX : Overlay pour bloquer interactions avec carte et permettre fermeture
+  .map-modal-overlay {
+    position: fixed !important;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 599 !important; // Juste sous le modal
+    background: rgba(0, 0, 0, 0.3);
+    backdrop-filter: blur(2px);
+    cursor: pointer;
+    // 🔥 FIX : Empêcher tout mouvement avec le scroll
+    will-change: opacity;
+    backface-visibility: hidden;
+    -webkit-font-smoothing: antialiased;
+    transform: translateZ(0);
+    -webkit-transform: translateZ(0);
+  }
+
+  .map-modal {
+    position: fixed !important;
+    z-index: 600 !important; // Au-dessus de la carte mais sous la navigation (1001)
+    will-change: transform; // Optimisation performance
+    backface-visibility: hidden; // Optimisation performance
+    -webkit-font-smoothing: antialiased; // Optimisation performance
+    // 🔥 FIX : Empêcher tout mouvement avec le scroll - position fixe absolue
+    transform: translateZ(0); // Force GPU acceleration
+    -webkit-transform: translateZ(0);
+    pointer-events: auto; // Permettre les interactions
+    // 🔥 DESIGN MOBILE : Améliorer la visibilité et l'accessibilité
+    max-width: calc(50vw - 32px); // Marge de sécurité sur mobile
+    box-sizing: border-box;
+    // 🔥 FIX : Empêcher le modal de bouger avec le scroll
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: auto;
+  }
+
+  .modal-close-btn {
     position: absolute;
+    top: $spacing-xs;
+    right: $spacing-xs;
+    width: 32px; // 🔥 DESIGN MOBILE : Plus grand pour faciliter le clic
+    height: 32px;
+    min-width: 32px; // 🔥 DESIGN MOBILE : Taille minimale pour accessibilité
+    min-height: 32px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(0, 0, 0, 0.15); // 🔥 DESIGN MOBILE : Plus visible
+    color: $text-primary;
+    font-size: 22px; // 🔥 DESIGN MOBILE : Plus grand
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+    transition: all 0.2s ease;
+    // 🔥 DESIGN MOBILE : Zone de clic plus grande
+    padding: 0;
+    touch-action: manipulation; // Optimisation mobile
+    
+    &:hover {
+      background: rgba(0, 0, 0, 0.25);
+      transform: scale(1.1);
+    }
+    
+    &:active {
+      transform: scale(0.95);
+      background: rgba(0, 0, 0, 0.3);
+    }
+  }
+
+  .map-loading-modal {
+    @extend .map-modal;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
@@ -174,7 +251,6 @@
     padding: $spacing-xl;
     border-radius: $border-radius-xl;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
-    z-index: 1000;
     border: 1px solid rgba(255, 255, 255, 0.5);
 
     .spinner {
@@ -193,10 +269,106 @@
       font-weight: 600;
     }
   }
+  
+  // 🔥 FIX : État vide avec position fixed - STABLE et ne bouge pas
+  .map-empty-state-modal {
+    @extend .map-modal;
+    // 🔥 FIX : Position fixe centrée - ne bouge JAMAIS avec le scroll
+    top: 50% !important;
+    left: 50% !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform: translate(-50%, -50%) translateZ(0) !important; // Centrer et forcer GPU
+    -webkit-transform: translate(-50%, -50%) translateZ(0) !important;
+    max-width: min(90%, 400px); // 🔥 DESIGN MOBILE : Limiter la largeur max
+    width: calc(100vw - 32px); // 🔥 DESIGN MOBILE : Largeur adaptative avec marges
+    max-height: 90vh; // 🔥 SCROLL : Hauteur maximale pour permettre le scroll
+    height: auto; // 🔥 SCROLL : Hauteur automatique pour s'adapter au contenu
+    overflow-y: auto; // 🔥 SCROLL : Activer le scroll vertical
+    overflow-x: hidden; // 🔥 SCROLL : Empêcher le scroll horizontal
+    padding: $spacing-lg $spacing-md $spacing-lg $spacing-md; // 🔥 SCROLL : Padding uniforme pour permettre le scroll jusqu'en bas
+    padding-top: 48px; // 🔥 SCROLL : Espace pour le bouton de fermeture
+    background: rgba(255, 255, 255, 0.98); // 🔥 DESIGN MOBILE : Plus opaque pour meilleure lisibilité
+    backdrop-filter: blur(20px);
+    border-radius: $border-radius-xl;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(0, 0, 0, 0.05); // 🔥 DESIGN MOBILE : Ombre plus prononcée
+    // 🔥 SCROLL : Scroll fluide et performant
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: smooth;
+    // 🔥 FIX : Empêcher le modal de bouger avec le scroll de la carte
+    position: fixed !important;
+    box-sizing: border-box; // 🔥 SCROLL : Inclure padding dans la hauteur
+    
+    @media (max-width: 768px) {
+      padding: $spacing-md; // 🔥 DESIGN MOBILE : Padding encore plus réduit
+      padding-top: 44px; // 🔥 SCROLL : Espace pour le bouton de fermeture sur mobile
+      max-width: calc(100vw - 24px); // 🔥 DESIGN MOBILE : Marges plus petites
+      width: calc(100vw - 24px);
+      max-height: calc(100vh - 24px); // 🔥 SCROLL : Hauteur maximale sur mobile
+      height: auto; // 🔥 SCROLL : Hauteur automatique
+    }
+  }
+  
+  // 🔥 MODAL STABLE : Contenu de l'état vide (relatif au modal)
+  .map-empty-state {
+    position: relative; // Relatif au modal parent
+    width: 100%;
+    text-align: center;
+    animation: fadeInUp 0.6s $ease-out-expo;
+    min-height: min-content; // 🔥 SCROLL : Permettre au contenu de dépasser
+    flex: 0 1 auto; // 🔥 SCROLL : Permettre au contenu de grandir si nécessaire
+  }
+  
+  // 🔥 MODAL STABLE : Indicateur de visibilité avec position fixed - DESIGN MOBILE OPTIMISÉ
+  .visibility-indicator-modal {
+    @extend .map-modal;
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%) translateZ(0); // Centrer et forcer GPU
+    -webkit-transform: translateX(-50%) translateZ(0);
+    right: auto;
+    bottom: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    max-width: calc(100vw - 32px); // 🔥 DESIGN MOBILE : Largeur adaptative
+    width: auto;
+    
+    @media (max-width: 768px) {
+      top: 70px; // 🔥 DESIGN MOBILE : Plus proche du haut
+      max-width: calc(100vw - 24px);
+      padding: $spacing-xs $spacing-sm; // 🔥 DESIGN MOBILE : Padding réduit
+    }
+  }
+  
+  // 🔥 MODAL STABLE : Compteur de likes avec position fixed - DESIGN MOBILE OPTIMISÉ
+  .likes-counter-floating.map-modal {
+    @extend .map-modal;
+    position: fixed !important; // Forcer position fixed
+    // Position déjà définie dans .likes-counter-floating
+  }
+  
+  // 🔥 MODAL STABLE : CTA flottant avec position fixed - DESIGN MOBILE OPTIMISÉ
+  .btn-start-walk-floating-modal {
+    @extend .map-modal;
+    bottom: 100px;
+    right: $spacing-lg;
+    display: flex;
+    align-items: center;
+    gap: $spacing-sm;
+    
+    @media (max-width: 768px) {
+      bottom: 80px; // 🔥 DESIGN MOBILE : Plus proche du bas
+      right: $spacing-md; // 🔥 DESIGN MOBILE : Marge réduite
+      left: $spacing-md; // 🔥 DESIGN MOBILE : Pleine largeur avec marges
+      width: calc(100vw - 32px); // 🔥 DESIGN MOBILE : Largeur adaptative
+      max-width: none; // 🔥 DESIGN MOBILE : Pas de limite de largeur
+    }
+  }
 
-  // 🔥 PHASE 1 : Bouton flottant "Démarrer ma balade" - STYLES COMPLETS
+  // 🔥 MODAL STABLE : Bouton flottant "Démarrer ma balade" avec position fixed - DESIGN MOBILE OPTIMISÉ
   .btn-start-walk-floating {
-    position: fixed;
+    position: fixed !important; // 🔥 STABILITÉ : Forcer position fixed
     bottom: 100px;
     right: $spacing-lg;
     padding: $spacing-md $spacing-xl;
@@ -207,13 +379,30 @@
     font-size: $font-size-base;
     font-weight: 700;
     cursor: pointer;
-    z-index: 999;
+    z-index: 600 !important; // 🔥 STABILITÉ : Au-dessus de la carte mais sous la navigation (1001)
     display: flex;
     align-items: center;
     gap: $spacing-sm;
-    box-shadow: $shadow-colored, 0 8px 32px rgba(0, 0, 0, 0.2);
+    box-shadow: $shadow-colored, 0 8px 32px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.1); // 🔥 DESIGN MOBILE : Ombre plus prononcée
     transition: all $transition-spring;
     animation: floatingButton 0.5s ease-out;
+    // 🔥 STABILITÉ : Empêcher tout mouvement avec le scroll
+    transform: translateZ(0); // Force GPU acceleration
+    -webkit-transform: translateZ(0);
+    will-change: transform;
+    backface-visibility: hidden;
+    touch-action: manipulation; // 🔥 DESIGN MOBILE : Optimisation tactile
+    
+    @media (max-width: 768px) {
+      bottom: 80px;
+      right: $spacing-md;
+      left: $spacing-md;
+      width: calc(100% - 32px); // 🔥 DESIGN MOBILE : Pleine largeur avec marges
+      max-width: none;
+      padding: $spacing-sm $spacing-lg;
+      font-size: $font-size-sm;
+      justify-content: center; // 🔥 DESIGN MOBILE : Centrer le contenu
+    }
     
     &::before {
       content: '';
@@ -262,24 +451,61 @@
     }
   }
   
-  // 🔥 PHASE 2 : Compteur de likes restants flottant
+  // 🔥 MODAL STABLE : Compteur de likes restants flottant avec position fixed - DESIGN MOBILE OPTIMISÉ
   .likes-counter-floating {
-    position: fixed;
-    top: 80px;
-    right: $spacing-lg;
+    position: fixed !important; // 🔥 FIX : Position fixe en haut à droite
+    top: 80px !important; // 🔥 FIX : Fixer en haut
+    right: $spacing-lg !important; // 🔥 FIX : Fixer à droite
+    left: auto !important; // 🔥 FIX : S'assurer qu'il n'est pas à gauche
+    bottom: auto !important; // 🔥 FIX : S'assurer qu'il n'est pas en bas
     padding: $spacing-sm $spacing-md;
-    background: rgba(255, 255, 255, 0.95);
-    backdrop-filter: blur(10px);
+    padding-right: 40px; // 🔥 FIX : Espace pour le bouton de fermeture
+    background: rgba(255, 255, 255, 0.98); // 🔥 DESIGN MOBILE : Plus opaque
+    backdrop-filter: blur(20px);
     border-radius: $border-radius-full;
     font-size: $font-size-sm;
     font-weight: 600;
-    z-index: 998;
+    z-index: 600 !important; // 🔥 STABILITÉ : Au-dessus de la carte mais sous la navigation (1001)
     display: flex;
     align-items: center;
     gap: $spacing-xs;
-    box-shadow: $shadow-lg;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(0, 0, 0, 0.05); // 🔥 DESIGN MOBILE : Ombre plus prononcée
     animation: slideInRight 0.5s ease-out;
-    border: 1px solid rgba(255, 107, 53, 0.2);
+    border: 1px solid rgba(255, 107, 53, 0.25); // 🔥 DESIGN MOBILE : Bordure plus visible
+    // 🔥 STABILITÉ : Empêcher tout mouvement avec le scroll
+    transform: translateZ(0) !important; // Force GPU acceleration
+    -webkit-transform: translateZ(0) !important;
+    will-change: transform;
+    backface-visibility: hidden;
+    
+    // 🔥 FIX : Position relative pour le bouton de fermeture (à l'intérieur)
+    .modal-close-btn {
+      position: absolute;
+      top: 50%;
+      right: $spacing-xs;
+      transform: translateY(-50%);
+      z-index: 10;
+    }
+    
+    @media (max-width: 768px) {
+      top: 70px !important; // 🔥 FIX : Fixer en haut sur mobile
+      right: $spacing-md !important; // 🔥 FIX : Fixer à droite sur mobile
+      left: auto !important;
+      bottom: auto !important;
+      padding: $spacing-xs $spacing-sm;
+      padding-right: 36px; // 🔥 FIX : Espace pour le bouton de fermeture sur mobile
+      font-size: $font-size-xs;
+      gap: 10px;
+      
+      .modal-close-btn {
+        width: 28px;
+        height: 28px;
+        min-width: 28px;
+        min-height: 28px;
+        font-size: 20px;
+        right: $spacing-xs;
+      }
+    }
     
     .likes-icon {
       font-size: 1.1rem;
@@ -319,19 +545,15 @@
     }
   }
 
-  // 🔥 PHASE 1 : Indicateur "Vous êtes visible sur la carte"
+  // 🔥 MODAL STABLE : Indicateur "Vous êtes visible sur la carte" avec position fixed
   .visibility-indicator {
-    position: fixed;
-    top: 80px;
-    left: 50%;
-    transform: translateX(-50%);
+    position: relative; // Relatif au modal parent
     padding: $spacing-sm $spacing-lg;
     background: linear-gradient(135deg, rgba(16, 185, 129, 0.95), rgba(5, 150, 105, 0.95));
     color: white;
     border-radius: $border-radius-full;
     font-size: $font-size-sm;
     font-weight: 600;
-    z-index: 998;
     display: flex;
     align-items: center;
     gap: $spacing-sm;
@@ -391,7 +613,7 @@
     backdrop-filter: blur(20px);
     border-top: 1px solid rgba(0, 0, 0, 0.1);
     box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.12);
-    z-index: 1000;
+    z-index: 500; // 🔥 FIX : Au-dessus de la carte mais sous la navigation (1001)
     transform: translateY(calc(100% - 60px));
     transition: transform 0.4s $ease-out-expo;
     max-height: 70vh;
@@ -816,11 +1038,58 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
 }
 
+// 🔥 FIX : Limiter le z-index de Leaflet pour qu'il ne passe pas au-dessus de la navigation
+:global(.leaflet-container) {
+  z-index: 1 !important;
+  
+  :global(.leaflet-pane) {
+    z-index: auto !important;
+  }
+  
+  :global(.leaflet-map-pane) {
+    z-index: auto !important;
+  }
+  
+  :global(.leaflet-tile-pane) {
+    z-index: auto !important;
+  }
+  
+  :global(.leaflet-overlay-pane) {
+    z-index: auto !important;
+  }
+  
+  :global(.leaflet-shadow-pane) {
+    z-index: auto !important;
+  }
+  
+  :global(.leaflet-marker-pane) {
+    z-index: auto !important;
+  }
+  
+  :global(.leaflet-tooltip-pane) {
+    z-index: auto !important;
+  }
+  
+  :global(.leaflet-popup-pane) {
+    z-index: 600 !important; // 🔥 FIX : Popups au-dessus des états mais sous la navigation (1001)
+  }
+}
+
 // Responsive
 @media (max-width: 768px) {
   .live-map-page {
+    // 🔥 FIX : S'assurer que la carte ne passe pas au-dessus de la navigation en mobile
+    position: relative;
+    z-index: 1;
+    
+    .live-map-container {
+      z-index: 1;
+    }
+    
     .live-map-header {
       padding: $spacing-md;
+      position: relative;
+      z-index: 2; // Header au-dessus de la carte
 
       h1 {
         font-size: $font-size-xl;
@@ -877,22 +1146,14 @@
       }
     }
 
-    // 🔥 PHASE 5 : État vide engageant avec animations et CTA clair
+    // 🔥 MODAL STABLE : État vide (styles pour le contenu, pas le modal)
     .map-empty-state {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      max-width: 90%;
-      width: 360px;
-      padding: $spacing-xl;
+      position: relative; // Relatif au modal parent
+      width: 100%;
+      max-width: 360px;
+      margin: 0 auto;
       text-align: center;
       animation: fadeInUp 0.6s $ease-out-expo;
-      background: rgba(255, 255, 255, 0.95);
-      backdrop-filter: blur(20px);
-      border-radius: $border-radius-xl;
-      box-shadow: 0 12px 48px rgba(0, 0, 0, 0.15);
-      z-index: 100;
 
       .empty-visual {
         position: relative;

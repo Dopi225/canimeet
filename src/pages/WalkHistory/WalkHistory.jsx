@@ -20,20 +20,35 @@ export default function WalkHistory() {
   useInstantSync()
   usePageSync(['walk-history', 'walk-status'])
 
-  // 🔥 FIX CRITIQUE : Écouter les événements walk-status-changed pour refetch immédiat
+  // 🔥 FIX : Écouter les événements walk-status-changed SANS créer de boucle infinie
   useEffect(() => {
+    let isHandling = false // Flag pour éviter les boucles infinies
+    
     const handleWalkStatusChanged = () => {
-      // Refetch immédiatement toutes les queries walk-status et walk-history
-      queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'my', activePetId] }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-history'] }).catch(() => {})
+      // 🔥 FIX : Éviter les boucles infinies - ne pas refaire si déjà en cours
+      if (isHandling) return
+      isHandling = true
+      
+      // 🔥 OPTIMISATION : Invalider et refetch seulement les queries actives (sans dispatcher l'événement)
+      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false })
+      queryClient.invalidateQueries({ queryKey: ['walk-history'] })
+      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'], exact: false })
+      
+      // Refetch en arrière-plan sans bloquer
+      Promise.all([
+        queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false, refetchType: 'active' }),
+        queryClient.refetchQueries({ queryKey: ['walk-history'], refetchType: 'active' }),
+        queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'active' })
+      ]).catch(() => {}).finally(() => {
+        isHandling = false
+      })
     }
     
     window.addEventListener('walk-status-changed', handleWalkStatusChanged)
     return () => {
       window.removeEventListener('walk-status-changed', handleWalkStatusChanged)
     }
-  }, [queryClient, activePetId])
+  }, [queryClient])
 
   // Query pour l'historique avec gestion d'erreurs robuste
   const {
@@ -154,16 +169,10 @@ export default function WalkHistory() {
       return { previousStatus }
     },
     onSuccess: () => {
-      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
-      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false })
-      queryClient.invalidateQueries({ queryKey: ['walk-history'] })
-      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'] })
-      queryClient.invalidateQueries({ queryKey: ['walk-status', 'nearby'] })
-      
-      queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-history'] }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'] }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'nearby'] }).catch(() => {})
+      // 🔥 OPTIMISATION PERFORMANCE : Synchronisation non-bloquante en arrière-plan
+      import('@/utils/walkSync').then(({ syncAllWalkQueries }) => {
+        syncAllWalkQueries(queryClient, { wait: false })
+      })
       
       toast.success('Balade démarrée ! 🚶', { icon: '🚶' })
     },
@@ -215,16 +224,10 @@ export default function WalkHistory() {
       return { previousStatus }
     },
     onSuccess: () => {
-      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
-      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false })
-      queryClient.invalidateQueries({ queryKey: ['walk-history'] })
-      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'] })
-      queryClient.invalidateQueries({ queryKey: ['walk-status', 'nearby'] })
-      
-      queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-history'] }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'] }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'nearby'] }).catch(() => {})
+      // 🔥 OPTIMISATION PERFORMANCE : Synchronisation non-bloquante en arrière-plan
+      import('@/utils/walkSync').then(({ syncAllWalkQueries }) => {
+        syncAllWalkQueries(queryClient, { wait: false })
+      })
       
       toast.success('Balade terminée ! 🐾', { icon: '🐾' })
     },
@@ -296,6 +299,7 @@ export default function WalkHistory() {
     }
   }
 
+  // 🔥 TIMEZONE : Formater une date avec le timezone de l'utilisateur
   const formatDate = (dateString) => {
     try {
       if (!dateString) return 'N/A'
@@ -306,7 +310,11 @@ export default function WalkHistory() {
         return 'N/A'
       }
       
+      // 🔥 TIMEZONE : Utiliser le timezone de l'utilisateur
+      const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+      
       return date.toLocaleDateString('fr-FR', {
+        timeZone: userTimezone,
         day: 'numeric',
         month: 'long',
         year: 'numeric',
@@ -318,7 +326,7 @@ export default function WalkHistory() {
       return 'N/A'
     }
   }
-
+  
   const getRatingEmoji = (rating) => {
     const emojis = {
       good: '👍',
@@ -328,7 +336,7 @@ export default function WalkHistory() {
     return emojis[rating] || ''
   }
 
-  // Gestion d'erreurs pour l'historique
+  // 🔥 FEEDBACK INSTANTANÉ : Gestion d'erreur avec retry
   if (historyError && !isLoadingHistory) {
     const errorMessage = historyError?.response?.data?.error || historyError?.message || 'Impossible de charger l\'historique'
     
@@ -338,12 +346,30 @@ export default function WalkHistory() {
           <div className="error-state">
             <div className="error-icon">⚠️</div>
             <h2>Oups, une erreur s'est produite</h2>
-            <p>{errorMessage}</p>
+            <p style={{ marginBottom: '1rem', color: '#6B7280' }}>{errorMessage}</p>
+            <div style={{ 
+              marginBottom: '1.5rem', 
+              padding: '0.75rem', 
+              backgroundColor: '#f0f9ff', 
+              borderRadius: '8px',
+              border: '1px solid #bae6fd'
+            }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1', lineHeight: '1.5' }}>
+                💡 <strong>Pas de panique !</strong> Vérifiez votre connexion internet et réessayez.
+              </p>
+            </div>
             <button 
               className="btn btn-primary" 
-              onClick={() => refetchHistory()}
+              onClick={() => {
+                // 🔥 FEEDBACK INSTANTANÉ : Retry avec feedback visuel
+                if ('vibrate' in navigator) {
+                  navigator.vibrate(30)
+                }
+                refetchHistory()
+              }}
+              aria-label="Réessayer de charger l'historique"
             >
-              Réessayer
+              🔄 Réessayer
             </button>
             <Link to="/" className="btn btn-secondary" style={{ marginTop: '1rem', display: 'inline-block' }}>
               Retour à l'accueil
@@ -354,13 +380,15 @@ export default function WalkHistory() {
     )
   }
 
+  // 🔥 FEEDBACK INSTANTANÉ : État de chargement avec skeleton
   if (isLoadingHistory) {
     return (
       <div className="walk-history-page">
         <div className="container">
-          <div className="loading-state">
-            <div className="loading-spinner"></div>
-            <p>Chargement de l'historique...</p>
+          <div className="loading-state" style={{ textAlign: 'center', padding: '3rem 0' }}>
+            <div className="spinner-large" style={{ margin: '0 auto' }}></div>
+            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Chargement de l'historique...</p>
+            <small style={{ opacity: 0.7, color: '#6B7280' }}>Cela ne prend que quelques instants</small>
           </div>
         </div>
       </div>
@@ -406,7 +434,13 @@ export default function WalkHistory() {
                       try {
                         const date = new Date(myWalkStatus.start_time)
                         if (isNaN(date.getTime())) return 'Balade en cours'
-                        return `Balade commencée à ${date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+                        // 🔥 TIMEZONE : Utiliser le timezone de l'utilisateur
+                        const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+                        return `Balade commencée à ${date.toLocaleTimeString('fr-FR', { 
+                          timeZone: userTimezone,
+                          hour: '2-digit', 
+                          minute: '2-digit' 
+                        })}`
                       } catch {
                         return 'Balade en cours'
                       }

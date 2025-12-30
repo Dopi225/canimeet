@@ -97,14 +97,20 @@ export default function MapUserListItem({
               ⏱️ {formatDuration(item.start_time)}
             </span>
           )}
-          {type === 'planned' && item.planned_time && (
-            <span className="detail-item">
-              ⏰ {new Date(item.planned_time).toLocaleTimeString('fr-FR', {
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
-            </span>
-          )}
+          {type === 'planned' && item.planned_time && (() => {
+            // 🔥 TIMEZONE : Utiliser le timezone de l'utilisateur
+            const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+            const date = new Date(item.planned_time)
+            return (
+              <span className="detail-item">
+                ⏰ {date.toLocaleTimeString('fr-FR', {
+                  timeZone: userTimezone,
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </span>
+            )
+          })()}
         </div>
       </div>
 

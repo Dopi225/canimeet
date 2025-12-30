@@ -77,6 +77,9 @@ export function useSyncStoreWithQuery() {
               // CRITIQUE : Marquer comme en traitement pour éviter les traitements simultanés
               isProcessing = true
               
+              // 🔥 FIX CRITIQUE : Définir currentActivePetId avant le try pour l'utiliser dans le catch
+              const currentActivePetId = useActivePetStore.getState().activePetId
+              
               try {
                 // CRITIQUE : Re-vérifier le hash avant de mettre à jour (double protection)
                 // Au cas où les données auraient changé pendant le debounce
@@ -96,7 +99,6 @@ export function useSyncStoreWithQuery() {
                 }
                 
                 const activePet = currentPetsData.data.find(pet => pet.is_matching_active === true)
-            const currentActivePetId = useActivePetStore.getState().activePetId
             
                 // CRITIQUE : Éviter les mises à jour inutiles qui causent des boucles
                 // Ne mettre à jour que si quelque chose a vraiment changé
@@ -135,6 +137,19 @@ export function useSyncStoreWithQuery() {
                 clearActivePet()
               }
             }
+              } catch (error) {
+                // 🔥 FIX CRITIQUE : Logger toutes les erreurs avec contexte
+                import('@/lib/logger').then(({ default: logger }) => {
+                  logger.error('[useSyncStoreWithQuery] Erreur lors de la synchronisation:', {
+                    error,
+                    queryKey,
+                    activePetId: currentActivePetId,
+                    stack: error.stack
+                  })
+                }).catch(() => {
+                  // Fallback si logger non disponible
+                  console.error('[useSyncStoreWithQuery] Erreur:', error)
+                })
               } finally {
                 // CRITIQUE : Toujours réinitialiser le flag, même en cas d'erreur
                 isProcessing = false

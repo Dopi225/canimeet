@@ -61,7 +61,12 @@ export default function BlockButton({ userId, isBlocked, onBlockChange }) {
       return { previousBlocks, previousMatches, previousConversations };
     },
     onSuccess: () => {
-      toast.success('Utilisateur bloqué');
+      // 🔥 FEEDBACK INSTANTANÉ : Toast avec animation de succès
+      toast.success('Utilisateur bloqué', {
+        duration: 3000,
+        icon: '🚫',
+        className: 'success-feedback',
+      });
       // 🔥 FIX CRITIQUE : Invalider et refetch immédiat pour toutes les vues
       queryClient.invalidateQueries({ queryKey: ['blocks'] });
       queryClient.invalidateQueries({ queryKey: ['pets'] });
@@ -75,9 +80,14 @@ export default function BlockButton({ userId, isBlocked, onBlockChange }) {
       queryClient.refetchQueries({ queryKey: ['conversations'], exact: false });
       queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false });
       setConfirming(false);
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback
+      if ('vibrate' in navigator) {
+        navigator.vibrate([50, 30, 50]);
+      }
     },
     onError: (error, variables, context) => {
-      // Restaurer les valeurs précédentes en cas d'erreur
+      // 🔥 FEEDBACK INSTANTANÉ : Rollback visuel immédiat
       if (context?.previousBlocks) {
         queryClient.setQueryData(['blocks'], context.previousBlocks);
       }
@@ -88,8 +98,19 @@ export default function BlockButton({ userId, isBlocked, onBlockChange }) {
         queryClient.setQueryData(['conversations'], context.previousConversations);
       }
       onBlockChange?.(false);
-      toast.error(error.response?.data?.error || 'Erreur lors du blocage');
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Toast d'erreur avec animation
+      toast.error(error.response?.data?.error || 'Erreur lors du blocage', {
+        duration: 4000,
+        icon: '❌',
+        className: 'error-feedback',
+      });
       setConfirming(false);
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback d'erreur
+      if ('vibrate' in navigator) {
+        navigator.vibrate([100, 50, 100]);
+      }
     },
   });
 
@@ -116,7 +137,12 @@ export default function BlockButton({ userId, isBlocked, onBlockChange }) {
       return { previousBlocks };
     },
     onSuccess: () => {
-      toast.success('Utilisateur débloqué');
+      // 🔥 FEEDBACK INSTANTANÉ : Toast avec animation de succès
+      toast.success('Utilisateur débloqué', {
+        duration: 3000,
+        icon: '🔓',
+        className: 'success-feedback',
+      });
       // 🔥 FIX CRITIQUE : Invalider et refetch immédiat pour toutes les vues
       queryClient.invalidateQueries({ queryKey: ['blocks'] });
       queryClient.invalidateQueries({ queryKey: ['pets'] });
@@ -129,14 +155,30 @@ export default function BlockButton({ userId, isBlocked, onBlockChange }) {
       queryClient.refetchQueries({ queryKey: ['matches'], exact: false });
       queryClient.refetchQueries({ queryKey: ['conversations'], exact: false });
       queryClient.refetchQueries({ queryKey: ['potential-matches'], exact: false });
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback
+      if ('vibrate' in navigator) {
+        navigator.vibrate([50, 30, 50]);
+      }
     },
     onError: (error, variables, context) => {
-      // Restaurer la valeur précédente en cas d'erreur
+      // 🔥 FEEDBACK INSTANTANÉ : Rollback visuel immédiat
       if (context?.previousBlocks) {
         queryClient.setQueryData(['blocks'], context.previousBlocks);
       }
       onBlockChange?.(true);
-      toast.error(error.response?.data?.error || 'Erreur lors du déblocage');
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Toast d'erreur avec animation
+      toast.error(error.response?.data?.error || 'Erreur lors du déblocage', {
+        duration: 4000,
+        icon: '❌',
+        className: 'error-feedback',
+      });
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback d'erreur
+      if ('vibrate' in navigator) {
+        navigator.vibrate([100, 50, 100]);
+      }
     },
   });
 
@@ -145,6 +187,7 @@ export default function BlockButton({ userId, isBlocked, onBlockChange }) {
       unblockMutation.mutate();
     } else {
       if (!confirming) {
+        // 🔥 FEEDBACK INSTANTANÉ : Confirmation visuelle immédiate
         setConfirming(true);
         setTimeout(() => setConfirming(false), 3000);
       } else {
@@ -153,19 +196,37 @@ export default function BlockButton({ userId, isBlocked, onBlockChange }) {
     }
   };
 
+  const isPending = blockMutation.isPending || unblockMutation.isPending;
+
   return (
     <button
       onClick={handleClick}
-      className={`btn ${isBlocked ? 'btn-secondary' : 'btn-danger'}`}
-      disabled={blockMutation.isPending || unblockMutation.isPending}
+      className={`btn ${isBlocked ? 'btn-secondary' : 'btn-danger'} ${isPending ? 'processing' : ''} ${confirming ? 'confirming' : ''}`}
+      disabled={isPending}
+      aria-busy={isPending}
+      aria-label={isBlocked ? 'Débloquer cet utilisateur' : confirming ? 'Confirmer le blocage' : 'Bloquer cet utilisateur'}
     >
-      {blockMutation.isPending || unblockMutation.isPending
-        ? 'Chargement...'
-        : confirming
-        ? 'Confirmer le blocage'
-        : isBlocked
-        ? 'Débloquer'
-        : 'Bloquer'}
+      {isPending ? (
+        <>
+          <span className="spinner-instant"></span>
+          <span>En cours...</span>
+        </>
+      ) : confirming ? (
+        <>
+          <span>⚠️</span>
+          <span>Confirmer le blocage</span>
+        </>
+      ) : isBlocked ? (
+        <>
+          <span>🔓</span>
+          <span>Débloquer</span>
+        </>
+      ) : (
+        <>
+          <span>🚫</span>
+          <span>Bloquer</span>
+        </>
+      )}
     </button>
   );
 }

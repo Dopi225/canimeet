@@ -222,7 +222,17 @@ export default function ActivityForm() {
         )
       }
       
-      toast.success('Activité créée')
+      // 🔥 FEEDBACK INSTANTANÉ : Toast avec animation de succès
+      toast.success('Activité créée', {
+        duration: 1000,
+        icon: '✅',
+        className: 'success-feedback',
+      })
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback
+      if ('vibrate' in navigator) {
+        navigator.vibrate([50, 30, 50])
+      }
       
       // Invalider en arrière-plan (sans bloquer l'UI) - seulement pour synchronisation finale
       setTimeout(() => {
@@ -255,9 +265,18 @@ export default function ActivityForm() {
                           error.response?.data?.message || 
                           error.message || 
                           'Erreur lors de la création'
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Toast d'erreur avec animation
       toast.error(errorMessage, {
         duration: 5000,
+        icon: '❌',
+        className: 'error-feedback',
       })
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback d'erreur
+      if ('vibrate' in navigator) {
+        navigator.vibrate([100, 50, 100])
+      }
     },
   })
 
@@ -372,9 +391,17 @@ export default function ActivityForm() {
         )
         queryClient.setQueryData(['activity', id], { data: realActivity })
         
+        // 🔥 FEEDBACK INSTANTANÉ : Toast avec animation de succès
         toast.success('Activité modifiée', {
-          duration: 2000,
+          duration: 3000,
+          icon: '✅',
+          className: 'success-feedback',
         })
+        
+        // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback
+        if ('vibrate' in navigator) {
+          navigator.vibrate([50, 30, 50])
+        }
         
         // Rediriger IMMÉDIATEMENT vers la page de détail
         // Utiliser setTimeout pour s'assurer que le toast s'affiche
@@ -396,7 +423,17 @@ export default function ActivityForm() {
           dataIsObject: typeof realActivity === 'object',
           hasId: realActivity?.id
         })
-        toast.error('Réponse invalide du serveur')
+        // 🔥 FEEDBACK INSTANTANÉ : Toast d'erreur avec animation
+        toast.error('Réponse invalide du serveur', {
+          duration: 4000,
+          icon: '❌',
+          className: 'error-feedback',
+        })
+        
+        // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback d'erreur
+        if ('vibrate' in navigator) {
+          navigator.vibrate([100, 50, 100])
+        }
       }
     },
     onError: (error, variables, context) => {
@@ -420,9 +457,17 @@ export default function ActivityForm() {
                           error.response?.data?.message || 
                           error.message || 
                           'Erreur lors de la modification'
+      // 🔥 FEEDBACK INSTANTANÉ : Toast d'erreur avec animation
       toast.error(errorMessage, {
         duration: 5000,
+        icon: '❌',
+        className: 'error-feedback',
       })
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback d'erreur
+      if ('vibrate' in navigator) {
+        navigator.vibrate([100, 50, 100])
+      }
     },
   })
 

@@ -149,13 +149,13 @@ export default function Matching() {
   const { data: locationData, isLoading: isLoadingLocation } = useQuery({
     queryKey: ['location'],
     queryFn: () => locationApi.getLocation(),
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
-    refetchOnReconnect: true,
-    refetchOnMount: 'always', // Toujours refetch au mount
+    staleTime: 5 * 60 * 1000, // 🔥 FIX P2 : 5 minutes (localisation change rarement)
+    refetchOnWindowFocus: false, // Ne pas refetch automatiquement (localisation stable)
+    refetchOnReconnect: false,
+    refetchOnMount: false, // Ne pas refetch si déjà en cache
     retry: 1,
     refetchInterval: false,
-    gcTime: 2 * 60 * 1000,
+    gcTime: 10 * 60 * 1000, // Garder en cache 10 minutes
   })
 
   // Vérifier si la localisation est configurée (pour désactiver la query si nécessaire)
@@ -197,13 +197,13 @@ export default function Matching() {
     queryKey: ['pets', { user_id: user?.id }],
     queryFn: () => petApi.getAll({ user_id: user?.id }),
     enabled: !!user?.id,
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
-    refetchOnReconnect: true,
-    refetchOnMount: 'always', // Toujours refetch au mount
+    staleTime: 2 * 60 * 1000, // 🔥 FIX P2 : 2 minutes (pets changent rarement)
+    refetchOnWindowFocus: false, // Ne pas refetch automatiquement
+    refetchOnReconnect: false,
+    refetchOnMount: false, // Ne pas refetch si déjà en cache
     retry: 1,
     refetchInterval: false,
-    gcTime: 2 * 60 * 1000,
+    gcTime: 5 * 60 * 1000, // Garder en cache 5 minutes
   })
 
   // Query pour les paramètres utilisateur - Optimisé
@@ -211,13 +211,13 @@ export default function Matching() {
     queryKey: ['user-settings'],
     queryFn: () => userApi.getSettings(),
     enabled: !!user,
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
-    refetchOnReconnect: true,
-    refetchOnMount: 'always', // Toujours refetch au mount
+    staleTime: 5 * 60 * 1000, // 🔥 FIX P2 : 5 minutes (settings changent rarement)
+    refetchOnWindowFocus: false, // Ne pas refetch automatiquement
+    refetchOnReconnect: false,
+    refetchOnMount: false, // Ne pas refetch si déjà en cache
     retry: 1,
     refetchInterval: false,
-    gcTime: 2 * 60 * 1000,
+    gcTime: 10 * 60 * 1000, // Garder en cache 10 minutes
   })
 
   // La distance est un signal de priorité (pas une barrière d'affichage)
@@ -318,8 +318,13 @@ export default function Matching() {
         }
         setIsLoadingMore(false)
       })
+    } else if (matchesError) {
+      // 🔥 FIX CRITIQUE : Réinitialiser isLoadingMore en cas d'erreur pour éviter UI bloquée
+      startTransition(() => {
+        setIsLoadingMore(false)
+      })
     }
-  }, [potentialData, page, filterLikedPets, filterPassedPets, recentlyLikedPets])
+  }, [potentialData, matchesError, page, filterLikedPets, filterPassedPets, recentlyLikedPets])
 
   // CRITIQUE : NE JAMAIS nettoyer les profils exclus pendant la session
   // Les profils likés/passés doivent être exclus pour TOUTE la session

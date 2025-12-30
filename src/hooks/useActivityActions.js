@@ -189,13 +189,21 @@ export function useActivityActions() {
       }
 
       if (response.data?.conversation_id) {
+        // 🔥 FEEDBACK INSTANTANÉ : Toast avec action et animation
         toast.success('Une conversation a été créée !', {
-          duration: 3000,
+          duration: 1000,
+          icon: '💬',
+          className: 'success-feedback',
           action: {
             label: 'Ouvrir',
             onClick: () => navigate(`/chat/${response.data.conversation_id}?type=activity`)
           }
         })
+        
+        // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback spécial pour conversation
+        if ('vibrate' in navigator) {
+          navigator.vibrate([50, 30, 50, 30, 50])
+        }
       }
     },
     onError: (error, variables, context) => {
@@ -217,8 +225,11 @@ export function useActivityActions() {
       const errorMessage = getErrorMessage(error, 'Erreur lors de la participation')
       const isRetryable = isRetryableError(error)
       
+      // 🔥 FEEDBACK INSTANTANÉ : Toast d'erreur avec animation
       toast.error(errorMessage, {
-        duration: isRetryable ? 6000 : 5000,
+        duration: isRetryable ? 4000 : 2000,
+        icon: '❌',
+        className: 'error-feedback',
         ...(isRetryable && {
           action: {
             label: 'Réessayer',
@@ -226,6 +237,16 @@ export function useActivityActions() {
           }
         })
       })
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback d'erreur
+      if ('vibrate' in navigator) {
+        navigator.vibrate([100, 50, 100])
+      }
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback d'erreur
+      if ('vibrate' in navigator) {
+        navigator.vibrate([100, 50, 100])
+      }
     },
   })
 
@@ -363,7 +384,17 @@ export function useActivityActions() {
       const { activityId } = variables
       
       // Le store a déjà été mis à jour dans onMutate, on confirme juste
-      toast.success('Participation annulée')
+      // 🔥 FEEDBACK INSTANTANÉ : Toast avec animation de succès
+      toast.success('Participation annulée', {
+        duration: 1000,
+        icon: '✅',
+        className: 'success-feedback',
+      })
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback
+      if ('vibrate' in navigator) {
+        navigator.vibrate([50, 30, 50])
+      }
       
       // CRITIQUE : Invalider ET refetch en arrière-plan (throttlé à 500ms)
       // Ne pas bloquer l'UI - les optimistic updates sont déjà en place
@@ -510,7 +541,17 @@ export function useActivityActions() {
       return { previousActivity, previousActivities }
     },
     onSuccess: (response, activityId) => {
-      toast.success('Activité annulée. Les participants ont été notifiés.')
+      // 🔥 FEEDBACK INSTANTANÉ : Toast avec animation de succès
+      toast.success('Activité annulée. Les participants ont été notifiés.', {
+        duration: 4000,
+        icon: '✅',
+        className: 'success-feedback',
+      })
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback
+      if ('vibrate' in navigator) {
+        navigator.vibrate([50, 30, 50])
+      }
       
       // Invalider en arrière-plan
       invalidateActive(['activities'])
@@ -532,7 +573,17 @@ export function useActivityActions() {
       }
       
       const errorMessage = getErrorMessage(error, 'Erreur lors de l\'annulation')
-      toast.error(errorMessage, { duration: 5000 })
+      // 🔥 FEEDBACK INSTANTANÉ : Toast d'erreur avec animation
+      toast.error(errorMessage, {
+        duration: 1000,
+        icon: '❌',
+        className: 'error-feedback',
+      })
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback d'erreur
+      if ('vibrate' in navigator) {
+        navigator.vibrate([100, 50, 100])
+      }
     }
   })
 

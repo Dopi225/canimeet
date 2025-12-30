@@ -404,10 +404,15 @@ api.interceptors.response.use(
       originalRequest._retry = true;
 
       try {
+        // 🔥 FIX CRITIQUE : Verrou pour éviter plusieurs refresh simultanés
         // Créer la promesse de refresh si elle n'existe pas
         // Le refresh token est maintenant dans un cookie HTTP-only, pas besoin de l'envoyer dans le body
         if (!refreshTokenPromise) {
-          refreshTokenPromise = api.post('/auth/refresh', {});
+          refreshTokenPromise = api.post('/auth/refresh', {})
+            .finally(() => {
+              // Nettoyer la promesse après résolution (succès ou échec)
+              refreshTokenPromise = null;
+            });
         }
 
         const response = await refreshTokenPromise;

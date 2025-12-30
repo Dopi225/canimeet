@@ -29,7 +29,7 @@ export default function Pets() {
   // État local pour empêcher les clics multiples
   const [processingPetId, setProcessingPetId] = useState(null)
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['pets', { user_id: user?.id }],
     queryFn: async () => {
       if (!user?.id) {
@@ -183,17 +183,22 @@ export default function Pets() {
     return petsData
   }, [data?.data, activePetId])
 
+  // 🔥 FEEDBACK INSTANTANÉ : État de chargement avec skeleton
   if (isLoading) {
     return (
       <div className="pets-page">
         <div className="container">
-          <div className="loading-state">Chargement...</div>
+          <div className="loading-state" style={{ textAlign: 'center', padding: '3rem 0' }}>
+            <div className="spinner-large" style={{ margin: '0 auto' }}></div>
+            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Chargement de vos animaux...</p>
+            <small style={{ opacity: 0.7, color: '#6B7280' }}>Cela ne prend que quelques instants</small>
+          </div>
         </div>
       </div>
     )
   }
 
-  // Gérer l'erreur sans déclencher l'ErrorBoundary
+  // 🔥 FEEDBACK INSTANTANÉ : Gestion d'erreur avec retry
   if (error && !data?.data) {
     logger.error('Erreur lors du chargement des animaux:', error)
     return (
@@ -202,12 +207,32 @@ export default function Pets() {
           <div className="empty-state">
             <div className="empty-icon">⚠️</div>
             <h2>Erreur lors du chargement</h2>
-            <p>{error.response?.data?.error || error.message || 'Impossible de charger vos animaux'}</p>
+            <p style={{ marginBottom: '1rem', color: '#6B7280' }}>
+              {error.response?.data?.error || error.message || 'Impossible de charger vos animaux'}
+            </p>
+            <div style={{ 
+              marginBottom: '1.5rem', 
+              padding: '0.75rem', 
+              backgroundColor: '#f0f9ff', 
+              borderRadius: '8px',
+              border: '1px solid #bae6fd'
+            }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1', lineHeight: '1.5' }}>
+                💡 <strong>Pas de panique !</strong> Vérifiez votre connexion internet et réessayez.
+              </p>
+            </div>
             <button 
-              onClick={() => window.location.reload()} 
+              onClick={() => {
+                // 🔥 FEEDBACK INSTANTANÉ : Retry avec feedback visuel
+                if ('vibrate' in navigator) {
+                  navigator.vibrate(30)
+                }
+                refetch()
+              }}
               className="btn btn-primary"
+              aria-label="Réessayer de charger les animaux"
             >
-              Recharger la page
+              🔄 Réessayer
             </button>
           </div>
         </div>

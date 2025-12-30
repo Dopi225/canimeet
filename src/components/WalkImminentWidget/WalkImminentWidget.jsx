@@ -1,11 +1,10 @@
 import { useState, useEffect, useMemo } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { walkStatusApi } from '@/services/api'
 import { useActivePetStore } from '@/store/activePetStore'
 import { useAuthStore } from '@/store/authStore'
 import toast from 'react-hot-toast'
-import logger from '@/lib/logger'
 import './WalkImminentWidget.scss'
 
 /**
@@ -18,95 +17,126 @@ export default function WalkImminentWidget() {
   const { user } = useAuthStore()
   const { activePetId } = useActivePetStore()
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
-  const [timeUntilWalk, setTimeUntilWalk] = useState(null)
+  const [currentTime, setCurrentTime] = useState(new Date())
 
-  // Query pour le statut de balade actuel
+  // 🔥 TEMPS RÉEL : Obtenir le timezone de l'utilisateur basé sur sa zone géographique
+  const userTimezone = useMemo(() => {
+    try {
+      // Utiliser l'API du navigateur pour obtenir le timezone
+      return Intl.DateTimeFormat().resolvedOptions().timeZone
+    } catch {
+      // Fallback sur Europe/Paris si l'API n'est pas disponible
+      return 'Europe/Paris'
+    }
+  }, [])
+
+  // 🔥 SYNCHRONISATION INSTANTANÉE : Query pour le statut de balade actuel
+  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
   const { data: walkStatusData } = useQuery({
-    queryKey: ['walk-status', 'my', activePetId],
+    queryKey: ['walk-status', 'my', activePetId], 
     queryFn: async () => {
       if (!activePetId) return null
       return await walkStatusApi.getMyStatus(activePetId)
     },
     enabled: !!user && !!activePetId,
-    staleTime: 0,
-    refetchInterval: 10000, // Refetch toutes les 10 secondes
+    staleTime: 0, // 🔥 SYNCHRONISATION INSTANTANÉE : Toujours considérer comme stale
+    refetchInterval: isRealtimeConnected ? false : 10000, // 🔥 SYNCHRONISATION INSTANTANÉE : Désactiver polling si SSE connecté
     refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   })
 
   const currentStatus = walkStatusData?.data || null
 
-  // Calculer le temps restant jusqu'à la balade planifiée
+  // 🔥 TEMPS RÉEL : Mettre à jour le temps actuel chaque minute pour recalculer timeUntilWalk
   useEffect(() => {
-    if (!currentStatus || currentStatus.status !== 'planned' || !currentStatus.planned_walk_time) {
-      setTimeUntilWalk(null)
-      return
-    }
-
-    const updateTimeUntilWalk = () => {
-      const now = new Date()
-      const plannedTime = new Date(currentStatus.planned_walk_time)
-      const diff = plannedTime - now
-
-      if (diff <= 0) {
-        setTimeUntilWalk(null)
-        return
-      }
-
-      const minutes = Math.floor(diff / 60000)
-      const hours = Math.floor(minutes / 60)
-      const days = Math.floor(hours / 24)
-
-      if (days > 0) {
-        setTimeUntilWalk({ days, hours: hours % 24, minutes: minutes % 60 })
-      } else if (hours > 0) {
-        setTimeUntilWalk({ hours, minutes: minutes % 60 })
-      } else {
-        setTimeUntilWalk({ minutes })
-      }
-    }
-
-    updateTimeUntilWalk()
-    const interval = setInterval(updateTimeUntilWalk, 60000) // Mise à jour chaque minute
+    const interval = setInterval(() => {
+      setCurrentTime(new Date())
+    }, 60000) // Mise à jour chaque minute
 
     return () => clearInterval(interval)
-  }, [currentStatus])
+  }, [])
 
-  // Déterminer si la balade est imminente (<30 min)
+  // 🔥 TEMPS RÉEL : Calculer le temps restant jusqu'à la balade planifiée avec timezone
+  const timeUntilWalk = useMemo(() => {
+    if (!currentStatus || currentStatus.status !== 'planned' || !currentStatus.planned_walk_time) {
+      return null
+    }
+
+    // 🔥 TEMPS RÉEL : Utiliser le temps actuel dans le timezone de l'utilisateur
+    const now = currentTime
+    // Convertir la date planifiée en tenant compte du timezone
+    const plannedTime = new Date(currentStatus.planned_walk_time)
+    
+    // S'assurer que les deux dates sont dans le même timezone pour le calcul
+    const diff = plannedTime.getTime() - now.getTime()
+
+    if (diff <= 0) {
+      return null
+    }
+
+    const minutes = Math.floor(diff / 60000)
+    const hours = Math.floor(minutes / 60)
+    const days = Math.floor(hours / 24)
+
+    if (days > 0) {
+      return { days, hours: hours % 24, minutes: minutes % 60 }
+    } else if (hours > 0) {
+      return { hours, minutes: minutes % 60 }
+    } else {
+      return { minutes }
+    }
+  }, [currentStatus, currentTime])
+
+  // 🔥 TEMPS RÉEL : Déterminer si la balade est imminente (<30 min) avec timezone
   const isImminent = useMemo(() => {
     if (!currentStatus || currentStatus.status !== 'planned' || !currentStatus.planned_walk_time) {
       return false
     }
-    const now = new Date()
+    // 🔥 TEMPS RÉEL : Utiliser le temps actuel dans le timezone de l'utilisateur
+    const now = currentTime
     const plannedTime = new Date(currentStatus.planned_walk_time)
-    const diff = plannedTime - now
+    const diff = plannedTime.getTime() - now.getTime()
     return diff > 0 && diff <= 30 * 60000 // 30 minutes
-  }, [currentStatus])
+  }, [currentStatus, currentTime])
 
-  // Format de l'heure de la balade planifiée
+  // 🔥 TEMPS RÉEL : Format de l'heure de la balade planifiée avec timezone de l'utilisateur
   const plannedTimeFormatted = useMemo(() => {
     if (!currentStatus || !currentStatus.planned_walk_time) return null
     const date = new Date(currentStatus.planned_walk_time)
+    
+    // 🔥 TEMPS RÉEL : Utiliser le timezone de l'utilisateur pour formater les dates
+    const options = { 
+      timeZone: userTimezone,
+      day: 'numeric', 
+      month: 'short', 
+      hour: '2-digit', 
+      minute: '2-digit'
+    }
+    
     return {
-      date: date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }),
-      time: date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-      full: date.toLocaleString('fr-FR', { 
+      date: date.toLocaleDateString('fr-FR', { 
+        timeZone: userTimezone,
         day: 'numeric', 
-        month: 'short', 
+        month: 'short' 
+      }),
+      time: date.toLocaleTimeString('fr-FR', { 
+        timeZone: userTimezone,
         hour: '2-digit', 
         minute: '2-digit' 
-      })
+      }),
+      full: date.toLocaleString('fr-FR', options)
     }
-  }, [currentStatus])
+  }, [currentStatus, userTimezone])
 
-  // Format de la durée de la balade en cours
+  // 🔥 TEMPS RÉEL : Format de la durée de la balade en cours avec temps réel
   const walkDuration = useMemo(() => {
     if (!currentStatus || currentStatus.status !== 'walking_now' || !currentStatus.start_time) {
       return null
     }
+    // 🔥 TEMPS RÉEL : Utiliser le temps actuel dans le timezone de l'utilisateur
     const start = new Date(currentStatus.start_time)
-    const now = new Date()
-    const diffMinutes = Math.floor((now - start) / 60000)
+    const now = currentTime
+    const diffMinutes = Math.floor((now.getTime() - start.getTime()) / 60000)
     
     if (diffMinutes < 60) {
       return `${diffMinutes} min`
@@ -114,7 +144,7 @@ export default function WalkImminentWidget() {
     const hours = Math.floor(diffMinutes / 60)
     const minutes = diffMinutes % 60
     return `${hours}h${minutes > 0 ? minutes : ''}`
-  }, [currentStatus])
+  }, [currentStatus, currentTime])
 
   // Ne pas afficher si pas d'utilisateur ou pas de statut
   if (!user || !currentStatus || currentStatus.status === 'offline') {

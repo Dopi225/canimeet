@@ -177,11 +177,22 @@ export default function PetForm() {
         }
       }
       
-      // Restaurer la valeur précédente en cas d'erreur
+      // 🔥 FEEDBACK INSTANTANÉ : Rollback visuel immédiat
       if (context?.previousPets) {
         queryClient.setQueryData(['pets'], context.previousPets)
       }
-      toast.error(error.response?.data?.error || error.message || 'Erreur lors de la création')
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Toast d'erreur avec animation
+      toast.error(error.response?.data?.error || error.message || 'Erreur lors de la création', {
+        duration: 4000,
+        icon: '❌',
+        className: 'error-feedback',
+      })
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback d'erreur
+      if ('vibrate' in navigator) {
+        navigator.vibrate([100, 50, 100])
+      }
     },
   })
 
@@ -220,12 +231,23 @@ export default function PetForm() {
     onSuccess: (response) => {
       setIsSubmitting(false)
       if (response.success) {
-        toast.success('Animal mis à jour')
+        // 🔥 FEEDBACK INSTANTANÉ : Toast avec animation de succès
+        toast.success('Animal mis à jour', {
+          duration: 3000,
+          icon: '✅',
+          className: 'success-feedback',
+        })
         // Invalider pour synchronisation complète
         queryClient.invalidateQueries({ queryKey: ['pet', id] })
         queryClient.invalidateQueries({ queryKey: ['pets'] })
         queryClient.invalidateQueries({ queryKey: ['matching'] })
       queryClient.invalidateQueries({ refetchType: 'active' })
+        
+        // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback
+        if ('vibrate' in navigator) {
+          navigator.vibrate([50, 30, 50])
+        }
+        
         // Attendre un peu pour s'assurer que la navigation se fait après l'invalidation
         setTimeout(() => {
           navigate(`/pets/${id}`)
@@ -241,7 +263,18 @@ export default function PetForm() {
       if (context?.previousPets) {
         queryClient.setQueryData(['pets'], context.previousPets)
       }
-      toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour')
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Toast d'erreur avec animation
+      toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour', {
+        duration: 4000,
+        icon: '❌',
+        className: 'error-feedback',
+      })
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback d'erreur
+      if ('vibrate' in navigator) {
+        navigator.vibrate([100, 50, 100])
+      }
     },
   })
 

@@ -8,6 +8,7 @@ import { useAuthStore } from '@/store/authStore'
 import { useActivePetStore } from '@/store/activePetStore'
 import { geocodeCity } from '@/lib/geocoding'
 import { useGeolocation } from '@/hooks/useGeolocation'
+import { syncAllWalkQueries } from '@/utils/walkSync'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import ProximityAlert from '@/components/ProximityAlert/ProximityAlert'
 import MapUserPopup from '@/components/MapUserPopup/MapUserPopup'
@@ -106,17 +107,12 @@ function MapCenter({ center, zoom }) {
     
     try {
       if (!hasCenteredRef.current) {
-        map.setView(center, zoom || 13, { animate: true })
+        // 🔥 STABILITÉ : Centrer une seule fois au chargement initial, sans animation pour éviter les mouvements
+        map.setView(center, zoom || 13, { animate: false })
         hasCenteredRef.current = true
-      } else {
-        // Si la position change après le centrage initial, recentrer avec animation douce
-        const currentCenter = map.getCenter()
-        const distance = map.distance(currentCenter, center)
-        // Ne recentrer que si la distance est significative (> 100m)
-        if (distance > 100) {
-          map.flyTo(center, zoom || 13, { duration: 1.5 })
-        }
       }
+      // 🔥 STABILITÉ : Ne plus recentrer automatiquement après le centrage initial
+      // Cela évite que la carte bouge constamment et que les marqueurs rebondissent
     } catch (error) {
       logger.warn('[LiveMap] Erreur lors du centrage de la carte:', error)
     }
@@ -212,6 +208,13 @@ export default function LiveMap() {
   const [legendExpanded, setLegendExpanded] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const boundsTimeoutRef = useRef(null)
+  
+  // 🔥 MODALS STABLES : États pour contrôler l'ouverture/fermeture des modals
+  const [loadingModalOpen, setLoadingModalOpen] = useState(true)
+  const [emptyStateModalOpen, setEmptyStateModalOpen] = useState(true) // 🔥 FIX : Initialiser à true pour être visible
+  const [visibilityModalOpen, setVisibilityModalOpen] = useState(true)
+  const [likesCounterModalOpen, setLikesCounterModalOpen] = useState(true)
+  const [startWalkButtonModalOpen, setStartWalkButtonModalOpen] = useState(true)
 
   // Tracking des likes depuis la carte (max 2/jour)
   const getMapLikesToday = useCallback(() => {
@@ -243,7 +246,10 @@ export default function LiveMap() {
     }
   }, [mapLikesToday])
 
-  // 🔥 REFONTE UX/UI : Query pour vérifier si l'utilisateur est en balade
+  // 🔥 SYNCHRONISATION INSTANTANÉE : Vérifier si SSE est connecté (défini avant utilisation)
+  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
+
+  // 🔥 SYNCHRONISATION INSTANTANÉE : Query pour vérifier si l'utilisateur est en balade
   const { data: myWalkStatusData } = useQuery({
     queryKey: ['walk-status', 'my', activePetId],
     queryFn: async () => {
@@ -251,13 +257,16 @@ export default function LiveMap() {
       return await walkStatusApi.getMyStatus(activePetId)
     },
     enabled: !!user && !!activePetId,
-    staleTime: 0,
-    refetchInterval: 10000,
+    staleTime: 0, // 🔥 SYNCHRONISATION INSTANTANÉE : Toujours considérer comme stale
+    refetchInterval: isRealtimeConnected ? false : 10000, // 🔥 SYNCHRONISATION INSTANTANÉE : Désactiver polling si SSE connecté
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   })
 
-  const myWalkStatus = myWalkStatusData?.data || null
-  const isWalking = myWalkStatus?.status === 'walking_now'
-  const walkStartTime = myWalkStatus?.start_time || null
+  // 🔥 STABILITÉ : Mémoïser le statut pour éviter les recréations d'états
+  const myWalkStatus = useMemo(() => myWalkStatusData?.data || null, [myWalkStatusData?.data])
+  const isWalking = useMemo(() => myWalkStatus?.status === 'walking_now', [myWalkStatus?.status])
+  const walkStartTime = useMemo(() => myWalkStatus?.start_time || null, [myWalkStatus?.start_time])
 
   // 🔥 PHASE 1 : Mutation pour terminer la balade depuis l'indicateur de visibilité
   const endWalkMutation = useMutation({
@@ -265,20 +274,56 @@ export default function LiveMap() {
       return await walkStatusApi.endWalk(petId)
     },
     onMutate: async () => {
-      // Optimistic update immédiat
+      // 🔥 SYNCHRONISATION INSTANTANÉE : Optimistic update immédiat
       await queryClient.cancelQueries({ queryKey: ['walk-status', 'my', activePetId] })
-      const previousStatus = queryClient.getQueryData(['walk-status', 'my', activePetId])
+      await queryClient.cancelQueries({ queryKey: ['walk-status', 'map-data'], exact: false })
       
+      const previousStatus = queryClient.getQueryData(['walk-status', 'my', activePetId])
+      const previousMapData = queryClient.getQueryData(['walk-status', 'map-data', bounds, zoom])
+      
+      // Mettre à jour le statut personnel
       queryClient.setQueryData(['walk-status', 'my', activePetId], (old) => ({
         ...old,
         data: { ...old?.data, status: 'offline', start_time: null }
       }))
       
-      return { previousStatus }
+      // 🔥 FIX : Retirer l'utilisateur du cache de la carte (avec protection contre boucles infinies)
+      if (user && activePetId) {
+        // 🔥 FIX : Utiliser setQueryData au lieu de setQueriesData pour éviter les boucles infinies
+        // Mettre à jour seulement la query active (celle avec les bounds/zoom actuels)
+        const activeQueryKey = ['walk-status', 'map-data', bounds, zoom]
+        queryClient.setQueryData(activeQueryKey, (oldData) => {
+          if (!oldData) return oldData
+          
+          const walkingNow = [...(oldData?.data?.walking_now || oldData?.walking_now || [])]
+          const filteredWalkingNow = walkingNow.filter(
+            item => !(item.user_id === user.id && item.pet_id === activePetId)
+          )
+          
+          // Préserver la structure des données
+          if (oldData.data) {
+            return {
+              ...oldData,
+              data: {
+                ...oldData.data,
+                walking_now: filteredWalkingNow
+              }
+            }
+          } else {
+            return {
+              ...oldData,
+              walking_now: filteredWalkingNow
+            }
+          }
+        })
+      }
+      
+      return { previousStatus, previousMapData }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['walk-status'] })
-      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'] })
+      // 🔥 OPTIMISATION PERFORMANCE : Synchronisation non-bloquante en arrière-plan
+      syncAllWalkQueries(queryClient, { wait: false })
+      
       toast.success('Balade terminée ! 🎉', { duration: 3000, icon: '✅' })
     },
     onError: (error, variables, context) => {
@@ -294,6 +339,10 @@ export default function LiveMap() {
     endWalkMutation.mutate(activePetId)
   }, [activePetId, endWalkMutation])
 
+  // 🔥 REFONTE UX/UI : État pour suivre les likes en cours (feedback visuel)
+  // Déclaré avant la mutation pour éviter les erreurs de référence
+  const [likingPetId, setLikingPetId] = useState(null)
+
   // 🔥 NOUVEAU : Mutation pour liker depuis la carte avec source 'map'
   const likeFromMapMutation = useMutation({
     mutationFn: async ({ toPetId, source = 'map' }) => {
@@ -308,27 +357,52 @@ export default function LiveMap() {
       })
     },
     onMutate: ({ toPetId }) => {
-      // 🔥 REFONTE UX/UI : Feedback visuel immédiat
+      // 🔥 FEEDBACK INSTANTANÉ : Mise à jour optimiste immédiate
+      // L'état pending est déjà défini dans handleLikeFromMap, mais on le confirme ici
       setLikingPetId(toPetId)
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Optimistic update du cache pour feedback immédiat
+      queryClient.setQueryData(['likes'], (oldData) => {
+        if (!oldData) return oldData
+        const existingLikes = oldData.data || []
+        // Vérifier si le like n'existe pas déjà
+        if (existingLikes.some(like => like.pet_id === toPetId)) {
+          return oldData
+        }
+        // Ajouter le like optimiste
+        return {
+          ...oldData,
+          data: [...existingLikes, {
+            id: `temp-${Date.now()}`,
+            pet_id: toPetId,
+            created_at: new Date().toISOString(),
+            _isOptimistic: true
+          }]
+        }
+      })
     },
     onSuccess: (data, variables) => {
+      // 🔥 FEEDBACK INSTANTANÉ : Mise à jour immédiate de l'état
       setMapLikesToday(prev => [...prev, variables.toPetId])
       setLikingPetId(null)
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Invalidation et refetch en arrière-plan
       queryClient.invalidateQueries({ queryKey: ['likes'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
       
-      // 🔥 PHASE 6 : Haptic feedback de succès
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback de succès immédiat
       if ('vibrate' in navigator) {
         navigator.vibrate([50, 30, 50])
       }
       
-      // 🔥 REFONTE UX/UI : Gérer l'ouverture automatique du chat si c'est un match
+      // 🔥 FEEDBACK INSTANTANÉ : Gérer l'ouverture automatique du chat si c'est un match
       if (data?.match && data?.conversation_id) {
-        // 🔥 PHASE 6 : Haptic feedback spécial pour match !
+        // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback spécial pour match !
         if ('vibrate' in navigator) {
           navigator.vibrate([100, 50, 100, 50, 150])
         }
         
+        // 🔥 FEEDBACK INSTANTANÉ : Toast de match avec animation
         toast.success(
           () => (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -344,26 +418,53 @@ export default function LiveMap() {
             duration: 5000,
             icon: '💬',
             position: 'top-center',
+            className: 'match-notification', // Animation de célébration
           }
         )
-        // Rediriger vers le chat après un court délai
+        // Rediriger vers le chat après un court délai (permet de voir le toast)
         setTimeout(() => {
           navigate(`/chat/${data.conversation_id}?type=match`)
         }, 2000)
       } else {
+        // 🔥 FEEDBACK INSTANTANÉ : Toast de succès discret mais visible
         toast.success('Like envoyé ! ❤️', {
           duration: 2000,
           icon: '❤️',
+          className: 'success-feedback', // Animation de succès
         })
       }
     },
-    onError: (error) => {
+    onError: (error, variables) => {
+      // 🔥 FEEDBACK INSTANTANÉ : Réinitialiser l'état pending immédiatement
       setLikingPetId(null)
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Rollback de l'optimistic update
+      if (variables?.toPetId) {
+        queryClient.setQueryData(['likes'], (oldData) => {
+          if (!oldData) return oldData
+          const existingLikes = oldData.data || []
+          // Retirer le like optimiste
+          return {
+            ...oldData,
+            data: existingLikes.filter(like => !like._isOptimistic || like.pet_id !== variables.toPetId)
+          }
+        })
+      }
+      
       logger.error('[LiveMap] Erreur like:', error)
       const errorMsg = error?.response?.data?.error || error?.message || 'Erreur lors du like'
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Toast d'erreur avec animation
       toast.error(errorMsg, {
         duration: 3000,
+        icon: '❌',
+        className: 'error-feedback', // Animation d'erreur
       })
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback pour erreur
+      if ('vibrate' in navigator) {
+        navigator.vibrate([100, 50, 100])
+      }
     },
   })
 
@@ -386,19 +487,29 @@ export default function LiveMap() {
     }
   }, [])
 
-  // 🔥 NOUVEAU : Handler pour liker depuis la carte (source: 'map')
+  // 🔥 FEEDBACK INSTANTANÉ : Handler pour liker depuis la carte avec feedback immédiat
   const handleLikeFromMap = useCallback((petId, source = 'map') => {
+    // 🔥 FEEDBACK INSTANTANÉ : Vérifications immédiates avec feedback visuel
     if (mapLikesToday.length >= 2) {
       triggerHaptic('error')
-      toast.error('Limite de 2 likes par jour depuis la carte atteinte')
+      toast.error('Limite de 2 likes par jour depuis la carte atteinte', {
+        duration: 3000,
+        icon: '⚠️',
+      })
       return
     }
     if (mapLikesToday.includes(petId)) {
       triggerHaptic('error')
-      toast.error('Vous avez déjà liké ce profil aujourd\'hui')
+      toast.error('Vous avez déjà liké ce profil aujourd\'hui', {
+        duration: 2000,
+        icon: '✓',
+      })
       return
     }
+    // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback + mise à jour optimiste immédiate
     triggerHaptic('impact')
+    // Mettre à jour l'état pending immédiatement (avant la mutation)
+    setLikingPetId(petId)
     likeFromMapMutation.mutate({ toPetId: petId, source })
   }, [mapLikesToday, likeFromMapMutation, triggerHaptic])
   
@@ -406,9 +517,6 @@ export default function LiveMap() {
   const handleLikeFromWalk = useCallback((petId) => {
     handleLikeFromMap(petId, 'walk')
   }, [handleLikeFromMap])
-
-  // 🔥 REFONTE UX/UI : État pour suivre les likes en cours (feedback visuel)
-  const [likingPetId, setLikingPetId] = useState(null)
 
   // 🔥 REFONTE UX/UI : Mutation pour démarrer une balade depuis la carte
   const startWalkMutation = useMutation({
@@ -468,13 +576,39 @@ export default function LiveMap() {
         }
       })
       
-      // 🔥 FIX CRITIQUE #2 : Ajouter l'utilisateur actuel dans le cache de la carte
+      // 🔥 FIX : Ajouter l'utilisateur actuel dans le cache de la carte (avec protection contre boucles infinies)
       const currentUser = user
       const currentPet = pets?.find(p => p.id === petId)
       
       if (currentUser && currentPet) {
-        queryClient.setQueryData(['walk-status', 'map-data'], (oldData) => {
-          const newWalkingNow = oldData?.data?.walking_now || []
+        // 🔥 FIX : Utiliser setQueryData au lieu de setQueriesData pour éviter les boucles infinies
+        // Mettre à jour seulement la query active (celle avec les bounds/zoom actuels)
+        const activeQueryKey = ['walk-status', 'map-data', bounds, zoom]
+        queryClient.setQueryData(activeQueryKey, (oldData) => {
+          if (!oldData) {
+            // Si pas de données, créer une structure minimale
+            return {
+              success: true,
+              data: {
+                walking_now: [{
+                  id: `${currentUser.id}_${petId}`,
+                  user_id: currentUser.id,
+                  pet_id: petId,
+                  lat: null,
+                  lon: null,
+                  pet_name: currentPet.name,
+                  owner_name: `${currentUser.first_name || ''} ${currentUser.last_name || ''}`.trim(),
+                  start_time: new Date().toISOString(),
+                  privacy_level: 'exact',
+                  _optimistic: true
+                }],
+                available_today: [],
+                planned: []
+              }
+            }
+          }
+          
+          const newWalkingNow = [...(oldData?.data?.walking_now || oldData?.walking_now || [])]
           const userAlreadyInList = newWalkingNow.some(item => item.user_id === currentUser.id && item.pet_id === petId)
           
           if (!userAlreadyInList) {
@@ -492,10 +626,18 @@ export default function LiveMap() {
             })
           }
           
-          return {
-            ...oldData,
-            data: {
-              ...oldData?.data,
+          // Préserver la structure des données
+          if (oldData.data) {
+            return {
+              ...oldData,
+              data: {
+                ...oldData.data,
+                walking_now: newWalkingNow
+              }
+            }
+          } else {
+            return {
+              ...oldData,
               walking_now: newWalkingNow
             }
           }
@@ -510,10 +652,8 @@ export default function LiveMap() {
         navigator.vibrate([50, 30, 50])
       }
       
-      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false })
-      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'] })
-      queryClient.invalidateQueries({ queryKey: ['walk-status', 'nearby'] })
-      queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false }).catch(() => {})
+      // 🔥 OPTIMISATION PERFORMANCE : Synchronisation non-bloquante en arrière-plan
+      syncAllWalkQueries(queryClient, { wait: false })
       
       toast.success('Balade démarrée ! 🚶 Vous êtes visible sur la carte', {
         duration: 3000,
@@ -532,16 +672,28 @@ export default function LiveMap() {
       }
       
       logger.error('[LiveMap] Erreur démarrage balade:', error)
-      const errorMsg = error?.response?.data?.error || error?.message || 'Erreur lors du démarrage de la balade'
       
-      // 🔥 FIX CRITIQUE #5 : Toast d'erreur amélioré
-      toast.error(errorMsg, {
-        duration: 6000,
-        icon: '❌',
-        style: {
-          animation: 'shake 0.5s ease-in-out',
-        },
-      })
+      // 🔥 FIX : Gestion spéciale pour erreur 409 (balade déjà en cours)
+      if (error?.response?.status === 409) {
+        // Synchroniser l'état actuel depuis le serveur
+        queryClient.invalidateQueries({ queryKey: ['walk-status', 'my', variables.petId] })
+        queryClient.refetchQueries({ queryKey: ['walk-status', 'my', variables.petId] }).catch(() => {})
+        
+        toast.error('Une balade est déjà en cours. Terminez-la d\'abord.', {
+          duration: 5000,
+          icon: '⚠️',
+          className: 'error-feedback',
+        })
+      } else {
+        const errorMsg = error?.response?.data?.error || error?.message || 'Erreur lors du démarrage de la balade'
+        
+        // 🔥 FIX CRITIQUE #5 : Toast d'erreur amélioré
+        toast.error(errorMsg, {
+          duration: 6000,
+          icon: '❌',
+          className: 'error-feedback',
+        })
+      }
       
       // 🔥 FIX CRITIQUE #5 : Haptic feedback pour erreur
       if ('vibrate' in navigator) {
@@ -561,18 +713,26 @@ export default function LiveMap() {
       toast.error('Connectez-vous pour démarrer une balade')
       return
     }
-    if (!pets || pets.length === 0) {
-      toast.error('Créez d\'abord un profil pour votre animal')
-      navigate('/pets/new')
+    
+    // 🔥 FIX : Vérifier d'abord si activePetId existe avant de vérifier pets
+    if (!activePetId) {
+      toast.error('Sélectionnez un animal pour démarrer la balade', { icon: '🐾' })
       return
     }
-    if (!activePetId && pets.length > 1) {
-      toast('Sélectionnez un animal pour démarrer la balade', { icon: '🐾' })
+    
+    // 🔥 FIX : Vérifier si une balade est déjà en cours avant de démarrer (évite erreur 409)
+    if (isWalking) {
+      toast.error('Une balade est déjà en cours. Terminez-la d\'abord.', {
+        icon: '⚠️',
+        duration: 4000,
+        className: 'error-feedback',
+      })
       return
     }
-    const petId = activePetId || pets[0].id
-    startWalkMutation.mutate({ petId })
-  }, [user, pets, activePetId, startWalkMutation, navigate])
+    
+    // Si activePetId existe, on peut démarrer la balade directement
+    startWalkMutation.mutate({ petId: activePetId })
+  }, [user, activePetId, startWalkMutation, isWalking])
 
   // Détecter le type de connexion
   useEffect(() => {
@@ -642,6 +802,8 @@ export default function LiveMap() {
   const {
     data: mapData,
     isLoading,
+    error: mapDataError,
+    refetch: refetchMapData,
   } = useQuery({
     queryKey: ['walk-status', 'map-data', bounds, zoom],
     queryFn: () => {
@@ -661,45 +823,124 @@ export default function LiveMap() {
       })
     },
     enabled: !!user && mapVisible, // 🔥 FIX : Ne plus dépendre de bounds !== null
-    staleTime: 5000, // 🔥 FIX CRITIQUE : Réduire staleTime à 5s pour données plus fraîches
-    refetchInterval: calculateRefreshInterval,
+    staleTime: 0, // 🔥 SYNCHRONISATION INSTANTANÉE : staleTime à 0 pour toujours considérer les données comme stale
+    refetchInterval: isRealtimeConnected ? false : calculateRefreshInterval, // 🔥 SYNCHRONISATION INSTANTANÉE : Désactiver polling si SSE connecté
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
+    retry: 2, // 🔥 FEEDBACK INSTANTANÉ : Retry automatique
   })
 
-  // 🔥 FIX CRITIQUE : Écouter les événements SSE pour invalidation immédiate
+  // 🔥 FIX : Écouter les événements walk-status-changed SANS créer de boucle infinie
   useEffect(() => {
+    let isHandling = false // Flag pour éviter les boucles infinies
+    
     const handleWalkStatusChanged = () => {
-      // 🔥 FIX CRITIQUE : Invalider TOUTES les variantes de map-data (sans dépendre de bounds/zoom)
-      queryClient.invalidateQueries({ 
-        queryKey: ['walk-status', 'map-data'], 
-        refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
-        exact: false // Invalider toutes les variantes (avec ou sans bounds/zoom)
-      })
+      // 🔥 FIX : Éviter les boucles infinies - ne pas refaire si déjà en cours
+      if (isHandling) return
+      isHandling = true
       
-      // 🔥 FIX CRITIQUE : Forcer un refetch immédiat de TOUTES les variantes, même si query inactive
-      // Utiliser refetchType: 'all' pour forcer le refetch même si la query n'est pas active
-      queryClient.refetchQueries({ 
-        queryKey: ['walk-status', 'map-data'],
-        refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
-        exact: false // Refetch toutes les variantes
-      }).catch(() => {})
+      // 🔥 OPTIMISATION : Invalider et refetch seulement les queries actives (sans dispatcher l'événement)
+      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false })
+      queryClient.invalidateQueries({ queryKey: ['walk-history'] })
+      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'], exact: false })
+      
+      // Refetch en arrière-plan sans bloquer
+      Promise.all([
+        queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false, refetchType: 'active' }),
+        queryClient.refetchQueries({ queryKey: ['walk-history'], refetchType: 'active' }),
+        queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'active' })
+      ]).catch(() => {}).finally(() => {
+        isHandling = false
+      })
     }
     
     window.addEventListener('walk-status-changed', handleWalkStatusChanged)
     return () => {
       window.removeEventListener('walk-status-changed', handleWalkStatusChanged)
     }
-  }, [queryClient]) // 🔥 FIX : Ne plus dépendre de bounds pour éviter recréation écouteur
+  }, [queryClient])
 
-  // 🔥 REFONTE UX/UI : Extraire les données (simplifié pour React Compiler)
-  // 🔥 FIX : Vérifications de sécurité pour éviter les erreurs
-  const walkingNow = Array.isArray(mapData?.data?.walking_now) ? mapData.data.walking_now : 
-                     Array.isArray(mapData?.walking_now) ? mapData.walking_now : []
-  const availableToday = Array.isArray(mapData?.data?.available_today) ? mapData.data.available_today : 
-                         Array.isArray(mapData?.available_today) ? mapData.available_today : []
-  const planned = Array.isArray(mapData?.data?.planned) ? mapData.data.planned : 
-                  Array.isArray(mapData?.planned) ? mapData.planned : []
+  // 🔥 FIX : Handler Escape pour fermer le modal d'état vide
+  useEffect(() => {
+    const handleEscape = (e) => {
+      if (e.key === 'Escape' && emptyStateModalOpen) {
+        setEmptyStateModalOpen(false)
+      }
+    }
+    
+    if (emptyStateModalOpen) {
+      window.addEventListener('keydown', handleEscape)
+      return () => {
+        window.removeEventListener('keydown', handleEscape)
+      }
+    }
+  }, [emptyStateModalOpen])
+
+  // 🔥 STABILITÉ : Mémoïser les données pour éviter les recréations de marqueurs
+  // Cela empêche les marqueurs de bouger inutilement
+  const walkingNow = useMemo(() => {
+    const data = Array.isArray(mapData?.data?.walking_now) ? mapData.data.walking_now : 
+                 Array.isArray(mapData?.walking_now) ? mapData.walking_now : []
+    // 🔥 STABILITÉ : Trier par ID pour garantir un ordre stable et éviter les recréations
+    return [...data].sort((a, b) => (a.id || '').localeCompare(b.id || ''))
+  }, [mapData])
+  
+  const availableToday = useMemo(() => {
+    const data = Array.isArray(mapData?.data?.available_today) ? mapData.data.available_today : 
+                 Array.isArray(mapData?.available_today) ? mapData.available_today : []
+    // 🔥 STABILITÉ : Trier par ID pour garantir un ordre stable et éviter les recréations
+    return [...data].sort((a, b) => (a.id || '').localeCompare(b.id || ''))
+  }, [mapData])
+  
+  const planned = useMemo(() => {
+    const data = Array.isArray(mapData?.data?.planned) ? mapData.data.planned : 
+                 Array.isArray(mapData?.planned) ? mapData.planned : []
+    // 🔥 STABILITÉ : Trier par ID pour garantir un ordre stable et éviter les recréations
+    return [...data].sort((a, b) => (a.id || '').localeCompare(b.id || ''))
+  }, [mapData])
+  
+  // 🔥 STABILITÉ : Mémoïser les icônes pour éviter les recréations à chaque render
+  // Cela empêche les marqueurs de rebondir visuellement
+  const walkingNowIcon = useMemo(() => createWalkingNowIcon(), [])
+  const availableIcon = useMemo(() => createAvailableIcon(), [])
+  const plannedIcon = useMemo(() => createPlannedIcon(), [])
+  const userIcon = useMemo(() => createUserIcon(), [])
+  
+  // 🔥 STABILITÉ : Mémoïser les états pour éviter les recréations d'overlays
+  const isEmptyState = useMemo(() => {
+    return !isLoading && walkingNow.length === 0 && availableToday.length === 0 && planned.length === 0
+  }, [isLoading, walkingNow.length, availableToday.length, planned.length])
+  
+  const hasDataForDrawer = useMemo(() => {
+    return walkingNow.length > 0 || availableToday.length > 0 || planned.length > 0
+  }, [walkingNow.length, availableToday.length, planned.length])
+  
+  // 🔥 STABILITÉ : Mémoïser toutes les conditions d'affichage pour éviter les recréations
+  const showVisibilityIndicator = useMemo(() => {
+    return isWalking && !!user
+  }, [isWalking, user])
+  
+  const showLikesCounter = useMemo(() => {
+    return !!user && !!activePetId
+  }, [user, activePetId])
+  
+  const showStartWalkButton = useMemo(() => {
+    return !isWalking && !!user && !!activePetId
+  }, [isWalking, user, activePetId])
+  
+  const showEmptyStateCTA = useMemo(() => {
+    return !isWalking && !!user && !!activePetId
+  }, [isWalking, user, activePetId])
+  
+  // 🔥 STABILITÉ : Mémoïser la classe du compteur de likes pour éviter les recréations
+  const likesCounterClass = useMemo(() => {
+    return `likes-counter-floating ${mapLikesToday.length >= 2 ? 'exhausted' : ''}`
+  }, [mapLikesToday.length])
+  
+  // 🔥 STABILITÉ : Mémoïser la classe du drawer pour éviter les recréations
+  const drawerClass = useMemo(() => {
+    return `map-drawer ${drawerOpen ? 'open' : ''}`
+  }, [drawerOpen])
   
   // 🔥 REFONTE UX/UI : Ouvrir automatiquement le drawer s'il y a des utilisateurs (une seule fois)
   const drawerAutoOpenedRef = useRef(false)
@@ -820,6 +1061,7 @@ export default function LiveMap() {
     return [48.8566, 2.3522] // Paris par défaut
   }, [cityCoordinates])
 
+  // 🔥 TIMEZONE : Utiliser le timezone de l'utilisateur pour formater les durées
   const formatDuration = (startTime) => {
     if (!startTime) return ''
     const start = new Date(startTime)
@@ -830,13 +1072,91 @@ export default function LiveMap() {
     const minutes = diffMinutes % 60
     return `${hours}h${minutes > 0 ? minutes : ''}`
   }
+  
+  // 🔥 TIMEZONE : Formater une heure avec le timezone de l'utilisateur
+  const formatTimeWithTimezone = (dateString) => {
+    if (!dateString) return 'N/A'
+    try {
+      const date = new Date(dateString)
+      if (isNaN(date.getTime())) return 'N/A'
+      
+      const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+      return date.toLocaleTimeString('fr-FR', {
+        timeZone: userTimezone,
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    } catch (error) {
+      logger.warn('[LiveMap] Erreur format heure:', error)
+      return 'N/A'
+    }
+  }
 
-  // 🔥 FIX : Protection globale pour éviter les erreurs de rendu
+  // 🔥 FEEDBACK INSTANTANÉ : Protection globale avec skeleton
   if (!user) {
     return (
       <div className="live-map-page">
-        <div className="map-loading">
-          <span>Chargement...</span>
+        <div className="container">
+          <div className="loading-state" style={{ textAlign: 'center', padding: '3rem 0' }}>
+            <div className="spinner-large" style={{ margin: '0 auto' }}></div>
+            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Chargement de la carte...</p>
+            <small style={{ opacity: 0.7, color: '#6B7280' }}>Cela ne prend que quelques instants</small>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // 🔥 FEEDBACK INSTANTANÉ : État de chargement initial avec skeleton
+  if (isLoading && !mapData) {
+    return (
+      <div className="live-map-page">
+        <div className="container">
+          <div className="loading-state" style={{ textAlign: 'center', padding: '3rem 0' }}>
+            <div className="spinner-large" style={{ margin: '0 auto' }}></div>
+            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Chargement de la carte vivante...</p>
+            <small style={{ opacity: 0.7, color: '#6B7280' }}>Recherche des utilisateurs en balade près de vous</small>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // 🔥 FEEDBACK INSTANTANÉ : Gestion d'erreur avec retry
+  if (mapDataError && !mapData) {
+    const errorMessage = mapDataError?.response?.data?.error || mapDataError?.message || 'Impossible de charger la carte'
+    return (
+      <div className="live-map-page">
+        <div className="container">
+          <div className="empty-state">
+            <div className="empty-icon">⚠️</div>
+            <h2>Erreur lors du chargement</h2>
+            <p style={{ marginBottom: '1rem', color: '#6B7280' }}>{errorMessage}</p>
+            <div style={{ 
+              marginBottom: '1.5rem', 
+              padding: '0.75rem', 
+              backgroundColor: '#f0f9ff', 
+              borderRadius: '8px',
+              border: '1px solid #bae6fd'
+            }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1', lineHeight: '1.5' }}>
+                💡 <strong>Pas de panique !</strong> Vérifiez votre connexion internet et réessayez.
+              </p>
+            </div>
+            <button 
+              onClick={() => {
+                // 🔥 FEEDBACK INSTANTANÉ : Retry avec feedback visuel
+                if ('vibrate' in navigator) {
+                  navigator.vibrate(30)
+                }
+                refetchMapData()
+              }}
+              className="btn btn-primary"
+              aria-label="Réessayer de charger la carte"
+            >
+              🔄 Réessayer
+            </button>
+          </div>
         </div>
       </div>
     )
@@ -847,23 +1167,36 @@ export default function LiveMap() {
       {/* 🔥 PHASE 2 : Alerte de proximité temps réel */}
       <ProximityAlert />
       
-      {/* 🔥 PHASE 1 : Indicateur "Vous êtes visible sur la carte" */}
-      {isWalking && user && (
-        <div className="visibility-indicator">
+      {/* 🔥 MODAL STABLE : Indicateur de visibilité avec position fixed */}
+      {showVisibilityIndicator && visibilityModalOpen && (
+        <div className="visibility-indicator-modal map-modal">
+          <button 
+            className="modal-close-btn"
+            onClick={() => setVisibilityModalOpen(false)}
+            aria-label="Fermer"
+          >
+            ×
+          </button>
+          <div className="visibility-indicator">
           <span className="visibility-dot"></span>
           <div className="visibility-text">
             <span className="visibility-main">🟢 Visible sur la carte</span>
             <span className="visibility-sub">
-              {walkStartTime ? `En balade depuis ${formatDuration(walkStartTime)}` : 'En balade'}
+              {walkStartTime ? (() => {
+                // 🔥 TIMEZONE : Afficher l'heure de début avec le timezone de l'utilisateur
+                const startTimeFormatted = formatTimeWithTimezone(walkStartTime)
+                return `En balade depuis ${formatDuration(walkStartTime)} (démarrée à ${startTimeFormatted})`
+              })() : 'En balade'}
             </span>
           </div>
-          <button 
-            className="btn-end-walk"
-            onClick={handleEndWalk}
-            disabled={endWalkMutation.isPending}
-          >
-            {endWalkMutation.isPending ? '...' : 'Terminer'}
-          </button>
+            <button 
+              className="btn-end-walk"
+              onClick={handleEndWalk}
+              disabled={endWalkMutation.isPending}
+            >
+              {endWalkMutation.isPending ? '...' : 'Terminer'}
+            </button>
+          </div>
         </div>
       )}
       
@@ -925,7 +1258,7 @@ export default function LiveMap() {
 
           {/* Marqueur utilisateur (si position GPS disponible) */}
           {userGPSLocation && (
-            <Marker position={[userGPSLocation.lat, userGPSLocation.lon]} icon={createUserIcon()}>
+            <Marker position={[userGPSLocation.lat, userGPSLocation.lon]} icon={userIcon}>
               <Popup>
                 <div className="popup-content">
                   <div style={{ 
@@ -959,7 +1292,7 @@ export default function LiveMap() {
             <Marker
               key={`walking-${item.id}`}
               position={[item.lat, item.lon]}
-              icon={createWalkingNowIcon()}
+              icon={walkingNowIcon}
             >
               <Popup>
                 <MapUserPopup
@@ -981,7 +1314,7 @@ export default function LiveMap() {
             <div key={`available-${item.id}`}>
               <Marker
                 position={[item.lat, item.lon]}
-                icon={createAvailableIcon()}
+                icon={availableIcon}
               >
                 <Popup>
                   <MapUserPopup
@@ -1022,7 +1355,7 @@ export default function LiveMap() {
             <Marker
               key={`planned-${item.id}`}
               position={[item.lat, item.lon]}
-              icon={createPlannedIcon()}
+              icon={plannedIcon}
             >
               <Popup>
                 <MapUserPopup
@@ -1046,17 +1379,42 @@ export default function LiveMap() {
         </MapContainer>
       </div>
 
-      {/* 🔥 REFONTE UX/UI : États améliorés */}
-      {isLoading && (
-        <div className="map-loading">
+      {/* 🔥 MODAL STABLE : Loading modal avec position fixed */}
+      {isLoading && loadingModalOpen && (
+        <div className="map-loading-modal">
+          <button 
+            className="modal-close-btn"
+            onClick={() => setLoadingModalOpen(false)}
+            aria-label="Fermer"
+          >
+            ×
+          </button>
           <div className="spinner"></div>
           <span>Chargement de la carte...</span>
         </div>
       )}
 
-      {/* 🔥 PHASE 5 : État vide engageant avec animations et CTA clair */}
-      {!isLoading && walkingNow.length === 0 && availableToday.length === 0 && planned.length === 0 && (
-        <div className="map-empty-state">
+      {/* 🔥 MODAL STABLE : État vide avec position fixed */}
+      {isEmptyState && emptyStateModalOpen && (
+        <>
+          {/* Overlay pour fermer en cliquant à l'extérieur */}
+          <div 
+            className="map-modal-overlay"
+            onClick={() => setEmptyStateModalOpen(false)}
+            aria-label="Fermer le modal"
+          />
+          <div className="map-empty-state-modal">
+            <button 
+              className="modal-close-btn"
+              onClick={(e) => {
+                e.stopPropagation()
+                setEmptyStateModalOpen(false)
+              }}
+              aria-label="Fermer"
+            >
+              ×
+            </button>
+            <div className="map-empty-state" onClick={(e) => e.stopPropagation()}>
           <div className="empty-visual">
             <div className="empty-icon-container">
               <span className="empty-icon-main">🐕</span>
@@ -1069,11 +1427,14 @@ export default function LiveMap() {
           <p className="empty-subtitle">Personne n'est en balade dans cette zone pour le moment</p>
           
           {/* CTA Principal */}
-          {!isWalking && user && activePetId && (
+          {showEmptyStateCTA && (
             <div className="empty-cta-main">
               <button 
                 className="btn-start-walk-hero" 
-                onClick={handleStartWalk}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleStartWalk()
+                }}
                 disabled={startWalkMutation.isPending}
               >
                 {startWalkMutation.isPending ? (
@@ -1097,7 +1458,13 @@ export default function LiveMap() {
           
           {/* Suggestions secondaires */}
           <div className="empty-state-suggestions">
-            <div className="suggestion-item" onClick={() => navigate('/activities/new?type=walk')}>
+            <div 
+              className="suggestion-item" 
+              onClick={(e) => {
+                e.stopPropagation()
+                navigate('/activities/new?type=walk')
+              }}
+            >
               <span className="suggestion-icon">📅</span>
               <div className="suggestion-content">
                 <strong>Planifier une balade</strong>
@@ -1105,7 +1472,13 @@ export default function LiveMap() {
               </div>
               <span className="suggestion-arrow">→</span>
             </div>
-            <div className="suggestion-item" onClick={() => navigate('/settings#notifications')}>
+            <div 
+              className="suggestion-item" 
+              onClick={(e) => {
+                e.stopPropagation()
+                navigate('/settings#notifications')
+              }}
+            >
               <span className="suggestion-icon">🔔</span>
               <div className="suggestion-content">
                 <strong>Activer les alertes</strong>
@@ -1119,44 +1492,62 @@ export default function LiveMap() {
           <p className="empty-encouragement">
             💡 Les balades sont plus fréquentes entre <strong>8h-10h</strong> et <strong>17h-20h</strong>
           </p>
-        </div>
+            </div>
+          </div>
+        </>
       )}
 
-      {/* 🔥 PHASE 2 : Compteur de likes restants (toujours visible) */}
-      {user && activePetId && (
-        <div className={`likes-counter-floating ${mapLikesToday.length >= 2 ? 'exhausted' : ''}`}>
+      {/* 🔥 MODAL STABLE : Compteur de likes avec position fixed */}
+      {showLikesCounter && likesCounterModalOpen && (
+        <div className={`${likesCounterClass} map-modal`}>
+          <button 
+            className="modal-close-btn"
+            onClick={() => setLikesCounterModalOpen(false)}
+            aria-label="Fermer"
+          >
+            ×
+          </button>
           <span className="likes-icon">{mapLikesToday.length >= 2 ? '💔' : '❤️'}</span>
           <span className="likes-count">{Math.max(0, 2 - mapLikesToday.length)}</span>
           <span className="likes-label">{mapLikesToday.length >= 2 ? 'Plus de likes' : 'likes restants'}</span>
         </div>
       )}
 
-      {/* 🔥 REFONTE UX/UI : CTA principal flottant si pas en balade */}
-      {!isWalking && user && activePetId && (
-        <button
-          className="btn-start-walk-floating"
-          onClick={handleStartWalk}
-          disabled={startWalkMutation.isPending}
-          aria-label="Démarrer une balade"
-        >
-          {startWalkMutation.isPending ? (
-            <>
-              <span className="spinner-small"></span>
-              <span>Démarrage...</span>
-            </>
-          ) : (
-            <>
-              <span className="btn-icon">🚶</span>
-              <span>Démarrer ma balade</span>
-            </>
-          )}
-        </button>
+      {/* 🔥 MODAL STABLE : CTA flottant avec position fixed */}
+      {showStartWalkButton && startWalkButtonModalOpen && (
+        <div className="btn-start-walk-floating-modal map-modal">
+          <button
+            className="btn-start-walk-floating"
+            onClick={handleStartWalk}
+            disabled={startWalkMutation.isPending}
+            aria-label="Démarrer une balade"
+          >
+            {startWalkMutation.isPending ? (
+              <>
+                <span className="spinner-small"></span>
+                <span>Démarrage...</span>
+              </>
+            ) : (
+              <>
+                <span className="btn-icon">🚶</span>
+                <span>Démarrer ma balade</span>
+              </>
+            )}
+          </button>
+          <button 
+            className="modal-close-btn"
+            onClick={() => setStartWalkButtonModalOpen(false)}
+            aria-label="Fermer"
+          >
+            ×
+          </button>
+        </div>
       )}
 
-      {/* 🔥 PHASE 4 : Drawer rétractable amélioré avec geste swipe */}
-      {(walkingNow.length > 0 || availableToday.length > 0 || planned.length > 0) && (
+      {/* 🔥 STABILITÉ : Drawer stabilisé pour éviter les recréations */}
+      {hasDataForDrawer && (
         <div 
-          className={`map-drawer ${drawerOpen ? 'open' : ''}`}
+          className={drawerClass}
           onTouchStart={(e) => {
             // Enregistrer la position de départ pour le swipe
             e.currentTarget.dataset.touchStart = e.touches[0].clientY

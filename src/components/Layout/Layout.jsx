@@ -88,6 +88,9 @@ export default function Layout() {
   // 🔥 CRITIQUE : Priorité absolue au store pour mise à jour INSTANTANÉE
   // Le store est mis à jour AVANT l'appel API, donc l'UI se met à jour instantanément
   // getActivePetSafe() garantit que les données sont normalisées et sûres
+  // 🔥 FIX CRITIQUE : Garder l'ancien chien pendant le chargement pour éviter flicker
+  const [previousActivePet, setPreviousActivePet] = useState(null)
+  
   const activePet = useMemo(() => {
     if (!activePetId) return null
     
@@ -105,44 +108,64 @@ export default function Layout() {
     return storeActivePet
   }, [activePetId, storeActivePet, activePetData])
   
+  // 🔥 FIX CRITIQUE : Sauvegarder l'ancien chien pour éviter flicker
+  useEffect(() => {
+    if (activePet) {
+      setPreviousActivePet(activePet)
+    }
+  }, [activePet])
+  
+  // Utiliser le chien actif ou l'ancien pendant le chargement
+  const displayPet = activePet || previousActivePet
+  
   // Prefetching stratégique des pages probables
   useEffect(() => {
     if (isAuthenticated && user) {
       // Prefetch des données probables en arrière-plan
       const prefetchPromises = []
       
+      // 🔥 FIX P1 : Vérifier si les données sont déjà en cache avant prefetch
       // Prefetch matching si on n'est pas déjà sur cette page ET qu'un chien actif est défini
       // Utiliser activePetId dans le queryKey pour ne pas polluer le cache d'un autre chien
       if (!location.pathname.includes('/matching') && activePetId) {
-        prefetchPromises.push(
-          queryClient.prefetchQuery({
-            queryKey: ['matching', activePetId, null, 1, false],
-            queryFn: () => import('@/services/api').then(m => m.matchApi.getPotentialMatches({ limit: 20, page: 1 })),
-            staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-          }).catch(() => {}) // Ignorer les erreurs de prefetch
-        )
+        const cachedMatchingData = queryClient.getQueryData(['matching', activePetId, null, 1, false])
+        if (!cachedMatchingData) {
+          prefetchPromises.push(
+            queryClient.prefetchQuery({
+              queryKey: ['matching', activePetId, null, 1, false],
+              queryFn: () => import('@/services/api').then(m => m.matchApi.getPotentialMatches({ limit: 20, page: 1 })),
+              staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+            }).catch(() => {}) // Ignorer les erreurs de prefetch
+          )
+        }
       }
       
       // Prefetch chat si on n'est pas déjà sur cette page
       if (!location.pathname.includes('/chat')) {
-        prefetchPromises.push(
-          queryClient.prefetchQuery({
-            queryKey: ['conversations'],
-            queryFn: () => import('@/services/api').then(m => m.chatApi.getConversations()),
-            staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-          }).catch(() => {})
-        )
+        const cachedConversationsData = queryClient.getQueryData(['conversations'])
+        if (!cachedConversationsData) {
+          prefetchPromises.push(
+            queryClient.prefetchQuery({
+              queryKey: ['conversations'],
+              queryFn: () => import('@/services/api').then(m => m.chatApi.getConversations()),
+              staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+            }).catch(() => {})
+          )
+        }
       }
       
       // Prefetch matches si on n'est pas déjà sur cette page
       if (!location.pathname.includes('/matches')) {
-        prefetchPromises.push(
-          queryClient.prefetchQuery({
-            queryKey: ['matches'],
-            queryFn: () => import('@/services/api').then(m => m.matchApi.getMatches()),
-            staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-          }).catch(() => {})
-        )
+        const cachedMatchesData = queryClient.getQueryData(['matches'])
+        if (!cachedMatchesData) {
+          prefetchPromises.push(
+            queryClient.prefetchQuery({
+              queryKey: ['matches'],
+              queryFn: () => import('@/services/api').then(m => m.matchApi.getMatches()),
+              staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+            }).catch(() => {})
+          )
+        }
       }
       
       // Exécuter tous les prefetchs en parallèle (non bloquant)
@@ -183,10 +206,12 @@ export default function Layout() {
   const notificationsIntervalHook = useAdaptivePolling(isActive, 12000)
   const unreadCountIntervalHook = useAdaptivePolling(isActive, 8000)
   
+  // 🔥 FIX P2 : Désactiver complètement le polling si SSE connecté
   const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
-  const conversationsInterval = !isRealtimeConnected ? conversationsIntervalHook : false
-  const notificationsInterval = !isRealtimeConnected ? notificationsIntervalHook : false
-  const unreadCountInterval = !isRealtimeConnected ? unreadCountIntervalHook : false
+  // Si SSE est connecté, désactiver complètement le polling (false au lieu de l'intervalle)
+  const conversationsInterval = isRealtimeConnected ? false : conversationsIntervalHook
+  const notificationsInterval = isRealtimeConnected ? false : notificationsIntervalHook
+  const unreadCountInterval = isRealtimeConnected ? false : unreadCountIntervalHook
 
   // Vérifier les messages non lus
   const { data: conversationsData } = useQuery({
@@ -765,13 +790,13 @@ export default function Layout() {
               )}
               
               {/* 🔥 AFFICHAGE CHIEN ACTIF : Badge dans le header */}
-              {activePet && activePet.id && (
-                <div className="topbar-active-pet" title={`Chien actif : ${activePet.name || `Chien ${activePet.id}`}`}>
+              {displayPet && displayPet.id && (
+                <div className="topbar-active-pet" title={`Chien actif : ${displayPet.name || `Chien ${displayPet.id}`}`}>
                   <div className="active-pet-avatar">
-                    {activePet.profile_picture_url ? (
+                    {displayPet.profile_picture_url ? (
                       <LazyImage 
-                        src={getImageUrl(activePet.profile_picture_url)} 
-                        alt={activePet.name || `Chien ${activePet.id}`}
+                        src={getImageUrl(displayPet.profile_picture_url)} 
+                        alt={displayPet.name || `Chien ${displayPet.id}`}
                         placeholder="🐾"
                       />
                     ) : (
@@ -780,9 +805,9 @@ export default function Layout() {
                     <span className="active-pet-badge">⭐</span>
                   </div>
                   <div className="active-pet-info">
-                    <span className="active-pet-name">{activePet.name || `Chien ${activePet.id}`}</span>
-                    {activePet.age && (
-                      <span className="active-pet-details">{activePet.age}</span>
+                    <span className="active-pet-name">{displayPet.name || `Chien ${displayPet.id}`}</span>
+                    {displayPet.age && (
+                      <span className="active-pet-details">{displayPet.age}</span>
                     )}
                   </div>
                 </div>

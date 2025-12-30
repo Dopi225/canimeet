@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { matchApi } from '@/services/api'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
@@ -112,16 +112,22 @@ function Matches() {
     return Math.min(window.innerHeight - 200, 800)
   }, [])
 
-  if (isLoading) {
+  // 🔥 FEEDBACK INSTANTANÉ : État de chargement avec skeleton
+  if (isLoading) { 
     return (
       <div className="matches-page">
         <div className="container">
-          <div className="loading-state">Chargement...</div>
+          <div className="loading-state" style={{ textAlign: 'center', padding: '3rem 0' }}>
+            <div className="spinner-large" style={{ margin: '0 auto' }}></div>
+            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Chargement de vos matches...</p>
+            <small style={{ opacity: 0.7, color: '#6B7280' }}>Cela ne prend que quelques instants</small>
+          </div>
         </div>
       </div>
     )
   }
 
+  // 🔥 FEEDBACK INSTANTANÉ : Gestion d'erreur avec retry
   if (error) {
     return (
       <div className="matches-page">
@@ -129,9 +135,32 @@ function Matches() {
           <div className="empty-state">
             <div className="empty-icon">⚠️</div>
             <h2>Erreur lors du chargement</h2>
-            <p>{error.response?.data?.error || 'Impossible de charger les matchs'}</p>
-            <button onClick={() => refetch()} className="btn btn-primary">
-              Réessayer
+            <p style={{ marginBottom: '1rem', color: '#6B7280' }}>
+              {error.response?.data?.error || 'Impossible de charger les matchs'}
+            </p>
+            <div style={{ 
+              marginBottom: '1.5rem', 
+              padding: '0.75rem', 
+              backgroundColor: '#f0f9ff', 
+              borderRadius: '8px',
+              border: '1px solid #bae6fd'
+            }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1', lineHeight: '1.5' }}>
+                💡 <strong>Pas de panique !</strong> Vérifiez votre connexion internet et réessayez.
+              </p>
+            </div>
+            <button 
+              onClick={() => {
+                // 🔥 FEEDBACK INSTANTANÉ : Retry avec feedback visuel
+                if ('vibrate' in navigator) {
+                  navigator.vibrate(30)
+                }
+                refetch()
+              }}
+              className="btn btn-primary"
+              aria-label="Réessayer de charger les matches"
+            >
+              🔄 Réessayer
             </button>
           </div>
         </div>

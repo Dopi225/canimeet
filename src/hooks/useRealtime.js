@@ -1,6 +1,7 @@
 import { useEffect, useRef, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/authStore'
+import { syncAllWalkQueries } from '@/utils/walkSync'
 import logger from '@/lib/logger.js'
 import { debounce } from '@/lib/utils.js'
 import { PHASE_1 } from '@/config/phase1'
@@ -577,7 +578,7 @@ export function useRealtime() {
     }
 
     const handleMessageSent = (data) => {
-      // CORRECTION : Mettre à jour les messages instantanément pour toutes les conversations
+      // 🔥 SYNCHRONISATION INSTANTANÉE : Mettre à jour les messages immédiatement pour les deux utilisateurs
       if (data.conversation_id && data.message) {
         const conversationId = data.conversation_id
         const newMessage = data.message
@@ -606,10 +607,17 @@ export function useRealtime() {
         if (!newMessage.image_url && newMessage.media_url) {
           newMessage.image_url = newMessage.media_url
         }
+        if (!newMessage.created_at && newMessage.timestamp) {
+          newMessage.created_at = newMessage.timestamp
+        }
+        if (!newMessage.created_at) {
+          newMessage.created_at = new Date().toISOString()
+        }
         
-        // CORRECTION : Mettre à jour pour les deux types de conversations (match et activity)
+        // 🔥 SYNCHRONISATION INSTANTANÉE : Mettre à jour pour les deux types de conversations (match et activity)
         // La queryKey dans ChatConversation est ['messages', conversationId, conversationType]
         const conversationTypes = ['match', 'activity']
+        let messageAddedToCache = false
         
         conversationTypes.forEach((conversationType) => {
           const queryKey = ['messages', conversationId, conversationType]
@@ -626,7 +634,7 @@ export function useRealtime() {
               return
             }
             
-            // 🔥 FIX CRITIQUE : Ajouter le nouveau message au cache
+            // 🔥 SYNCHRONISATION INSTANTANÉE : Ajouter le nouveau message au cache IMMÉDIATEMENT
             logger.debug('[Realtime] Ajout du message au cache:', {
               queryKey,
               messageId: newMessage.id,
@@ -640,12 +648,26 @@ export function useRealtime() {
                 data: [...currentMessages, newMessage]
               }
             })
+            
+            messageAddedToCache = true
           } else {
             logger.debug('[Realtime] Pas de cache existant pour cette conversation:', queryKey)
           }
         })
         
-        // 🔥 FIX CRITIQUE : Toujours forcer un refetch immédiat pour garantir l'affichage instantané
+        // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement IMMÉDIATEMENT après la mise à jour du cache
+        // Cela permet à ChatConversation de savoir qu'un nouveau message est arrivé et de scroller automatiquement
+        // On le fait AVANT le refetch pour que l'UI se mette à jour instantanément
+        window.dispatchEvent(new CustomEvent('new-message', {
+          detail: { 
+            conversationId, 
+            messageId: newMessage.id,
+            message: newMessage,
+            addedToCache: messageAddedToCache
+          }
+        }))
+        
+        // 🔥 FIX CRITIQUE : Toujours forcer un refetch immédiat pour garantir la synchronisation complète
         // Même si le cache a été mis à jour, on invalide ET on refetch pour synchronisation complète
         // Cela garantit que les messages apparaissent même si la conversation n'est pas encore chargée
         queryClient.invalidateQueries({ 
@@ -654,7 +676,7 @@ export function useRealtime() {
           exact: false 
         })
         
-        // 🔥 FIX CRITIQUE : Forcer un refetch immédiat pour toutes les conversations, même si query inactive
+        // 🔥 SYNCHRONISATION INSTANTANÉE : Forcer un refetch immédiat pour toutes les conversations, même si query inactive
         // Utiliser Promise.all pour refetch toutes les variantes en parallèle
         Promise.all(
           conversationTypes.map((conversationType) => {
@@ -662,12 +684,6 @@ export function useRealtime() {
             return queryClient.refetchQueries({ 
               queryKey,
               refetchType: 'all' // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
-            }).then(() => {
-              // 🔥 FIX CRITIQUE : Dispatcher un événement personnalisé pour déclencher le scroll automatique
-              // Cela permet à ChatConversation de savoir qu'un nouveau message est arrivé
-              window.dispatchEvent(new CustomEvent('new-message', {
-                detail: { conversationId, messageId: newMessage.id }
-              }))
             }).catch(() => {})
           })
         ).catch(() => {})
@@ -1345,37 +1361,12 @@ export function useRealtime() {
       }
     }
 
-    // 🔥 FIX CRITIQUE : Handler pour changements de statut de balade
+    // 🔥 SYNCHRONISATION GLOBALE : Handler pour changements de statut de balade via SSE
     const handleWalkStatusChanged = (data) => {
       logger.debug('[Realtime] 🚶 Changement statut balade:', data)
       
-      // Invalider immédiatement toutes les queries de walk-status
-      queryClient.invalidateQueries({ 
-        queryKey: ['walk-status'], 
-        refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
-        exact: false 
-      })
-      
-      // Invalider aussi les queries de carte vivante
-      queryClient.invalidateQueries({ 
-        queryKey: ['walk-status', 'map-data'], 
-        refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
-        exact: false 
-      })
-      
-      // Invalider les queries nearby
-      queryClient.invalidateQueries({ 
-        queryKey: ['walk-status', 'nearby'], 
-        refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
-        exact: false 
-      })
-      
-      // 🔥 FIX CRITIQUE : Forcer un refetch immédiat pour la carte, même si query inactive
-      queryClient.refetchQueries({ 
-        queryKey: ['walk-status', 'map-data'],
-        refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
-        exact: false 
-      }).catch(() => {})
+      // 🔥 SYNCHRONISATION GLOBALE : Invalider et synchroniser toutes les queries de balades
+      syncAllWalkQueries(queryClient)
     }
 
     const handleLikeSent = (data) => {

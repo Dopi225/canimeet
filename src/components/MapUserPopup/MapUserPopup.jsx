@@ -104,20 +104,27 @@ export default function MapUserPopup({
           </div>
         )}
         
-        {type === 'planned' && item.planned_time && (
-          <div className="info-item">
-            <span className="info-icon">⏰</span>
-            <span className="info-text">
-              {new Date(item.planned_time).toLocaleDateString('fr-FR', {
-                day: 'numeric',
-                month: 'short',
-              })} à {new Date(item.planned_time).toLocaleTimeString('fr-FR', {
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
-            </span>
-          </div>
-        )}
+        {type === 'planned' && item.planned_time && (() => {
+          // 🔥 TIMEZONE : Utiliser le timezone de l'utilisateur
+          const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+          const date = new Date(item.planned_time)
+          return (
+            <div className="info-item">
+              <span className="info-icon">⏰</span>
+              <span className="info-text">
+                {date.toLocaleDateString('fr-FR', {
+                  timeZone: userTimezone,
+                  day: 'numeric',
+                  month: 'short',
+                })} à {date.toLocaleTimeString('fr-FR', {
+                  timeZone: userTimezone,
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </span>
+            </div>
+          )
+        })()}
       </div>
 
       {/* Action Like */}

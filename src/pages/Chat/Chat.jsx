@@ -441,6 +441,10 @@ export default function Chat() {
   // UI state
   const [viewMode, setViewMode] = useState('matches') // 'matches' | 'activities'
   const [useVirtualizationForCurrent, setUseVirtualizationForCurrent] = useState(false)
+  
+  // 🔥 FIX P1 : Sauvegarder/restaurer la position de scroll
+  const scrollPositionRef = useRef(0)
+  const listRef = useRef(null) 
 
   // Liste height (SSR-safe)
   const listHeight = useMemo(() => {
@@ -459,6 +463,28 @@ export default function Chat() {
     retry: 1,
     gcTime: 2 * 60 * 1000,
   })
+  
+  // Sauvegarder la position de scroll avant démontage
+  useEffect(() => {
+    const currentListRef = listRef.current
+    return () => {
+      if (currentListRef) {
+        scrollPositionRef.current = currentListRef.scrollTop
+      }
+    }
+  }, [])
+  
+  // Restaurer la position de scroll après chargement
+  useEffect(() => {
+    if (data && listRef.current && scrollPositionRef.current > 0) {
+      // Utiliser setTimeout pour s'assurer que le DOM est rendu
+      setTimeout(() => {
+        if (listRef.current) {
+          listRef.current.scrollTop = scrollPositionRef.current
+        }
+      }, 0)
+    }
+  }, [data])
 
   // Mutations (delete / block / report)
   const deleteMutation = useMutation({
@@ -661,6 +687,10 @@ export default function Chat() {
             </div>
             <button
               onClick={() => {
+                // 🔥 FEEDBACK INSTANTANÉ : Retry avec feedback visuel
+                if ('vibrate' in navigator) {
+                  navigator.vibrate(30)
+                }
                 queryClient.invalidateQueries({ queryKey: ['conversations'] })
                 queryClient.refetchQueries({ queryKey: ['conversations'] })
               }}
@@ -809,7 +839,7 @@ export default function Chat() {
                 )}
               />
             ) : (
-              <div className="conversations-list">
+              <div className="conversations-list" ref={listRef}>
                 {displayedConversations.map((conversation) => (
                   <ConversationItem
                     key={conversation.id}

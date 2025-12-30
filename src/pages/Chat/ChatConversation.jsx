@@ -34,16 +34,39 @@ export default function ChatConversation() {
   // 🔥 INSTANTANÉ : Écouter les changements dans le cache pour mise à jour immédiate
   usePageSync(['messages', conversationId, 'conversations'])
   
-  // 🔥 FIX CRITIQUE : Écouter les événements new-message pour refetch immédiat
+  // 🔥 SYNCHRONISATION INSTANTANÉE : Écouter les événements new-message pour mise à jour immédiate
   useEffect(() => {
     if (!isValidId) return
     
     const handleNewMessage = (event) => {
-      const { conversationId: eventConversationId } = event.detail || {}
+      const { conversationId: eventConversationId, message: newMessage, addedToCache } = event.detail || {}
       
-      // Refetch immédiatement si c'est pour cette conversation
+      // 🔥 SYNCHRONISATION INSTANTANÉE : Si c'est pour cette conversation, mettre à jour immédiatement
       if (eventConversationId === conversationId) {
-        // 🔥 FIX CRITIQUE : Refetch immédiatement pour les deux types de conversations, même si query inactive
+        // Si le message a déjà été ajouté au cache par useRealtime, on force juste un refetch
+        // Sinon, on ajoute le message au cache puis on refetch
+        if (newMessage && !addedToCache) {
+          // Le message n'a pas été ajouté au cache, on l'ajoute maintenant
+          const queryKey = ['messages', conversationId, conversationType]
+          const oldData = queryClient.getQueryData(queryKey)
+          
+          if (oldData) {
+            const currentMessages = oldData.data?.data || oldData.data || []
+            const exists = currentMessages.some(msg => msg.id === newMessage.id)
+            
+            if (!exists) {
+              queryClient.setQueryData(queryKey, {
+                ...oldData,
+                data: {
+                  ...oldData.data,
+                  data: [...currentMessages, newMessage]
+                }
+              })
+            }
+          }
+        }
+        
+        // 🔥 SYNCHRONISATION INSTANTANÉE : Refetch immédiatement pour les deux types de conversations
         const conversationTypes = ['match', 'activity']
         Promise.all(
           conversationTypes.map((type) => {
@@ -54,6 +77,14 @@ export default function ChatConversation() {
             }).catch(() => {})
           })
         ).catch(() => {})
+        
+        // 🔥 SYNCHRONISATION INSTANTANÉE : Scroll automatique vers le bas après un court délai
+        // Le délai permet au DOM de se mettre à jour avec le nouveau message
+        setTimeout(() => {
+          if (messagesEndRef.current) {
+            messagesEndRef.current.scrollIntoView({ behavior: 'smooth' })
+          }
+        }, 100)
       }
     }
     
@@ -61,22 +92,25 @@ export default function ChatConversation() {
     return () => {
       window.removeEventListener('new-message', handleNewMessage)
     }
-  }, [queryClient, conversationId, isValidId])
+  }, [queryClient, conversationId, conversationType, isValidId])
   
   const [message, setMessage] = useState('')
   const messagesEndRef = useRef(null)
   const lastSendRef = useRef(0)
+  // 🔥 FIX CRITIQUE : Ref pour nettoyer les timeouts de scroll
+  const scrollTimeoutRef = useRef(null)
   
   // Détecter le type de conversation depuis l'URL
   const searchParams = new URLSearchParams(window.location.search)
   const conversationType = searchParams.get('type') || 'match'
 
   const isActive = !document.hidden
-  // Désactiver le polling si SSE est connecté
+  // 🔥 FIX P2 : Désactiver complètement le polling si SSE est connecté
   const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
   // Toujours appeler le hook (règle des hooks React)
   const adaptiveInterval = useAdaptivePolling(isActive, 5000)
-  const messagesInterval = !isRealtimeConnected ? adaptiveInterval : false
+  // Si SSE est connecté, désactiver complètement le polling
+  const messagesInterval = isRealtimeConnected ? false : adaptiveInterval
 
   // HOTFIX 2025-12-11: Validation conversationId avant API call avec fallback UI
   const { data, isLoading, error: messagesError, refetch } = useQuery({
@@ -212,10 +246,17 @@ export default function ChatConversation() {
         }
       })
       
-      // Scroll vers le bas immédiatement
-      setTimeout(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-      }, 50)
+      // 🔥 FEEDBACK INSTANTANÉ : Scroll vers le bas immédiatement (sans délai)
+      // Le message temporaire est déjà visible, on scroll immédiatement
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current)
+      }
+      // Scroll immédiat pour feedback instantané
+      requestAnimationFrame(() => {
+        if (messagesEndRef.current) {
+          messagesEndRef.current.scrollIntoView({ behavior: 'smooth' })
+        }
+      })
       
       return { previousMessages, previousConversations, tempMessage }
     },
@@ -267,9 +308,13 @@ export default function ChatConversation() {
           }
         })
         
-        // Scroll vers le bas immédiatement
-        setTimeout(() => {
+        // 🔥 FIX CRITIQUE : Scroll vers le bas avec nettoyage du timeout
+        if (scrollTimeoutRef.current) {
+          clearTimeout(scrollTimeoutRef.current)
+        }
+        scrollTimeoutRef.current = setTimeout(() => {
           messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+          scrollTimeoutRef.current = null
         }, 100)
       }
       
@@ -310,6 +355,16 @@ export default function ChatConversation() {
       }
     },
   })
+
+  // 🔥 FIX CRITIQUE : Nettoyer les timeouts au démontage
+  useEffect(() => {
+    return () => {
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current)
+        scrollTimeoutRef.current = null
+      }
+    }
+  }, [])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -548,14 +603,35 @@ export default function ChatConversation() {
     return Math.min(window.innerHeight - 300, 700)
   }, [])
   
-  // CORRECTION : Scroll automatique quand un nouveau message arrive (via SSE ou autre)
+  // 🔥 SYNCHRONISATION INSTANTANÉE : Scroll automatique quand un nouveau message arrive
   const lastMessageId = messages.length > 0 ? messages[messages.length - 1]?.id : null
+  const previousMessageCountRef = useRef(messages.length)
+  const previousLastMessageIdRef = useRef(lastMessageId)
+  
   useEffect(() => {
-    if (messages.length > 0 && messagesEndRef.current) {
-      // Petit délai pour s'assurer que le DOM est mis à jour
-      setTimeout(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-      }, 100)
+    // 🔥 SYNCHRONISATION INSTANTANÉE : Scroll seulement si un nouveau message est arrivé
+    const isNewMessage = 
+      messages.length > previousMessageCountRef.current || 
+      (lastMessageId && lastMessageId !== previousLastMessageIdRef.current)
+    
+    if (isNewMessage && messages.length > 0 && messagesEndRef.current) {
+      // Petit délai pour s'assurer que le DOM est mis à jour avec le nouveau message
+      const scrollTimeout = setTimeout(() => {
+        if (messagesEndRef.current) {
+          messagesEndRef.current.scrollIntoView({ behavior: 'smooth' })
+        }
+      }, 50) // Délai réduit pour réactivité maximale
+      
+      previousMessageCountRef.current = messages.length
+      previousLastMessageIdRef.current = lastMessageId
+      
+      return () => {
+        clearTimeout(scrollTimeout)
+      }
+    } else {
+      // Mettre à jour les refs même si pas de nouveau message
+      previousMessageCountRef.current = messages.length
+      previousLastMessageIdRef.current = lastMessageId
     }
   }, [messages.length, lastMessageId])
 
@@ -1008,7 +1084,14 @@ export default function ChatConversation() {
                 className="btn btn-primary"
                 disabled={sendMutation.isPending || (!message.trim() && !selectedImage) || isBlocked}
               >
-                Envoyer
+                {sendMutation.isPending ? (
+                  <>
+                    <span className="spinner-small"></span>
+                    Envoi...
+                  </>
+                ) : (
+                  'Envoyer'
+                )}
               </button>
             </div>
           </form>

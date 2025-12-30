@@ -25,7 +25,11 @@
   font-size: 18px;
   font-weight: 700;
   cursor: pointer;
-  transition: all $transition-spring;
+  // 🔥 FEEDBACK INSTANTANÉ : Transition ultra-rapide pour réaction immédiate
+  transition: transform 0.1s cubic-bezier(0.4, 0, 0.2, 1),
+              opacity 0.1s cubic-bezier(0.4, 0, 0.2, 1),
+              background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1),
+              box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: visible;
   position: relative;
 
@@ -52,9 +56,11 @@
     }
   }
   
+  // 🔥 FEEDBACK INSTANTANÉ : Compression visuelle immédiate au clic
   &:active:not(:disabled) {
-    transform: translateY(-2px) scale(0.98);
+    transform: translateY(-1px) scale(0.96);
     box-shadow: $shadow-colored-active;
+    transition-duration: 0.05s; // Encore plus rapide au clic
   }
   
   &:disabled {
@@ -81,11 +87,27 @@
     z-index: 1;
   }
   
-  // État "En traitement"
+  // 🔥 FEEDBACK INSTANTANÉ : État "En traitement" visible immédiatement
   &.processing {
     background: linear-gradient(135deg, #9CA3AF 0%, #6B7280 100%);
     animation: pulse-processing 1.5s ease-in-out infinite;
     cursor: wait;
+    opacity: 0.85;
+    
+    // Spinner visible immédiatement
+    &::after {
+      content: '';
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+    }
   }
   
   // État "En balade"
@@ -189,6 +211,11 @@
     height: 150%;
     opacity: 0;
   }
+}
+
+// 🔥 FEEDBACK INSTANTANÉ : Animation de spin pour spinner
+@keyframes spin {
+  to { transform: translate(-50%, -50%) rotate(360deg); }
 }
 
 // Responsive mobile

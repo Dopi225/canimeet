@@ -122,11 +122,11 @@ export default function Activities() {
   const [showWalkingNow, setShowWalkingNow] = useState(true) // Phase 2: Afficher les utilisateurs en balade
   const { joinActivity, leaveActivity, isJoining, isLeaving } = useActivityActions()
   
-  // Debounce pour la recherche de ville (500ms)
+  // 🔥 FIX P2 : Optimiser le debounce de 500ms à 300ms pour meilleure réactivité
   const debouncedSetCityFilter = useRef(
     debounce((value) => {
       setCityFilter(value)
-    }, 500)
+    }, 300)
   ).current
 
   // Handler pour l'input avec debounce
@@ -151,38 +151,38 @@ export default function Activities() {
       upcoming: 'true',
       city: cityFilter || undefined,
     }),
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
+    staleTime: 30 * 1000, // 🔥 FIX P2 : 30 secondes (activités changent modérément)
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre (activités peuvent changer)
     refetchOnReconnect: true,
-    refetchOnMount: 'always', // Toujours refetch au mount
+    refetchOnMount: false, // Ne pas refetch si déjà en cache (moins de 30s)
     retry: 1,
     refetchInterval: false,
-    gcTime: 2 * 60 * 1000,
+    gcTime: 5 * 60 * 1000, // Garder en cache 5 minutes
   })
 
   const { data: locationData } = useQuery({
     queryKey: ['location'],
     queryFn: () => locationApi.getLocation(),
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
-    refetchOnReconnect: true,
-    refetchOnMount: 'always', // Toujours refetch au mount
+    staleTime: 5 * 60 * 1000, // 🔥 FIX P2 : 5 minutes (localisation change rarement)
+    refetchOnWindowFocus: false, // Ne pas refetch automatiquement
+    refetchOnReconnect: false,
+    refetchOnMount: false, // Ne pas refetch si déjà en cache
     retry: 1,
     refetchInterval: false,
-    gcTime: 2 * 60 * 1000,
+    gcTime: 10 * 60 * 1000, // Garder en cache 10 minutes
   })
 
   const { data: petsData } = useQuery({
     queryKey: ['pets', { user_id: user?.id }],
     queryFn: () => petApi.getAll({ user_id: user?.id }),
     enabled: !!user,
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
-    refetchOnReconnect: true,
-    refetchOnMount: 'always', // Toujours refetch au mount
+    staleTime: 2 * 60 * 1000, // 🔥 FIX P2 : 2 minutes (pets changent rarement)
+    refetchOnWindowFocus: false, // Ne pas refetch automatiquement
+    refetchOnReconnect: false,
+    refetchOnMount: false, // Ne pas refetch si déjà en cache
     retry: 1,
     refetchInterval: false,
-    gcTime: 2 * 60 * 1000,
+    gcTime: 5 * 60 * 1000, // Garder en cache 5 minutes
   })
 
   // Phase 2: Récupérer les statuts "en balade maintenant" pour la carte temps réel

@@ -6,6 +6,7 @@ import { useAuthStore } from '@/store/authStore'
 import { useInstallPrompt } from '@/hooks/useInstallPrompt'
 import { usePushNotifications } from '@/hooks/usePushNotifications'
 import { useGeolocation } from '@/hooks/useGeolocation'
+import { syncAllWalkQueries } from '@/utils/walkSync'
 import toast from 'react-hot-toast'
 import logger from '@/lib/logger'
 import './QuickWalkButton.scss'
@@ -41,7 +42,8 @@ export default function QuickWalkButton({ onWalkStarted }) {
     return savedCount ? parseInt(savedCount, 10) : 0
   })
  
-  // Vérifier le statut actuel de balade
+  // 🔥 SYNCHRONISATION INSTANTANÉE : Vérifier le statut actuel de balade
+  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
   const { data: myWalkStatusData } = useQuery({
     queryKey: ['walk-status', 'my', activePetId],
     queryFn: async () => {
@@ -49,7 +51,10 @@ export default function QuickWalkButton({ onWalkStarted }) {
       return await walkStatusApi.getMyStatus(activePetId)
     },
     enabled: !!activePetId,
-    staleTime: 10000, // 10s
+    staleTime: 0, // 🔥 SYNCHRONISATION INSTANTANÉE : Toujours considérer comme stale
+    refetchInterval: isRealtimeConnected ? false : 10000, // 🔥 SYNCHRONISATION INSTANTANÉE : Désactiver polling si SSE connecté
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   })
 
   const myWalkStatus = myWalkStatusData?.data || null
@@ -178,16 +183,8 @@ export default function QuickWalkButton({ onWalkStarted }) {
       return { previousStatus, previousMapData }
     },
     onSuccess: (data, variables) => {
-      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
-      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false })
-      queryClient.invalidateQueries({ queryKey: ['walk-history'] })
-      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'] })
-      queryClient.invalidateQueries({ queryKey: ['walk-status', 'nearby'] })
-      
-      queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'] }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'nearby'] }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-history'] }).catch(() => {})
+      // 🔥 OPTIMISATION PERFORMANCE : Synchronisation non-bloquante en arrière-plan
+      syncAllWalkQueries(queryClient, { wait: false })
       
       // Haptic feedback si supporté
       if ('vibrate' in navigator) {
@@ -410,16 +407,8 @@ export default function QuickWalkButton({ onWalkStarted }) {
       return await walkStatusApi.endWalk(petId)
     },
     onSuccess: () => {
-      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
-      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false })
-      queryClient.invalidateQueries({ queryKey: ['walk-history'] })
-      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'] })
-      queryClient.invalidateQueries({ queryKey: ['walk-status', 'nearby'] })
-      
-      queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-history'] }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'] }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'nearby'] }).catch(() => {})
+      // 🔥 OPTIMISATION PERFORMANCE : Synchronisation non-bloquante en arrière-plan
+      syncAllWalkQueries(queryClient, { wait: false })
       
       toast.success('Balade terminée ! Merci pour cette sortie 🐾', {
         icon: '🐾',
@@ -482,12 +471,16 @@ export default function QuickWalkButton({ onWalkStarted }) {
       return { previousStatus }
     },
     onSuccess: () => {
-      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
-      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false })
-      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'] })
+      // 🔥 SYNCHRONISATION INSTANTANÉE : Synchroniser immédiatement toutes les queries SANS délai
+      syncAllWalkQueries(queryClient)
       
-      queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'] }).catch(() => {})
+      // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement pour synchronisation immédiate
+      window.dispatchEvent(new CustomEvent('walk-status-changed'))
+      
+      // 🔥 SYNCHRONISATION INSTANTANÉE : Forcer le refetch immédiat de toutes les queries actives
+      queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false, refetchType: 'all' }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['walk-history'], refetchType: 'all' }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'all' }).catch(() => {})
       
       toast.success('Balade planifiée annulée ✅', {
         icon: '✅',
@@ -613,6 +606,7 @@ export default function QuickWalkButton({ onWalkStarted }) {
         isWalking ? 'Terminer la balade' : 
         'Démarrer une balade'
       }
+      aria-busy={isProcessing}
       title={
         isPlanned ? 'Annuler la balade planifiée' :
         isWalking ? 'Terminer la balade' : 

@@ -5,6 +5,7 @@ import { walkStatusApi } from '@/services/api'
 import { useActivePetStore } from '@/store/activePetStore'
 import { useAuthStore } from '@/store/authStore'
 import { useGeolocation } from '@/hooks/useGeolocation'
+import { syncAllWalkQueries } from '@/utils/walkSync'
 import toast from 'react-hot-toast'
 import logger from '@/lib/logger'
 
@@ -47,16 +48,16 @@ export default function StartWalk() {
       })
     },
     onSuccess: (data, variables) => {
-      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
-      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false })
-      queryClient.invalidateQueries({ queryKey: ['walk-history'] })
-      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'] })
-      queryClient.invalidateQueries({ queryKey: ['walk-status', 'nearby'] })
+      // 🔥 SYNCHRONISATION INSTANTANÉE : Synchroniser immédiatement toutes les queries SANS délai
+      syncAllWalkQueries(queryClient)
       
-      queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'] }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'nearby'] }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-history'] }).catch(() => {})
+      // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement pour synchronisation immédiate
+      window.dispatchEvent(new CustomEvent('walk-status-changed'))
+      
+      // 🔥 SYNCHRONISATION INSTANTANÉE : Forcer le refetch immédiat de toutes les queries actives
+      queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false, refetchType: 'all' }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['walk-history'], refetchType: 'all' }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'all' }).catch(() => {})
       
       // 🔥 FIX : Message différent selon si GPS disponible
       const hasGps = variables && (variables.latitude !== undefined || variables.longitude !== undefined)

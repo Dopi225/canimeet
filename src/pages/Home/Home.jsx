@@ -5,6 +5,7 @@ import { petApi, walkStatusApi, walkHistoryApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { useActivePetStore } from '@/store/activePetStore'
 import { getImageUrl, safeImage } from '@/lib/imageUtils'
+import { syncAllWalkQueries } from '@/utils/walkSync'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import { useSmartLoader } from '@/hooks/useSmartLoader'
 import { useInstantSync } from '@/hooks/useInstantSync'
@@ -144,20 +145,35 @@ export default function Home() {
   // 🔥 PHASE 1 : Rappels de balade planifiée
   useWalkReminder()
 
-  // 🔥 FIX CRITIQUE : Écouter les événements walk-status-changed pour refetch immédiat
+  // 🔥 FIX : Écouter les événements walk-status-changed SANS créer de boucle infinie
   useEffect(() => { 
+    let isHandling = false // Flag pour éviter les boucles infinies
+    
     const handleWalkStatusChanged = () => {
-      // Refetch immédiatement toutes les queries walk-status
-      queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'my', activePetId] }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'nearby'] }).catch(() => {})
+      // 🔥 FIX : Éviter les boucles infinies - ne pas refaire si déjà en cours
+      if (isHandling) return
+      isHandling = true
+      
+      // 🔥 OPTIMISATION : Invalider et refetch seulement les queries actives (sans dispatcher l'événement)
+      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false })
+      queryClient.invalidateQueries({ queryKey: ['walk-history'] })
+      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'], exact: false })
+      
+      // Refetch en arrière-plan sans bloquer
+      Promise.all([
+        queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false, refetchType: 'active' }),
+        queryClient.refetchQueries({ queryKey: ['walk-history'], refetchType: 'active' }),
+        queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'active' })
+      ]).catch(() => {}).finally(() => {
+        isHandling = false
+      })
     }
     
     window.addEventListener('walk-status-changed', handleWalkStatusChanged)
     return () => {
       window.removeEventListener('walk-status-changed', handleWalkStatusChanged)
     }
-  }, [queryClient, activePetId])
+  }, [queryClient])
 
   // États pour les modals
   const [quickWalkModalOpen, setQuickWalkModalOpen] = useState(false)
@@ -182,8 +198,9 @@ export default function Home() {
     gcTime: 2 * 60 * 1000,
   })
 
-  // 🔥 Query pour le statut de balade de l'animal actif - TEMPS RÉEL
+  // 🔥 SYNCHRONISATION INSTANTANÉE : Query pour le statut de balade de l'animal actif
   // Note: Utilisé indirectement via WalkQuickActions qui affiche le statut
+  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
   useQuery({
     queryKey: ['walk-status', 'my', activePetId],
     queryFn: async () => {
@@ -191,7 +208,10 @@ export default function Home() {
       return await walkStatusApi.getMyStatus(activePetId)
     },
     enabled: !!activePetId,
-    refetchInterval: 10000, // 🔥 Polling 10s pour temps réel
+    staleTime: 0, // 🔥 SYNCHRONISATION INSTANTANÉE : Toujours considérer comme stale
+    refetchInterval: isRealtimeConnected ? false : 10000, // 🔥 SYNCHRONISATION INSTANTANÉE : Désactiver polling si SSE connecté
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
     gcTime: 2 * 60 * 1000,
   })
 
@@ -259,20 +279,13 @@ export default function Home() {
       return { previousMyStatus, previousNearby }
     },
     onSuccess: (data, variables) => {
-      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
-      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false })
-      queryClient.invalidateQueries({ queryKey: ['walk-history'] })
-      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'] })
-      queryClient.invalidateQueries({ queryKey: ['pets'] })
-      
-      // Forcer un refetch immédiat pour toutes les queries actives
-      queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'nearby'] }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'] }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-history'] }).catch(() => {})
+      // 🔥 OPTIMISATION PERFORMANCE : Synchronisation non-bloquante en arrière-plan
+      syncAllWalkQueries(queryClient, { wait: false })
 
       if (variables.status === 'walking_now') {
         toast.success('Balade démarrée ! Bonne promenade 🐾')
+        // 🔥 OPTIMISATION : Navigation immédiate, la synchronisation se fait en arrière-plan
+        // Les mises à jour optimistes garantissent que l'UI est déjà à jour
         navigate('/live-map')
       } else if (variables.status === 'planned') {
         toast.success('Balade planifiée ! 📅')
@@ -281,7 +294,7 @@ export default function Home() {
     onError: (error, variables, context) => {
       // 🔥 FIX CRITIQUE : Rollback en cas d'erreur
       if (context?.previousMyStatus) {
-        queryClient.setQueryData(['walk-status', 'my', variables.petId], context.previousMyStatus)
+        queryClient.setQueryData(['walk-status', 'my', variables.petId], context.previousMyStatus) 
       }
       if (context?.previousNearby) {
         queryClient.setQueryData(['walk-status', 'nearby'], context.previousNearby)
@@ -442,8 +455,18 @@ export default function Home() {
                     key={pet.id}
                     className={`pet-card ${isActive ? 'active' : ''}`}
                     onClick={() => {
+                      // 🔥 FEEDBACK INSTANTANÉ : Mise à jour immédiate avec feedback visuel
                       setActivePet(pet.id)
-                      toast.success(`${pet.name} est maintenant l'animal actif`, { duration: 2000 })
+                      toast.success(`${pet.name} est maintenant l'animal actif`, { 
+                        duration: 1000,
+                        icon: '✅',
+                        className: 'success-feedback',
+                      })
+                      
+                      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback léger
+                      if ('vibrate' in navigator) {
+                        navigator.vibrate(30)
+                      }
                     }}
                   >
                     {imageUrl ? (
