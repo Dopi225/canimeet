@@ -126,58 +126,106 @@ function MapBoundsUpdater({ onBoundsChange, onZoomChange }) {
   const map = useMap()
   const lastBoundsRef = useRef(null)
   const lastZoomRef = useRef(null)
+  const mapReadyRef = useRef(false)
+  const updateBoundsTimeoutRef = useRef(null)
 
   useEffect(() => {
     if (!map || typeof onBoundsChange !== 'function' || typeof onZoomChange !== 'function') return
     
-    const updateBounds = () => {
+    // 🔥 PERFORMANCE : Copier la référence du timeout pour le cleanup
+    const timeoutRef = updateBoundsTimeoutRef
+    
+    // 🔥 FIX : Attendre que la carte soit complètement initialisée
+    const checkMapReady = () => {
       try {
-        if (!map) return
-
-        const bounds = map.getBounds()
-        const zoom = map.getZoom()
-
-        if (!bounds || typeof zoom !== 'number' || isNaN(zoom)) return
-
-        const boundsData = {
-          north: bounds.getNorth(),
-          south: bounds.getSouth(),
-          east: bounds.getEast(),
-          west: bounds.getWest(),
-        }
-
-        // Vérifier que les bounds sont valides
-        if (typeof boundsData.north !== 'number' || typeof boundsData.south !== 'number' ||
-            typeof boundsData.east !== 'number' || typeof boundsData.west !== 'number' ||
-            isNaN(boundsData.north) || isNaN(boundsData.south) ||
-            isNaN(boundsData.east) || isNaN(boundsData.west)) {
-          return
-        }
-
-        // Ne déclencher que si les bounds ont significativement changé
-        const boundsChanged = !lastBoundsRef.current || 
-          Math.abs(lastBoundsRef.current.north - boundsData.north) > 0.01 ||
-          Math.abs(lastBoundsRef.current.south - boundsData.south) > 0.01 ||
-          Math.abs(lastBoundsRef.current.east - boundsData.east) > 0.01 ||
-          Math.abs(lastBoundsRef.current.west - boundsData.west) > 0.01
-
-        const zoomChanged = lastZoomRef.current !== zoom
-
-        if (boundsChanged || zoomChanged) {
-          lastBoundsRef.current = boundsData
-          lastZoomRef.current = zoom
-          onBoundsChange(boundsData, zoom)
-          if (zoomChanged) {
-            onZoomChange(zoom)
-          }
-        }
-      } catch (error) {
-        logger.warn('[LiveMap] Erreur lors de la mise à jour des bounds:', error)
+        if (!map || !map._loaded) return false
+        // Vérifier que les panes sont initialisés
+        const mapPane = map.getPane('mapPane')
+        if (!mapPane) return false
+        return true
+      } catch {
+        return false
       }
     }
+    
+    // Marquer la carte comme prête après le premier chargement
+    const handleMapReady = () => {
+      if (checkMapReady()) {
+        mapReadyRef.current = true
+      }
+    }
+    
+    map.whenReady(handleMapReady)
+    
+    // 🔥 PERFORMANCE : Debounce interne pour updateBounds (évite trop d'appels)
+    const updateBounds = () => {
+      // 🔥 PERFORMANCE : Debounce les mises à jour de bounds (100ms)
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current)
+      }
+      
+      timeoutRef.current = setTimeout(() => {
+        try {
+          if (!map || !mapReadyRef.current) return
+          
+          // 🔥 FIX : Vérifier que la carte est prête avant d'accéder aux bounds
+          if (!checkMapReady()) return
 
-    // Mettre à jour au chargement
-    updateBounds()
+          const bounds = map.getBounds()
+          const zoom = map.getZoom()
+
+          if (!bounds || typeof zoom !== 'number' || isNaN(zoom)) return
+
+          const boundsData = {
+            north: bounds.getNorth(),
+            south: bounds.getSouth(),
+            east: bounds.getEast(),
+            west: bounds.getWest(),
+          }
+
+          // Vérifier que les bounds sont valides
+          if (typeof boundsData.north !== 'number' || typeof boundsData.south !== 'number' ||
+              typeof boundsData.east !== 'number' || typeof boundsData.west !== 'number' ||
+              isNaN(boundsData.north) || isNaN(boundsData.south) ||
+              isNaN(boundsData.east) || isNaN(boundsData.west)) {
+            return
+          }
+
+          // Ne déclencher que si les bounds ont significativement changé
+          const boundsChanged = !lastBoundsRef.current || 
+            Math.abs(lastBoundsRef.current.north - boundsData.north) > 0.01 ||
+            Math.abs(lastBoundsRef.current.south - boundsData.south) > 0.01 ||
+            Math.abs(lastBoundsRef.current.east - boundsData.east) > 0.01 ||
+            Math.abs(lastBoundsRef.current.west - boundsData.west) > 0.01
+
+          const zoomChanged = lastZoomRef.current !== zoom
+
+          if (boundsChanged || zoomChanged) {
+            lastBoundsRef.current = boundsData
+            lastZoomRef.current = zoom
+            onBoundsChange(boundsData, zoom)
+            if (zoomChanged) {
+              onZoomChange(zoom)
+            }
+          }
+        } catch (error) {
+          logger.warn('[LiveMap] Erreur lors de la mise à jour des bounds:', error)
+        }
+      }, 100)
+    }
+
+    // Mettre à jour au chargement seulement si la carte est prête
+    if (mapReadyRef.current) {
+      updateBounds()
+    } else {
+      // Attendre que la carte soit prête
+      map.whenReady(() => {
+        if (checkMapReady()) {
+          mapReadyRef.current = true
+          updateBounds()
+        }
+      })
+    }
 
     // Écouter les événements de la carte
     map.on('moveend', updateBounds)
@@ -186,6 +234,10 @@ function MapBoundsUpdater({ onBoundsChange, onZoomChange }) {
     return () => {
       map.off('moveend', updateBounds)
       map.off('zoomend', updateBounds)
+      // 🔥 PERFORMANCE : Nettoyer le timeout au démontage
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current)
+      }
     }
   }, [map, onBoundsChange, onZoomChange])
 
@@ -548,6 +600,13 @@ export default function LiveMap() {
       return await updatePromise
     },
     onMutate: async ({ petId }) => {
+      // 🔥 FIX : Vérifier si une balade est déjà en cours AVANT la mutation (évite erreur 409)
+      const currentStatus = queryClient.getQueryData(['walk-status', 'my', petId])
+      if (currentStatus?.data?.status === 'walking_now') {
+        // Annuler la mutation si une balade est déjà en cours
+        throw new Error('Une balade est déjà en cours. Terminez-la d\'abord.')
+      }
+      
       await queryClient.cancelQueries({ queryKey: ['walk-status', 'my', petId] })
       await queryClient.cancelQueries({ queryKey: ['walk-status', 'map-data'] })
       
@@ -755,15 +814,28 @@ export default function LiveMap() {
     }
   }, [])
 
-  // Détecter le niveau de batterie
+  // 🔥 PERFORMANCE : Détecter le niveau de batterie avec debounce pour éviter trop de mises à jour
+  const batteryTimeoutRef = useRef(null)
   useEffect(() => {
     if ('getBattery' in navigator) {
       navigator.getBattery().then((battery) => {
         setBatteryLevel(Math.round(battery.level * 100))
         battery.addEventListener('levelchange', () => {
-          setBatteryLevel(Math.round(battery.level * 100))
+          // 🔥 PERFORMANCE : Debounce les mises à jour de batterie (500ms)
+          if (batteryTimeoutRef.current) {
+            clearTimeout(batteryTimeoutRef.current)
+          }
+          batteryTimeoutRef.current = setTimeout(() => {
+            setBatteryLevel(Math.round(battery.level * 100))
+          }, 500)
         })
       })
+    }
+    
+    return () => {
+      if (batteryTimeoutRef.current) {
+        clearTimeout(batteryTimeoutRef.current)
+      }
     }
   }, [])
 
@@ -823,11 +895,13 @@ export default function LiveMap() {
       })
     },
     enabled: !!user && mapVisible, // 🔥 FIX : Ne plus dépendre de bounds !== null
-    staleTime: 0, // 🔥 SYNCHRONISATION INSTANTANÉE : staleTime à 0 pour toujours considérer les données comme stale
+    staleTime: 2000, // 🔥 PERFORMANCE : staleTime de 2s pour éviter les refetches inutiles tout en gardant des données fraîches
     refetchInterval: isRealtimeConnected ? false : calculateRefreshInterval, // 🔥 SYNCHRONISATION INSTANTANÉE : Désactiver polling si SSE connecté
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
     retry: 2, // 🔥 FEEDBACK INSTANTANÉ : Retry automatique
+    // 🔥 PERFORMANCE : Utiliser le cache plus intelligemment
+    gcTime: 5 * 60 * 1000, // Garder en cache 5 minutes
   })
 
   // 🔥 FIX : Écouter les événements walk-status-changed SANS créer de boucle infinie
@@ -968,21 +1042,32 @@ export default function LiveMap() {
 
   // 🔥 FIX : Debounce sur les changements de bounds pour éviter trop de requêtes
   // Note: boundsTimeoutRef est déjà déclaré plus haut (ligne 178)
+  // 🔥 PERFORMANCE : Debounce optimisé pour les changements de bounds (500ms pour réduire les requêtes)
   const handleBoundsChange = useCallback((newBounds, newZoom) => {
     // Annuler le timeout précédent
     if (boundsTimeoutRef.current) {
       clearTimeout(boundsTimeoutRef.current)
     }
     
-    // Débouncer les changements de bounds (attendre 300ms après le dernier mouvement)
+    // 🔥 PERFORMANCE : Augmenter le debounce à 500ms pour réduire les requêtes API
     boundsTimeoutRef.current = setTimeout(() => {
       setBounds(newBounds)
       setZoom(newZoom)
-    }, 300)
+    }, 500)
   }, [])
 
+  // 🔥 PERFORMANCE : Debounce pour les changements de zoom (évite trop de recalculs)
+  const zoomTimeoutRef = useRef(null)
   const handleZoomChange = useCallback((newZoom) => {
-    setZoom(newZoom)
+    // Annuler le timeout précédent
+    if (zoomTimeoutRef.current) {
+      clearTimeout(zoomTimeoutRef.current)
+    }
+    
+    // 🔥 PERFORMANCE : Debounce de 200ms pour les changements de zoom
+    zoomTimeoutRef.current = setTimeout(() => {
+      setZoom(newZoom)
+    }, 200)
   }, [])
 
   // Détecter la visibilité de la carte
