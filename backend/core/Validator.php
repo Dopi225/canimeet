@@ -32,6 +32,41 @@ class Validator {
                     $this->errors[$field][] = "Le champ $field doit être numérique";
                 } elseif ($rule === 'integer' && !empty($value) && !is_int($value) && !ctype_digit($value)) {
                     $this->errors[$field][] = "Le champ $field doit être un entier";
+                } elseif ($rule === 'positive_integer' && !empty($value)) {
+                    $intValue = is_numeric($value) ? (int)$value : null;
+                    if ($intValue === null || $intValue <= 0 || !is_int($intValue)) {
+                        $this->errors[$field][] = "Le champ $field doit être un entier positif";
+                    }
+                } elseif ($rule === 'id' && !empty($value)) {
+                    // Validation stricte pour les IDs : entier positif
+                    $intValue = is_numeric($value) ? (int)$value : null;
+                    if ($intValue === null || $intValue <= 0 || !is_int($intValue) || $intValue > PHP_INT_MAX) {
+                        $this->errors[$field][] = "Le champ $field doit être un ID valide (entier positif)";
+                    }
+                } elseif ($rule === 'latitude' && !empty($value)) {
+                    $floatValue = is_numeric($value) ? (float)$value : null;
+                    if ($floatValue === null || $floatValue < -90 || $floatValue > 90) {
+                        $this->errors[$field][] = "Le champ $field doit être une latitude valide (-90 à 90)";
+                    }
+                } elseif ($rule === 'longitude' && !empty($value)) {
+                    $floatValue = is_numeric($value) ? (float)$value : null;
+                    if ($floatValue === null || $floatValue < -180 || $floatValue > 180) {
+                        $this->errors[$field][] = "Le champ $field doit être une longitude valide (-180 à 180)";
+                    }
+                } elseif ($rule === 'coordinates' && !empty($value)) {
+                    // Pour les coordonnées GPS (tableau avec latitude et longitude)
+                    if (!is_array($value) || !isset($value['latitude']) || !isset($value['longitude'])) {
+                        $this->errors[$field][] = "Le champ $field doit contenir latitude et longitude";
+                    } else {
+                        $lat = is_numeric($value['latitude']) ? (float)$value['latitude'] : null;
+                        $lng = is_numeric($value['longitude']) ? (float)$value['longitude'] : null;
+                        if ($lat === null || $lat < -90 || $lat > 90) {
+                            $this->errors[$field][] = "La latitude doit être entre -90 et 90";
+                        }
+                        if ($lng === null || $lng < -180 || $lng > 180) {
+                            $this->errors[$field][] = "La longitude doit être entre -180 et 180";
+                        }
+                    }
                 } elseif (strpos($rule, 'in:') === 0) {
                     $allowed = explode(',', substr($rule, 3));
                     if (!empty($value) && !in_array($value, $allowed)) {
@@ -47,6 +82,23 @@ class Validator {
                         // Essayer avec strtotime comme fallback
                         if (strtotime($value) === false) {
                             $this->errors[$field][] = "Le champ $field doit être une date/heure valide (format: YYYY-MM-DD HH:MM:SS ou YYYY-MM-DD HH:MM)";
+                        }
+                    }
+                } elseif (strpos($rule, 'datetime_future') === 0 && !empty($value)) {
+                    // Validation datetime qui doit être dans le futur
+                    $d = DateTime::createFromFormat('Y-m-d H:i:s', $value);
+                    if (!$d) {
+                        $d = DateTime::createFromFormat('Y-m-d H:i', $value);
+                    }
+                    if (!$d && strtotime($value) !== false) {
+                        $d = new DateTime($value);
+                    }
+                    if (!$d) {
+                        $this->errors[$field][] = "Le champ $field doit être une date/heure valide";
+                    } else {
+                        $now = new DateTime();
+                        if ($d < $now) {
+                            $this->errors[$field][] = "Le champ $field doit être une date/heure dans le futur";
                         }
                     }
                 } elseif (strpos($rule, 'date') === 0 && !empty($value)) {

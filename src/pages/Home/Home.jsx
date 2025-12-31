@@ -400,7 +400,7 @@ export default function Home() {
         {/* UX AMÉLIORÉ : Section Hero avec hiérarchie claire */}
         <div className="hero-simple-section">
           <div className="hero-emoji">🐾</div>
-          <h1>Bienvenue sur MattingMatch</h1>
+          <h1>Bienvenue sur CaniMeet</h1>
           <p className="hero-subtitle">
             Trouvez des compagnons de balade et organisez des activités pour votre animal
           </p>
@@ -507,7 +507,7 @@ export default function Home() {
                 </span>
               </div>
             ) : (
-              <Link to="/pets/new" className="btn btn-primary">
+              <Link to="/pets/new" className="btn btn-primary" style={{  marginBottom: '2rem' }}>
                 ➕ Ajouter un animal
               </Link>
             )}
@@ -670,7 +670,7 @@ export default function Home() {
       />
 
       {/* 🔥 BOUTON FLOTTANT "JE SORTS" - COMPAGNON DE BALADE RÉFLEXE */}
-      <QuickWalkButton />
+      {/* <QuickWalkButton /> */}
     </div>
   )
 }

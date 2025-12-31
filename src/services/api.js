@@ -1,5 +1,6 @@
 import api from '@/lib/axios';
 import { eventHelpers } from '@/lib/eventDispatcher';
+import logger from '@/lib/logger';
 
 // Auth
 export const authApi = {
@@ -495,7 +496,7 @@ export const walkStatusApi = {
       }
       return response.data;
     } catch (error) {
-      console.error('[walkStatusApi.getMyStatus] Erreur:', error);
+      logger.error('[walkStatusApi.getMyStatus] Erreur:', error);
       throw error;
     }
   },
@@ -517,7 +518,7 @@ export const walkStatusApi = {
       
       return response.data;
     } catch (error) {
-      console.error('[walkStatusApi.updateStatus] Erreur:', error);
+      logger.error('[walkStatusApi.updateStatus] Erreur:', error);
       throw error;
     }
   },
@@ -526,7 +527,7 @@ export const walkStatusApi = {
       const response = await api.get('/walk-status/nearby', { params });
       return response.data;
     } catch (error) {
-      console.error('[walkStatusApi.getNearby] Erreur:', error);
+      logger.error('[walkStatusApi.getNearby] Erreur:', error);
       // Retourner un array vide plutôt que de faire échouer
       return { data: [] };
     }
@@ -536,7 +537,7 @@ export const walkStatusApi = {
       const response = await api.get('/walk-status/all', { params });
       return response.data;
     } catch (error) {
-      console.error('[walkStatusApi.getAll] Erreur:', error);
+      logger.error('[walkStatusApi.getAll] Erreur:', error);
       return { data: [] };
     }
   },
@@ -556,7 +557,7 @@ export const walkStatusApi = {
       
       return response.data;
     } catch (error) {
-      console.error('[walkStatusApi.endWalk] Erreur:', error);
+      logger.error('[walkStatusApi.endWalk] Erreur:', error);
       throw error;
     }
   },
@@ -566,7 +567,7 @@ export const walkStatusApi = {
       const response = await api.get('/walk-status/map-data', { params });
       return response.data;
     } catch (error) {
-      console.error('[walkStatusApi.getMapData] Erreur:', error);
+      logger.error('[walkStatusApi.getMapData] Erreur:', error);
       return { data: [] };
     }
   },
@@ -584,7 +585,7 @@ export const walkHistoryApi = {
       return response.data;
     } catch (error) {
       // Logger l'erreur pour le débogage
-      console.error('[walkHistoryApi.getHistory] Erreur:', error);
+      logger.error('[walkHistoryApi.getHistory] Erreur:', error);
       throw error; // Re-lancer pour que React Query puisse gérer
     }
   },
@@ -593,7 +594,7 @@ export const walkHistoryApi = {
       const response = await api.get('/walk-history/weekly-stats', { params });
       return response.data;
     } catch (error) {
-      console.error('[walkHistoryApi.getWeeklyStats] Erreur:', error);
+      logger.error('[walkHistoryApi.getWeeklyStats] Erreur:', error);
       throw error;
     }
   },
@@ -605,7 +606,7 @@ export const walkHistoryApi = {
       const response = await api.post(`/walk-history/${walkHistoryId}/feedback`, data);
       return response.data;
     } catch (error) {
-      console.error('[walkHistoryApi.submitFeedback] Erreur:', error);
+      logger.error('[walkHistoryApi.submitFeedback] Erreur:', error);
       throw error;
     }
   },

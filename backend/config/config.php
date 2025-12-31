@@ -194,6 +194,9 @@ return [
             '/pets' => ['max_requests' => 200, 'window' => 3600, 'burst' => 30], // 200 requêtes/heure (augmenté pour fluidité)
             '/location' => ['max_requests' => 100, 'window' => 3600, 'burst' => 20], // 100 requêtes/heure (augmenté pour fluidité)
             '/activities' => ['max_requests' => 200, 'window' => 3600, 'burst' => 30], // 200 activités/heure (augmenté pour fluidité)
+            '/users/profile-picture' => ['max_requests' => 10, 'window' => 3600, 'burst' => 2], // 10 uploads photo profil/heure
+            '/pets/*/images' => ['max_requests' => 20, 'window' => 3600, 'burst' => 5], // 20 uploads photos animaux/heure
+            '/conversations/*/messages' => ['max_requests' => 30, 'window' => 3600, 'burst' => 5], // 30 messages avec images/heure
         ],
         // Routes exclues du rate limiting (fichiers statiques, temps réel, etc.)
         'excluded_paths' => [

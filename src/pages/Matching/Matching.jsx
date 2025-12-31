@@ -954,7 +954,7 @@ export default function Matching() {
             <div className="empty-icon">✨</div>
             <h2>Définissez les préférences de votre animal</h2>
             <p>
-              Pour proposer des profils pertinents, MattingMatch a besoin des préférences de{' '}
+              Pour proposer des profils pertinents, CaniMeet a besoin des préférences de{' '}
               {mainPet.name || 'votre animal'}.
             </p>
             <Link to={`/pets/${mainPet.id}/preferences`} className="btn btn-primary">

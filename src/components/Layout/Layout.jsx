@@ -336,7 +336,9 @@ export default function Layout() {
                typeof n.is_read === 'boolean' &&
                n.created_at
       } catch (error) {
-        console.error('Error validating notification:', error, n)
+        import('@/lib/logger').then(({ default: logger }) => {
+          logger.error('Error validating notification:', error, n)
+        }).catch(() => {})
         return false
       }
     })
@@ -917,7 +919,9 @@ export default function Layout() {
                       )
                     } catch (error) {
                       // 🔥 BUG 2 FIX : Si erreur, logger et ne pas afficher cette notification
-                      console.error('Error rendering notification item:', error, notification)
+                      import('@/lib/logger').then(({ default: logger }) => {
+                        logger.error('Error rendering notification item:', error, notification)
+                      }).catch(() => {})
                       return null
                     }
                   })

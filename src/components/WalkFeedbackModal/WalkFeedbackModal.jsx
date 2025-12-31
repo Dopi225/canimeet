@@ -3,6 +3,7 @@ import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
 import { walkHistoryApi } from '@/services/api'
 import { useActivePetStore } from '@/store/activePetStore'
 import toast from 'react-hot-toast'
+import logger from '@/lib/logger'
 import './WalkFeedbackModal.scss'
 
 /**
@@ -70,7 +71,7 @@ export default function WalkFeedbackModal({ isOpen, onClose, walkHistoryId, petN
     },
     onError: (error) => {
       toast.error('Erreur lors de la soumission du feedback')
-      console.error(error)
+      logger.error('Erreur lors de la soumission du feedback:', error)
     },
   })
 

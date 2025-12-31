@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { walkStatusApi } from '@/services/api'
+import { walkStatusApi, locationApi } from '@/services/api'
 import { useActivePetStore } from '@/store/activePetStore'
 import { useAuthStore } from '@/store/authStore'
 import { useGeolocation } from '@/hooks/useGeolocation'
+import { useOptimisticWalkStart } from '@/hooks/useOptimisticWalkStart'
 import toast from 'react-hot-toast'
 import logger from '@/lib/logger'
 import { isRetryableError, getErrorMessage } from '@/lib/errorUtils'
@@ -34,6 +35,12 @@ export default function WalkQuickActions({ onWalkStarted, pets: petsProp }) {
 
   // Utiliser les pets passés en props (depuis Home) ou fallback sur tableau vide
   const pets = petsProp || []
+  
+  // 🔥 FIX P2 : Hook personnalisé pour optimistic update (évite duplication)
+  const { performOptimisticUpdate } = useOptimisticWalkStart({
+    user,
+    pets
+  })
 
   // 🔥 SYNCHRONISATION INSTANTANÉE : Query pour le statut de balade actuel
   const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
@@ -52,6 +59,16 @@ export default function WalkQuickActions({ onWalkStarted, pets: petsProp }) {
 
   const currentWalkStatus = walkStatusData?.data || null
 
+  // 🔥 NOUVEAU : Récupérer la localisation de l'utilisateur (pour fallback ville si GPS indisponible)
+  const { data: locationData } = useQuery({
+    queryKey: ['location'],
+    queryFn: () => locationApi.getLocation(),
+    staleTime: 5 * 60 * 1000, // 5 minutes
+    refetchOnWindowFocus: false,
+  })
+
+  const userLocation = locationData?.data
+
   // Mutation pour démarrer une balade - RÉUTILISE StartWalk.jsx
   const startWalkMutation = useMutation({
     mutationFn: async () => {
@@ -68,119 +85,97 @@ export default function WalkQuickActions({ onWalkStarted, pets: petsProp }) {
         throw new Error('Sélectionnez un animal')
       }
 
-      const petId = activePetId || pets[0].id
+      // 🔥 FIX CRITIQUE : Vérifier que l'animal actif existe toujours dans la liste
+      let petId = activePetId || pets[0].id
+      if (activePetId) {
+        const activePetExists = pets.some(p => p.id === activePetId)
+        if (!activePetExists) {
+          // Si l'animal actif n'existe plus, utiliser le premier disponible
+          logger.warn('[WalkQuickActions] activePetId ne correspond à aucun animal, utilisation du premier')
+          petId = pets[0].id
+        }
+      }
 
-      // 🔥 FIX CRITIQUE #1 : Démarrer immédiatement sans attendre GPS
-      // Le GPS sera récupéré en arrière-plan et mis à jour ensuite
+      // 🔥 NOUVEAU : Préparer les données de localisation avec priorité
+      let locationDataToSend = {}
+      
+      // Priorité 1 : Essayer GPS immédiatement (non bloquant)
+      setIsGpsUpdating(true)
+      try {
+        const gpsPosition = await getCurrentPosition()
+        if (gpsPosition) {
+          locationDataToSend = {
+            latitude: gpsPosition.latitude,
+            longitude: gpsPosition.longitude,
+          }
+          setIsGpsUpdating(false)
+        } else {
+          throw new Error('GPS non disponible')
+        }
+      } catch {
+        // Priorité 2 : Utiliser la ville de l'utilisateur si GPS indisponible
+        if (userLocation?.city) {
+          locationDataToSend = {
+            city: userLocation.city,
+            country: userLocation.country || 'FR',
+          }
+          logger.info('[WalkQuickActions] GPS indisponible, utilisation de la ville:', userLocation.city)
+        } else {
+          // Priorité 3 : Utiliser l'adresse si disponible
+          if (userLocation?.address) {
+            locationDataToSend = {
+              address: userLocation.address,
+            }
+            logger.info('[WalkQuickActions] GPS indisponible, utilisation de l\'adresse')
+          }
+          // Si rien n'est disponible, le backend utilisera la position depuis locations comme fallback
+        }
+        setIsGpsUpdating(false)
+      }
+
+      // 🔥 FIX CRITIQUE #1 : Démarrer immédiatement avec la localisation disponible
+      // Le backend géocodera automatiquement si nécessaire (ville/adresse)
       const updatePromise = walkStatusApi.updateStatus({
         pet_id: petId,
         status: 'walking_now',
-        // Pas de locationData initialement - sera ajouté en arrière-plan
+        ...locationDataToSend, // GPS, ville, ou adresse selon disponibilité
       })
 
-      // 🔥 PHASE 2.1 : Récupérer GPS en arrière-plan avec indicateur visuel
-      setIsGpsUpdating(true)
-      getCurrentPosition()
-        .then((gpsPosition) => {
-          if (gpsPosition) {
-            // Mettre à jour le statut avec la position GPS
-            walkStatusApi.updateStatus({
-              pet_id: petId,
-              status: 'walking_now',
-              latitude: gpsPosition.latitude,
-              longitude: gpsPosition.longitude,
-            }).then(() => {
-              setIsGpsUpdating(false)
-              // Toast discret pour confirmer la mise à jour GPS
-              toast('📍 Position GPS mise à jour', {
-                icon: '✅',
-                duration: 2000,
+      // 🔥 PHASE 2.1 : Si GPS n'était pas disponible au démarrage, essayer de le récupérer en arrière-plan
+      if (!locationDataToSend.latitude && !locationDataToSend.longitude) {
+        getCurrentPosition()
+          .then((gpsPosition) => {
+            if (gpsPosition) {
+              // Mettre à jour le statut avec la position GPS (plus précise)
+              walkStatusApi.updateStatus({
+                pet_id: petId,
+                status: 'walking_now',
+                latitude: gpsPosition.latitude,
+                longitude: gpsPosition.longitude,
+              }).then(() => {
+                toast('📍 Position GPS mise à jour', {
+                  icon: '✅',
+                  duration: 2000,
+                })
+              }).catch((error) => {
+                logger.warn('[WalkQuickActions] Erreur mise à jour GPS:', error)
               })
-            }).catch((error) => {
-              setIsGpsUpdating(false)
-              logger.warn('[WalkQuickActions] Erreur mise à jour GPS:', error)
-            })
-          } else {
-            setIsGpsUpdating(false)
-          }
-        })
-        .catch((error) => {
-          setIsGpsUpdating(false)
-          logger.warn('[WalkQuickActions] GPS non disponible:', error)
-        })
+            }
+          })
+          .catch((error) => {
+            logger.warn('[WalkQuickActions] GPS non disponible en arrière-plan:', error)
+          })
+      }
 
       return await updatePromise
     },
     onMutate: async () => { 
-      // 🔥 FIX CRITIQUE : Mise à jour optimiste immédiate
+      // 🔥 FIX P2 : Utiliser le hook personnalisé pour éviter duplication
       const petId = activePetId || (pets && pets.length > 0 ? pets[0].id : null)
       if (!petId) return
       
-      await queryClient.cancelQueries({ queryKey: ['walk-status', 'my', petId] })
-      await queryClient.cancelQueries({ queryKey: ['walk-status', 'map-data'] })
-      
-      const previousStatus = queryClient.getQueryData(['walk-status', 'my', petId])
-      const previousMapData = queryClient.getQueryData(['walk-status', 'map-data'])
-      
-      // 🔥 FIX CRITIQUE #2 : Mise à jour optimiste du statut
-      queryClient.setQueryData(['walk-status', 'my', petId], (oldData) => {
-        if (!oldData) {
-          return {
-            success: true,
-            data: {
-              status: 'walking_now',
-              pet_id: petId,
-              start_time: new Date().toISOString()
-            }
-          }
-        }
-        return {
-          ...oldData,
-          data: {
-            ...oldData.data,
-            status: 'walking_now',
-            start_time: new Date().toISOString()
-          }
-        }
-      })
-      
-      // 🔥 FIX CRITIQUE #2 : Ajouter l'utilisateur actuel dans le cache de la carte
-      // Pour qu'il apparaisse immédiatement sur la carte
-      queryClient.setQueryData(['walk-status', 'map-data'], (oldData) => {
-        const currentUser = user
-        const currentPet = pets.find(p => p.id === petId)
-        
-        if (!currentUser || !currentPet) return oldData
-        
-        const newWalkingNow = oldData?.data?.walking_now || []
-        const userAlreadyInList = newWalkingNow.some(item => item.user_id === currentUser.id && item.pet_id === petId)
-        
-        if (!userAlreadyInList) {
-          // Ajouter l'utilisateur actuel avec position approximative (sera mise à jour avec GPS)
-          newWalkingNow.unshift({
-            id: `${currentUser.id}_${petId}`,
-            user_id: currentUser.id,
-            pet_id: petId,
-            lat: null, // Sera mis à jour quand GPS disponible
-            lon: null,
-            pet_name: currentPet.name,
-            owner_name: `${currentUser.first_name || ''} ${currentUser.last_name || ''}`.trim(),
-            start_time: new Date().toISOString(),
-            privacy_level: 'exact',
-            _optimistic: true // Marqueur pour indiquer que c'est optimiste
-          })
-        }
-        
-        return {
-          ...oldData,
-          data: {
-            ...oldData?.data,
-            walking_now: newWalkingNow
-          }
-        }
-      })
-      
-      return { previousStatus, previousMapData, petId }
+      const result = await performOptimisticUpdate(petId)
+      return { ...result, petId }
     },
     onSuccess: (data, variables) => {
       // 🔥 OPTIMISATION PERFORMANCE : Synchronisation non-bloquante en arrière-plan

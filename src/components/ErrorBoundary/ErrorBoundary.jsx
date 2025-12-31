@@ -58,8 +58,7 @@ class ErrorBoundary extends React.Component {
       errorInfo: errorInfo
     })
     
-    // Aussi logger dans console.error pour le debugging dans la console du navigateur
-    console.error('ErrorBoundary caught an error:', error, errorInfo)
+    // Logger déjà fait avec logger.error ci-dessus, pas besoin de console.error
     
     // En production, on pourrait envoyer à un service de monitoring
     if (import.meta.env.PROD) {

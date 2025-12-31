@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../core/Cache.php';
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
+require_once __DIR__ . '/../core/ControllerHelper.php';
 
 /**
  * WalkHistoryController
@@ -407,10 +408,7 @@ class WalkHistoryController {
             Response::error('Unauthorized', 401);
         }
 
-        $walkHistoryId = $params['id'] ?? null;
-        if (!$walkHistoryId) {
-            Response::error('Walk history ID required', 400);
-        }
+        $walkHistoryId = ControllerHelper::validateId($params['id'] ?? null, 'walk_history_id');
 
         $data = json_decode(file_get_contents('php://input'), true);
         if (!$data) {

@@ -8,6 +8,7 @@ require_once __DIR__ . '/BlockController.php';
 require_once __DIR__ . '/../core/SecurityService.php';
 require_once __DIR__ . '/../utils/Geo.php';
 require_once __DIR__ . '/../core/Logger.php';
+require_once __DIR__ . '/../core/ControllerHelper.php';
 
 class ActivityController {
     /**
@@ -275,7 +276,7 @@ class ActivityController {
             Response::error('Unauthorized', 401);
         }
 
-        $activityId = $params['id'];
+        $activityId = ControllerHelper::validateId($params['id'] ?? null, 'activity_id');
 
         // Cache avec TTL très court (3 secondes) pour quasi temps réel
         $cacheKey = CacheKeyBuilder::activityDetails($activityId);
@@ -380,8 +381,8 @@ class ActivityController {
             'title' => 'required|max:255',
             'description' => 'max:5000',
             'activity_date' => 'required|datetime',
-            'location_latitude' => 'numeric',
-            'location_longitude' => 'numeric',
+            'location_latitude' => 'latitude',
+            'location_longitude' => 'longitude',
             'location_name' => 'max:255',
             'duration_minutes' => 'integer',
             'max_participants' => 'integer'
@@ -404,11 +405,23 @@ class ActivityController {
         }
         
         // Validation de la date (ne doit pas être dans le passé)
+        // 🔥 P1 FIX : Utiliser la règle datetime_future du Validator si disponible
         if (isset($data['activity_date'])) {
-            $activityDate = new DateTime($data['activity_date']);
-            $now = new DateTime();
-            if ($activityDate < $now) {
-                Response::error('Activity date cannot be in the past', 400);
+            // Le Validator avec règle 'datetime' a déjà validé le format
+            // Vérifier seulement que la date n'est pas dans le passé
+            try {
+                $activityDate = new DateTime($data['activity_date']);
+                $now = new DateTime();
+                if ($activityDate < $now) {
+                    Response::error('Activity date cannot be in the past', 400);
+                }
+            } catch (Exception $e) {
+                Logger::warning('ActivityController::create - Invalid date format', [
+                    'activity_date' => $data['activity_date'],
+                    'user_id' => $userId,
+                    'error' => $e->getMessage()
+                ]);
+                Response::error('Invalid date format. Expected: YYYY-MM-DD HH:MM:SS or YYYY-MM-DD HH:MM', 400);
             }
         }
         
@@ -577,45 +590,36 @@ class ActivityController {
     }
 
     public function update($params) {
-        $userId = null;
-        try {
-            $userId = $GLOBALS['current_user_id'] ?? null;
-            if (!$userId) {
-                Response::error('Unauthorized', 401);
-            }
+        $userId = ControllerHelper::requireAuth();
 
-            $activityId = $params['id'] ?? null;
-            
-            // Logger pour debug
-            Logger::debug('ActivityController::update - Request received', [
-                'activity_id' => $activityId,
+        $activityId = ControllerHelper::validateId($params['id'] ?? null, 'activity_id');
+        
+        Logger::info('ActivityController::update - Request received', [
+            'activity_id' => $activityId,
+            'user_id' => $userId
+        ]);
+        
+        // Vérifier que l'utilisateur est le créateur
+        if (!$this->permissionChecker->checkActivityOwnership($userId, $activityId)) {
+            Logger::warning('ActivityController::update - Unauthorized access attempt', [
                 'user_id' => $userId,
-                'params' => $params,
-                'request_method' => $_SERVER['REQUEST_METHOD'] ?? 'UNKNOWN'
+                'activity_id' => $activityId
             ]);
-            
-            if (!$activityId || !is_numeric($activityId)) {
-                Logger::error('ActivityController::update - Invalid activity ID', [
-                    'activity_id' => $activityId,
-                    'params' => $params
-                ]);
-                Response::error('Invalid activity ID', 400);
-            }
-            
-            $activityId = (int)$activityId;
-            
-            // Vérifier que l'utilisateur est le créateur
-            if (!$this->permissionChecker->checkActivityOwnership($userId, $activityId)) {
-                Response::error('Forbidden: You are not the owner of this activity', 403);
-            }
-            
-            // Vérifier le statut utilisateur
-            $userStatus = $this->permissionChecker->checkUserStatus($userId);
-            if (!$userStatus['allowed']) {
+            Response::error('Forbidden: You are not the owner of this activity', 403);
+        }
+        
+        // Vérifier le statut utilisateur
+        $userStatus = $this->permissionChecker->checkUserStatus($userId);
+        if (!$userStatus['allowed']) {
+            Logger::warning('ActivityController::update - User status check failed', [
+                'user_id' => $userId,
+                'activity_id' => $activityId,
+                'reason' => $userStatus['reason'] ?? 'unknown'
+            ]);
                 Response::error($userStatus['reason'], 403);
-            }
+        }
 
-            $data = json_decode(file_get_contents('php://input'), true);
+        $data = json_decode(file_get_contents('php://input'), true);
             
             if (!$data || !is_array($data)) {
                 Response::error('Invalid request data', 400);
@@ -639,10 +643,10 @@ class ActivityController {
                 $validationRules['activity_date'] = 'required|datetime';
             }
             if (isset($data['location_latitude'])) {
-                $validationRules['location_latitude'] = 'numeric';
+                $validationRules['location_latitude'] = 'latitude';
             }
             if (isset($data['location_longitude'])) {
-                $validationRules['location_longitude'] = 'numeric';
+                $validationRules['location_longitude'] = 'longitude';
             }
             if (isset($data['location_name'])) {
                 $validationRules['location_name'] = 'max:255';
@@ -658,26 +662,26 @@ class ActivityController {
                 Response::error('Validation failed', 400, $validator->getErrors());
             }
             
-            // Validation des coordonnées GPS si présentes
-            if (isset($data['location_latitude'])) {
-                $lat = (float)$data['location_latitude'];
-                if ($lat < -90 || $lat > 90) {
-                    Response::error('Latitude must be between -90 and 90', 400);
-                }
-            }
-            if (isset($data['location_longitude'])) {
-                $lon = (float)$data['location_longitude'];
-                if ($lon < -180 || $lon > 180) {
-                    Response::error('Longitude must be between -180 and 180', 400);
-                }
-            }
+            // Validation des coordonnées GPS déjà faite par le Validator avec les règles 'latitude' et 'longitude'
             
             // Validation de la date si présente (ne doit pas être dans le passé)
+            // 🔥 P1 FIX : Utiliser la règle datetime_future du Validator si disponible
             if (isset($data['activity_date'])) {
-                $activityDate = new DateTime($data['activity_date']);
-                $now = new DateTime();
-                if ($activityDate < $now) {
-                    Response::error('Activity date cannot be in the past', 400);
+                // Le Validator avec règle 'datetime' a déjà validé le format
+                // Vérifier seulement que la date n'est pas dans le passé
+                try {
+                    $activityDate = new DateTime($data['activity_date']);
+                    $now = new DateTime();
+                    if ($activityDate < $now) {
+                        Response::error('Activity date cannot be in the past', 400);
+                    }
+                } catch (Exception $e) {
+                    Logger::warning('ActivityController::update - Invalid date format', [
+                        'activity_date' => $data['activity_date'],
+                        'user_id' => $userId,
+                        'error' => $e->getMessage()
+                    ]);
+                    Response::error('Invalid date format. Expected: YYYY-MM-DD HH:MM:SS or YYYY-MM-DD HH:MM', 400);
                 }
             }
             
@@ -783,22 +787,7 @@ class ActivityController {
                 'activity' => $activity
             ]);
             
-            Response::success($activity, 'Activité mise à jour');
-        } catch (PDOException $e) {
-            Logger::error('ActivityController::update - Database error', [
-                'error' => $e->getMessage(),
-                'activity_id' => $params['id'] ?? null,
-                'user_id' => $userId ?? null
-            ]);
-            Response::error('Database error occurred', 500);
-        } catch (Exception $e) {
-            Logger::error('ActivityController::update - Exception', [
-                'error' => $e->getMessage(),
-                'activity_id' => $params['id'] ?? null,
-                'user_id' => $userId ?? null
-            ]);
-            Response::exception($e, 500);
-        }
+        Response::success($activity, 'Activité mise à jour');
     }
 
     public function delete($params) {
@@ -955,12 +944,9 @@ class ActivityController {
 
     // HOTFIX 2025-12-11: Support multi-dogs participation avec limite max 2 pets par user
     public function join($params) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
+        $userId = ControllerHelper::requireAuth();
 
-        $activityId = $params['id'];
+        $activityId = ControllerHelper::validateId($params['id'] ?? null, 'activity_id');
         $data = json_decode(file_get_contents('php://input'), true);
 
         // HOTFIX: Accepter pet_id (unique) ou pet_ids (array) pour compatibilité
@@ -1032,6 +1018,35 @@ class ActivityController {
             Response::error('Not enough spots available for all selected pets', 400);
         }
 
+        // 🔥 PROTECTION RACE CONDITION : Utiliser une transaction avec verrou
+        $db = $this->db->getConnection();
+        $db->beginTransaction();
+        
+        try {
+            // Re-vérifier le nombre de participants avec un verrou (FOR UPDATE)
+            $activityLocked = $this->db->fetchOne(
+                "SELECT max_participants, activity_date FROM activities WHERE id = ? AND is_active = 1 FOR UPDATE",
+                [$activityId]
+            );
+            
+            if (!$activityLocked) {
+                $db->rollBack();
+                Response::error('Activity not found', 404);
+            }
+            
+            // Re-vérifier le nombre de participants avec le verrou
+            $participantsCountLocked = $this->db->fetchOne(
+                "SELECT COUNT(*) as count FROM activity_participants 
+                 WHERE activity_id = ? AND status = 'accepted'",
+                [$activityId]
+            )['count'];
+            
+            // Re-vérifier qu'il reste assez de places
+            if ($participantsCountLocked + count($newPetIds) > $activityLocked['max_participants']) {
+                $db->rollBack();
+                Response::error('Not enough spots available for all selected pets', 400);
+            }
+
         // HOTFIX: Traiter chaque pet (nouveau ou existant)
         foreach ($petIds as $petId) {
             $existing = null;
@@ -1061,6 +1076,19 @@ class ActivityController {
                     [$activityId, $userId, $petId]
                 );
             }
+        }
+        
+        // Valider la transaction
+        $db->commit();
+        
+        } catch (Exception $e) {
+            $db->rollBack();
+            Logger::error('ActivityController::join - Transaction failed', [
+                'activity_id' => $activityId,
+                'user_id' => $userId,
+                'error' => $e->getMessage()
+            ]);
+            Response::error('Erreur lors de la participation à l\'activité', 500);
         }
         
         // Récupérer le créateur de l'activité

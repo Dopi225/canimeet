@@ -13,7 +13,7 @@ export function getUserTimezone() {
   try {
     // Utiliser l'API du navigateur pour obtenir le timezone
     return Intl.DateTimeFormat().resolvedOptions().timeZone
-  } catch (error) {
+  } catch {
     // Fallback vers Europe/Paris si l'API n'est pas disponible
     return 'Europe/Paris'
   }
@@ -50,7 +50,10 @@ export function formatDateWithTimezone(dateString, options = {}) {
     
     return date.toLocaleDateString('fr-FR', defaultOptions)
   } catch (error) {
-    console.warn('[dateUtils] Erreur format date:', error)
+    // Import dynamique pour éviter les dépendances circulaires
+    import('./logger.js').then(({ default: logger }) => {
+      logger.warn('[dateUtils] Erreur format date:', error)
+    }).catch(() => {})
     return 'N/A'
   }
 }
@@ -82,7 +85,9 @@ export function formatTimeWithTimezone(dateString, options = {}) {
     
     return date.toLocaleTimeString('fr-FR', defaultOptions)
   } catch (error) {
-    console.warn('[dateUtils] Erreur format heure:', error)
+    import('./logger.js').then(({ default: logger }) => {
+      logger.warn('[dateUtils] Erreur format heure:', error)
+    }).catch(() => {})
     return 'N/A'
   }
 }
@@ -117,7 +122,9 @@ export function formatDateTimeWithTimezone(dateString, options = {}) {
     
     return date.toLocaleString('fr-FR', defaultOptions)
   } catch (error) {
-    console.warn('[dateUtils] Erreur format date/heure:', error)
+    import('./logger.js').then(({ default: logger }) => {
+      logger.warn('[dateUtils] Erreur format date/heure:', error)
+    }).catch(() => {})
     return 'N/A'
   }
 }
@@ -150,7 +157,9 @@ export function formatDuration(startTime, endTime = null) {
     const minutes = diffMinutes % 60
     return `${hours}h${minutes > 0 ? minutes : ''}`
   } catch (error) {
-    console.warn('[dateUtils] Erreur format durée:', error)
+    import('./logger.js').then(({ default: logger }) => {
+      logger.warn('[dateUtils] Erreur format durée:', error)
+    }).catch(() => {})
     return 'N/A'
   }
 }

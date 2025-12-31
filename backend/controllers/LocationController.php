@@ -31,8 +31,8 @@ class LocationController {
         if (!$validator->validate($data, [
             // IMPORTANT: la position exacte n'est jamais obligatoire.
             // On accepte (ville) OU (latitude/longitude) OU les deux.
-            'latitude' => 'numeric',
-            'longitude' => 'numeric',
+            'latitude' => 'latitude',
+            'longitude' => 'longitude',
             'city' => 'max:100',
             'country' => 'max:100',
             'address' => 'max:500',
@@ -58,15 +58,7 @@ class LocationController {
             Response::error('Veuillez renseigner une ville ou une position', 400);
         }
 
-        // Si latitude/longitude sont fournis, valider.
-        if ($latitude !== null && $longitude !== null) {
-            if ($latitude < -90 || $latitude > 90) {
-                Response::error('Latitude must be between -90 and 90', 400);
-            }
-            if ($longitude < -180 || $longitude > 180) {
-                Response::error('Longitude must be between -180 and 180', 400);
-            }
-        }
+        // Validation des coordonnées GPS déjà faite par le Validator avec les règles 'latitude' et 'longitude'
 
         // Détection automatique de la ville si non fournie (si coords disponibles)
         if ((!$city || $city === '') && $latitude !== null && $longitude !== null) {
@@ -185,7 +177,42 @@ class LocationController {
             Response::error('Unauthorized', 401);
         }
 
-        $location = $this->db->fetchOne("SELECT id, user_id, latitude, longitude, city, country, address, address_validated, last_updated FROM locations WHERE user_id = ?", [$userId]);
+        // 🔥 FIX : Joindre users.city pour synchroniser avec le profil utilisateur
+        $location = $this->db->fetchOne(
+            "SELECT l.id, l.user_id, l.latitude, l.longitude, 
+                    COALESCE(NULLIF(l.city, ''), u.city) as city, 
+                    l.country, l.address, l.address_validated, l.last_updated 
+             FROM locations l
+             RIGHT JOIN users u ON l.user_id = u.id
+             WHERE u.id = ?",
+            [$userId]
+        );
+        
+        // Si pas de location, créer une entrée basée sur users.city
+        if (!$location) {
+            $user = $this->db->fetchOne("SELECT id, city FROM users WHERE id = ?", [$userId]);
+            if ($user && !empty($user['city'])) {
+                // Créer une location basée sur la ville du profil
+                $coords = $this->geocodeCity($user['city'], 'FR');
+                if ($coords) {
+                    $encryptedLat = SecurityService::encrypt((string)$coords['latitude']);
+                    $encryptedLng = SecurityService::encrypt((string)$coords['longitude']);
+                    if ($encryptedLat && $encryptedLng) {
+                        $this->db->query(
+                            "INSERT INTO locations (user_id, latitude, longitude, city, country, address_validated) 
+                             VALUES (?, ?, ?, ?, 'FR', 0)",
+                            [$userId, $encryptedLat, $encryptedLng, $user['city']]
+                        );
+                        // Récupérer la location créée
+                        $location = $this->db->fetchOne(
+                            "SELECT id, user_id, latitude, longitude, city, country, address, address_validated, last_updated 
+                             FROM locations WHERE user_id = ?",
+                            [$userId]
+                        );
+                    }
+                }
+            }
+        }
         
         // Déchiffrer les coordonnées GPS
         if ($location) {
@@ -212,6 +239,21 @@ class LocationController {
             
             // Convertir address_validated en booléen pour le frontend
             $location['address_validated'] = (bool)($location['address_validated'] ?? 0);
+        } else {
+            // 🔥 FIX : Si pas de location, retourner au moins la ville du profil utilisateur
+            $user = $this->db->fetchOne("SELECT id, city FROM users WHERE id = ?", [$userId]);
+            if ($user && !empty($user['city'])) {
+                $location = [
+                    'user_id' => $userId,
+                    'city' => $user['city'],
+                    'latitude' => null,
+                    'longitude' => null,
+                    'country' => 'FR',
+                    'address' => null,
+                    'address_validated' => false,
+                    'geo_precision' => 'city'
+                ];
+            }
         }
         
         // Signal de précision (additif) pour l'UI
@@ -262,8 +304,9 @@ class LocationController {
     /**
      * Géocodage (ville -> coords) : précision ville (pas une position exacte)
      * Best-effort via Nominatim, sans clé API.
+     * 🔥 FIX : Méthode publique pour permettre l'utilisation depuis UserController
      */
-    private function geocodeCity($city, $country = null) {
+    public function geocodeCity($city, $country = null) {
         $city = trim((string)$city);
         if ($city === '') return null;
         $country = $country ? trim((string)$country) : null;

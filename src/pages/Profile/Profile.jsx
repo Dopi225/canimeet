@@ -113,8 +113,7 @@ export default function Profile() {
       import('@/lib/logger').then(({ default: logger }) => {
         logger.error('Erreur lors du filtrage des chiens:', error)
       }).catch(() => {
-        // Fallback si logger non disponible
-        console.error('Erreur lors du filtrage des chiens:', error)
+        // Logger déjà géré dans le then, pas besoin de fallback
       })
       // En cas d'erreur, retourner un tableau vide pour éviter de casser l'UI
       return []
@@ -319,10 +318,7 @@ export default function Profile() {
         logger.error('Activity error:', activityError)
       }
     }).catch(() => {
-      // Fallback si logger non disponible
-      if (profileError) console.error('Profile error:', profileError)
-      if (petsError) console.error('Pets error:', petsError)
-      if (activityError) console.error('Activity error:', activityError)
+      // Logger déjà géré dans le then, pas besoin de fallback
     })
     
     const errMsg = profileError?.response?.data?.error || profileError?.message

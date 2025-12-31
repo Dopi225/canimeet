@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { subscriptionApi } from '@/services/api'
+import logger from '@/lib/logger'
 import './UpgradeModal.scss'
 
 // ⚠️ Pour le moment, les paiements sont désactivés en production.
@@ -21,7 +22,7 @@ export default function UpgradeModal({ isOpen, onClose, error }) {
       window.location.href = data.data.checkout_url
     },
     onError: (error) => {
-      console.error('Erreur lors de la création de la session:', error)
+      logger.error('Erreur lors de la création de la session:', error)
       setIsCreatingSession(false)
     },
   })

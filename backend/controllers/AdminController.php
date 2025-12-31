@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../services/PaymentMonitoringService.php';
 require_once __DIR__ . '/../services/AuditService.php';
 require_once __DIR__ . '/../services/MatchingService.php';
+require_once __DIR__ . '/../core/ControllerHelper.php';
 
 /**
  * Controller pour les métriques admin (monitoring)
@@ -58,10 +59,7 @@ class AdminController {
     public function updateUserStatus($params) {
         $this->checkAdmin();
 
-        $userId = isset($params['id']) ? (int)$params['id'] : null;
-        if (!$userId) {
-            Response::error('Invalid user id', 400);
-        }
+        $userId = ControllerHelper::validateId($params['id'] ?? null, 'user_id');
 
         $db = Database::getInstance();
         $rawInput = file_get_contents('php://input');
@@ -111,10 +109,7 @@ class AdminController {
     public function updatePetStatus($params) {
         $this->checkAdmin();
 
-        $petId = isset($params['id']) ? (int)$params['id'] : null;
-        if (!$petId) {
-            Response::error('Invalid pet id', 400);
-        }
+        $petId = ControllerHelper::validateId($params['id'] ?? null, 'pet_id');
 
         $db = Database::getInstance();
         $rawInput = file_get_contents('php://input');

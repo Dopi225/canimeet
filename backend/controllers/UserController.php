@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../core/Cache.php';
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
+require_once __DIR__ . '/../core/ControllerHelper.php';
 
 class UserController {
     private $db;
@@ -18,8 +19,10 @@ class UserController {
             $currentUserId = $GLOBALS['current_user_id'] ?? null;
             $requestedUserId = $params['id'] ?? $currentUserId;
             
-            if (empty($requestedUserId) || !is_numeric($requestedUserId)) {
-                Response::error('Invalid user ID', 400);
+            if ($requestedUserId !== null) {
+                $requestedUserId = ControllerHelper::validateId($requestedUserId, 'user_id');
+            } else {
+                $requestedUserId = $currentUserId;
             }
             
             // Si on demande un autre utilisateur, vérifier qu'il n'est pas bloqué
@@ -146,6 +149,51 @@ class UserController {
 
             // Vérifier si la ville a changé (affecte les matches potentiels)
             $cityChanged = isset($data['city']);
+            
+            // 🔥 FIX : Synchroniser la ville avec la table locations et géocoder les coordonnées
+            if ($cityChanged && isset($data['city']) && !empty(trim($data['city']))) {
+                $newCity = trim($data['city']);
+                require_once __DIR__ . '/LocationController.php';
+                $locationController = new LocationController();
+                
+                // Vérifier si une location existe déjà
+                $existingLocation = Database::getInstance()->fetchOne(
+                    "SELECT id FROM locations WHERE user_id = ?",
+                    [$userId]
+                );
+                
+                // Géocoder la nouvelle ville pour obtenir les coordonnées
+                $coords = $locationController->geocodeCity($newCity, 'FR');
+                
+                if ($coords && isset($coords['latitude']) && isset($coords['longitude'])) {
+                    require_once __DIR__ . '/../core/SecurityService.php';
+                    $encryptedLat = SecurityService::encrypt((string)$coords['latitude']);
+                    $encryptedLng = SecurityService::encrypt((string)$coords['longitude']);
+                    
+                    if ($encryptedLat && $encryptedLng) {
+                        if ($existingLocation) {
+                            // Mettre à jour la location existante
+                            Database::getInstance()->query(
+                                "UPDATE locations SET city = ?, latitude = ?, longitude = ?, address_validated = 0, last_updated = NOW() 
+                                 WHERE user_id = ?",
+                                [$newCity, $encryptedLat, $encryptedLng, $userId]
+                            );
+                        } else {
+                            // Créer une nouvelle location
+                            Database::getInstance()->query(
+                                "INSERT INTO locations (user_id, city, latitude, longitude, country, address_validated) 
+                                 VALUES (?, ?, ?, ?, 'FR', 0)",
+                                [$userId, $newCity, $encryptedLat, $encryptedLng]
+                            );
+                        }
+                        
+                        Logger::info('UserController::updateProfile - City synchronized with location', [
+                            'user_id' => $userId,
+                            'city' => $newCity
+                        ]);
+                    }
+                }
+            }
             
             // Invalider le cache du profil utilisateur pour garantir l'instantanéité
             // Si la ville change, invalider aussi les matches potentiels

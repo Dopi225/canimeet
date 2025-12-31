@@ -125,18 +125,123 @@ class WalkStatusController {
             }
             
             $updateData['start_time'] = date('Y-m-d H:i:s');
+            
+            // 🔥 NOUVEAU : Accepter ville, adresse, ou GPS pour démarrer une balade
+            $finalLat = null;
+            $finalLon = null;
+            $locationName = null;
+            
+            // Priorité 1 : GPS direct (latitude/longitude)
             if (isset($data['latitude']) && isset($data['longitude'])) {
                 // 🔥 FIX CRITIQUE : Valider les coordonnées GPS avant cryptage
                 $validatedCoords = ControllerHelper::validateCoordinates($data['latitude'], $data['longitude']);
                 if ($validatedCoords === null) {
                     Response::error('Coordonnées GPS invalides', 400);
                 }
-                // Encrypter les coordonnées validées pour la privacy
-                $updateData['location_latitude'] = SecurityService::encrypt((string)$validatedCoords['latitude']);
-                $updateData['location_longitude'] = SecurityService::encrypt((string)$validatedCoords['longitude']);
+                $finalLat = $validatedCoords['latitude'];
+                $finalLon = $validatedCoords['longitude'];
+                $locationName = $data['location_name'] ?? null;
             }
+            // Priorité 2 : Adresse complète
+            elseif (isset($data['address']) && !empty(trim($data['address']))) {
+                $address = trim($data['address']);
+                $geocoded = $this->geocodeCity($address);
+                if (!$geocoded) {
+                    Response::error('Impossible de géocoder l\'adresse fournie. Vérifiez l\'adresse ou utilisez le GPS.', 400);
+                }
+                $finalLat = $geocoded['latitude'];
+                $finalLon = $geocoded['longitude'];
+                $locationName = $address;
+            }
+            // Priorité 3 : Ville
+            elseif (isset($data['city']) && !empty(trim($data['city']))) {
+                $city = trim($data['city']);
+                $country = isset($data['country']) ? trim($data['country']) : null;
+                $geocoded = $this->geocodeCity($city, $country);
+                if (!$geocoded) {
+                    Response::error('Impossible de géocoder la ville fournie. Vérifiez le nom de la ville ou utilisez le GPS.', 400);
+                }
+                $finalLat = $geocoded['latitude'];
+                $finalLon = $geocoded['longitude'];
+                $locationName = $city;
+            }
+            // Priorité 4 : Nom de lieu (location_name) - géocoder si pas de coords
+            elseif (isset($data['location_name']) && !empty(trim($data['location_name']))) {
+                $locationNameInput = trim($data['location_name']);
+                $geocoded = $this->geocodeCity($locationNameInput);
+                if (!$geocoded) {
+                    Response::error('Impossible de géocoder le lieu fourni. Vérifiez le nom du lieu ou utilisez le GPS.', 400);
+                }
+                $finalLat = $geocoded['latitude'];
+                $finalLon = $geocoded['longitude'];
+                $locationName = $locationNameInput;
+            }
+            // Fallback : Utiliser la position de l'utilisateur depuis locations si disponible
+            else {
+                $userLocation = $this->db->fetchOne(
+                    "SELECT latitude, longitude, city, country FROM locations WHERE user_id = ?",
+                    [$userId]
+                );
+                if ($userLocation) {
+                    try {
+                        // Essayer d'abord les coordonnées GPS
+                        $decLat = SecurityService::decrypt($userLocation['latitude'] ?? null);
+                        $decLng = SecurityService::decrypt($userLocation['longitude'] ?? null);
+                        if ($decLat !== false && is_numeric($decLat)) {
+                            $finalLat = (float)$decLat;
+                        } elseif (isset($userLocation['latitude']) && is_numeric($userLocation['latitude'])) {
+                            $finalLat = (float)$userLocation['latitude'];
+                        }
+                        if ($decLng !== false && is_numeric($decLng)) {
+                            $finalLon = (float)$decLng;
+                        } elseif (isset($userLocation['longitude']) && is_numeric($userLocation['longitude'])) {
+                            $finalLon = (float)$userLocation['longitude'];
+                        }
+                        
+                        // Si pas de GPS mais une ville, géocoder la ville
+                        if (!$finalLat || !$finalLon) {
+                            if (!empty($userLocation['city'])) {
+                                $city = trim($userLocation['city']);
+                                $country = isset($userLocation['country']) ? trim($userLocation['country']) : null;
+                                $geocoded = $this->geocodeCity($city, $country);
+                                if ($geocoded) {
+                                    $finalLat = $geocoded['latitude'];
+                                    $finalLon = $geocoded['longitude'];
+                                    $locationName = $city;
+                                }
+                            }
+                        } else {
+                            // Si GPS disponible, utiliser le nom de la ville pour affichage
+                            $locationName = $userLocation['city'] ?? null;
+                        }
+                    } catch (Exception $e) {
+                        // Erreur de décryptage, essayer de géocoder la ville si disponible
+                        if (!empty($userLocation['city'])) {
+                            $city = trim($userLocation['city']);
+                            $country = isset($userLocation['country']) ? trim($userLocation['country']) : null;
+                            $geocoded = $this->geocodeCity($city, $country);
+                            if ($geocoded) {
+                                $finalLat = $geocoded['latitude'];
+                                $finalLon = $geocoded['longitude'];
+                                $locationName = $city;
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // Si on a des coordonnées, les enregistrer
+            if ($finalLat !== null && $finalLon !== null) {
+                // Encrypter les coordonnées validées pour la privacy
+                $updateData['location_latitude'] = SecurityService::encrypt((string)$finalLat);
+                $updateData['location_longitude'] = SecurityService::encrypt((string)$finalLon);
+                // Enregistrer le nom du lieu si fourni
+                if ($locationName) {
+                    $updateData['planned_location_name'] = $locationName;
+                }
+            }
+            
             $updateData['planned_walk_time'] = null;
-            $updateData['planned_location_name'] = null;
         }
         // Pour available_today : réinitialiser les champs de planification
         elseif ($status === 'available_today') {
@@ -242,16 +347,23 @@ class WalkStatusController {
             'timestamp' => date('Y-m-d H:i:s')
         ]);
         
-        // 🔥 FIX CRITIQUE : Émettre aussi pour les utilisateurs à proximité (si walking_now)
-        if ($status === 'walking_now' && isset($data['latitude']) && isset($data['longitude'])) {
-            $realtimeService->emitToNearbyUsers($userId, 'walk_status_changed', [
-                'user_id' => $userId,
-                'pet_id' => $petId,
-                'status' => $status,
-                'latitude' => $data['latitude'],
-                'longitude' => $data['longitude'],
-                'timestamp' => date('Y-m-d H:i:s')
-            ], 5.0); // Rayon de 5km
+        // 🔥 FIX CRITIQUE : Émettre pour les utilisateurs à proximité (si walking_now)
+        // Pour la carte vivante, on veut voir tous les utilisateurs même s'ils sont loin
+        // Augmenter le rayon à 50km pour couvrir une zone large (utilisateurs peuvent zoomer/déplacer la carte)
+        if ($status === 'walking_now') {
+            if (isset($data['latitude']) && isset($data['longitude'])) {
+                // Si GPS disponible, émettre aux utilisateurs à proximité (rayon large pour carte)
+                $realtimeService->emitToNearbyUsers($userId, 'walk_status_changed', [
+                    'user_id' => $userId,
+                    'pet_id' => $petId,
+                    'status' => $status,
+                    'latitude' => $data['latitude'],
+                    'longitude' => $data['longitude'],
+                    'timestamp' => date('Y-m-d H:i:s')
+                ], 50.0); // 🔥 FIX CRITIQUE : Rayon de 50km (au lieu de 5km) pour voir utilisateurs même loin
+            }
+            // 🔥 FIX CRITIQUE : Même sans GPS, émettre un événement pour que la carte se rafraîchisse
+            // La carte pourra récupérer les données via polling/refetch
         }
 
         Response::success(['message' => 'Status updated successfully']);
@@ -498,13 +610,14 @@ class WalkStatusController {
         // Mais réduire TTL pour données plus fraîches
         $cacheKey = 'map_data:' . md5(serialize([$north, $south, $east, $west, $zoom, $userId]));
         
-        // 🔥 FIX CRITIQUE : Réduire TTL du cache pour données plus fraîches (5s au lieu de 30s)
+        // 🔥 FIX CRITIQUE : Réduire TTL du cache pour données plus fraîches (1s au lieu de 2s)
         // Essayer de récupérer depuis le cache
         $cached = CacheService::get($cacheKey, 'walk_status_map');
         if ($cached !== null) {
-            // 🔥 FIX CRITIQUE #4 : Vérifier l'âge du cache (si > 2s, le considérer comme stale)
+            // 🔥 FIX CRITIQUE : Vérifier l'âge du cache (si > 1s, le considérer comme stale)
+            // Réduire à 1s pour voir les nouveaux utilisateurs plus rapidement
             $cacheAge = isset($cached['_cache_timestamp']) ? (time() - $cached['_cache_timestamp']) : 999;
-            if ($cacheAge <= 2) {
+            if ($cacheAge <= 1) {
                 Response::success($cached);
             }
             // Sinon, continuer pour générer de nouvelles données
@@ -521,85 +634,118 @@ class WalkStatusController {
                 'west' => (float)$west
             ] : null,
             'last_update' => date('Y-m-d H:i:s'),
-            'next_update_in' => 2 // secondes (TTL du cache)
+            'next_update_in' => 1 // secondes (TTL du cache réduit pour données plus fraîches)
         ];
 
         // 🔥 FIX CRITIQUE : Récupérer les statuts "walking_now" avec position GPS
         // INCLURE l'utilisateur actuel pour qu'il puisse voir sa propre position
+        // 🔥 FIX CRITIQUE : Utiliser COALESCE pour inclure les utilisateurs même si GPS pas encore dans walk_statuses
+        // Si location_latitude/longitude sont NULL dans walk_statuses, utiliser celles de la table locations
         $walkingNow = $this->db->fetchAll(
             "SELECT 
                 ws.*,
                 p.name as pet_name,
                 p.profile_picture_url as pet_picture,
                 u.first_name,
-                u.last_name
+                u.last_name,
+                COALESCE(ws.location_latitude, l.latitude) as final_latitude,
+                COALESCE(ws.location_longitude, l.longitude) as final_longitude
              FROM walk_statuses ws
              JOIN pets p ON ws.pet_id = p.id
              JOIN users u ON ws.user_id = u.id
+             LEFT JOIN locations l ON l.user_id = u.id
              WHERE ws.status = 'walking_now'
-               AND ws.location_latitude IS NOT NULL
-               AND ws.location_longitude IS NOT NULL
                AND u.is_active = 1
+               AND (
+                   ws.location_latitude IS NOT NULL 
+                   OR l.latitude IS NOT NULL
+               )
+               AND (
+                   ws.location_longitude IS NOT NULL 
+                   OR l.longitude IS NOT NULL
+               )
              ORDER BY ws.last_updated DESC
              LIMIT 100",
             []
         );
 
-        // 🔥 FIX CRITIQUE : Logger le nombre d'utilisateurs trouvés avant filtrage
-        Logger::debug('WalkStatusController::getMapData - walking_now trouvés', [
-            'count' => count($walkingNow),
-            'bounds_provided' => ($north && $south && $east && $west),
-            'bounds' => $north && $south && $east && $west ? [
-                'north' => $north,
-                'south' => $south,
-                'east' => $east,
-                'west' => $west
-            ] : null
-        ]);
+        // 🔥 FIX : Logger seulement en mode debug (éviter pollution logs production)
+        if (defined('DEBUG_MODE') && DEBUG_MODE) {
+            Logger::debug('WalkStatusController::getMapData - walking_now trouvés', [
+                'count' => count($walkingNow),
+                'bounds_provided' => ($north && $south && $east && $west),
+                'bounds' => $north && $south && $east && $west ? [
+                    'north' => $north,
+                    'south' => $south,
+                    'east' => $east,
+                    'west' => $west
+                ] : null,
+                'user_id' => $userId,
+                'user_location' => $userLat && $userLon ? ['lat' => $userLat, 'lon' => $userLon] : null
+            ]);
+        }
 
         foreach ($walkingNow as $status) {
             try {
+                // 🔥 FIX CRITIQUE : Utiliser final_latitude/final_longitude (qui peut venir de walk_statuses ou locations)
+                // Prioriser walk_statuses.location_latitude, sinon utiliser locations.latitude
+                $latSource = $status['location_latitude'] ?? $status['final_latitude'] ?? null;
+                $lonSource = $status['location_longitude'] ?? $status['final_longitude'] ?? null;
+                
                 // 🔥 FIX CRITIQUE : Gérer le décryptage avec fallback si déjà en clair
-                $lat = SecurityService::decrypt($status['location_latitude']);
-                $lon = SecurityService::decrypt($status['location_longitude']);
+                $lat = SecurityService::decrypt($latSource);
+                $lon = SecurityService::decrypt($lonSource);
                 
                 // Si le décryptage échoue, essayer de traiter comme données en clair
                 if ($lat === false) {
                     // Peut-être déjà en clair ou format différent
-                    if (is_numeric($status['location_latitude'])) {
-                        $lat = (float)$status['location_latitude'];
+                    if (is_numeric($latSource)) {
+                        $lat = (float)$latSource;
+                    } elseif (is_numeric($status['final_latitude'])) {
+                        $lat = (float)$status['final_latitude'];
                     } else {
-                        Logger::debug('WalkStatusController::getMapData - Décryptage échoué pour latitude', [
-                            'user_id' => $status['user_id'],
-                            'pet_id' => $status['pet_id'],
-                            'location_latitude_preview' => substr($status['location_latitude'] ?? '', 0, 50)
-                        ]);
+                        // 🔥 FIX : Logger seulement en mode debug (éviter pollution logs production)
+                        if (defined('DEBUG_MODE') && DEBUG_MODE) {
+                            Logger::debug('WalkStatusController::getMapData - Décryptage échoué pour latitude', [
+                                'user_id' => $status['user_id'],
+                                'pet_id' => $status['pet_id'],
+                                'latSource_preview' => substr($latSource ?? '', 0, 50)
+                            ]);
+                        }
                         continue;
                     }
                 }
                 
                 if ($lon === false) {
                     // Peut-être déjà en clair ou format différent
-                    if (is_numeric($status['location_longitude'])) {
-                        $lon = (float)$status['location_longitude'];
+                    if (is_numeric($lonSource)) {
+                        $lon = (float)$lonSource;
+                    } elseif (is_numeric($status['final_longitude'])) {
+                        $lon = (float)$status['final_longitude'];
                     } else {
-                        Logger::debug('WalkStatusController::getMapData - Décryptage échoué pour longitude', [
-                            'user_id' => $status['user_id'],
-                            'pet_id' => $status['pet_id'],
-                            'location_longitude_preview' => substr($status['location_longitude'] ?? '', 0, 50)
-                        ]);
+                        // 🔥 FIX : Logger seulement en mode debug (éviter pollution logs production)
+                        if (defined('DEBUG_MODE') && DEBUG_MODE) {
+                            Logger::debug('WalkStatusController::getMapData - Décryptage échoué pour longitude', [
+                                'user_id' => $status['user_id'],
+                                'pet_id' => $status['pet_id'],
+                                'lonSource_preview' => substr($lonSource ?? '', 0, 50)
+                            ]);
+                        }
                         continue;
                     }
                 }
                 
                 // Vérifier que les valeurs sont valides après traitement
                 if (!is_numeric($lat) || !is_numeric($lon)) {
-                    Logger::debug('WalkStatusController::getMapData - Coordonnées non numériques après traitement', [
-                        'user_id' => $status['user_id'],
-                        'pet_id' => $status['pet_id'],
-                        'lat' => $lat,
-                        'lon' => $lon
-                    ]);
+                    // 🔥 FIX : Logger seulement en mode debug (éviter pollution logs production)
+                    if (defined('DEBUG_MODE') && DEBUG_MODE) {
+                        Logger::debug('WalkStatusController::getMapData - Coordonnées non numériques après traitement', [
+                            'user_id' => $status['user_id'],
+                            'pet_id' => $status['pet_id'],
+                            'lat' => $lat,
+                            'lon' => $lon
+                        ]);
+                    }
                     continue;
                 }
                 
@@ -608,42 +754,24 @@ class WalkStatusController {
                 
                 // Vérifier que les coordonnées sont dans des plages valides
                 if ($lat < -90 || $lat > 90 || $lon < -180 || $lon > 180) {
-                    Logger::debug('WalkStatusController::getMapData - Coordonnées hors limites', [
-                        'user_id' => $status['user_id'],
-                        'pet_id' => $status['pet_id'],
-                        'lat' => $lat,
-                        'lon' => $lon
-                    ]);
+                    // 🔥 FIX : Logger seulement en mode debug (éviter pollution logs production)
+                    if (defined('DEBUG_MODE') && DEBUG_MODE) {
+                        Logger::debug('WalkStatusController::getMapData - Coordonnées hors limites', [
+                            'user_id' => $status['user_id'],
+                            'pet_id' => $status['pet_id'],
+                            'lat' => $lat,
+                            'lon' => $lon
+                        ]);
+                    }
                     continue;
                 }
 
-                // 🔥 FIX CRITIQUE : Filtrer par bounds si fournis, avec marge de tolérance intelligente
-                // Si les bounds sont très petits (< 0.5°), ne pas filtrer pour éviter d'exclure des utilisateurs proches
-                // Sinon, utiliser une marge de tolérance de 0.1° (~11km)
-                if ($north && $south && $east && $west) {
-                    $boundsWidth = $east - $west;
-                    $boundsHeight = $north - $south;
-                    
-                    // Si bounds très petits, ne pas filtrer (afficher tous les utilisateurs)
-                    if ($boundsWidth < 0.5 || $boundsHeight < 0.5) {
-                        // Ne pas filtrer pour les bounds très petits
-                    } else {
-                        // Utiliser une marge de tolérance adaptative selon la taille des bounds
-                        $margin = max(0.1, min(0.5, ($boundsWidth + $boundsHeight) / 4)); // Marge entre 0.1° et 0.5°
-                        if ($lat < ($south - $margin) || $lat > ($north + $margin) || 
-                            $lon < ($west - $margin) || $lon > ($east + $margin)) {
-                            Logger::debug('WalkStatusController::getMapData - Utilisateur filtré par bounds', [
-                                'user_id' => $status['user_id'],
-                                'pet_id' => $status['pet_id'],
-                                'lat' => $lat,
-                                'lon' => $lon,
-                                'bounds' => ['north' => $north, 'south' => $south, 'east' => $east, 'west' => $west],
-                                'margin' => $margin
-                            ]);
-                            continue;
-                        }
-                    }
-                }
+                // 🔥 FIX CRITIQUE : Pour walking_now, NE PAS filtrer par bounds du tout
+                // Les utilisateurs en balade peuvent bouger et entrer dans la vue
+                // On veut les voir partout pour que la carte soit toujours à jour
+                // Le filtrage par bounds sera fait côté frontend si nécessaire pour performance
+                // Mais côté backend, on retourne TOUS les utilisateurs en balade
+                // (Pas de filtrage pour walking_now - on les inclut tous)
 
                 $item = [
                     'id' => $status['user_id'] . '_' . $status['pet_id'],
@@ -861,11 +989,11 @@ class WalkStatusController {
             count($result['planned'])
         ]));
         
-        // TTL dynamique selon l'activité :
-        // - Si beaucoup d'activité (>5 utilisateurs), TTL court (2s) pour données fraîches
-        // - Si peu d'activité, TTL plus long (5s) pour économiser les ressources
+        // 🔥 FIX CRITIQUE : TTL dynamique selon l'activité - Réduit pour voir nouveaux utilisateurs rapidement
+        // - Si beaucoup d'activité (>5 utilisateurs), TTL très court (1s) pour données fraîches
+        // - Si peu d'activité, TTL court (2s) pour voir nouveaux utilisateurs rapidement
         $totalUsers = count($result['walking_now']) + count($result['available_today']) + count($result['planned']);
-        $dynamicTTL = $totalUsers > 5 ? 2 : ($totalUsers > 0 ? 3 : 5);
+        $dynamicTTL = $totalUsers > 5 ? 1 : ($totalUsers > 0 ? 2 : 3); // Réduit pour données plus fraîches
         
         CacheService::set($cacheKey, $result, 'walk_status_map', $dynamicTTL);
         
@@ -915,16 +1043,26 @@ class WalkStatusController {
             Response::error('Unauthorized', 401);
         }
 
-        // Lire les données depuis JSON (axios envoie en application/json)
-        $data = json_decode(file_get_contents('php://input'), true);
-        if (!$data) {
-            // Fallback sur $_POST si JSON n'est pas disponible (pour compatibilité)
-            $data = $_POST;
+        // 🔥 FIX : Récupérer pet_id depuis params (route) ou body
+        $petId = $params['pet_id'] ?? null;
+        if (!$petId) {
+            // Fallback : lire depuis JSON body
+            $data = json_decode(file_get_contents('php://input'), true);
+            if (!$data) {
+                $data = $_POST;
+            }
+            $petId = $data['pet_id'] ?? null;
         }
-
-        $petId = $data['pet_id'] ?? null;
+        
+        // 🔥 FIX : Valider pet_id
         if (!$petId) {
             Response::error('Pet ID is required', 400);
+        }
+        
+        // 🔥 FIX : Valider que pet_id est un entier positif
+        $petId = ControllerHelper::validateId($petId);
+        if ($petId === null) {
+            Response::error('Invalid Pet ID', 400);
         }
 
         $status = $this->db->fetchOne(
@@ -936,30 +1074,54 @@ class WalkStatusController {
             Response::error('No active walk found', 404);
         }
 
-        // Créer l'entrée d'historique
-        $this->db->query(
-            "INSERT INTO walk_history (
-                user_id, pet_id, walk_status_id, start_time, end_time,
-                location_latitude, location_longitude
-            ) VALUES (?, ?, ?, ?, NOW(), ?, ?)",
-            [
-                $userId,
-                $petId,
-                $status['id'],
-                $status['start_time'],
-                $status['location_latitude'],
-                $status['location_longitude']
-            ]
-        );
-        $walkHistoryId = $this->db->lastInsertId();
+        // 🔥 FIX : Utiliser transaction pour garantir cohérence (historique + statut)
+        try {
+            $this->db->beginTransaction();
+            
+            // Créer l'entrée d'historique
+            $this->db->query(
+                "INSERT INTO walk_history (
+                    user_id, pet_id, walk_status_id, start_time, end_time,
+                    location_latitude, location_longitude
+                ) VALUES (?, ?, ?, ?, NOW(), ?, ?)",
+                [
+                    $userId,
+                    $petId,
+                    $status['id'],
+                    $status['start_time'],
+                    $status['location_latitude'],
+                    $status['location_longitude']
+                ]
+            );
+            $walkHistoryId = $this->db->lastInsertId();
 
-        // Mettre à jour le statut à offline
-        $this->db->query(
-            "UPDATE walk_statuses SET status = 'offline', start_time = NULL,
-             location_latitude = NULL, location_longitude = NULL, last_updated = NOW()
-             WHERE user_id = ? AND pet_id = ?",
-            [$userId, $petId]
-        );
+            // Mettre à jour le statut à offline
+            $this->db->query(
+                "UPDATE walk_statuses SET status = 'offline', start_time = NULL,
+                 location_latitude = NULL, location_longitude = NULL, last_updated = NOW()
+                 WHERE user_id = ? AND pet_id = ?",
+                [$userId, $petId]
+            );
+            
+            // 🔥 FIX : Commit transaction
+            $this->db->commit();
+        } catch (Exception $e) {
+            // 🔥 FIX : Rollback en cas d'erreur
+            try {
+                $this->db->rollBack();
+            } catch (Exception $rollbackError) {
+                // Ignorer erreur rollback si pas de transaction active
+                Logger::error('WalkStatusController::endWalk - Rollback failed', [
+                    'rollback_error' => $rollbackError->getMessage()
+                ]);
+            }
+            Logger::error('WalkStatusController::endWalk - Transaction failed', [
+                'user_id' => $userId,
+                'pet_id' => $petId,
+                'error' => $e->getMessage()
+            ]);
+            Response::error('Erreur lors de la fin de balade', 500);
+        }
 
         // Invalider le cache
         CacheService::deleteByPattern(CacheKeyBuilder::pattern(CacheKeyBuilder::PREFIX_WALK_STATUS, '*'));

@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../services/DataRetentionService.php';
+require_once __DIR__ . '/../core/ControllerHelper.php';
 
 class BlockController {
     private $db;
@@ -17,10 +18,7 @@ class BlockController {
      * HOTFIX 2025-12-11: Route alternative avec ID dans l'URL
      */
     public function blockUserById($params = []) {
-        $blockedUserId = isset($params['id']) ? (int)$params['id'] : null;
-        if (!$blockedUserId) {
-            Response::error('User ID is required', 400);
-        }
+        $blockedUserId = ControllerHelper::validateId($params['id'] ?? null, 'user_id');
         
         // Utiliser la même logique que create() mais avec l'ID depuis l'URL
         $data = ['blocked_user_id' => $blockedUserId];
@@ -269,10 +267,7 @@ class BlockController {
             Response::error('Unauthorized', 401);
         }
 
-        $blockedUserId = $params['id'] ?? null;
-        if (!$blockedUserId) {
-            Response::error('Blocked user ID is required', 400);
-        }
+        $blockedUserId = ControllerHelper::validateId($params['id'] ?? null, 'user_id');
 
         // Vérifier que le blocage existe
         $block = $this->db->fetchOne(

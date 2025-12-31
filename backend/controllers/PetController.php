@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../core/Cache.php';
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
+require_once __DIR__ . '/../core/ControllerHelper.php';
 
 class PetController {
     private $db;
@@ -89,11 +90,7 @@ class PetController {
     }
 
     public function getOne($params = []) {
-        $petId = $params['id'] ?? null;
-        
-        if (!$petId) {
-            Response::error('Pet ID is required', 400);
-        }
+        $petId = ControllerHelper::validateId($params['id'] ?? null, 'pet_id');
         
         $userId = $GLOBALS['current_user_id'] ?? null;
 
@@ -469,12 +466,9 @@ class PetController {
     }
 
     public function update($params) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
+        $userId = ControllerHelper::requireAuth();
 
-        $petId = $params['id'];
+        $petId = ControllerHelper::validateId($params['id'] ?? null, 'pet_id');
         
         // Vérifier que l'utilisateur est propriétaire
         if (!$this->permissionChecker->checkPetOwnership($userId, $petId)) {
@@ -707,24 +701,35 @@ class PetController {
     }
 
     public function delete($params) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
+        $userId = ControllerHelper::requireAuth();
 
-        $petId = $params['id'];
+        $petId = ControllerHelper::validateId($params['id'] ?? null, 'pet_id');
         
         // Vérifier que l'utilisateur est propriétaire
         if (!$this->permissionChecker->checkPetOwnership($userId, $petId)) {
+            Logger::warning('PetController::delete - Unauthorized access attempt', [
+                'user_id' => $userId,
+                'pet_id' => $petId
+            ]);
             Response::error('Forbidden: You are not the owner of this pet', 403);
         }
         
         // Vérifier le statut utilisateur
         $userStatus = $this->permissionChecker->checkUserStatus($userId);
         if (!$userStatus['allowed']) {
+            Logger::warning('PetController::delete - User status check failed', [
+                'user_id' => $userId,
+                'pet_id' => $petId,
+                'reason' => $userStatus['reason'] ?? 'unknown'
+            ]);
             Response::error($userStatus['reason'], 403);
         }
-
+        
+        Logger::info('PetController::delete - Pet deletion initiated', [
+            'user_id' => $userId,
+            'pet_id' => $petId
+        ]);
+        
         // Récupérer l'utilisateur propriétaire avant suppression
         $pet = $this->db->fetchOne("SELECT user_id, is_matching_active FROM pets WHERE id = ?", [$petId]);
 
@@ -876,12 +881,9 @@ class PetController {
     }
 
     public function deleteImage($params) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
+        $userId = ControllerHelper::requireAuth();
 
-        $imageId = $params['imageId'];
+        $imageId = ControllerHelper::validateId($params['imageId'] ?? null, 'image_id');
         
         // Vérifier que l'utilisateur est propriétaire
         $image = $this->db->fetchOne(

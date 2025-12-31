@@ -80,11 +80,15 @@ export default function ChatConversation() {
         
         // 🔥 SYNCHRONISATION INSTANTANÉE : Scroll automatique vers le bas après un court délai
         // Le délai permet au DOM de se mettre à jour avec le nouveau message
-        setTimeout(() => {
+        // 🔥 P1 FIX : Stocker le timeout dans une ref pour pouvoir le nettoyer
+        const timeoutId = setTimeout(() => {
           if (messagesEndRef.current) {
             messagesEndRef.current.scrollIntoView({ behavior: 'smooth' })
           }
         }, 100)
+        
+        // Nettoyer le timeout si le composant est démonté
+        return () => clearTimeout(timeoutId)
       }
     }
     

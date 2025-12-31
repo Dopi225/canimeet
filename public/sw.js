@@ -1,5 +1,5 @@
 // Service Worker CaniMeet PWA - VERSION ULTRA PERFORMANTE
-const CACHE_VERSION = 'v17';
+const CACHE_VERSION = 'v18';
 const CACHE_NAME = `canimeet-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `canimeet-runtime-${CACHE_VERSION}`;
 const OFFLINE_QUEUE = 'canimeet-offline-queue';
@@ -156,19 +156,91 @@ self.addEventListener('fetch', (event) => {
   // API : Network First avec fallback cache + cache des cartes vues
   const isApi = url.pathname.startsWith('/api/') || url.pathname.includes('/backend/public/api/');
   if (isApi) {
-    const criticalEndpoints = ['/api/matches/potential', '/api/likes', '/api/matching'];
+    // 🔥 NOUVEAU : Endpoints critiques nécessitant toujours une connexion
+    const criticalEndpoints = [
+      '/api/matches/potential', 
+      '/api/likes', 
+      '/api/matching',
+      '/api/walk-status/update', // 🔥 NOUVEAU : Mise à jour de statut de balade
+      '/api/walk-status/end', // 🔥 NOUVEAU : Fin de balade
+      '/api/conversations', // 🔥 NOUVEAU : Conversations
+      '/api/conversations/', // 🔥 NOUVEAU : Messages
+    ];
     const isCritical = criticalEndpoints.some(ep => url.pathname.includes(ep));
     
+    // 🔥 NOUVEAU : Endpoints matching (pas de cache)
     const isMatchingEndpoint = url.pathname.includes('/api/matches/potential') || 
                                 url.pathname.includes('/api/matching') ||
                                 url.pathname.includes('/matches/potential/prefetch');
 
-    if (isMatchingEndpoint) {
+    // 🔥 NOUVEAU : Endpoints de balade temps réel (pas de cache, toujours réseau)
+    const isWalkStatusEndpoint = url.pathname.includes('/api/walk-status/update') || 
+                                  url.pathname.includes('/api/walk-status/end');
+
+    if (isMatchingEndpoint || isWalkStatusEndpoint) {
       const noCacheRequest = new Request(request, { cache: 'no-store' });
       event.respondWith(
         fetch(noCacheRequest)
           .then(resp => ensureResponse(resp))
           .catch(() => new Response(JSON.stringify({ success: false, error: 'Hors ligne. Cette fonctionnalité nécessite une connexion.' }), { status: 503, headers: { 'Content-Type': 'application/json' } }))
+      );
+      return;
+    }
+
+    // 🔥 NOUVEAU : Endpoints de carte vivante (cache court avec stale-while-revalidate)
+    const isMapDataEndpoint = url.pathname.includes('/api/walk-status/map-data');
+    if (isMapDataEndpoint) {
+      event.respondWith(
+        caches.open(RUNTIME_CACHE).then(async (cache) => {
+          const cached = await cache.match(request);
+          
+          // Serve cache immédiatement si disponible (stale-while-revalidate)
+          if (cached) {
+            // Mise à jour asynchrone en arrière-plan
+            fetch(request)
+              .then(resp => {
+                if (resp && resp.status === 200 && resp.type === 'basic') {
+                  cache.put(request, resp.clone()).catch(() => {});
+                }
+              })
+              .catch(() => {});
+            return cached;
+          }
+          
+          // Pas de cache : fetch réseau
+          try {
+            const networkResp = await fetch(request);
+            if (networkResp && networkResp.status === 200 && networkResp.type === 'basic') {
+              cache.put(request, networkResp.clone()).catch(() => {});
+            }
+            return ensureResponse(networkResp);
+          } catch {
+            return new Response(JSON.stringify({ success: false, data: { walking_now: [], available_today: [], planned: [] }, error: 'Hors ligne. Données de carte non disponibles.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+          }
+        })
+      );
+      return;
+    }
+
+    // 🔥 NOUVEAU : Endpoints de statut de balade (lecture seule, cache court)
+    const isWalkStatusReadEndpoint = url.pathname.includes('/api/walk-status/my') || 
+                                      url.pathname.includes('/api/walk-status/nearby') ||
+                                      url.pathname.includes('/api/walk-status/all');
+    if (isWalkStatusReadEndpoint) {
+      event.respondWith(
+        caches.open(RUNTIME_CACHE).then(async (cache) => {
+          try {
+            const networkResp = await fetch(request);
+            if (networkResp && networkResp.status === 200) {
+              // Cache court pour les données de balade (5 minutes max)
+              cache.put(request, networkResp.clone()).catch(() => {});
+            }
+            return ensureResponse(networkResp);
+          } catch {
+            const cached = await cache.match(request);
+            return cached || new Response(JSON.stringify({ success: false, error: 'Hors ligne. Données de balade non disponibles.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+          }
+        })
       );
       return;
     }
@@ -187,7 +259,8 @@ self.addEventListener('fetch', (event) => {
         try {
           const networkResp = await fetch(request);
           if (networkResp && networkResp.status === 200) {
-            if (url.pathname.includes('/uploads/')) {
+            // 🔥 NOUVEAU : Cache des images uploadées et des données d'activités
+            if (url.pathname.includes('/uploads/') || url.pathname.includes('/api/activities')) {
               cache.put(request, networkResp.clone()).catch(() => {});
             }
           }
@@ -209,10 +282,12 @@ self.addEventListener('fetch', (event) => {
 
 
 // CLEAN CACHE : taille et ancienneté
-// Augmenté pour garder plus de cartes et images en cache
-const MAX_CACHE_SIZE = 50 * 1024 * 1024; // 50MB (augmenté de 30MB)
+// 🔥 NOUVEAU : Augmenté pour garder plus de cartes, images et données de balade en cache
+const MAX_CACHE_SIZE = 60 * 1024 * 1024; // 60MB (augmenté pour carte vivante)
 const MAX_CACHE_AGE = 7 * 24 * 60 * 60 * 1000; // 7 jours
 const MATCHING_CACHE_AGE = 24 * 60 * 60 * 1000; // 1 jour pour les cartes de matching
+const MAP_DATA_CACHE_AGE = 5 * 60 * 1000; // 🔥 NOUVEAU : 5 minutes pour les données de carte (fréquemment mises à jour)
+const WALK_STATUS_CACHE_AGE = 2 * 60 * 1000; // 🔥 NOUVEAU : 2 minutes pour les statuts de balade (très fréquemment mis à jour)
 async function cleanOldCache() {
   try {
     const cache = await caches.open(RUNTIME_CACHE);
@@ -232,14 +307,24 @@ async function cleanOldCache() {
       totalSize += size;
     }
 
-    // Supprimer vieux caches (avec priorité pour matching)
+    // 🔥 NOUVEAU : Supprimer vieux caches (avec priorité pour matching, carte et balades)
     for (const entry of entries) {
-      const isMatching = entry.key.url && (
-        entry.key.url.includes('/api/matches/potential') ||
-        entry.key.url.includes('/api/matching') ||
-        entry.key.url.includes('/matches/potential/prefetch')
-      );
-      const maxAge = isMatching ? MATCHING_CACHE_AGE : MAX_CACHE_AGE;
+      if (!entry.key.url) continue;
+      
+      const isMatching = entry.key.url.includes('/api/matches/potential') ||
+                         entry.key.url.includes('/api/matching') ||
+                         entry.key.url.includes('/matches/potential/prefetch');
+      
+      const isMapData = entry.key.url.includes('/api/walk-status/map-data');
+      const isWalkStatus = entry.key.url.includes('/api/walk-status/my') ||
+                           entry.key.url.includes('/api/walk-status/nearby') ||
+                           entry.key.url.includes('/api/walk-status/all');
+      
+      let maxAge = MAX_CACHE_AGE;
+      if (isMatching) maxAge = MATCHING_CACHE_AGE;
+      else if (isMapData) maxAge = MAP_DATA_CACHE_AGE;
+      else if (isWalkStatus) maxAge = WALK_STATUS_CACHE_AGE;
+      
       if (entry.age > maxAge) {
         await cache.delete(entry.key);
         totalSize -= entry.size;
@@ -280,6 +365,8 @@ self.addEventListener('push', (event) => {
     tag: 'canimeet-notification',
     requireInteraction: false,
     data: {},
+    // 🔥 NOUVEAU : Support des types de notifications
+    type: null,
   };
 
   // Parser les données du push
@@ -295,6 +382,7 @@ self.addEventListener('push', (event) => {
         tag: data.tag || notificationData.tag,
         requireInteraction: data.requireInteraction || false,
         data: data.data || {},
+        type: data.type || data.data?.type || null, // 🔥 NOUVEAU : Type de notification
       };
     } catch {
       // Si ce n'est pas du JSON, utiliser comme texte
@@ -324,15 +412,33 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
   const notificationData = event.notification.data || {};
-  const urlToOpen = notificationData.url || '/';
+  // 🔥 NOUVEAU : Routes améliorées pour les notifications
+  let urlToOpen = notificationData.url || '/';
+  
+  // 🔥 NOUVEAU : Mapping des types de notifications vers les routes
+  const notificationType = notificationData.type || notificationData.notificationType;
+  if (notificationType === 'walk' || notificationData.walkId) {
+    urlToOpen = '/live-map';
+  } else if (notificationType === 'match' || notificationData.matchId) {
+    urlToOpen = '/matches';
+  } else if (notificationType === 'message' || notificationData.conversationId) {
+    urlToOpen = notificationData.conversationId ? `/chat/${notificationData.conversationId}` : '/chat';
+  } else if (notificationType === 'like' || notificationData.likeId) {
+    urlToOpen = '/likes';
+  } else if (notificationType === 'activity' || notificationData.activityId) {
+    urlToOpen = notificationData.activityId ? `/activities/${notificationData.activityId}` : '/activities';
+  }
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       // Si une fenêtre est déjà ouverte, la focus
       for (let i = 0; i < clientList.length; i++) {
         const client = clientList[i];
-        if (client.url === urlToOpen && 'focus' in client) {
-          return client.focus();
+        // 🔥 NOUVEAU : Vérification plus flexible pour les routes SPA
+        if (client.url && (client.url.includes(urlToOpen) || urlToOpen === '/')) {
+          if ('focus' in client) {
+            return client.focus();
+          }
         }
       }
       // Sinon, ouvrir une nouvelle fenêtre

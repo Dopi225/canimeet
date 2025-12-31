@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../services/DataRetentionService.php';
+require_once __DIR__ . '/../core/ControllerHelper.php';
 
 class ReportController {
     private $db;
@@ -17,10 +18,7 @@ class ReportController {
      * HOTFIX 2025-12-11: Route alternative avec ID dans l'URL
      */
     public function reportUserById($params = []) {
-        $reportedUserId = isset($params['id']) ? (int)$params['id'] : null;
-        if (!$reportedUserId) {
-            Response::error('User ID is required', 400);
-        }
+        $reportedUserId = ControllerHelper::validateId($params['id'] ?? null, 'user_id');
         
         $data = json_decode(file_get_contents('php://input'), true) ?: [];
         // Ajouter l'ID utilisateur depuis l'URL
@@ -370,10 +368,7 @@ class ReportController {
             Response::error('Forbidden: Admin access required', 403);
         }
 
-        $reportId = $params['id'] ?? null;
-        if (!$reportId) {
-            Response::error('Report ID is required', 400);
-        }
+        $reportId = ControllerHelper::validateId($params['id'] ?? null, 'report_id');
 
         $report = $this->db->fetchOne(
             "SELECT r.*, 

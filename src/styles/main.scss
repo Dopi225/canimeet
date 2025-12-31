@@ -320,6 +320,7 @@ input, textarea, select {
     min-height: 48px;
     padding: $spacing-md $spacing-lg;
     font-size: $font-size-base;
+    margin-bottom: $spacing-sm;
   }
 
   &:disabled {

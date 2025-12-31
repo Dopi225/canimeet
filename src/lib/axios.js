@@ -138,6 +138,7 @@ api.interceptors.request.use(
 // Système de file d'attente pour éviter les refresh tokens multiples simultanés
 let refreshTokenPromise = null;
 let isRefreshing = false;
+let refreshLock = false; // 🔥 P1 FIX : Verrou explicite pour éviter race conditions
 const failedQueue = [];
 let lastRefreshTime = 0;
 const REFRESH_COOLDOWN = 1000; // 1 seconde de cooldown entre les refreshs
@@ -398,20 +399,37 @@ api.interceptors.response.use(
           });
       }
 
+      // 🔥 P1 FIX : Vérifier le verrou avant de continuer
+      if (refreshLock) {
+        // Un refresh est déjà en cours, attendre qu'il se termine
+        try {
+          await refreshTokenPromise;
+          // Réessayer la requête originale avec le nouveau token
+          originalRequest.headers.Authorization = `Bearer ${sessionStorage.getItem('token')}`;
+          return api(originalRequest);
+        } catch (e) {
+          // Si le refresh échoue, la requête échouera aussi
+          return Promise.reject(e);
+        }
+      }
+
       // Marquer comme en cours de refresh
       isRefreshing = true;
+      refreshLock = true; // 🔥 P1 FIX : Activer le verrou
       lastRefreshTime = now;
       originalRequest._retry = true;
 
       try {
-        // 🔥 FIX CRITIQUE : Verrou pour éviter plusieurs refresh simultanés
+        // 🔥 P1 FIX : Verrou explicite pour éviter plusieurs refresh simultanés
         // Créer la promesse de refresh si elle n'existe pas
         // Le refresh token est maintenant dans un cookie HTTP-only, pas besoin de l'envoyer dans le body
         if (!refreshTokenPromise) {
           refreshTokenPromise = api.post('/auth/refresh', {})
             .finally(() => {
-              // Nettoyer la promesse après résolution (succès ou échec)
+              // Nettoyer la promesse et le verrou après résolution (succès ou échec)
               refreshTokenPromise = null;
+              refreshLock = false; // 🔥 P1 FIX : Libérer le verrou
+              isRefreshing = false;
             });
         }
 
@@ -476,8 +494,9 @@ api.interceptors.response.use(
         }
         return Promise.reject(refreshError);
       } finally {
-        // Réinitialiser les flags
+        // 🔥 P1 FIX : Réinitialiser les flags et libérer le verrou
         isRefreshing = false;
+        refreshLock = false; // Libérer le verrou même en cas d'erreur
         refreshTokenPromise = null;
       }
     }

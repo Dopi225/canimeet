@@ -4,6 +4,7 @@ require_once __DIR__ . '/../core/SecurityService.php';
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
 require_once __DIR__ . '/BlockController.php';
+require_once __DIR__ . '/../core/ControllerHelper.php';
 
 class ChatController {
     private $db;
@@ -166,17 +167,7 @@ class ChatController {
                 Response::error('Unauthorized', 401);
             }
 
-            // 🔥 BUG 3 FIX : Vérifier que l'ID est bien présent dans les paramètres
-            if (empty($params['id']) || !is_numeric($params['id'])) {
-                Logger::error('ChatController::getMessages - Invalid conversation ID', [
-                    'params' => $params,
-                    'user_id' => $userId,
-                    'get_params' => $_GET
-                ]);
-                Response::error('Invalid conversation ID', 400);
-            }
-
-            $conversationId = (int)$params['id'];
+            $conversationId = ControllerHelper::validateId($params['id'] ?? null, 'conversation_id');
             $conversationType = $_GET['type'] ?? null; // 'match' ou 'activity'
 
         // Déterminer le type de conversation si non spécifié
@@ -473,7 +464,7 @@ class ChatController {
                 Response::error('Invalid conversation ID', 400);
             }
 
-            $conversationId = $params['id'];
+            $conversationId = ControllerHelper::validateId($params['id'] ?? null, 'conversation_id');
             $conversationType = $_GET['type'] ?? null; // 'match' ou 'activity'
 
         // Déterminer le type de conversation si non spécifié
@@ -938,7 +929,7 @@ class ChatController {
                 Response::error('Invalid conversation ID', 400);
             }
 
-            $conversationId = $params['id'];
+            $conversationId = ControllerHelper::validateId($params['id'] ?? null, 'conversation_id');
 
             // Vérifier que l'utilisateur fait partie de la conversation
             $conversation = $this->db->fetchOne(

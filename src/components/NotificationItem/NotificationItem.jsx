@@ -1,6 +1,7 @@
 import { useState, memo } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useActivePetStore } from '@/store/activePetStore'
+import logger from '@/lib/logger'
 import './NotificationItem.scss'
 
 // AUDIT 2025 : Mémorisation pour éviter re-renders inutiles
@@ -11,12 +12,11 @@ const NotificationItem = memo(function NotificationItem({
   isDeleting 
 }) {
   const navigate = useNavigate()
-  const location = useLocation()
   const { activePetId } = useActivePetStore()
   const [swipeStart, setSwipeStart] = useState(null)
   const [swipeOffset, setSwipeOffset] = useState(0)
   const [isDeletingLocal, setIsDeletingLocal] = useState(false)
-  const [hasError, setHasError] = useState(false)
+  const [hasError, setHasError] = useState(false) 
   
   // 🔥 BUG 2 FIX : Vérifier que la notification est valide
   if (!notification || !notification.id || !notification.title) {
@@ -28,7 +28,7 @@ const NotificationItem = memo(function NotificationItem({
     try {
       setSwipeStart(e.touches[0].clientX)
     } catch (error) {
-      console.error('Error in handleTouchStart:', error)
+      logger.error('Error in handleTouchStart:', error)
       setHasError(true)
     }
   }
@@ -41,7 +41,7 @@ const NotificationItem = memo(function NotificationItem({
         setSwipeOffset(Math.min(diff, 100))
       }
     } catch (error) {
-      console.error('Error in handleTouchMove:', error)
+      logger.error('Error in handleTouchMove:', error)
       setHasError(true)
     }
   }
@@ -60,7 +60,7 @@ const NotificationItem = memo(function NotificationItem({
         setSwipeStart(null)
       }
     } catch (error) {
-      console.error('Error in handleTouchEnd:', error)
+      logger.error('Error in handleTouchEnd:', error)
       setHasError(true)
     }
   }
@@ -85,7 +85,7 @@ const NotificationItem = memo(function NotificationItem({
         })
       }
     } catch (error) {
-      console.error('Error in handleClick:', error)
+      logger.error('Error in handleClick:', error)
       setHasError(true)
     }
   }
@@ -95,9 +95,10 @@ const NotificationItem = memo(function NotificationItem({
     return null
   }
   
-  // 🔥 BUG 2 FIX : Isoler le rendu avec try/catch
-  try {
-    return (
+  // 🔥 P2 FIX : Utiliser ErrorBoundary au lieu de try/catch pour JSX
+  // Le try/catch ne peut pas capturer les erreurs de rendu React
+  // L'ErrorBoundary dans Layout.jsx gérera les erreurs de rendu
+  return (
     <div
       className={`notification-item notification-${notification.type} ${!notification.is_read ? 'unread' : ''} ${isDeletingLocal || isDeleting ? 'deleting' : ''}`}
       style={{ transform: `translateX(-${swipeOffset}px)` }}
@@ -158,12 +159,7 @@ const NotificationItem = memo(function NotificationItem({
         </div>
       )}
     </div>
-    )
-  } catch (error) {
-    // 🔥 BUG 2 FIX : Si erreur lors du rendu, logger et ne pas afficher
-    console.error('Error rendering notification:', error, notification)
-    return null
-  }
+  )
 }, (prevProps, nextProps) => {
   // AUDIT 2025 : Comparaison personnalisée pour éviter re-renders inutiles
   const prev = prevProps.notification

@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../core/Cache.php';
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
+require_once __DIR__ . '/../core/ControllerHelper.php';
 
 class MatchController {
     private $db;
@@ -506,11 +507,7 @@ class MatchController {
                 Response::error('Unauthorized', 401);
             }
 
-            if (empty($params['id']) || !is_numeric($params['id'])) {
-                Response::error('Invalid match ID', 400);
-            }
-
-            $matchId = $params['id'];
+            $matchId = ControllerHelper::validateId($params['id'] ?? null, 'match_id');
 
             // Cache avec TTL court (1 minute) pour les détails de match
             $cacheKey = CacheKeyBuilder::matchDetails($matchId);

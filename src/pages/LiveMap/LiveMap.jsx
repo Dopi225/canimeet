@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useOptimisticWalkStart } from '@/hooks/useOptimisticWalkStart'
 import { useNavigate } from 'react-router-dom'
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet'
 import { defaultMapOptions, tileLayerOptions, osmTileUrl, createUserIcon } from '@/lib/leafletConfig'
@@ -254,12 +255,21 @@ export default function LiveMap() {
   // États pour la refonte UX/UI
   const [bounds, setBounds] = useState(null)
   const [zoom, setZoom] = useState(13)
+  
+  // 🔥 FIX P2 : Hook personnalisé pour optimistic update (évite duplication)
+  const { performOptimisticUpdate } = useOptimisticWalkStart({
+    user,
+    pets,
+    bounds,
+    zoom
+  })
   const [mapVisible, setMapVisible] = useState(true)
   const [connectionType, setConnectionType] = useState('wifi')
   const [batteryLevel, setBatteryLevel] = useState(100)
   const [legendExpanded, setLegendExpanded] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const boundsTimeoutRef = useRef(null)
+  const [isGpsUpdating, setIsGpsUpdating] = useState(false) // 🔥 FIX #7 : Indicateur GPS en cours
   
   // 🔥 MODALS STABLES : États pour contrôler l'ouverture/fermeture des modals
   const [loadingModalOpen, setLoadingModalOpen] = useState(true)
@@ -300,6 +310,25 @@ export default function LiveMap() {
 
   // 🔥 SYNCHRONISATION INSTANTANÉE : Vérifier si SSE est connecté (défini avant utilisation)
   const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
+
+  // 🔥 NOUVEAU : Query pour récupérer les likes envoyés (pour vérifier si déjà liké dans matching)
+  const { data: sentLikesData } = useQuery({
+    queryKey: ['sent-likes', activePetId],
+    queryFn: async () => {
+      if (!activePetId) return { data: [] }
+      return await likeApi.getSentLikes()
+    },
+    enabled: !!user && !!activePetId,
+    staleTime: 30 * 1000, // 30s - les likes ne changent pas très souvent
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+  })
+
+  // 🔥 NOUVEAU : Liste des pet_ids déjà likés dans le matching
+  const likedPetIdsFromMatching = useMemo(() => {
+    const likes = sentLikesData?.data?.data || sentLikesData?.data || []
+    return new Set(likes.map(like => String(like.to_pet_id || like.pet_id)).filter(Boolean))
+  }, [sentLikesData])
 
   // 🔥 SYNCHRONISATION INSTANTANÉE : Query pour vérifier si l'utilisateur est en balade
   const { data: myWalkStatusData } = useQuery({
@@ -441,6 +470,8 @@ export default function LiveMap() {
       // 🔥 FEEDBACK INSTANTANÉ : Invalidation et refetch en arrière-plan
       queryClient.invalidateQueries({ queryKey: ['likes'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
+      // 🔥 NOUVEAU : Invalider sent-likes pour mettre à jour la liste des likes envoyés
+      queryClient.invalidateQueries({ queryKey: ['sent-likes'] })
       
       // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback de succès immédiat
       if ('vibrate' in navigator) {
@@ -541,6 +572,15 @@ export default function LiveMap() {
 
   // 🔥 FEEDBACK INSTANTANÉ : Handler pour liker depuis la carte avec feedback immédiat
   const handleLikeFromMap = useCallback((petId, source = 'map') => {
+    // 🔥 NOUVEAU : Vérifier si le chien a déjà été liké dans le matching
+    if (likedPetIdsFromMatching.has(String(petId))) {
+      triggerHaptic('error')
+      toast.error('Vous avez déjà liké ce chien dans le matching. Vous ne pouvez plus le liker depuis la carte.', {
+        duration: 4000,
+        icon: 'ℹ️',
+      })
+      return
+    }
     // 🔥 FEEDBACK INSTANTANÉ : Vérifications immédiates avec feedback visuel
     if (mapLikesToday.length >= 2) {
       triggerHaptic('error')
@@ -563,7 +603,7 @@ export default function LiveMap() {
     // Mettre à jour l'état pending immédiatement (avant la mutation)
     setLikingPetId(petId)
     likeFromMapMutation.mutate({ toPetId: petId, source })
-  }, [mapLikesToday, likeFromMapMutation, triggerHaptic])
+  }, [mapLikesToday, likeFromMapMutation, triggerHaptic, likedPetIdsFromMatching])
   
   // 🔥 NOUVEAU : Handler pour liker depuis la balade (source: 'walk')
   const handleLikeFromWalk = useCallback((petId) => {
@@ -579,7 +619,8 @@ export default function LiveMap() {
         status: 'walking_now',
       })
 
-      // 🔥 FIX CRITIQUE #1 : Récupérer GPS en arrière-plan
+      // 🔥 FIX CRITIQUE #1 : Récupérer GPS en arrière-plan avec indicateur visuel
+      setIsGpsUpdating(true)
       getCurrentPosition()
         .then((gpsPosition) => {
           if (gpsPosition) {
@@ -588,122 +629,31 @@ export default function LiveMap() {
               status: 'walking_now',
               latitude: gpsPosition.latitude,
               longitude: gpsPosition.longitude,
+            }).then(() => {
+              setIsGpsUpdating(false)
+              // Toast discret pour confirmer la mise à jour GPS
+              toast('📍 Position GPS mise à jour', {
+                icon: '✅',
+                duration: 2000,
+              })
             }).catch((error) => {
+              setIsGpsUpdating(false)
               logger.warn('[LiveMap] Erreur mise à jour GPS:', error)
             })
+          } else {
+            setIsGpsUpdating(false)
           }
         })
         .catch((error) => {
+          setIsGpsUpdating(false)
           logger.warn('[LiveMap] GPS non disponible:', error)
         })
 
       return await updatePromise
     },
     onMutate: async ({ petId }) => {
-      // 🔥 FIX : Vérifier si une balade est déjà en cours AVANT la mutation (évite erreur 409)
-      const currentStatus = queryClient.getQueryData(['walk-status', 'my', petId])
-      if (currentStatus?.data?.status === 'walking_now') {
-        // Annuler la mutation si une balade est déjà en cours
-        throw new Error('Une balade est déjà en cours. Terminez-la d\'abord.')
-      }
-      
-      await queryClient.cancelQueries({ queryKey: ['walk-status', 'my', petId] })
-      await queryClient.cancelQueries({ queryKey: ['walk-status', 'map-data'] })
-      
-      const previousStatus = queryClient.getQueryData(['walk-status', 'my', petId])
-      const previousMapData = queryClient.getQueryData(['walk-status', 'map-data'])
-      
-      // 🔥 FIX CRITIQUE #2 : Mise à jour optimiste du statut
-      queryClient.setQueryData(['walk-status', 'my', petId], (oldData) => {
-        if (!oldData) {
-          return {
-            success: true,
-            data: {
-              status: 'walking_now',
-              pet_id: petId,
-              start_time: new Date().toISOString()
-            }
-          }
-        }
-        return {
-          ...oldData,
-          data: {
-            ...oldData.data,
-            status: 'walking_now',
-            start_time: new Date().toISOString()
-          }
-        }
-      })
-      
-      // 🔥 FIX : Ajouter l'utilisateur actuel dans le cache de la carte (avec protection contre boucles infinies)
-      const currentUser = user
-      const currentPet = pets?.find(p => p.id === petId)
-      
-      if (currentUser && currentPet) {
-        // 🔥 FIX : Utiliser setQueryData au lieu de setQueriesData pour éviter les boucles infinies
-        // Mettre à jour seulement la query active (celle avec les bounds/zoom actuels)
-        const activeQueryKey = ['walk-status', 'map-data', bounds, zoom]
-        queryClient.setQueryData(activeQueryKey, (oldData) => {
-          if (!oldData) {
-            // Si pas de données, créer une structure minimale
-            return {
-              success: true,
-              data: {
-                walking_now: [{
-                  id: `${currentUser.id}_${petId}`,
-                  user_id: currentUser.id,
-                  pet_id: petId,
-                  lat: null,
-                  lon: null,
-                  pet_name: currentPet.name,
-                  owner_name: `${currentUser.first_name || ''} ${currentUser.last_name || ''}`.trim(),
-                  start_time: new Date().toISOString(),
-                  privacy_level: 'exact',
-                  _optimistic: true
-                }],
-                available_today: [],
-                planned: []
-              }
-            }
-          }
-          
-          const newWalkingNow = [...(oldData?.data?.walking_now || oldData?.walking_now || [])]
-          const userAlreadyInList = newWalkingNow.some(item => item.user_id === currentUser.id && item.pet_id === petId)
-          
-          if (!userAlreadyInList) {
-            newWalkingNow.unshift({
-              id: `${currentUser.id}_${petId}`,
-              user_id: currentUser.id,
-              pet_id: petId,
-              lat: null,
-              lon: null,
-              pet_name: currentPet.name,
-              owner_name: `${currentUser.first_name || ''} ${currentUser.last_name || ''}`.trim(),
-              start_time: new Date().toISOString(),
-              privacy_level: 'exact',
-              _optimistic: true
-            })
-          }
-          
-          // Préserver la structure des données
-          if (oldData.data) {
-            return {
-              ...oldData,
-              data: {
-                ...oldData.data,
-                walking_now: newWalkingNow
-              }
-            }
-          } else {
-            return {
-              ...oldData,
-              walking_now: newWalkingNow
-            }
-          }
-        })
-      }
-      
-      return { previousStatus, previousMapData }
+      // 🔥 FIX P2 : Utiliser le hook personnalisé pour éviter duplication
+      return await performOptimisticUpdate(petId)
     },
     onSuccess: () => {
       // 🔥 PHASE 6 : Haptic feedback de succès
@@ -842,11 +792,14 @@ export default function LiveMap() {
   // 🔥 FIX CRITIQUE : Calculer l'intervalle de rafraîchissement adaptatif
   // Réduire l'intervalle de base pour données plus fraîches
   const calculateRefreshInterval = useCallback(() => {
+    // 🔥 FIX : Désactiver polling si SSE connecté (évite consommation inutile)
+    if (isRealtimeConnected) return false
+    
     if (!mapVisible) return 30000 // 30 secondes si carte cachée (réduit de 2 minutes)
 
-    // 🔥 FIX CRITIQUE : Réduire polling base à 5s pour données plus fraîches
+    // 🔥 FIX CRITIQUE : Réduire polling base à 2s pour données plus fraîches (voir nouveaux utilisateurs rapidement)
     // Base selon le type de statut (on utilise walking_now comme base)
-    let baseInterval = 5000 // 5s pour walking_now (réduit de 10s)
+    let baseInterval = 2000 // 2s pour walking_now (réduit pour voir nouveaux utilisateurs très rapidement)
 
     // Facteur zoom
     let zoomFactor = 1
@@ -867,7 +820,7 @@ export default function LiveMap() {
     else batteryFactor = 2
 
     return baseInterval * zoomFactor * connectionFactor * batteryFactor
-  }, [mapVisible, zoom, connectionType, batteryLevel])
+  }, [mapVisible, zoom, connectionType, batteryLevel, isRealtimeConnected])
 
   // 🔥 FIX CRITIQUE : Query pour les données de la carte
   // Permettre query même sans bounds (avec valeurs par défaut)
@@ -895,10 +848,11 @@ export default function LiveMap() {
       })
     },
     enabled: !!user && mapVisible, // 🔥 FIX : Ne plus dépendre de bounds !== null
-    staleTime: 2000, // 🔥 PERFORMANCE : staleTime de 2s pour éviter les refetches inutiles tout en gardant des données fraîches
+    staleTime: 0, // 🔥 FIX CRITIQUE : Toujours considérer comme stale pour voir les nouveaux utilisateurs immédiatement
     refetchInterval: isRealtimeConnected ? false : calculateRefreshInterval, // 🔥 SYNCHRONISATION INSTANTANÉE : Désactiver polling si SSE connecté
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
+    refetchOnMount: 'always', // 🔥 FIX CRITIQUE : Toujours refetch au mount pour données fraîches
     retry: 2, // 🔥 FEEDBACK INSTANTANÉ : Retry automatique
     // 🔥 PERFORMANCE : Utiliser le cache plus intelligemment
     gcTime: 5 * 60 * 1000, // Garder en cache 5 minutes
@@ -913,12 +867,14 @@ export default function LiveMap() {
       if (isHandling) return
       isHandling = true
       
-      // 🔥 OPTIMISATION : Invalider et refetch seulement les queries actives (sans dispatcher l'événement)
+      // 🔥 FIX CRITIQUE : Invalider TOUTES les queries map-data (avec et sans bounds/zoom)
+      // Car les bounds peuvent changer, et on veut voir les nouveaux utilisateurs partout
       queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false })
       queryClient.invalidateQueries({ queryKey: ['walk-history'] })
       queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'], exact: false })
       
-      // Refetch en arrière-plan sans bloquer
+      // 🔥 FIX CRITIQUE : Refetch immédiat et forcé pour voir les nouveaux utilisateurs
+      // Refetch en arrière-plan sans bloquer mais avec priorité
       Promise.all([
         queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false, refetchType: 'active' }),
         queryClient.refetchQueries({ queryKey: ['walk-history'], refetchType: 'active' }),
@@ -934,21 +890,26 @@ export default function LiveMap() {
     }
   }, [queryClient])
 
-  // 🔥 FIX : Handler Escape pour fermer le modal d'état vide
+  // 🔥 FIX : Handler Escape pour fermer les modals (état vide et indicateur de visibilité)
   useEffect(() => {
     const handleEscape = (e) => {
-      if (e.key === 'Escape' && emptyStateModalOpen) {
-        setEmptyStateModalOpen(false)
+      if (e.key === 'Escape') {
+        if (emptyStateModalOpen) {
+          setEmptyStateModalOpen(false)
+        }
+        if (visibilityModalOpen) {
+          setVisibilityModalOpen(false)
+        }
       }
     }
     
-    if (emptyStateModalOpen) {
+    if (emptyStateModalOpen || visibilityModalOpen) {
       window.addEventListener('keydown', handleEscape)
       return () => {
         window.removeEventListener('keydown', handleEscape)
       }
     }
-  }, [emptyStateModalOpen])
+  }, [emptyStateModalOpen, visibilityModalOpen])
 
   // 🔥 STABILITÉ : Mémoïser les données pour éviter les recréations de marqueurs
   // Cela empêche les marqueurs de bouger inutilement
@@ -1028,9 +989,9 @@ export default function LiveMap() {
     }
   }, [walkingNow.length, availableToday.length, planned.length])
   
-  // Logger pour debugging si données vides mais mapData existe
+  // 🔥 FIX : Logger seulement en mode développement (éviter pollution logs production)
   useEffect(() => {
-    if (mapData && walkingNow.length === 0 && (availableToday.length > 0 || planned.length > 0)) {
+    if (import.meta.env.DEV && mapData && walkingNow.length === 0 && (availableToday.length > 0 || planned.length > 0)) {
       logger.debug('[LiveMap] walking_now vide mais autres données présentes:', {
         mapDataKeys: Object.keys(mapData || {}),
         dataKeys: Object.keys(mapData?.data || {}),
@@ -1044,6 +1005,17 @@ export default function LiveMap() {
   // Note: boundsTimeoutRef est déjà déclaré plus haut (ligne 178)
   // 🔥 PERFORMANCE : Debounce optimisé pour les changements de bounds (500ms pour réduire les requêtes)
   const handleBoundsChange = useCallback((newBounds, newZoom) => {
+    // 🔥 FIX : Valider les bounds avant de les utiliser
+    if (!newBounds || 
+        typeof newBounds.north !== 'number' || typeof newBounds.south !== 'number' ||
+        typeof newBounds.east !== 'number' || typeof newBounds.west !== 'number' ||
+        isNaN(newBounds.north) || isNaN(newBounds.south) ||
+        isNaN(newBounds.east) || isNaN(newBounds.west) ||
+        newBounds.north <= newBounds.south || newBounds.east <= newBounds.west) {
+      logger.warn('[LiveMap] Bounds invalides ignorés:', newBounds)
+      return
+    }
+    
     // Annuler le timeout précédent
     if (boundsTimeoutRef.current) {
       clearTimeout(boundsTimeoutRef.current)
@@ -1254,14 +1226,24 @@ export default function LiveMap() {
       
       {/* 🔥 MODAL STABLE : Indicateur de visibilité avec position fixed */}
       {showVisibilityIndicator && visibilityModalOpen && (
-        <div className="visibility-indicator-modal map-modal">
-          <button 
-            className="modal-close-btn"
+        <>
+          {/* Overlay pour fermer en cliquant à l'extérieur */}
+          <div 
+            className="map-modal-overlay"
             onClick={() => setVisibilityModalOpen(false)}
-            aria-label="Fermer"
-          >
-            ×
-          </button>
+            aria-label="Fermer le modal"
+          />
+          <div className="visibility-indicator-modal map-modal">
+            <button 
+              className="modal-close-btn"
+              onClick={(e) => {
+                e.stopPropagation()
+                setVisibilityModalOpen(false)
+              }}
+              aria-label="Fermer"
+            >
+              ×
+            </button>
           <div className="visibility-indicator">
           <span className="visibility-dot"></span>
           <div className="visibility-text">
@@ -1282,7 +1264,8 @@ export default function LiveMap() {
               {endWalkMutation.isPending ? '...' : 'Terminer'}
             </button>
           </div>
-        </div>
+          </div>
+        </>
       )}
       
       {/* 🔥 REFONTE UX/UI : Header compact avec légende collapsible */}
@@ -1373,29 +1356,47 @@ export default function LiveMap() {
           )}
 
           {/* Marqueurs "En balade maintenant" - REFONTE UX/UI */}
-          {walkingNow.filter(item => item && item.lat && item.lon).map((item) => (
+          {walkingNow.filter(item => {
+            // 🔥 FIX : Validation stricte avant affichage
+            return item && 
+                   typeof item.lat === 'number' && 
+                   typeof item.lon === 'number' &&
+                   !isNaN(item.lat) && 
+                   !isNaN(item.lon) &&
+                   item.lat >= -90 && item.lat <= 90 &&
+                   item.lon >= -180 && item.lon <= 180
+          }).map((item) => (
             <Marker
               key={`walking-${item.id}`}
               position={[item.lat, item.lon]}
               icon={walkingNowIcon}
             >
               <Popup>
-                <MapUserPopup
-                  item={item}
-                  type="walking"
-                  onLike={activePetId && item.pet_id ? () => handleLikeFromWalk(item.pet_id) : null}
-                  isLiked={item.pet_id ? mapLikesToday.includes(item.pet_id) : false}
-                  isDisabled={mapLikesToday.length >= 2 || !activePetId}
-                  isPending={likingPetId === item.pet_id}
-                  likesRemaining={mapLikesToday.length > 0 ? 2 - mapLikesToday.length : undefined}
-                  formatDuration={formatDuration}
-                />
+                  <MapUserPopup
+                    item={item}
+                    type="walking"
+                    onLike={activePetId && item.pet_id ? () => handleLikeFromWalk(item.pet_id) : null}
+                    isLiked={item.pet_id ? (mapLikesToday.includes(item.pet_id) || likedPetIdsFromMatching.has(String(item.pet_id))) : false}
+                    isDisabled={mapLikesToday.length >= 2 || !activePetId || (item.pet_id ? likedPetIdsFromMatching.has(String(item.pet_id)) : false)}
+                    isPending={likingPetId === item.pet_id}
+                    likesRemaining={mapLikesToday.length > 0 ? 2 - mapLikesToday.length : undefined}
+                    formatDuration={formatDuration}
+                  />
               </Popup>
             </Marker>
           ))}
 
           {/* Marqueurs "Disponible aujourd'hui" - REFONTE UX/UI */}
-          {availableToday.filter(item => item && item.lat && item.lon).map((item) => (
+          {availableToday.filter(item => {
+            // 🔥 FIX : Validation stricte avant affichage
+            return item && 
+                   typeof item.lat === 'number' && 
+                   typeof item.lon === 'number' &&
+                   !isNaN(item.lat) && 
+                   !isNaN(item.lon) &&
+                   item.lat >= -90 && item.lat <= 90 &&
+                   item.lon >= -180 && item.lon <= 180
+          }).map((item) => (
             <div key={`available-${item.id}`}>
               <Marker
                 position={[item.lat, item.lon]}
@@ -1406,8 +1407,8 @@ export default function LiveMap() {
                     item={item}
                     type="available"
                     onLike={activePetId && item.pet_id ? () => handleLikeFromMap(item.pet_id, 'map') : null}
-                    isLiked={item.pet_id ? mapLikesToday.includes(item.pet_id) : false}
-                    isDisabled={mapLikesToday.length >= 2 || !activePetId}
+                    isLiked={item.pet_id ? (mapLikesToday.includes(item.pet_id) || likedPetIdsFromMatching.has(String(item.pet_id))) : false}
+                    isDisabled={mapLikesToday.length >= 2 || !activePetId || (item.pet_id ? likedPetIdsFromMatching.has(String(item.pet_id)) : false)}
                     isPending={likingPetId === item.pet_id}
                     likesRemaining={mapLikesToday.length > 0 ? 2 - mapLikesToday.length : undefined}
                     formatDuration={formatDuration}
@@ -1436,7 +1437,16 @@ export default function LiveMap() {
           ))}
 
           {/* Marqueurs "Balade prévue" - REFONTE UX/UI */}
-          {planned.filter(item => item && item.lat && item.lon).map((item) => (
+          {planned.filter(item => {
+            // 🔥 FIX : Validation stricte avant affichage
+            return item && 
+                   typeof item.lat === 'number' && 
+                   typeof item.lon === 'number' &&
+                   !isNaN(item.lat) && 
+                   !isNaN(item.lon) &&
+                   item.lat >= -90 && item.lat <= 90 &&
+                   item.lon >= -180 && item.lon <= 180
+          }).map((item) => (
             <Marker
               key={`planned-${item.id}`}
               position={[item.lat, item.lon]}
@@ -1447,8 +1457,8 @@ export default function LiveMap() {
                   item={item}
                   type="planned"
                   onLike={activePetId && item.pet_id ? () => handleLikeFromMap(item.pet_id, 'map') : null}
-                  isLiked={item.pet_id ? mapLikesToday.includes(item.pet_id) : false}
-                  isDisabled={mapLikesToday.length >= 2 || !activePetId}
+                  isLiked={item.pet_id ? (mapLikesToday.includes(item.pet_id) || likedPetIdsFromMatching.has(String(item.pet_id))) : false}
+                  isDisabled={mapLikesToday.length >= 2 || !activePetId || (item.pet_id ? likedPetIdsFromMatching.has(String(item.pet_id)) : false)}
                   isPending={likingPetId === item.pet_id}
                   likesRemaining={mapLikesToday.length > 0 ? 2 - mapLikesToday.length : undefined}
                   formatDuration={formatDuration}
@@ -1629,6 +1639,14 @@ export default function LiveMap() {
         </div>
       )}
 
+      {/* 🔥 FIX #7 : Indicateur GPS en arrière-plan */}
+      {isGpsUpdating && (
+        <div className="gps-update-indicator">
+          <span className="gps-icon">📍</span>
+          <span className="gps-text">Mise à jour de la position GPS...</span>
+        </div>
+      )}
+
       {/* 🔥 STABILITÉ : Drawer stabilisé pour éviter les recréations */}
       {hasDataForDrawer && (
         <div 
@@ -1739,8 +1757,8 @@ export default function LiveMap() {
                           item={item}
                           type="walking"
                           onLike={activePetId && item.pet_id ? () => handleLikeFromWalk(item.pet_id) : null}
-                          isLiked={item.pet_id ? mapLikesToday.includes(item.pet_id) : false}
-                          isDisabled={mapLikesToday.length >= 2 || !activePetId}
+                          isLiked={item.pet_id ? (mapLikesToday.includes(item.pet_id) || likedPetIdsFromMatching.has(String(item.pet_id))) : false}
+                          isDisabled={mapLikesToday.length >= 2 || !activePetId || (item.pet_id ? likedPetIdsFromMatching.has(String(item.pet_id)) : false)}
                           isPending={likingPetId === item.pet_id}
                           formatDuration={formatDuration}
                         />
@@ -1765,8 +1783,8 @@ export default function LiveMap() {
                           item={item}
                           type="available"
                           onLike={activePetId && item.pet_id ? () => handleLikeFromMap(item.pet_id, 'map') : null}
-                          isLiked={item.pet_id ? mapLikesToday.includes(item.pet_id) : false}
-                          isDisabled={mapLikesToday.length >= 2 || !activePetId}
+                          isLiked={item.pet_id ? (mapLikesToday.includes(item.pet_id) || likedPetIdsFromMatching.has(String(item.pet_id))) : false}
+                          isDisabled={mapLikesToday.length >= 2 || !activePetId || (item.pet_id ? likedPetIdsFromMatching.has(String(item.pet_id)) : false)}
                           isPending={likingPetId === item.pet_id}
                           formatDuration={formatDuration}
                         />
@@ -1794,8 +1812,8 @@ export default function LiveMap() {
                           item={item}
                           type="planned"
                           onLike={activePetId && item.pet_id ? () => handleLikeFromMap(item.pet_id, 'map') : null}
-                          isLiked={item.pet_id ? mapLikesToday.includes(item.pet_id) : false}
-                          isDisabled={mapLikesToday.length >= 2 || !activePetId}
+                          isLiked={item.pet_id ? (mapLikesToday.includes(item.pet_id) || likedPetIdsFromMatching.has(String(item.pet_id))) : false}
+                          isDisabled={mapLikesToday.length >= 2 || !activePetId || (item.pet_id ? likedPetIdsFromMatching.has(String(item.pet_id)) : false)}
                           isPending={likingPetId === item.pet_id}
                           formatDuration={formatDuration}
                         />

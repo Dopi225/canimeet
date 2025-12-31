@@ -58,7 +58,7 @@ export default function Register() {
         <div className="auth-card">
           <h1 className="auth-title">Créer un compte</h1>
           <p className="auth-subtitle">
-            Rejoignez MattingMatch pour trouver des compagnons de balade et organiser des activités pour votre animal.
+            Rejoignez CaniMeet pour trouver des compagnons de balade et organiser des activités pour votre animal.
           </p>
 
           <form onSubmit={handleSubmit} className="auth-form">
