@@ -22,30 +22,31 @@ import './LiveMap.scss'
 // Icônes personnalisées pour les différents statuts
 import L from 'leaflet'
 
-const createWalkingNowIcon = () => {
-  return L.divIcon({
-    className: 'canimeet-walking-marker',
-    html: `
-      <div style="
-        background: linear-gradient(135deg, #10B981 0%, #059669 100%);
-        width: 42px;
-        height: 42px;
-        border-radius: 50%;
-        border: 4px solid white;
-        box-shadow: 0 4px 16px rgba(16, 185, 129, 0.4), 0 0 0 4px rgba(16, 185, 129, 0.1);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 20px;
-        position: relative;
-        animation: pulse 2s ease-in-out infinite;
-      ">🚶</div>
-    `,
-    iconSize: [42, 42],
-    iconAnchor: [21, 42],
-    popupAnchor: [0, -42],
-  })
-}
+// 🗺️ ZONES D'ACTIVITÉ : Plus de markers individuels, on utilise des zones d'activité
+// const createWalkingNowIcon = () => {
+//   return L.divIcon({
+//     className: 'canimeet-walking-marker',
+//     html: `
+//       <div style="
+//         background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+//         width: 42px;
+//         height: 42px;
+//         border-radius: 50%;
+//         border: 4px solid white;
+//         box-shadow: 0 4px 16px rgba(16, 185, 129, 0.4), 0 0 0 4px rgba(16, 185, 129, 0.1);
+//         display: flex;
+//         align-items: center;
+//         justify-content: center;
+//         font-size: 20px;
+//         position: relative;
+//         animation: pulse 2s ease-in-out infinite;
+//       ">🚶</div>
+//     `,
+//     iconSize: [42, 42],
+//     iconAnchor: [21, 42],
+//     popupAnchor: [0, -42],
+//   })
+// }
 
 const createAvailableIcon = () => {
   return L.divIcon({
@@ -95,10 +96,11 @@ const createPlannedIcon = () => {
   })
 }
 
-// Composant pour centrer la carte sur la position de l'utilisateur
+// 🗺️ CENTRAGE CARTE : Composant pour centrer la carte sur la position de l'utilisateur
 function MapCenter({ center, zoom }) {
   const map = useMap()
   const hasCenteredRef = useRef(false)
+  const centerRef = useRef(null)
 
   useEffect(() => {
     if (!map || !center || !Array.isArray(center) || center.length < 2) return
@@ -106,14 +108,21 @@ function MapCenter({ center, zoom }) {
     const [lat, lon] = center
     if (typeof lat !== 'number' || typeof lon !== 'number' || isNaN(lat) || isNaN(lon)) return
     
+    // 🗺️ CENTRAGE CARTE : Vérifier si le centre a changé (nouvelle ville)
+    const centerKey = `${lat},${lon}`
+    const centerChanged = centerRef.current !== centerKey
+    
     try {
-      if (!hasCenteredRef.current) {
-        // 🔥 STABILITÉ : Centrer une seule fois au chargement initial, sans animation pour éviter les mouvements
-        map.setView(center, zoom || 13, { animate: false })
+      // Si c'est le premier centrage OU si la ville a changé, recentrer
+      if (!hasCenteredRef.current || centerChanged) {
+        // Centrer sans animation au chargement initial, avec animation si changement de ville
+        map.setView(center, zoom || 13, { 
+          animate: hasCenteredRef.current && centerChanged, // Animation seulement si changement
+          duration: hasCenteredRef.current && centerChanged ? 0.5 : 0
+        })
         hasCenteredRef.current = true
+        centerRef.current = centerKey
       }
-      // 🔥 STABILITÉ : Ne plus recentrer automatiquement après le centrage initial
-      // Cela évite que la carte bouge constamment et que les marqueurs rebondissent
     } catch (error) {
       logger.warn('[LiveMap] Erreur lors du centrage de la carte:', error)
     }
@@ -266,7 +275,6 @@ export default function LiveMap() {
   const [mapVisible, setMapVisible] = useState(true)
   const [connectionType, setConnectionType] = useState('wifi')
   const [batteryLevel, setBatteryLevel] = useState(100)
-  const [legendExpanded, setLegendExpanded] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const boundsTimeoutRef = useRef(null)
   const [isGpsUpdating, setIsGpsUpdating] = useState(false) // 🔥 FIX #7 : Indicateur GPS en cours
@@ -276,7 +284,7 @@ export default function LiveMap() {
   const [emptyStateModalOpen, setEmptyStateModalOpen] = useState(true) // 🔥 FIX : Initialiser à true pour être visible
   const [visibilityModalOpen, setVisibilityModalOpen] = useState(true)
   const [likesCounterModalOpen, setLikesCounterModalOpen] = useState(true)
-  const [startWalkButtonModalOpen, setStartWalkButtonModalOpen] = useState(true)
+  const [startWalkButtonModalOpen] = useState(true)
 
   // Tracking des likes depuis la carte (max 2/jour)
   const getMapLikesToday = useCallback(() => {
@@ -347,7 +355,6 @@ export default function LiveMap() {
   // 🔥 STABILITÉ : Mémoïser le statut pour éviter les recréations d'états
   const myWalkStatus = useMemo(() => myWalkStatusData?.data || null, [myWalkStatusData?.data])
   const isWalking = useMemo(() => myWalkStatus?.status === 'walking_now', [myWalkStatus?.status])
-  const walkStartTime = useMemo(() => myWalkStatus?.start_time || null, [myWalkStatus?.start_time])
 
   // 🔥 PHASE 1 : Mutation pour terminer la balade depuis l'indicateur de visibilité
   const endWalkMutation = useMutation({
@@ -939,7 +946,8 @@ export default function LiveMap() {
   
   // 🔥 STABILITÉ : Mémoïser les icônes pour éviter les recréations à chaque render
   // Cela empêche les marqueurs de rebondir visuellement
-  const walkingNowIcon = useMemo(() => createWalkingNowIcon(), [])
+  // 🗺️ ZONES D'ACTIVITÉ : Plus de markers individuels, on utilise des zones d'activité
+  // const walkingNowIcon = useMemo(() => createWalkingNowIcon(), [])
   const availableIcon = useMemo(() => createAvailableIcon(), [])
   const plannedIcon = useMemo(() => createPlannedIcon(), [])
   const userIcon = useMemo(() => createUserIcon(), [])
@@ -975,10 +983,6 @@ export default function LiveMap() {
     return `likes-counter-floating ${mapLikesToday.length >= 2 ? 'exhausted' : ''}`
   }, [mapLikesToday.length])
   
-  // 🔥 STABILITÉ : Mémoïser la classe du drawer pour éviter les recréations
-  const drawerClass = useMemo(() => {
-    return `map-drawer ${drawerOpen ? 'open' : ''}`
-  }, [drawerOpen])
   
   // 🔥 REFONTE UX/UI : Ouvrir automatiquement le drawer s'il y a des utilisateurs (une seule fois)
   const drawerAutoOpenedRef = useRef(false)
@@ -1067,12 +1071,16 @@ export default function LiveMap() {
   // Géocoder la ville de l'utilisateur pour centrer la carte
   const [cityCoordinates, setCityCoordinates] = useState(null)
   const [userGPSLocation, setUserGPSLocation] = useState(null)
+  
+  // 🗺️ CENTRAGE CARTE : État pour savoir si on attend le géocodage
+  const [isGeocodingCity, setIsGeocodingCity] = useState(false)
 
+  // 🗺️ CENTRAGE CARTE : Récupérer et géocoder la ville de l'utilisateur pour centrage immédiat
   useEffect(() => {
     let cancelled = false
 
     const fetchCityCoordinates = async () => {
-      // Priorité 1 : Utiliser les coordonnées GPS si disponibles
+      // Priorité 1 : Utiliser les coordonnées GPS si disponibles (plus rapide)
       if (userLocation?.latitude && userLocation?.longitude) {
         const lat = Number(userLocation.latitude)
         const lon = Number(userLocation.longitude)
@@ -1080,32 +1088,48 @@ export default function LiveMap() {
           if (!cancelled) {
             setCityCoordinates({ latitude: lat, longitude: lon })
             setUserGPSLocation({ lat, lon })
+            logger.info('[LiveMap] Carte centrée sur coordonnées GPS:', { lat, lon })
           }
           return
         }
       }
 
-      // Priorité 2 : Géocoder la ville si disponible
+      // Priorité 2 : Géocoder la ville si disponible (OBLIGATOIRE - pas de fallback)
       if (userLocation?.city && !userLocation?.latitude && !userLocation?.longitude) {
+        setIsGeocodingCity(true)
         try {
+          logger.info('[LiveMap] Géocodage de la ville:', userLocation.city)
           const coords = await geocodeCity(userLocation.city, userLocation.country || 'FR')
-          if (!cancelled) {
+          if (!cancelled && coords) {
             setCityCoordinates({ latitude: coords.latitude, longitude: coords.longitude })
             setUserGPSLocation({ lat: coords.latitude, lon: coords.longitude })
+            setIsGeocodingCity(false)
+            logger.info('[LiveMap] Carte centrée sur ville géocodée:', { 
+              city: userLocation.city, 
+              lat: coords.latitude, 
+              lon: coords.longitude 
+            })
+          } else {
+            setIsGeocodingCity(false)
           }
         } catch (error) {
           logger.warn('[LiveMap] Impossible de géocoder la ville:', error)
+          setIsGeocodingCity(false)
+          // 🗺️ CENTRAGE CARTE : Ne pas utiliser de fallback, réessayer ou demander à l'utilisateur
           if (!cancelled) {
             setCityCoordinates(null)
             setUserGPSLocation(null)
           }
         }
       } else if (!cancelled) {
+        // Pas de ville ni de GPS : ne pas définir de coordonnées (pas de fallback Paris)
+        setIsGeocodingCity(false)
         setCityCoordinates(null)
         setUserGPSLocation(null)
       }
     }
 
+    // 🗺️ CENTRAGE CARTE : Exécuter immédiatement au chargement
     fetchCityCoordinates()
 
     return () => {
@@ -1113,13 +1137,35 @@ export default function LiveMap() {
     }
   }, [userLocation])
 
-  // Centrer la carte sur la ville de l'utilisateur ou Paris par défaut
+  // 🗺️ CENTRAGE CARTE : Centrer la carte sur la ville de l'utilisateur (toujours)
   const center = useMemo(() => {
-    if (cityCoordinates) {
+    // Priorité 1 : Coordonnées GPS de l'utilisateur (si disponibles)
+    if (cityCoordinates?.latitude && cityCoordinates?.longitude) {
       return [cityCoordinates.latitude, cityCoordinates.longitude]
     }
-    return [48.8566, 2.3522] // Paris par défaut
-  }, [cityCoordinates])
+    // Priorité 2 : Coordonnées depuis userLocation (si disponibles directement)
+    if (userLocation?.latitude && userLocation?.longitude) {
+      const lat = Number(userLocation.latitude)
+      const lon = Number(userLocation.longitude)
+      if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+        return [lat, lon]
+      }
+    }
+    // 🗺️ CENTRAGE CARTE : Ne pas utiliser de fallback, attendre que la ville soit géocodée
+    // Si aucune coordonnée n'est disponible, retourner null pour ne pas afficher la carte
+    // La carte attendra que les coordonnées soient disponibles
+    return null
+  }, [cityCoordinates, userLocation])
+  
+  // 🗺️ CENTRAGE CARTE : Vérifier si on doit attendre le géocodage
+  const shouldWaitForGeocoding = useMemo(() => {
+    // Si on a déjà des coordonnées, ne pas attendre
+    if (center) return false
+    // Si on a une ville mais pas encore de coordonnées, attendre
+    if (userLocation?.city && !cityCoordinates) return true
+    // Si on n'a ni ville ni coordonnées, ne pas attendre (afficher un message)
+    return false
+  }, [center, userLocation?.city, cityCoordinates])
 
   // 🔥 TIMEZONE : Utiliser le timezone de l'utilisateur pour formater les durées
   const formatDuration = (startTime) => {
@@ -1133,24 +1179,24 @@ export default function LiveMap() {
     return `${hours}h${minutes > 0 ? minutes : ''}`
   }
   
-  // 🔥 TIMEZONE : Formater une heure avec le timezone de l'utilisateur
-  const formatTimeWithTimezone = (dateString) => {
-    if (!dateString) return 'N/A'
-    try {
-      const date = new Date(dateString)
-      if (isNaN(date.getTime())) return 'N/A'
-      
-      const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
-      return date.toLocaleTimeString('fr-FR', {
-        timeZone: userTimezone,
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    } catch (error) {
-      logger.warn('[LiveMap] Erreur format heure:', error)
-      return 'N/A'
-    }
-  }
+  // 🔥 TIMEZONE : Formater une heure avec le timezone de l'utilisateur (non utilisé pour l'instant)
+  // const formatTimeWithTimezone = (dateString) => {
+  //   if (!dateString) return 'N/A'
+  //   try {
+  //     const date = new Date(dateString)
+  //     if (isNaN(date.getTime())) return 'N/A'
+  //     
+  //     const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  //     return date.toLocaleTimeString('fr-FR', {
+  //       timeZone: userTimezone,
+  //       hour: '2-digit',
+  //       minute: '2-digit',
+  //     })
+  //   } catch (error) {
+  //     logger.warn('[LiveMap] Erreur format heure:', error)
+  //     return 'N/A'
+  //   }
+  // }
 
   // 🔥 FEEDBACK INSTANTANÉ : Protection globale avec skeleton
   if (!user) {
@@ -1227,118 +1273,105 @@ export default function LiveMap() {
       {/* 🔥 PHASE 2 : Alerte de proximité temps réel */}
       <ProximityAlert />
       
-      {/* 🔥 MODAL STABLE : Indicateur de visibilité avec position fixed */}
+      {/* 🎯 MOBILE-FIRST : Indicateur de visibilité discret */}
       {showVisibilityIndicator && visibilityModalOpen && (
-        <>
-          {/* Overlay pour fermer en cliquant à l'extérieur */}
-          <div 
-            className="map-modal-overlay"
+        <div className="visibility-indicator-modal">
+          <button 
+            className="modal-close-btn"
             onClick={() => setVisibilityModalOpen(false)}
-            aria-label="Fermer le modal"
-          />
-          <div className="visibility-indicator-modal map-modal">
-            <button 
-              className="modal-close-btn"
-              onClick={(e) => {
-                e.stopPropagation()
-                setVisibilityModalOpen(false)
-              }}
-              aria-label="Fermer"
-            >
-              ×
-            </button>
-          <div className="visibility-indicator">
-          <span className="visibility-dot"></span>
-          <div className="visibility-text">
-            <span className="visibility-main">🟢 Visible sur la carte</span>
-            <span className="visibility-sub">
-              {walkStartTime ? (() => {
-                // 🔥 TIMEZONE : Afficher l'heure de début avec le timezone de l'utilisateur
-                const startTimeFormatted = formatTimeWithTimezone(walkStartTime)
-                return `En balade depuis ${formatDuration(walkStartTime)} (démarrée à ${startTimeFormatted})`
-              })() : 'En balade'}
-            </span>
-          </div>
-            <button 
-              className="btn-end-walk"
-              onClick={handleEndWalk}
-              disabled={endWalkMutation.isPending}
-            >
-              {endWalkMutation.isPending ? '...' : 'Terminer'}
-            </button>
-          </div>
-          </div>
-        </>
-      )}
-      
-      {/* 🔥 REFONTE UX/UI : Header compact avec légende collapsible */}
-      <div className="live-map-header">
-        <div className="header-top">
-          <div className="header-title-group">
-            <h1>Carte Vivante</h1>
-            <span className="header-emoji">🗺️</span>
-          </div>
-          <button
-            className="btn-legend-toggle"
-            onClick={() => setLegendExpanded(!legendExpanded)}
-            aria-label={legendExpanded ? 'Masquer la légende' : 'Afficher la légende'}
-            title={legendExpanded ? 'Masquer la légende' : 'Afficher la légende'}
+            aria-label="Fermer"
           >
-            {legendExpanded ? '▼' : '▲'} Légende
+            ×
+          </button>
+          <span className="visibility-dot"></span>
+          <span>🟢 En balade</span>
+          <button 
+            className="btn-end-walk"
+            onClick={handleEndWalk}
+            disabled={endWalkMutation.isPending}
+          >
+            {endWalkMutation.isPending ? '...' : 'Terminer'}
           </button>
         </div>
-        
-        {legendExpanded && (
-          <div className="map-legend">
-            <div className="legend-item">
-              <div className="legend-icon walking-now"></div>
-              <span>En balade</span>
-            </div>
-            <div className="legend-item">
-              <div className="legend-icon available"></div>
-              <span>Disponible</span>
-            </div>
-            <div className="legend-item">
-              <div className="legend-icon planned"></div>
-              <span>Prévue</span>
-            </div>
-            <div className="legend-item">
-              <div className="legend-icon fuzzy"></div>
-              <span>Zone floue</span>
-            </div>
-          </div>
-        )}
-      </div>
+      )}
 
-      {/* 🗺️ MICRO-COPY DE SÉCURITÉ */}
-      <div className="map-privacy-notice" style={{
-        position: 'absolute',
-        top: '10px',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        zIndex: 1000,
-        background: 'rgba(255, 255, 255, 0.95)',
-        padding: '0.5rem 1rem',
-        borderRadius: '8px',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-        fontSize: '0.75rem',
-        color: '#6B7280',
-        textAlign: 'center',
-        maxWidth: '90%',
-        border: '1px solid rgba(0,0,0,0.05)'
-      }}>
+      {/* 🗺️ MICRO-COPY DE SÉCURITÉ : Discret en haut */}
+      <div className="map-privacy-notice">
         🔒 Nous montrons des zones actives, pas des positions exactes
       </div>
 
       <div className="live-map-container">
-        <MapContainer
-          center={center}
-          zoom={zoom}
-          minZoom={6}
-          maxZoom={14}
-          style={{ height: '100%', width: '100%' }}
-          {...defaultMapOptions}
-        >
+        {/* 🗺️ CENTRAGE CARTE : Afficher un message si on attend le géocodage */}
+        {shouldWaitForGeocoding && isGeocodingCity && (
+          <div style={{
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)',
+            zIndex: 2000,
+            background: 'rgba(255, 255, 255, 0.95)',
+            padding: '1.5rem 2rem',
+            borderRadius: '12px',
+            boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
+            textAlign: 'center',
+            maxWidth: '90%'
+          }}>
+            <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🗺️</div>
+            <div style={{ fontWeight: 600, marginBottom: '0.25rem' }}>Chargement de votre ville...</div>
+            <div style={{ fontSize: '0.875rem', color: '#6B7280' }}>
+              Centrage sur {userLocation?.city || 'votre localisation'}
+            </div>
+          </div>
+        )}
+        
+        {/* 🗺️ CENTRAGE CARTE : Ne pas afficher la carte si aucune coordonnée n'est disponible */}
+        {!center && !shouldWaitForGeocoding && (
+          <div style={{
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)',
+            zIndex: 2000,
+            background: 'rgba(255, 255, 255, 0.95)',
+            padding: '1.5rem 2rem',
+            borderRadius: '12px',
+            boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
+            textAlign: 'center',
+            maxWidth: '90%'
+          }}>
+            <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>📍</div>
+            <div style={{ fontWeight: 600, marginBottom: '0.5rem' }}>Localisation requise</div>
+            <div style={{ fontSize: '0.875rem', color: '#6B7280', marginBottom: '1rem' }}>
+              Veuillez configurer votre ville dans les paramètres pour voir la carte
+            </div>
+            <button
+              onClick={() => navigate('/location')}
+              style={{
+                padding: '0.75rem 1.5rem',
+                background: '#FF6B35',
+                color: 'white',
+                border: 'none',
+                borderRadius: '8px',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              Configurer ma localisation
+            </button>
+          </div>
+        )}
+        
+        {center && (
+          <>
+            {/* 🗺️ ZONES D'ACTIVITÉ : Zoom max fixé à 14 (jamais de position exacte) */}
+            <MapContainer
+            center={center}
+            zoom={zoom}
+            minZoom={6}
+            maxZoom={14}
+            style={{ height: '100%', width: '100%' }}
+            {...defaultMapOptions}
+          >
           <TileLayer url={osmTileUrl} {...tileLayerOptions} />
           
           {/* Centrer la carte sur la ville de l'utilisateur */}
@@ -1380,7 +1413,9 @@ export default function LiveMap() {
             </Marker>
           )}
 
-          {/* 🗺️ ZONES DE DENSITÉ : Marqueurs "En balade maintenant" avec floutage */}
+          {/* 🎯 NIVEAUX D'AFFICHAGE : Zones d'activité pour "En balade maintenant" */}
+          {/* Niveau 1 (Exploration) : Zones anonymes si pas en balade */}
+          {/* Niveau 2 (Participation) : Zones avec infos minimales si en balade */}
           {walkingNow.filter(item => {
             // Validation stricte avant affichage
             return item && 
@@ -1390,44 +1425,144 @@ export default function LiveMap() {
                    !isNaN(item.lon) &&
                    item.lat >= -90 && item.lat <= 90 &&
                    item.lon >= -180 && item.lon <= 180
-          }).map((item) => (
-            <div key={`walking-${item.id}`}>
-              <Marker
-                position={[item.lat, item.lon]}
-                icon={walkingNowIcon}
-              >
-                <Popup>
-                    <MapUserPopup
-                      item={item}
-                      type="walking"
-                      onLike={activePetId && item.pet_id ? () => handleLikeFromWalk(item.pet_id) : null}
-                      isLiked={item.pet_id ? (mapLikesToday.includes(item.pet_id) || likedPetIdsFromMatching.has(String(item.pet_id))) : false}
-                      isDisabled={mapLikesToday.length >= 2 || !activePetId || (item.pet_id ? likedPetIdsFromMatching.has(String(item.pet_id)) : false)}
-                      isPending={likingPetId === item.pet_id}
-                      likesRemaining={mapLikesToday.length > 0 ? 2 - mapLikesToday.length : undefined}
-                      formatDuration={formatDuration}
-                    />
-                    <div className="privacy-notice" style={{ marginTop: '0.5rem' }}>
-                      🔒 Position approximative
+          }).map((item, index) => {
+            // Si c'est une zone de densité (type: 'density_zone')
+            if (item.type === 'density_zone' && item.count) {
+              // Calculer le radius en mètres basé sur la taille de la cellule
+              const cellSizeDegrees = item.cell_size || 0.01
+              // 1 degré ≈ 111km, donc cellSizeDegrees * 111000 mètres
+              const radiusMeters = (cellSizeDegrees * 111000) / 2 // Rayon = demi-diamètre
+              
+              // Intensité basée sur le count
+              const intensity = Math.min(1, item.count / 5) // Normaliser sur 5 personnes max
+              
+              // 🎯 NIVEAU 1 (Exploration) : Zones anonymes si pas en balade
+              // 🎯 NIVEAU 2 (Participation) : Zones avec infos si en balade
+              const isExplorationMode = !isWalking
+              
+              // Opacité : plus transparente en exploration, normale en participation
+              const opacity = isExplorationMode 
+                ? Math.min(0.2, 0.05 + (intensity * 0.15)) // Exploration : 0.05-0.2
+                : Math.min(0.4, 0.15 + (intensity * 0.25)) // Participation : 0.15-0.4
+              
+              const strokeWidth = Math.min(3, 1 + intensity * 2) // Largeur entre 1 et 3
+              
+              return (
+                <Circle
+                  key={`walking-zone-${index}`}
+                  center={[item.lat, item.lon]}
+                  radius={radiusMeters}
+                  pathOptions={{
+                    color: '#10B981',
+                    fillColor: '#10B981',
+                    fillOpacity: opacity,
+                    weight: strokeWidth,
+                    dashArray: isExplorationMode ? '12, 8' : '8, 4', // Plus espacé en exploration
+                  }}
+                >
+                  <Popup>
+                    <div className="density-zone-popup">
+                      {isExplorationMode ? (
+                        // 🎯 NIVEAU 1 : Exploration - "Ah, ici il y a du monde"
+                        <>
+                          <div style={{ fontWeight: 600, marginBottom: '0.5rem', color: '#059669' }}>
+                            💚 Activité dans cette zone
+                          </div>
+                          <div style={{ fontSize: '0.875rem', color: '#666', marginBottom: '0.5rem' }}>
+                            {item.count} {item.count > 1 ? 'personnes' : 'personne'} en balade dans cette zone
+                          </div>
+                          <div style={{ 
+                            marginTop: '0.5rem', 
+                            padding: '0.5rem', 
+                            background: 'rgba(16, 185, 129, 0.1)', 
+                            borderRadius: '4px',
+                            fontSize: '0.75rem',
+                            color: '#047857',
+                            fontStyle: 'italic'
+                          }}>
+                            💡 Démarrez votre balade pour voir plus de détails
+                          </div>
+                        </>
+                      ) : (
+                        // 🎯 NIVEAU 2 : Participation - Infos minimales mais floutées
+                        <>
+                          <div style={{ fontWeight: 600, marginBottom: '0.5rem', color: '#059669' }}>
+                            🚶 Zone d'activité en balade
+                          </div>
+                          <div style={{ fontSize: '0.875rem', color: '#666', marginBottom: '0.5rem' }}>
+                            {item.count} {item.count > 1 ? 'personnes en balade' : 'personne en balade'} dans cette zone
+                          </div>
+                          {item.users && item.users.length > 0 && (
+                            <div style={{ 
+                              marginTop: '0.5rem', 
+                              padding: '0.5rem', 
+                              background: 'rgba(16, 185, 129, 0.1)', 
+                              borderRadius: '4px',
+                              fontSize: '0.75rem',
+                              color: '#047857'
+                            }}>
+                              {item.users.slice(0, 3).map((user, i) => (
+                                <div key={i} style={{ marginBottom: '0.25rem' }}>
+                                  {user.pet_name} avec {user.owner_name}
+                                </div>
+                              ))}
+                              {item.count > 3 && (
+                                <div style={{ fontStyle: 'italic', marginTop: '0.25rem' }}>
+                                  + {item.count - 3} autre{item.count - 3 > 1 ? 's' : ''}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          <div style={{ 
+                            marginTop: '0.5rem', 
+                            padding: '0.5rem', 
+                            background: 'rgba(16, 185, 129, 0.1)', 
+                            borderRadius: '4px',
+                            fontSize: '0.75rem',
+                            color: '#047857'
+                          }}>
+                            🔒 Zone d'activité, pas de position exacte
+                          </div>
+                        </>
+                      )}
                     </div>
-                </Popup>
-              </Marker>
-              {/* Cercle de floutage pour privacy */}
-              <Circle
-                center={[item.lat, item.lon]}
-                radius={111} // ~111m de floutage
-                pathOptions={{
-                  color: '#10B981',
-                  fillColor: '#10B981',
-                  fillOpacity: 0.15,
-                  weight: 1,
-                  dashArray: '5, 5',
-                }}
-              />
-            </div>
-          ))}
+                  </Popup>
+                </Circle>
+              )
+            }
+            
+            // Fallback : ancien format (ne devrait plus arriver, mais on garde pour compatibilité)
+            return (
+              <div key={`walking-${item.id || index}`}>
+                <Circle
+                  center={[item.lat, item.lon]}
+                  radius={550} // Zone de 550m (minimum de privacy)
+                  pathOptions={{
+                    color: '#10B981',
+                    fillColor: '#10B981',
+                    fillOpacity: 0.2,
+                    weight: 2,
+                    dashArray: '8, 4',
+                  }}
+                >
+                  <Popup>
+                    <div className="density-zone-popup">
+                      <div style={{ fontWeight: 600, marginBottom: '0.5rem' }}>
+                        Zone d'activité
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: '#047857' }}>
+                        🔒 Zone d'activité, pas de position exacte
+                      </div>
+                    </div>
+                  </Popup>
+                </Circle>
+              </div>
+            )
+          })}
 
-          {/* 🗺️ ZONES DE DENSITÉ : Zones d'activité pour "Disponible aujourd'hui" */}
+          {/* 🎯 NIVEAUX D'AFFICHAGE : Zones d'activité pour "Disponible aujourd'hui" */}
+          {/* Niveau 1 (Exploration) : Zones anonymes si pas en balade */}
+          {/* Niveau 2 (Participation) : Zones avec infos minimales si en balade */}
           {availableToday.filter(item => {
             // Validation stricte avant affichage
             return item && 
@@ -1445,37 +1580,98 @@ export default function LiveMap() {
               // 1 degré ≈ 111km, donc cellSizeDegrees * 111000 mètres
               const radiusMeters = (cellSizeDegrees * 111000) / 2 // Rayon = demi-diamètre
               
+              // Intensité basée sur le count
+              const intensity = Math.min(1, item.count / 5) // Normaliser sur 5 personnes max
+              
+              // 🎯 NIVEAU 1 (Exploration) : Zones anonymes si pas en balade
+              // 🎯 NIVEAU 2 (Participation) : Zones avec infos si en balade
+              const isExplorationMode = !isWalking
+              
+              // Opacité : plus transparente en exploration, normale en participation
+              const opacity = isExplorationMode 
+                ? Math.min(0.2, 0.05 + (intensity * 0.15)) // Exploration : 0.05-0.2
+                : Math.min(0.35, 0.1 + (intensity * 0.25)) // Participation : 0.1-0.35
+              
+              const strokeWidth = Math.min(3, 1 + intensity * 2) // Largeur entre 1 et 3
+              
               return (
                 <Circle
-                  key={`density-zone-${index}`}
+                  key={`density-zone-available-${index}`}
                   center={[item.lat, item.lon]}
                   radius={radiusMeters}
                   pathOptions={{
                     color: '#F59E0B',
                     fillColor: '#F59E0B',
-                    fillOpacity: Math.min(0.3, 0.1 + (item.count * 0.05)), // Opacité basée sur la densité
-                    weight: 2,
-                    dashArray: '8, 4',
+                    fillOpacity: opacity,
+                    weight: strokeWidth,
+                    dashArray: isExplorationMode ? '12, 8' : '8, 4', // Plus espacé en exploration
                   }}
                 >
                   <Popup>
                     <div className="density-zone-popup">
-                      <div style={{ fontWeight: 600, marginBottom: '0.5rem' }}>
-                        Zone d'activité
-                      </div>
-                      <div style={{ fontSize: '0.875rem', color: '#666' }}>
-                        {item.count} {item.count > 1 ? 'personnes disponibles' : 'personne disponible'} dans cette zone
-                      </div>
-                      <div style={{ 
-                        marginTop: '0.5rem', 
-                        padding: '0.5rem', 
-                        background: 'rgba(245, 158, 11, 0.1)', 
-                        borderRadius: '4px',
-                        fontSize: '0.75rem',
-                        color: '#92400E'
-                      }}>
-                        🔒 Position approximative pour respecter la vie privée
-                      </div>
+                      {isExplorationMode ? (
+                        // 🎯 NIVEAU 1 : Exploration - "Ah, ici il y a du monde"
+                        <>
+                          <div style={{ fontWeight: 600, marginBottom: '0.5rem', color: '#D97706' }}>
+                            💛 Activité dans cette zone
+                          </div>
+                          <div style={{ fontSize: '0.875rem', color: '#666', marginBottom: '0.5rem' }}>
+                            {item.count} {item.count > 1 ? 'personnes' : 'personne'} disponible{item.count > 1 ? 's' : ''} dans cette zone
+                          </div>
+                          <div style={{ 
+                            marginTop: '0.5rem', 
+                            padding: '0.5rem', 
+                            background: 'rgba(245, 158, 11, 0.1)', 
+                            borderRadius: '4px',
+                            fontSize: '0.75rem',
+                            color: '#92400E',
+                            fontStyle: 'italic'
+                          }}>
+                            💡 Démarrez votre balade pour voir plus de détails
+                          </div>
+                        </>
+                      ) : (
+                        // 🎯 NIVEAU 2 : Participation - Infos minimales mais floutées
+                        <>
+                          <div style={{ fontWeight: 600, marginBottom: '0.5rem', color: '#D97706' }}>
+                            ⚡ Zone d'activité disponible
+                          </div>
+                          <div style={{ fontSize: '0.875rem', color: '#666', marginBottom: '0.5rem' }}>
+                            {item.count} {item.count > 1 ? 'personnes disponibles' : 'personne disponible'} dans cette zone
+                          </div>
+                          {item.users && item.users.length > 0 && (
+                            <div style={{ 
+                              marginTop: '0.5rem', 
+                              padding: '0.5rem', 
+                              background: 'rgba(245, 158, 11, 0.1)', 
+                              borderRadius: '4px',
+                              fontSize: '0.75rem',
+                              color: '#92400E'
+                            }}>
+                              {item.users.slice(0, 3).map((user, i) => (
+                                <div key={i} style={{ marginBottom: '0.25rem' }}>
+                                  {user.pet_name} avec {user.owner_name}
+                                </div>
+                              ))}
+                              {item.count > 3 && (
+                                <div style={{ fontStyle: 'italic', marginTop: '0.25rem' }}>
+                                  + {item.count - 3} autre{item.count - 3 > 1 ? 's' : ''}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          <div style={{ 
+                            marginTop: '0.5rem', 
+                            padding: '0.5rem', 
+                            background: 'rgba(245, 158, 11, 0.1)', 
+                            borderRadius: '4px',
+                            fontSize: '0.75rem',
+                            color: '#92400E'
+                          }}>
+                            🔒 Zone d'activité, pas de position exacte
+                          </div>
+                        </>
+                      )}
                     </div>
                   </Popup>
                 </Circle>
@@ -1555,7 +1751,9 @@ export default function LiveMap() {
               </Popup>
             </Marker>
           ))}
-        </MapContainer>
+          </MapContainer>
+          </>
+        )}
       </div>
 
       {/* 🔥 MODAL STABLE : Loading modal avec position fixed */}
@@ -1692,36 +1890,27 @@ export default function LiveMap() {
         </div>
       )}
 
-      {/* 🔥 MODAL STABLE : CTA flottant avec position fixed */}
-      {showStartWalkButton && startWalkButtonModalOpen && (
-        <div className="btn-start-walk-floating-modal map-modal">
-          <button
-            className="btn-start-walk-floating"
-            onClick={handleStartWalk}
-            disabled={startWalkMutation.isPending}
-            aria-label="Démarrer une balade"
-          >
-            {startWalkMutation.isPending ? (
-              <>
-                <span className="spinner-small"></span>
-                <span>Démarrage...</span>
-              </>
-            ) : (
-              <>
-                <span className="btn-icon">🚶</span>
-                <span>Démarrer ma balade</span>
-              </>
-            )}
-          </button>
-          <button 
-            className="modal-close-btn"
-            onClick={() => setStartWalkButtonModalOpen(false)}
-            aria-label="Fermer"
-          >
-            ×
-          </button>
-        </div>
-      )}
+      {/* 🎯 MOBILE-FIRST : CTA principal "Je suis en balade" - Thumb-friendly */}
+      {/* {showStartWalkButton && startWalkButtonModalOpen && (
+        <button
+          className="btn-start-walk-main"
+          onClick={handleStartWalk}
+          disabled={startWalkMutation.isPending}
+          aria-label="Je suis en balade"
+        >
+          {startWalkMutation.isPending ? (
+            <>
+              <span className="spinner-small"></span>
+              <span>Démarrage...</span>
+            </>
+          ) : (
+            <>
+              <span className="btn-icon">🚶</span>
+              <span>Je suis en balade</span>
+            </>
+          )}
+        </button>
+      )} */}
 
       {/* 🔥 FIX #7 : Indicateur GPS en arrière-plan */}
       {isGpsUpdating && (
@@ -1731,12 +1920,11 @@ export default function LiveMap() {
         </div>
       )}
 
-      {/* 🔥 STABILITÉ : Drawer stabilisé pour éviter les recréations */}
+      {/* 🎯 MOBILE-FIRST : Bottom sheet responsive */}
       {hasDataForDrawer && (
         <div 
-          className={drawerClass}
+          className={`map-bottom-sheet ${drawerOpen ? 'open' : ''}`}
           onTouchStart={(e) => {
-            // Enregistrer la position de départ pour le swipe
             e.currentTarget.dataset.touchStart = e.touches[0].clientY
           }}
           onTouchMove={(e) => {
@@ -1744,7 +1932,6 @@ export default function LiveMap() {
             const currentY = e.touches[0].clientY
             const diff = currentY - startY
             
-            // Si swipe vers le bas et drawer ouvert, ou swipe vers le haut et drawer fermé
             if (diff > 50 && drawerOpen) {
               setDrawerOpen(false)
               e.currentTarget.dataset.touchStart = currentY
@@ -1754,71 +1941,23 @@ export default function LiveMap() {
             }
           }}
         >
+          <div className="sheet-handle"></div>
           <button
-            className="drawer-toggle"
+            className="sheet-toggle"
             onClick={() => setDrawerOpen(!drawerOpen)}
-            aria-label={drawerOpen ? 'Fermer le panneau' : 'Ouvrir le panneau'}
+            aria-label={drawerOpen ? 'Fermer' : 'Ouvrir'}
           >
-            <div className="drawer-handle"></div>
-            <div className="drawer-row">
-              <span className="drawer-icon">{drawerOpen ? '▼' : '▲'}</span>
-              <span className="drawer-label">
-                {drawerOpen ? 'Masquer' : 'Voir'} {walkingNow.length + availableToday.length + planned.length} {walkingNow.length + availableToday.length + planned.length > 1 ? 'personnes' : 'personne'}
-              </span>
-              <span className="drawer-badge">
-                {walkingNow.length + availableToday.length + planned.length}
-              </span>
-            </div>
+            <span>
+              {drawerOpen ? 'Masquer' : 'Voir'} {walkingNow.length + availableToday.length + planned.length} {walkingNow.length + availableToday.length + planned.length > 1 ? 'personnes' : 'personne'}
+            </span>
+            <span className="sheet-badge">
+              {walkingNow.length + availableToday.length + planned.length}
+            </span>
           </button>
         
         {drawerOpen && (
-          <div className="drawer-content">
-            {/* 🔥 PHASE 3 : Skeleton loading pendant le chargement */}
-            {isLoading && (
-              <div className="skeleton-list">
-                {[1, 2, 3].map((i) => (
-                  <div key={i} className="skeleton-item">
-                    <div className="skeleton-avatar"></div>
-                    <div className="skeleton-content">
-                      <div className="skeleton-line skeleton-line-medium"></div>
-                      <div className="skeleton-line skeleton-line-short"></div>
-                    </div>
-                    <div className="skeleton-button"></div>
-                  </div>
-                ))}
-              </div>
-            )}
-            
-            {/* Stats - Affichées seulement si pas en chargement */}
-            {!isLoading && (
-              <>
-                <div className="map-stats">
-                  <div className="stat-item">
-                    <span className="stat-value">{walkingNow.length}</span>
-                    <span className="stat-label">En balade</span>
-                  </div>
-                  <div className="stat-item">
-                    <span className="stat-value">{availableToday.length}</span>
-                    <span className="stat-label">Disponibles</span>
-                  </div>
-                  <div className="stat-item">
-                    <span className="stat-value">{planned.length}</span>
-                    <span className="stat-label">Prévues</span>
-                  </div>
-                  {walkingNow.length > 0 && userGPSLocation && (
-                    <div className="stat-item proximity-indicator">
-                      <span className="stat-value">
-                        {walkingNow.filter(w => {
-                          if (!w.distance_km) return false
-                          return w.distance_km < 0.5
-                        }).length}
-                      </span>
-                      <span className="stat-label">À proximité</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Liste des utilisateurs - REFONTE UX/UI */}
+          <div className="sheet-content">
+            {/* 🎯 MOBILE-FIRST : Liste simplifiée - uniquement ce qui aide à liker */}
             {(walkingNow.length > 0 || availableToday.length > 0 || planned.length > 0) && (
               <div className="walk-users-list">
                 <h3 className="users-list-title">
@@ -1907,12 +2046,10 @@ export default function LiveMap() {
                 )}
               </div>
             )}
-              </>
-            )}
           </div>
         )}
-        </div>
-      )}
+      </div>
+    )}
     </div>
   )
 }

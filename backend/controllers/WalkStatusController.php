@@ -685,6 +685,9 @@ class WalkStatusController {
             ]);
         }
 
+        // 🗺️ ZONES D'ACTIVITÉ : Préparer les positions pour agrégation (pas de markers individuels)
+        $walkingNowPositions = [];
+
         foreach ($walkingNow as $status) {
             try {
                 // 🔥 FIX CRITIQUE : Utiliser final_latitude/final_longitude (qui peut venir de walk_statuses ou locations)
@@ -766,29 +769,48 @@ class WalkStatusController {
                     continue;
                 }
 
-                // 🗺️ ZONES DE DENSITÉ : Flouter la position pour la privacy
-                // Même en balade, on ne montre pas la position exacte
-                $blurred = blurPosition($lat, $lon, 0.001); // Floutage à ~111m
-                
-                $item = [
-                    'id' => $status['user_id'] . '_' . $status['pet_id'],
+                // 🗺️ ZONES D'ACTIVITÉ : Stocker la position pour agrégation (pas de marker individuel)
+                // On ne montre jamais de position exacte, même en balade
+                $walkingNowPositions[] = [
+                    'lat' => $lat, // Position réelle (sera agrégée)
+                    'lon' => $lon, // Position réelle (sera agrégée)
                     'user_id' => (int)$status['user_id'],
                     'pet_id' => (int)$status['pet_id'],
-                    'lat' => $blurred['lat'], // Position floutée
-                    'lon' => $blurred['lon'], // Position floutée
                     'pet_name' => $status['pet_name'],
                     'owner_name' => $status['first_name'] . ' ' . $status['last_name'],
                     'start_time' => $status['start_time'],
-                    'privacy_level' => 'fuzzy' // Toujours flouté pour privacy
                 ];
-
-                if ($userLat !== null && $userLon !== null) {
-                    $item['distance_km'] = round(haversineDistanceKm($userLat, $userLon, $blurred['lat'], $blurred['lon']), 1);
-                }
-
-                $result['walking_now'][] = $item;
             } catch (Exception $e) {
                 continue;
+            }
+        }
+        
+        // 🗺️ ZONES D'ACTIVITÉ : Agrégation en zones pour walking_now (pas de markers individuels)
+        if (!empty($walkingNowPositions)) {
+            $densityZones = aggregateToDensityZones($walkingNowPositions, 0.01, $zoom);
+            
+            foreach ($densityZones as $zone) {
+                $zoneItem = [
+                    'lat' => $zone['lat'],
+                    'lon' => $zone['lon'],
+                    'count' => $zone['count'],
+                    'cell_size' => $zone['cell_size'],
+                    'type' => 'density_zone',
+                    'privacy_level' => 'fuzzy', // Toujours flouté pour privacy
+                    'status' => 'walking_now' // Indiquer le statut pour le frontend
+                ];
+                
+                // Calculer la distance moyenne de la zone
+                if ($userLat !== null && $userLon !== null) {
+                    $zoneItem['distance_km'] = round(haversineDistanceKm($userLat, $userLon, $zone['lat'], $zone['lon']), 1);
+                }
+                
+                // Stocker les infos des utilisateurs (sans position exacte) pour le popup
+                if (isset($zone['users']) && is_array($zone['users'])) {
+                    $zoneItem['users'] = array_slice($zone['users'], 0, 5); // Limiter à 5 pour le popup
+                }
+                
+                $result['walking_now'][] = $zoneItem;
             }
         }
 

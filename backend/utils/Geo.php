@@ -44,15 +44,21 @@ function getGridCell(float $lat, float $lon, float $cellSize = 0.01): array {
  * @return array Array de zones avec ['lat' => float, 'lon' => float, 'count' => int, 'users' => array]
  */
 function aggregateToDensityZones(array $positions, float $cellSize = 0.01, ?int $zoom = null): array {
-    // Adapter la taille de la cellule selon le zoom
+    // 🗺️ ZONES D'ACTIVITÉ : Adapter la taille de la cellule selon le zoom (grille géographique adaptative)
+    // Plus le zoom est élevé, plus les cellules sont petites, mais jamais assez pour identifier précisément
     if ($zoom !== null) {
-        // Plus le zoom est élevé, plus les cellules sont petites
-        // Zoom 6-10: 0.05° (≈5.5km), Zoom 11-13: 0.01° (≈1.1km), Zoom 14+: 0.005° (≈550m)
-        if ($zoom <= 10) {
+        // Zoom 6-8: 0.1° (≈11km) - Vue très large
+        // Zoom 9-11: 0.05° (≈5.5km) - Vue large
+        // Zoom 12-13: 0.01° (≈1.1km) - Vue moyenne
+        // Zoom 14: 0.005° (≈550m) - Vue proche (MAX, jamais plus précis)
+        if ($zoom <= 8) {
+            $cellSize = 0.1;
+        } elseif ($zoom <= 11) {
             $cellSize = 0.05;
         } elseif ($zoom <= 13) {
             $cellSize = 0.01;
         } else {
+            // Zoom 14 max : jamais plus précis que 550m
             $cellSize = 0.005;
         }
     }
