@@ -103,11 +103,11 @@ function App() {
       <ScrollToTop />
       <Suspense fallback={<LoadingFallback />}>
         <Routes>
-        <Route path="/" element={!isAuthenticated ? <Landing /> : <Navigate to="/home" replace />} />
-        <Route path="/login" element={!isAuthenticated ? <Login /> : <Navigate to="/home" replace />} />
-        <Route path="/register" element={!isAuthenticated ? <Register /> : <Navigate to="/home" replace />} />
-        <Route path="/forgot-password" element={!isAuthenticated ? <ForgotPassword /> : <Navigate to="/home" replace />} />
-        <Route path="/reset-password" element={!isAuthenticated ? <ResetPassword /> : <Navigate to="/home" replace />} />
+        <Route path="/" element={!isAuthenticated ? <Landing /> : <Navigate to="/live-map" replace />} />
+        <Route path="/login" element={!isAuthenticated ? <Login /> : <Navigate to="/live-map" replace />} />
+        <Route path="/register" element={!isAuthenticated ? <Register /> : <Navigate to="/live-map" replace />} />
+        <Route path="/forgot-password" element={!isAuthenticated ? <ForgotPassword /> : <Navigate to="/live-map" replace />} />
+        <Route path="/reset-password" element={!isAuthenticated ? <ResetPassword /> : <Navigate to="/live-map" replace />} />
         <Route path="/onboarding" element={isAuthenticated ? <Onboarding /> : <Navigate to="/login" replace />} />
         
         {/* Pages publiques - accessibles sans authentification */}
@@ -125,7 +125,12 @@ function App() {
         <Route path="/legal/animal-rules" element={<AnimalRules />} />
 
         <Route element={isAuthenticated ? <Layout /> : <Navigate to="/" replace />}>
-          <Route path="/home" element={<Home />} />
+          {/* 🗺️ CARTE VIVANTE : Page d'accueil principale après connexion */}
+          <Route path="/live-map" element={<LiveMap />} />
+          {/* 🏠 Home : Redirigée vers la carte (conservée pour compatibilité) */}
+          <Route path="/home" element={<Navigate to="/live-map" replace />} />
+          
+          {/* Profil et animaux */}
           <Route path="/profile" element={<Profile />} />
           <Route path="/pets" element={<Pets />} />
           <Route path="/pets/new" element={<PetForm />} />
@@ -133,20 +138,32 @@ function App() {
           <Route path="/pets/:id/edit" element={<PetForm />} />
           <Route path="/pets/:id/preferences" element={<PetPreferences />} />
           <Route path="/pets/:id/heat-period" element={<PetHeatPeriod />} />
-          <Route path="/matching" element={<Matching />} />
+          
+          {/* ❌ MATCHING : Caché - le matching se fait depuis la carte uniquement */}
+          {/* <Route path="/matching" element={<Matching />} /> */}
+          
+          {/* Matches et chat (accessibles uniquement après match) */}
           <Route path="/matches" element={<Matches />} />
-          <Route path="/likes" element={<Likes />} />
+          {/* ❌ LIKES : Supprimé - les likes se font depuis la carte */}
+          {/* <Route path="/likes" element={<Likes />} /> */}
           <Route path="/chat" element={<Chat />} />
           <Route path="/chat/:id" element={<ChatConversation />} />
+          
+          {/* Paramètres */}
           <Route path="/settings" element={<Settings />} />
           <Route path="/location" element={<Location />} />
+          
+          {/* Activités (secondaires, post-rencontre) */}
           <Route path="/activities" element={<Activities />} />
           <Route path="/activities/new" element={<ActivityForm />} />
           <Route path="/activities/:id" element={<ActivityDetail />} />
           <Route path="/activities/:id/edit" element={<ActivityForm />} />
+          
+          {/* Historique (secondaire) */}
           <Route path="/walk-history" element={<WalkHistory />} />
           <Route path="/walk-stats" element={<WalkStats />} />
-          <Route path="/live-map" element={<LiveMap />} />
+          
+          {/* Démarrage de balade (shortcut PWA) */}
           <Route path="/start-walk" element={<StartWalk />} />
           <Route path="/subscription" element={<Subscription />} />
           <Route path="/subscription/success" element={<SubscriptionSuccess />} />
@@ -159,7 +176,7 @@ function App() {
           <Route path="/admin" element={<Admin />} />
         </Route>
 
-        <Route path="*" element={<Navigate to={isAuthenticated ? '/home' : '/'} replace />} />
+        <Route path="*" element={<Navigate to={isAuthenticated ? '/live-map' : '/'} replace />} />
         </Routes>
       </Suspense>
     </ErrorBoundary>

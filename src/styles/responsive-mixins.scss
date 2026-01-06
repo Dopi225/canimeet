@@ -1,0 +1,162 @@
+// 🔥 RESPONSIVE : Mixins centralisés pour cohérence multi-device
+// Utiliser ces mixins partout pour garantir cohérence
+
+@import './variables.scss';
+
+// ============================================
+// BREAKPOINTS STANDARDISÉS
+// ============================================
+
+// Mobile : < 768px
+@mixin mobile {
+  @media (max-width: #{$breakpoint-md - 1px}) {
+    @content;
+  }
+}
+
+// Tablette : 768px - 1024px
+@mixin tablet {
+  @media (min-width: #{$breakpoint-md}) and (max-width: #{$breakpoint-lg - 1px}) {
+    @content;
+  }
+}
+
+// Desktop : >= 1024px
+@mixin desktop {
+  @media (min-width: #{$breakpoint-lg}) {
+    @content;
+  }
+}
+
+// Mobile + Tablette : < 1024px
+@mixin mobile-tablet {
+  @media (max-width: #{$breakpoint-lg - 1px}) {
+    @content;
+  }
+}
+
+// Desktop large : >= 1280px
+@mixin desktop-large {
+  @media (min-width: #{$breakpoint-xl}) {
+    @content;
+  }
+}
+
+// ============================================
+// ADAPTATIONS PAR DEVICE
+// ============================================
+
+// Espacements adaptatifs
+@mixin spacing-responsive {
+  @include mobile {
+    padding: $spacing-sm $spacing-md;
+    gap: $spacing-sm;
+  }
+  
+  @include tablet {
+    padding: $spacing-md $spacing-lg;
+    gap: $spacing-md;
+  }
+  
+  @include desktop {
+    padding: $spacing-lg $spacing-xl;
+    gap: $spacing-lg;
+  }
+}
+
+// Tailles de texte adaptatives
+@mixin text-responsive {
+  @include mobile {
+    font-size: $font-size-sm;
+    line-height: 1.5;
+  }
+  
+  @include tablet {
+    font-size: $font-size-base;
+    line-height: 1.6;
+  }
+  
+  @include desktop {
+    font-size: $font-size-lg;
+    line-height: 1.6;
+  }
+}
+
+// Zones cliquables adaptatives (touch targets)
+@mixin touch-target {
+  @include mobile-tablet {
+    min-height: 44px;
+    min-width: 44px;
+    padding: $spacing-sm $spacing-md;
+  }
+  
+  @include desktop {
+    min-height: 36px;
+    min-width: 36px;
+    padding: $spacing-xs $spacing-sm;
+  }
+}
+
+// Grilles adaptatives
+@mixin grid-responsive($mobile-cols: 1, $tablet-cols: 2, $desktop-cols: 3) {
+  display: grid;
+  gap: $spacing-md;
+  
+  @include mobile {
+    grid-template-columns: repeat($mobile-cols, 1fr);
+  }
+  
+  @include tablet {
+    grid-template-columns: repeat($tablet-cols, 1fr);
+  }
+  
+  @include desktop {
+    grid-template-columns: repeat($desktop-cols, 1fr);
+  }
+}
+
+// Container adaptatif
+@mixin container-responsive {
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 $spacing-md;
+  
+  @include mobile {
+    padding: 0 $spacing-sm;
+    max-width: 100%;
+  }
+  
+  @include tablet {
+    padding: 0 $spacing-lg;
+    max-width: 900px;
+  }
+  
+  @include desktop {
+    padding: 0 $spacing-xl;
+    max-width: 1200px;
+  }
+  
+  @include desktop-large {
+    max-width: 1400px;
+  }
+}
+
+// ============================================
+// PWA SPECIFIC
+// ============================================
+
+// Détection mode standalone (PWA)
+@mixin pwa-standalone {
+  @media (display-mode: standalone) {
+    @content;
+  }
+}
+
+// Safe areas (notch, etc.)
+@mixin safe-area-insets {
+  padding-left: calc(env(safe-area-inset-left, 0) + $spacing-md);
+  padding-right: calc(env(safe-area-inset-right, 0) + $spacing-md);
+  padding-top: calc(env(safe-area-inset-top, 0) + $spacing-md);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0) + $spacing-md);
+}
+

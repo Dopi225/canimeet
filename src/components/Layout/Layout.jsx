@@ -630,14 +630,11 @@ export default function Layout() {
             🐾
           </NavLink>
           <nav className="sidebar-nav">
-            <NavLink to="/" className="sidebar-link" title="Accueil">
-              <span className="icon">🏠</span>
-              <span className="label">Accueil</span>
+            <NavLink to="/live-map" className="sidebar-link" title="Carte vivante">
+              <span className="icon">🗺️</span>
+              <span className="label">Carte vivante</span>
             </NavLink>
-            <NavLink to="/matching" className="sidebar-link" title="Découvrir">
-              <span className="icon">💕</span>
-              <span className="label">Matching</span>
-            </NavLink>
+            {/* ❌ MATCHING : Caché - le matching se fait depuis la carte uniquement */}
             <NavLink to="/activities" className="sidebar-link" title="Activités">
               <span className="icon">📍</span>
               <span className="label">Activités</span>
@@ -659,10 +656,7 @@ export default function Layout() {
               <span className="icon">❤️</span>
               <span className="label">Matches</span>
             </NavLink>
-            <NavLink to="/likes" className="sidebar-link" title="Mes likes">
-              <span className="icon">💖</span>
-              <span className="label">Mes likes</span>
-            </NavLink>
+            {/* ❌ LIKES : Supprimé - les likes se font depuis la carte */}
             <NavLink
               to="/premium/likes"
               className={`sidebar-link ${!isPremium ? 'sidebar-link-premium' : ''}`}
@@ -947,14 +941,11 @@ export default function Layout() {
               </div>
               
               <div className="mobile-menu-content">
-                <NavLink to="/home" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">🏠</span>
-                  <span className="label">Accueil</span>
+                <NavLink to="/live-map" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">🗺️</span>
+                  <span className="label">Carte vivante</span>
                 </NavLink>
-                <NavLink to="/matching" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">💕</span>
-                  <span className="label">Matching</span>
-                </NavLink>
+                {/* ❌ MATCHING : Caché - le matching se fait depuis la carte uniquement */}
                 <NavLink to="/activities" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
                   <span className="icon">📍</span>
                   <span className="label">Activités</span>
@@ -976,10 +967,7 @@ export default function Layout() {
                   <span className="icon">❤️</span>
                   <span className="label">Matches</span>
                 </NavLink>
-                <NavLink to="/likes" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">💖</span>
-                  <span className="label">Mes likes</span>
-                </NavLink>
+                {/* ❌ LIKES : Supprimé - les likes se font depuis la carte */}
                 <NavLink
                   to="/premium/likes"
                   className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
@@ -1079,18 +1067,11 @@ export default function Layout() {
 
       {/* Barre de navigation en bas pour mobile/PWA - Phase 3 optimisée */}
       <nav className="bottom-nav">
-        <NavLink to="/" className="bottom-nav-item" title="Accueil" end>
-          <span className="bottom-nav-icon">🏠</span>
-          <span className="bottom-nav-label">Accueil</span>
-        </NavLink>
-        <NavLink to="/live-map" className="bottom-nav-item" title="Carte vivante">
+        <NavLink to="/live-map" className="bottom-nav-item" title="Carte vivante" end>
           <span className="bottom-nav-icon">🗺️</span>
           <span className="bottom-nav-label">Carte</span>
         </NavLink>
-        <NavLink to="/matching" className="bottom-nav-item" title="Découvrir">
-          <span className="bottom-nav-icon">💕</span>
-          <span className="bottom-nav-label">Matching</span>
-        </NavLink>
+        {/* ❌ MATCHING : Caché - le matching se fait depuis la carte uniquement */}
         <NavLink to="/chat" className="bottom-nav-item" title="Messages">
           <span className="bottom-nav-icon">💬</span>
           <span className="bottom-nav-label">Messages</span>

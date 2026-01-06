@@ -1,0 +1,66 @@
+// ⚡ TRANSITIONS INSTANTANÉES - Variables globales
+// Principe : Toutes les transitions doivent être entre 100-150ms pour instantanéité perçue
+
+// Variables de timing
+$transition-instant: 0.1s cubic-bezier(0.4, 0, 0.2, 1); // 100ms - Actions critiques
+$transition-fast: 0.12s cubic-bezier(0.4, 0, 0.2, 1); // 120ms - Actions normales
+$transition-smooth: 0.15s cubic-bezier(0.4, 0, 0.2, 1); // 150ms - Transitions visuelles
+
+// Easing functions optimisées
+$ease-instant: cubic-bezier(0.4, 0, 0.2, 1); // Material Design standard
+$ease-out-smooth: cubic-bezier(0.2, 0, 0, 1); // Sortie douce
+$ease-in-out-fast: cubic-bezier(0.4, 0, 0.6, 1); // Entrée/sortie rapide
+
+// Mixins pour transitions instantanées
+@mixin transition-instant($properties...) {
+  transition-property: $properties;
+  transition-duration: 0.1s;
+  transition-timing-function: $ease-instant;
+}
+
+@mixin transition-fast($properties...) {
+  transition-property: $properties;
+  transition-duration: 0.12s;
+  transition-timing-function: $ease-instant;
+}
+
+@mixin transition-smooth($properties...) {
+  transition-property: $properties;
+  transition-duration: 0.15s;
+  transition-timing-function: $ease-instant;
+}
+
+// Mixin pour feedback au clic (scale instantané)
+@mixin click-feedback {
+  transition: transform 0.1s $ease-instant;
+  
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+    transition-duration: 0.05s; // Encore plus rapide au clic
+  }
+}
+
+// Mixin pour hover instantané
+@mixin hover-instant {
+  transition: transform 0.12s $ease-instant,
+              background-color 0.12s $ease-instant,
+              box-shadow 0.12s $ease-instant;
+  
+  @media (min-width: 768px) {
+    &:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+  }
+}
+
+// Mixin pour états pending (opacité instantanée)
+@mixin pending-state {
+  transition: opacity 0.1s $ease-instant;
+  
+  &.pending,
+  &[aria-busy="true"] {
+    opacity: 0.8;
+    cursor: wait;
+  }
+}
+

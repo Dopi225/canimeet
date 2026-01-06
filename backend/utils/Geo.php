@@ -10,3 +10,108 @@ function haversineDistanceKm(float $lat1, float $lon1, float $lat2, float $lon2)
     $c = 2 * atan2(sqrt($a), sqrt(1-$a));
     return $earthRadiusKm * $c;
 }
+
+/**
+ * 🗺️ ZONES DE DENSITÉ : Calcule la cellule de grille pour une position donnée
+ * 
+ * @param float $lat Latitude
+ * @param float $lon Longitude
+ * @param float $cellSize Taille de la cellule en degrés (défaut: 0.01 ≈ 1.1km)
+ * @return array ['cell_lat' => float, 'cell_lon' => float, 'cell_key' => string]
+ */
+function getGridCell(float $lat, float $lon, float $cellSize = 0.01): array {
+    // Arrondir à la cellule la plus proche
+    $cellLat = floor($lat / $cellSize) * $cellSize;
+    $cellLon = floor($lon / $cellSize) * $cellSize;
+    
+    // Clé unique pour la cellule
+    $cellKey = sprintf('%.4f,%.4f', $cellLat, $cellLon);
+    
+    return [
+        'cell_lat' => $cellLat,
+        'cell_lon' => $cellLon,
+        'cell_key' => $cellKey,
+        'cell_size' => $cellSize
+    ];
+}
+
+/**
+ * 🗺️ ZONES DE DENSITÉ : Agrège des positions en zones de densité
+ * 
+ * @param array $positions Array de ['lat' => float, 'lon' => float, ...]
+ * @param float $cellSize Taille de la cellule en degrés (défaut: 0.01 ≈ 1.1km)
+ * @param int|null $zoom Niveau de zoom pour adapter la taille des cellules
+ * @return array Array de zones avec ['lat' => float, 'lon' => float, 'count' => int, 'users' => array]
+ */
+function aggregateToDensityZones(array $positions, float $cellSize = 0.01, ?int $zoom = null): array {
+    // Adapter la taille de la cellule selon le zoom
+    if ($zoom !== null) {
+        // Plus le zoom est élevé, plus les cellules sont petites
+        // Zoom 6-10: 0.05° (≈5.5km), Zoom 11-13: 0.01° (≈1.1km), Zoom 14+: 0.005° (≈550m)
+        if ($zoom <= 10) {
+            $cellSize = 0.05;
+        } elseif ($zoom <= 13) {
+            $cellSize = 0.01;
+        } else {
+            $cellSize = 0.005;
+        }
+    }
+    
+    $zones = [];
+    
+    foreach ($positions as $pos) {
+        if (!isset($pos['lat']) || !isset($pos['lon'])) {
+            continue;
+        }
+        
+        $lat = (float)$pos['lat'];
+        $lon = (float)$pos['lon'];
+        
+        // Vérifier que les coordonnées sont valides
+        if ($lat < -90 || $lat > 90 || $lon < -180 || $lon > 180) {
+            continue;
+        }
+        
+        $cell = getGridCell($lat, $lon, $cellSize);
+        $cellKey = $cell['cell_key'];
+        
+        if (!isset($zones[$cellKey])) {
+            // Centre de la cellule (milieu de la cellule)
+            $zones[$cellKey] = [
+                'lat' => $cell['cell_lat'] + ($cellSize / 2),
+                'lon' => $cell['cell_lon'] + ($cellSize / 2),
+                'count' => 0,
+                'users' => [],
+                'cell_size' => $cellSize
+            ];
+        }
+        
+        $zones[$cellKey]['count']++;
+        // Stocker les infos de l'utilisateur (sans position exacte)
+        $userInfo = $pos;
+        unset($userInfo['lat'], $userInfo['lon']);
+        $zones[$cellKey]['users'][] = $userInfo;
+    }
+    
+    // Convertir en array indexé numériquement
+    return array_values($zones);
+}
+
+/**
+ * 🗺️ ZONES DE DENSITÉ : Floute une position pour la privacy
+ * 
+ * @param float $lat Latitude exacte
+ * @param float $lon Longitude exacte
+ * @param float $blurRadius Radius de floutage en degrés (défaut: 0.001 ≈ 111m)
+ * @return array ['lat' => float, 'lon' => float]
+ */
+function blurPosition(float $lat, float $lon, float $blurRadius = 0.001): array {
+    // Arrondir à la précision du blur radius
+    $blurredLat = round($lat / $blurRadius) * $blurRadius;
+    $blurredLon = round($lon / $blurRadius) * $blurRadius;
+    
+    return [
+        'lat' => $blurredLat,
+        'lon' => $blurredLon
+    ];
+}

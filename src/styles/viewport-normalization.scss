@@ -1,0 +1,100 @@
+// 🎯 UNIFORMISATION VIEWPORT : Normalisation des unités viewport pour Android/iOS/PWA
+// Ce fichier garantit que tous les composants utilisent les mêmes unités viewport
+// pour un comportement cohérent sur toutes les plateformes
+
+// ============================================
+// MIXINS VIEWPORT
+// ============================================
+
+// Mixin pour height viewport normalisé (dvh avec fallback vh)
+@mixin viewport-height($height: 100) {
+  height: #{$height}vh; // Fallback pour navigateurs anciens
+  height: #{$height}dvh; // Dynamic viewport height (Android Chrome, iOS Safari 15.4+)
+}
+
+// Mixin pour width viewport normalisé
+@mixin viewport-width($width: 100) {
+  width: #{$width}vw; // Fallback
+  width: #{$width}dvw; // Dynamic viewport width
+}
+
+// Mixin pour min-height viewport normalisé
+@mixin min-viewport-height($height: 100) {
+  min-height: #{$height}vh; // Fallback
+  min-height: #{$height}dvh; // Dynamic viewport height
+}
+
+// Mixin pour max-height viewport normalisé
+@mixin max-viewport-height($height: 100) {
+  max-height: #{$height}vh; // Fallback
+  max-height: #{$height}dvh; // Dynamic viewport height
+}
+
+// Mixin pour min-width viewport normalisé
+@mixin min-viewport-width($width: 100) {
+  min-width: #{$width}vw; // Fallback
+  min-width: #{$width}dvw; // Dynamic viewport width
+}
+
+// Mixin pour max-width viewport normalisé
+@mixin max-viewport-width($width: 100) {
+  max-width: #{$width}vw; // Fallback
+  max-width: #{$width}dvw; // Dynamic viewport width
+}
+
+// ============================================
+// MIXINS SAFE AREA
+// ============================================
+
+// Mixin pour safe-area padding cohérent
+@mixin safe-area-padding($top: 0, $right: 0, $bottom: 0, $left: 0) {
+  padding-top: calc(#{$top} + env(safe-area-inset-top, 0));
+  padding-right: calc(#{$right} + env(safe-area-inset-right, 0));
+  padding-bottom: calc(#{$bottom} + env(safe-area-inset-bottom, 0));
+  padding-left: calc(#{$left} + env(safe-area-inset-left, 0));
+}
+
+// Mixin pour safe-area margin
+@mixin safe-area-margin($top: 0, $right: 0, $bottom: 0, $left: 0) {
+  margin-top: calc(#{$top} + env(safe-area-inset-top, 0));
+  margin-right: calc(#{$right} + env(safe-area-inset-right, 0));
+  margin-bottom: calc(#{$bottom} + env(safe-area-inset-bottom, 0));
+  margin-left: calc(#{$left} + env(safe-area-inset-left, 0));
+}
+
+// ============================================
+// NORMALISATION GLOBALE VIEWPORT
+// ============================================
+
+// Normaliser le html et body pour viewport cohérent
+html {
+  // Empêcher le zoom sur double-tap (iOS et Android)
+  touch-action: manipulation;
+  
+  // Normaliser le scroll sur iOS et Android
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+  
+  // Support viewport dynamique
+  height: 100vh;
+  height: 100dvh;
+}
+
+body {
+  // Support viewport dynamique
+  min-height: 100vh;
+  min-height: 100dvh;
+  
+  // Safe areas pour PWA (notch, barre d'état, etc.)
+  padding-top: env(safe-area-inset-top, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding-left: env(safe-area-inset-left, 0);
+  padding-right: env(safe-area-inset-right, 0);
+}
+
+#root {
+  // Support viewport dynamique
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+

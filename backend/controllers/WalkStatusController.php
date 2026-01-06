@@ -766,27 +766,24 @@ class WalkStatusController {
                     continue;
                 }
 
-                // 🔥 FIX CRITIQUE : Pour walking_now, NE PAS filtrer par bounds du tout
-                // Les utilisateurs en balade peuvent bouger et entrer dans la vue
-                // On veut les voir partout pour que la carte soit toujours à jour
-                // Le filtrage par bounds sera fait côté frontend si nécessaire pour performance
-                // Mais côté backend, on retourne TOUS les utilisateurs en balade
-                // (Pas de filtrage pour walking_now - on les inclut tous)
-
+                // 🗺️ ZONES DE DENSITÉ : Flouter la position pour la privacy
+                // Même en balade, on ne montre pas la position exacte
+                $blurred = blurPosition($lat, $lon, 0.001); // Floutage à ~111m
+                
                 $item = [
                     'id' => $status['user_id'] . '_' . $status['pet_id'],
                     'user_id' => (int)$status['user_id'],
                     'pet_id' => (int)$status['pet_id'],
-                    'lat' => $lat,
-                    'lon' => $lon,
+                    'lat' => $blurred['lat'], // Position floutée
+                    'lon' => $blurred['lon'], // Position floutée
                     'pet_name' => $status['pet_name'],
                     'owner_name' => $status['first_name'] . ' ' . $status['last_name'],
                     'start_time' => $status['start_time'],
-                    'privacy_level' => 'exact'
+                    'privacy_level' => 'fuzzy' // Toujours flouté pour privacy
                 ];
 
                 if ($userLat !== null && $userLon !== null) {
-                    $item['distance_km'] = round(haversineDistanceKm($userLat, $userLon, $lat, $lon), 1);
+                    $item['distance_km'] = round(haversineDistanceKm($userLat, $userLon, $blurred['lat'], $blurred['lon']), 1);
                 }
 
                 $result['walking_now'][] = $item;
@@ -817,6 +814,9 @@ class WalkStatusController {
             []
         );
 
+        // 🗺️ ZONES DE DENSITÉ : Préparer les positions pour agrégation
+        $availableTodayPositions = [];
+        
         foreach ($availableToday as $status) {
             $userLoc = $this->db->fetchOne(
                 "SELECT latitude, longitude FROM locations WHERE user_id = ?",
@@ -859,48 +859,53 @@ class WalkStatusController {
                     continue;
                 }
                 
-                // Zone floue : arrondir à ~100m
-                $lat = round($lat * 100) / 100;
-                $lon = round($lon * 100) / 100;
-
-                // 🔥 FIX CRITIQUE : Filtrer par bounds si fournis, avec marge de tolérance intelligente
-                // Si les bounds sont très petits (< 0.5°), ne pas filtrer pour éviter d'exclure des utilisateurs proches
-                // Sinon, utiliser une marge de tolérance adaptative
-                if ($north && $south && $east && $west) {
-                    $boundsWidth = $east - $west;
-                    $boundsHeight = $north - $south;
-                    
-                    // Si bounds très petits, ne pas filtrer (afficher tous les utilisateurs)
-                    if ($boundsWidth < 0.5 || $boundsHeight < 0.5) {
-                        // Ne pas filtrer pour les bounds très petits
-                    } else {
-                        // Utiliser une marge de tolérance adaptative selon la taille des bounds
-                        $margin = max(0.1, min(0.5, ($boundsWidth + $boundsHeight) / 4)); // Marge entre 0.1° et 0.5°
-                        if ($lat < ($south - $margin) || $lat > ($north + $margin) || 
-                            $lon < ($west - $margin) || $lon > ($east + $margin)) {
-                            continue;
-                        }
-                    }
+                // Vérifier que les valeurs sont valides
+                if (!is_numeric($lat) || !is_numeric($lon)) {
+                    continue;
+                }
+                
+                $lat = (float)$lat;
+                $lon = (float)$lon;
+                
+                // Vérifier que les coordonnées sont dans des plages valides
+                if ($lat < -90 || $lat > 90 || $lon < -180 || $lon > 180) {
+                    continue;
                 }
 
-                $item = [
-                    'id' => $status['user_id'] . '_' . $status['pet_id'],
-                    'user_id' => (int)$status['user_id'],
-                    'pet_id' => (int)$status['pet_id'],
+                // 🗺️ ZONES DE DENSITÉ : Stocker la position pour agrégation
+                $availableTodayPositions[] = [
                     'lat' => $lat,
                     'lon' => $lon,
+                    'user_id' => (int)$status['user_id'],
+                    'pet_id' => (int)$status['pet_id'],
                     'pet_name' => $status['pet_name'],
                     'owner_name' => $status['first_name'] . ' ' . $status['last_name'],
-                    'privacy_level' => 'fuzzy'
                 ];
-
-                if ($userLat !== null && $userLon !== null) {
-                    $item['distance_km'] = round(haversineDistanceKm($userLat, $userLon, $lat, $lon), 1);
-                }
-
-                $result['available_today'][] = $item;
             } catch (Exception $e) {
                 continue;
+            }
+        }
+        
+        // 🗺️ ZONES DE DENSITÉ : Agrégation en zones pour available_today
+        if (!empty($availableTodayPositions)) {
+            $densityZones = aggregateToDensityZones($availableTodayPositions, 0.01, $zoom);
+            
+            foreach ($densityZones as $zone) {
+                $zoneItem = [
+                    'lat' => $zone['lat'],
+                    'lon' => $zone['lon'],
+                    'count' => $zone['count'],
+                    'cell_size' => $zone['cell_size'],
+                    'type' => 'density_zone',
+                    'privacy_level' => 'fuzzy'
+                ];
+                
+                // Calculer la distance moyenne de la zone
+                if ($userLat !== null && $userLon !== null) {
+                    $zoneItem['distance_km'] = round(haversineDistanceKm($userLat, $userLon, $zone['lat'], $zone['lon']), 1);
+                }
+                
+                $result['available_today'][] = $zoneItem;
             }
         }
 

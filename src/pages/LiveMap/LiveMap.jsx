@@ -822,7 +822,7 @@ export default function LiveMap() {
     return baseInterval * zoomFactor * connectionFactor * batteryFactor
   }, [mapVisible, zoom, connectionType, batteryLevel, isRealtimeConnected])
 
-  // 🔥 FIX CRITIQUE : Query pour les données de la carte
+  // 🗺️ OPTIMISATION PERFORMANCE : Query pour les données de la carte avec cache intelligent
   // Permettre query même sans bounds (avec valeurs par défaut)
   const {
     data: mapData,
@@ -832,7 +832,7 @@ export default function LiveMap() {
   } = useQuery({
     queryKey: ['walk-status', 'map-data', bounds, zoom],
     queryFn: () => {
-      // 🔥 FIX : Si bounds pas encore défini, utiliser bounds par défaut (France entière)
+      // Si bounds pas encore défini, utiliser bounds par défaut (France entière)
       const queryBounds = bounds || {
         north: 51.5,
         south: 41.0,
@@ -847,15 +847,17 @@ export default function LiveMap() {
         zoom: zoom || 6,
       })
     },
-    enabled: !!user && mapVisible, // 🔥 FIX : Ne plus dépendre de bounds !== null
-    staleTime: 0, // 🔥 FIX CRITIQUE : Toujours considérer comme stale pour voir les nouveaux utilisateurs immédiatement
-    refetchInterval: isRealtimeConnected ? false : calculateRefreshInterval, // 🔥 SYNCHRONISATION INSTANTANÉE : Désactiver polling si SSE connecté
-    refetchOnWindowFocus: true,
+    enabled: !!user && mapVisible, // Ne plus dépendre de bounds !== null
+    staleTime: 2000, // 🗺️ OPTIMISATION : Cache de 2s pour Time to Interactive < 3s
+    refetchInterval: isRealtimeConnected ? false : calculateRefreshInterval, // Désactiver polling si SSE connecté
+    refetchOnWindowFocus: false, // 🗺️ OPTIMISATION : Désactiver pour améliorer les performances
     refetchOnReconnect: true,
-    refetchOnMount: 'always', // 🔥 FIX CRITIQUE : Toujours refetch au mount pour données fraîches
-    retry: 2, // 🔥 FEEDBACK INSTANTANÉ : Retry automatique
-    // 🔥 PERFORMANCE : Utiliser le cache plus intelligemment
-    gcTime: 5 * 60 * 1000, // Garder en cache 5 minutes
+    refetchOnMount: false, // 🗺️ OPTIMISATION : Utiliser le cache si disponible pour chargement instantané
+    retry: 1, // 🗺️ OPTIMISATION : Réduire les retries pour chargement plus rapide
+    // 🗺️ OPTIMISATION : Cache plus long pour données moins fréquentes
+    gcTime: 2 * 60 * 1000, // Garder en cache 2 minutes
+    // 🗺️ OPTIMISATION : Placeholder data pour affichage immédiat
+    placeholderData: (previousData) => previousData,
   })
 
   // 🔥 FIX : Écouter les événements walk-status-changed SANS créer de boucle infinie
@@ -920,6 +922,7 @@ export default function LiveMap() {
     return [...data].sort((a, b) => (a.id || '').localeCompare(b.id || ''))
   }, [mapData])
   
+  // 🗺️ ZONES DE DENSITÉ : Filtrer available_today pour ne garder que les zones de densité
   const availableToday = useMemo(() => {
     const data = Array.isArray(mapData?.data?.available_today) ? mapData.data.available_today : 
                  Array.isArray(mapData?.available_today) ? mapData.available_today : []
@@ -1307,10 +1310,32 @@ export default function LiveMap() {
         )}
       </div>
 
+      {/* 🗺️ MICRO-COPY DE SÉCURITÉ */}
+      <div className="map-privacy-notice" style={{
+        position: 'absolute',
+        top: '10px',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: 1000,
+        background: 'rgba(255, 255, 255, 0.95)',
+        padding: '0.5rem 1rem',
+        borderRadius: '8px',
+        boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
+        fontSize: '0.75rem',
+        color: '#6B7280',
+        textAlign: 'center',
+        maxWidth: '90%',
+        border: '1px solid rgba(0,0,0,0.05)'
+      }}>
+        🔒 Nous montrons des zones actives, pas des positions exactes
+      </div>
+
       <div className="live-map-container">
         <MapContainer
           center={center}
           zoom={zoom}
+          minZoom={6}
+          maxZoom={14}
           style={{ height: '100%', width: '100%' }}
           {...defaultMapOptions}
         >
@@ -1355,9 +1380,9 @@ export default function LiveMap() {
             </Marker>
           )}
 
-          {/* Marqueurs "En balade maintenant" - REFONTE UX/UI */}
+          {/* 🗺️ ZONES DE DENSITÉ : Marqueurs "En balade maintenant" avec floutage */}
           {walkingNow.filter(item => {
-            // 🔥 FIX : Validation stricte avant affichage
+            // Validation stricte avant affichage
             return item && 
                    typeof item.lat === 'number' && 
                    typeof item.lon === 'number' &&
@@ -1366,61 +1391,120 @@ export default function LiveMap() {
                    item.lat >= -90 && item.lat <= 90 &&
                    item.lon >= -180 && item.lon <= 180
           }).map((item) => (
-            <Marker
-              key={`walking-${item.id}`}
-              position={[item.lat, item.lon]}
-              icon={walkingNowIcon}
-            >
-              <Popup>
-                  <MapUserPopup
-                    item={item}
-                    type="walking"
-                    onLike={activePetId && item.pet_id ? () => handleLikeFromWalk(item.pet_id) : null}
-                    isLiked={item.pet_id ? (mapLikesToday.includes(item.pet_id) || likedPetIdsFromMatching.has(String(item.pet_id))) : false}
-                    isDisabled={mapLikesToday.length >= 2 || !activePetId || (item.pet_id ? likedPetIdsFromMatching.has(String(item.pet_id)) : false)}
-                    isPending={likingPetId === item.pet_id}
-                    likesRemaining={mapLikesToday.length > 0 ? 2 - mapLikesToday.length : undefined}
-                    formatDuration={formatDuration}
-                  />
-              </Popup>
-            </Marker>
-          ))}
-
-          {/* Marqueurs "Disponible aujourd'hui" - REFONTE UX/UI */}
-          {availableToday.filter(item => {
-            // 🔥 FIX : Validation stricte avant affichage
-            return item && 
-                   typeof item.lat === 'number' && 
-                   typeof item.lon === 'number' &&
-                   !isNaN(item.lat) && 
-                   !isNaN(item.lon) &&
-                   item.lat >= -90 && item.lat <= 90 &&
-                   item.lon >= -180 && item.lon <= 180
-          }).map((item) => (
-            <div key={`available-${item.id}`}>
+            <div key={`walking-${item.id}`}>
               <Marker
                 position={[item.lat, item.lon]}
-                icon={availableIcon}
+                icon={walkingNowIcon}
               >
                 <Popup>
-                  <MapUserPopup
-                    item={item}
-                    type="available"
-                    onLike={activePetId && item.pet_id ? () => handleLikeFromMap(item.pet_id, 'map') : null}
-                    isLiked={item.pet_id ? (mapLikesToday.includes(item.pet_id) || likedPetIdsFromMatching.has(String(item.pet_id))) : false}
-                    isDisabled={mapLikesToday.length >= 2 || !activePetId || (item.pet_id ? likedPetIdsFromMatching.has(String(item.pet_id)) : false)}
-                    isPending={likingPetId === item.pet_id}
-                    likesRemaining={mapLikesToday.length > 0 ? 2 - mapLikesToday.length : undefined}
-                    formatDuration={formatDuration}
-                  />
-                  {item.privacy_level === 'fuzzy' && (
+                    <MapUserPopup
+                      item={item}
+                      type="walking"
+                      onLike={activePetId && item.pet_id ? () => handleLikeFromWalk(item.pet_id) : null}
+                      isLiked={item.pet_id ? (mapLikesToday.includes(item.pet_id) || likedPetIdsFromMatching.has(String(item.pet_id))) : false}
+                      isDisabled={mapLikesToday.length >= 2 || !activePetId || (item.pet_id ? likedPetIdsFromMatching.has(String(item.pet_id)) : false)}
+                      isPending={likingPetId === item.pet_id}
+                      likesRemaining={mapLikesToday.length > 0 ? 2 - mapLikesToday.length : undefined}
+                      formatDuration={formatDuration}
+                    />
+                    <div className="privacy-notice" style={{ marginTop: '0.5rem' }}>
+                      🔒 Position approximative
+                    </div>
+                </Popup>
+              </Marker>
+              {/* Cercle de floutage pour privacy */}
+              <Circle
+                center={[item.lat, item.lon]}
+                radius={111} // ~111m de floutage
+                pathOptions={{
+                  color: '#10B981',
+                  fillColor: '#10B981',
+                  fillOpacity: 0.15,
+                  weight: 1,
+                  dashArray: '5, 5',
+                }}
+              />
+            </div>
+          ))}
+
+          {/* 🗺️ ZONES DE DENSITÉ : Zones d'activité pour "Disponible aujourd'hui" */}
+          {availableToday.filter(item => {
+            // Validation stricte avant affichage
+            return item && 
+                   typeof item.lat === 'number' && 
+                   typeof item.lon === 'number' &&
+                   !isNaN(item.lat) && 
+                   !isNaN(item.lon) &&
+                   item.lat >= -90 && item.lat <= 90 &&
+                   item.lon >= -180 && item.lon <= 180
+          }).map((item, index) => {
+            // Si c'est une zone de densité (type: 'density_zone')
+            if (item.type === 'density_zone' && item.count) {
+              // Calculer le radius en mètres basé sur la taille de la cellule
+              const cellSizeDegrees = item.cell_size || 0.01
+              // 1 degré ≈ 111km, donc cellSizeDegrees * 111000 mètres
+              const radiusMeters = (cellSizeDegrees * 111000) / 2 // Rayon = demi-diamètre
+              
+              return (
+                <Circle
+                  key={`density-zone-${index}`}
+                  center={[item.lat, item.lon]}
+                  radius={radiusMeters}
+                  pathOptions={{
+                    color: '#F59E0B',
+                    fillColor: '#F59E0B',
+                    fillOpacity: Math.min(0.3, 0.1 + (item.count * 0.05)), // Opacité basée sur la densité
+                    weight: 2,
+                    dashArray: '8, 4',
+                  }}
+                >
+                  <Popup>
+                    <div className="density-zone-popup">
+                      <div style={{ fontWeight: 600, marginBottom: '0.5rem' }}>
+                        Zone d'activité
+                      </div>
+                      <div style={{ fontSize: '0.875rem', color: '#666' }}>
+                        {item.count} {item.count > 1 ? 'personnes disponibles' : 'personne disponible'} dans cette zone
+                      </div>
+                      <div style={{ 
+                        marginTop: '0.5rem', 
+                        padding: '0.5rem', 
+                        background: 'rgba(245, 158, 11, 0.1)', 
+                        borderRadius: '4px',
+                        fontSize: '0.75rem',
+                        color: '#92400E'
+                      }}>
+                        🔒 Position approximative pour respecter la vie privée
+                      </div>
+                    </div>
+                  </Popup>
+                </Circle>
+              )
+            }
+            
+            // Fallback : ancien format (marker individuel avec floutage)
+            return (
+              <div key={`available-${item.id || index}`}>
+                <Marker
+                  position={[item.lat, item.lon]}
+                  icon={availableIcon}
+                >
+                  <Popup>
+                    <MapUserPopup
+                      item={item}
+                      type="available"
+                      onLike={activePetId && item.pet_id ? () => handleLikeFromMap(item.pet_id, 'map') : null}
+                      isLiked={item.pet_id ? (mapLikesToday.includes(item.pet_id) || likedPetIdsFromMatching.has(String(item.pet_id))) : false}
+                      isDisabled={mapLikesToday.length >= 2 || !activePetId || (item.pet_id ? likedPetIdsFromMatching.has(String(item.pet_id)) : false)}
+                      isPending={likingPetId === item.pet_id}
+                      likesRemaining={mapLikesToday.length > 0 ? 2 - mapLikesToday.length : undefined}
+                      formatDuration={formatDuration}
+                    />
                     <div className="privacy-notice">
                       🔒 Position approximative
                     </div>
-                  )}
-                </Popup>
-              </Marker>
-              {item.privacy_level === 'fuzzy' && (
+                  </Popup>
+                </Marker>
                 <Circle
                   center={[item.lat, item.lon]}
                   radius={100}
@@ -1432,9 +1516,9 @@ export default function LiveMap() {
                     dashArray: '5, 5',
                   }}
                 />
-              )}
-            </div>
-          ))}
+              </div>
+            )
+          })}
 
           {/* Marqueurs "Balade prévue" - REFONTE UX/UI */}
           {planned.filter(item => {

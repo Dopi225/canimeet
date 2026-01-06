@@ -1,0 +1,799 @@
+// 🔧 NORMALISATION PLATEFORME : Harmonisation Android/iOS
+// Ce fichier garantit que l'application a la même apparence et le même comportement
+// sur Android et iOS en normalisant les différences entre les navigateurs
+
+// ============================================
+// NORMALISATION GLOBALE
+// ============================================
+
+// Normaliser les safe-area-inset pour iOS et Android
+// iOS utilise env() pour les notches, Android aussi mais différemment
+body,
+#root {
+  // Garantir que les safe-area sont appliquées de manière cohérente
+  padding-top: env(safe-area-inset-top, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding-left: env(safe-area-inset-left, 0);
+  padding-right: env(safe-area-inset-right, 0);
+}
+
+// Normaliser le viewport pour éviter les différences de zoom
+html {
+  // Empêcher le zoom sur double-tap (iOS et Android)
+  touch-action: manipulation;
+  
+  // Normaliser le scroll sur iOS et Android
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+
+// ============================================
+// NORMALISATION DES INPUTS
+// ============================================
+
+// iOS et Android ont des styles par défaut différents pour les inputs
+input,
+textarea,
+select {
+  // Normaliser l'apparence entre iOS et Android
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  
+  // Empêcher le zoom automatique sur iOS (16px minimum)
+  font-size: 16px;
+  
+  // Normaliser les bordures et les coins arrondis
+  border-radius: 8px;
+  
+  // Normaliser le padding
+  padding: 0.75rem 1rem;
+  
+  // Normaliser la hauteur minimale pour les touch targets
+  min-height: 44px;
+  
+  // Normaliser le tap highlight
+  -webkit-tap-highlight-color: rgba(255, 215, 0, 0.2);
+  
+  // Normaliser le focus
+  &:focus {
+    outline: none;
+    -webkit-tap-highlight-color: rgba(255, 215, 0, 0.3);
+  }
+}
+
+// Normaliser les inputs de type range (sliders)
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  
+  &::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  
+  &::-moz-range-thumb {
+    -moz-appearance: none;
+    appearance: none;
+  }
+}
+
+// Normaliser les checkboxes et radio buttons
+input[type="checkbox"],
+input[type="radio"] {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border: 2px solid #d1d5db;
+  border-radius: 4px;
+  cursor: pointer;
+  
+  &:checked {
+    background-color: #ffd700;
+    border-color: #ffd700;
+  }
+}
+
+input[type="radio"] {
+  border-radius: 50%;
+  
+  &:checked {
+    background-color: #ffd700;
+    border-color: #ffd700;
+  }
+}
+
+// ============================================
+// NORMALISATION DES BOUTONS
+// ============================================
+
+button,
+.btn {
+  // Normaliser l'apparence entre iOS et Android
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  
+  // Normaliser le tap highlight
+  -webkit-tap-highlight-color: transparent;
+  
+  // Normaliser les touch targets (44px minimum recommandé)
+  min-height: 44px;
+  min-width: 44px;
+  
+  // Normaliser le padding
+  padding: 0.75rem 1.5rem;
+  
+  // Normaliser les bordures
+  border: none;
+  border-radius: 8px;
+  
+  // Normaliser le cursor
+  cursor: pointer;
+  
+  // Normaliser le focus
+  &:focus {
+    outline: none;
+  }
+  
+  // Normaliser l'état actif
+  &:active {
+    opacity: 0.8;
+    transform: scale(0.98);
+  }
+}
+
+// ============================================
+// NORMALISATION DES SCROLLBARS
+// ============================================
+
+// iOS et Android gèrent les scrollbars différemment
+// Normaliser pour une apparence cohérente
+
+// Webkit (Safari iOS, Chrome Android)
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+  
+  &:hover {
+    background: rgba(0, 0, 0, 0.3);
+  }
+}
+
+// Firefox (Android)
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.2) rgba(0, 0, 0, 0.05);
+}
+
+// ============================================
+// NORMALISATION DES MODALS
+// ============================================
+
+.modal,
+.modal-overlay {
+  // Normaliser le backdrop pour iOS et Android
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  
+  // Normaliser les safe-area pour les modals
+  padding-top: env(safe-area-inset-top, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding-left: env(safe-area-inset-left, 0);
+  padding-right: env(safe-area-inset-right, 0);
+}
+
+.modal-content {
+  // Normaliser les coins arrondis
+  border-radius: 16px;
+  
+  // Normaliser le padding
+  padding: 1.5rem;
+  
+  // Normaliser la largeur maximale
+  max-width: 90vw;
+  max-height: 90vh;
+  
+  // Normaliser le scroll
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+// ============================================
+// NORMALISATION DES IMAGES
+// ============================================
+
+img {
+  // Normaliser le rendu des images
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
+  
+  // Normaliser la taille maximale
+  max-width: 100%;
+  height: auto;
+  
+  // Normaliser le display
+  display: block;
+}
+
+// ============================================
+// NORMALISATION DES LIENS
+// ============================================
+
+a {
+  // Normaliser le tap highlight
+  -webkit-tap-highlight-color: rgba(255, 215, 0, 0.2);
+  
+  // Normaliser les touch targets
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  
+  // Normaliser le cursor
+  cursor: pointer;
+  
+  // Normaliser le focus
+  &:focus {
+    outline: none;
+  }
+}
+
+// ============================================
+// NORMALISATION DES ANIMATIONS
+// ============================================
+
+// iOS et Android gèrent les animations différemment
+// Normaliser pour une performance cohérente
+
+// Désactiver les animations coûteuses sur mobile
+@media (max-width: 768px) {
+  *,
+  *::before,
+  *::after {
+    // Réduire les durées d'animation pour la fluidité
+    animation-duration: 0.2s !important;
+    transition-duration: 0.2s !important;
+  }
+}
+
+// ============================================
+// CORRECTIONS SPÉCIFIQUES iOS
+// ============================================
+
+.platform-ios {
+  // Corrections spécifiques pour iOS
+  
+  // Normaliser le font smoothing
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  
+  // Normaliser le scroll momentum
+  -webkit-overflow-scrolling: touch;
+  
+  // Corriger les problèmes de position fixed sur iOS
+  .fixed,
+  .sticky {
+    -webkit-transform: translateZ(0);
+    transform: translateZ(0);
+  }
+  
+  // Corriger les problèmes de viewport sur iOS
+  input,
+  textarea,
+  select {
+    font-size: 16px !important; // Empêcher le zoom
+  }
+}
+
+// ============================================
+// CORRECTIONS SPÉCIFIQUES ANDROID
+// ============================================
+
+.platform-android {
+  // Corrections spécifiques pour Android
+  
+  // Normaliser le font rendering
+  -webkit-font-smoothing: antialiased;
+  
+  // Normaliser le scroll
+  -webkit-overflow-scrolling: touch;
+  
+  // Corriger les problèmes de position fixed sur Android
+  .fixed,
+  .sticky {
+    -webkit-transform: translateZ(0);
+    transform: translateZ(0);
+  }
+  
+  // Normaliser les inputs sur Android
+  input,
+  textarea,
+  select {
+    // Android a parfois des styles par défaut différents
+    background-color: #ffffff;
+    color: #1f2937;
+  }
+}
+
+// ============================================
+// CORRECTIONS SPÉCIFIQUES SAFARI
+// ============================================
+
+.browser-safari {
+  // Corrections spécifiques pour Safari (iOS)
+  
+  // Normaliser le backdrop filter
+  .modal-overlay {
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+  
+  // Normaliser les gradients de texte
+  .gradient-text {
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+}
+
+// ============================================
+// CORRECTIONS SPÉCIFIQUES CHROME
+// ============================================
+
+.browser-chrome {
+  // Corrections spécifiques pour Chrome (Android)
+  
+  // Normaliser le backdrop filter
+  .modal-overlay {
+    backdrop-filter: blur(8px);
+  }
+  
+  // Normaliser les gradients de texte
+  .gradient-text {
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+}
+
+// ============================================
+// NORMALISATION DES TOUCH TARGETS
+// ============================================
+
+// Garantir que tous les éléments interactifs ont une taille minimale
+// pour une expérience tactile cohérente sur iOS et Android
+
+button,
+a,
+input[type="button"],
+input[type="submit"],
+input[type="checkbox"],
+input[type="radio"],
+.clickable {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+// ============================================
+// NORMALISATION DES POLICES
+// ============================================
+
+// Normaliser le rendu des polices entre iOS et Android
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+// ============================================
+// NORMALISATION DES TRANSITIONS
+// ============================================
+
+// Normaliser les transitions pour une expérience cohérente
+* {
+  // Utiliser des transitions GPU-accelerated
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+  
+  // Normaliser will-change
+  will-change: auto;
+}
+
+// ============================================
+// NORMALISATION DES SHADOWS
+// ============================================
+
+// iOS et Android rendent les ombres différemment
+// Normaliser pour une apparence cohérente
+
+.card,
+.modal-content,
+.btn-primary {
+  // Utiliser des ombres cohérentes
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1),
+              0 2px 4px rgba(0, 0, 0, 0.06);
+  
+  // Normaliser pour iOS
+  -webkit-box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1),
+                      0 2px 4px rgba(0, 0, 0, 0.06);
+}
+
+// ============================================
+// NORMALISATION DES COMPOSANTS SPÉCIFIQUES
+// ============================================
+
+// Normaliser les cartes entre iOS et Android
+.card {
+  // Garantir la même apparence
+  background-color: #ffffff;
+  border-radius: 12px;
+  padding: 1.5rem;
+  margin-bottom: 1rem;
+  
+  // Normaliser les ombres
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  -webkit-box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+// Normaliser les boutons entre iOS et Android
+.btn-primary,
+.btn-secondary {
+  // Garantir la même apparence
+  border-radius: 8px;
+  padding: 0.75rem 1.5rem;
+  font-weight: 600;
+  min-height: 44px;
+  
+  // Normaliser les transitions
+  transition: all 0.2s ease;
+}
+
+// Normaliser les images lazy loading
+.lazy-image-container {
+  // Garantir le même comportement
+  position: relative;
+  overflow: hidden;
+  background-color: #f5f5f5;
+  
+  img {
+    // Normaliser le rendu
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: crisp-edges;
+  }
+}
+
+// Normaliser les listes
+ul, ol {
+  // Normaliser le padding entre iOS et Android
+  padding-left: 1.5rem;
+  -webkit-padding-start: 1.5rem;
+  padding-inline-start: 1.5rem;
+}
+
+// Normaliser les formulaires
+.form-group {
+  // Garantir la même apparence
+  margin-bottom: 1.5rem;
+  
+  label {
+    // Normaliser les labels
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+    display: block;
+  }
+  
+  input,
+  textarea,
+  select {
+    // Normaliser tous les champs
+    width: 100%;
+    padding: 0.75rem 1rem;
+    border: 2px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 16px;
+    min-height: 44px;
+  }
+}
+
+// Normaliser les badges et tags
+.badge,
+.tag {
+  // Garantir la même apparence
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.75rem;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+// Normaliser les tooltips (masquer sur mobile)
+@media (max-width: 768px) {
+  [data-tooltip]::before,
+  [data-tooltip]::after {
+    display: none !important;
+  }
+}
+
+// ============================================
+// NORMALISATION DES LAYOUTS
+// ============================================
+
+// Garantir que les layouts sont cohérents
+.container {
+  // Normaliser le padding avec safe-area
+  padding-left: calc(1rem + env(safe-area-inset-left, 0));
+  padding-right: calc(1rem + env(safe-area-inset-right, 0));
+}
+
+// Normaliser les grilles
+.grid {
+  // Garantir la même apparence
+  display: grid;
+  gap: 1rem;
+  
+  @media (max-width: 768px) {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+// ============================================
+// NORMALISATION DES NAVIGATIONS
+// ============================================
+
+// Normaliser les menus de navigation
+.nav,
+.navigation {
+  // Garantir la même apparence
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  
+  a {
+    // Normaliser les liens de navigation
+    padding: 0.5rem 1rem;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+// Normaliser les breadcrumbs
+.breadcrumb {
+  // Garantir la même apparence
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+// ============================================
+// NORMALISATION DES VIEWPORT UNITS
+// ============================================
+
+// 🎯 UNIFORMISATION : Utiliser dvh (dynamic viewport height) pour Android et iOS
+// dvh s'adapte automatiquement aux barres d'adresse/navigation qui apparaissent/disparaissent
+// Fallback à vh pour les navigateurs qui ne supportent pas dvh
+
+// Mixin pour viewport height normalisé
+@mixin viewport-height($height: 100) {
+  height: #{$height}vh; // Fallback pour navigateurs anciens
+  height: #{$height}dvh; // Dynamic viewport height (Android Chrome, iOS Safari)
+}
+
+// Mixin pour viewport width normalisé
+@mixin viewport-width($width: 100) {
+  width: #{$width}vw; // Fallback
+  width: #{$width}dvw; // Dynamic viewport width
+}
+
+// Mixin pour min-height viewport normalisé
+@mixin min-viewport-height($height: 100) {
+  min-height: #{$height}vh; // Fallback
+  min-height: #{$height}dvh; // Dynamic viewport height
+}
+
+// Mixin pour max-height viewport normalisé
+@mixin max-viewport-height($height: 100) {
+  max-height: #{$height}vh; // Fallback
+  max-height: #{$height}dvh; // Dynamic viewport height
+}
+
+// ============================================
+// NORMALISATION DES SAFE AREAS
+// ============================================
+
+// 🎯 UNIFORMISATION : Mixin pour safe-area padding cohérent
+@mixin safe-area-padding($top: 0, $right: 0, $bottom: 0, $left: 0) {
+  padding-top: calc(#{$top} + env(safe-area-inset-top, 0));
+  padding-right: calc(#{$right} + env(safe-area-inset-right, 0));
+  padding-bottom: calc(#{$bottom} + env(safe-area-inset-bottom, 0));
+  padding-left: calc(#{$left} + env(safe-area-inset-left, 0));
+}
+
+// Mixin pour safe-area margin
+@mixin safe-area-margin($top: 0, $right: 0, $bottom: 0, $left: 0) {
+  margin-top: calc(#{$top} + env(safe-area-inset-top, 0));
+  margin-right: calc(#{$right} + env(safe-area-inset-right, 0));
+  margin-bottom: calc(#{$bottom} + env(safe-area-inset-bottom, 0));
+  margin-left: calc(#{$left} + env(safe-area-inset-left, 0));
+}
+
+// Mixin pour position avec safe-area
+@mixin safe-area-position($property: bottom, $value: 0) {
+  #{$property}: calc(#{$value} + env(safe-area-inset-#{$property}, 0));
+}
+
+// ============================================
+// NORMALISATION DES TOUCH EVENTS
+// ============================================
+
+// 🎯 UNIFORMISATION : Normaliser les interactions tactiles entre iOS et Android
+// iOS et Android gèrent les touch events différemment, normaliser pour cohérence
+
+// Empêcher le zoom sur double-tap (iOS et Android)
+* {
+  touch-action: manipulation;
+  
+  // Normaliser le tap highlight
+  -webkit-tap-highlight-color: transparent;
+}
+
+// Normaliser le scroll tactile
+.scrollable,
+[data-scrollable] {
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+  overscroll-behavior: contain; // Empêcher le scroll bounce sur iOS
+}
+
+// Normaliser les éléments interactifs
+button,
+a,
+input[type="button"],
+input[type="submit"],
+[role="button"],
+.clickable {
+  // Empêcher le zoom sur double-tap
+  touch-action: manipulation;
+  
+  // Normaliser le tap highlight
+  -webkit-tap-highlight-color: transparent;
+  
+  // Normaliser la taille minimale pour touch targets
+  min-height: 44px;
+  min-width: 44px;
+  
+  // Normaliser le cursor
+  cursor: pointer;
+  
+  // Normaliser l'état actif
+  &:active {
+    opacity: 0.8;
+    transform: scale(0.98);
+    transition: opacity 0.1s, transform 0.1s;
+  }
+}
+
+// ============================================
+// NORMALISATION DES BACKDROP FILTERS
+// ============================================
+
+// 🎯 UNIFORMISATION : Normaliser backdrop-filter entre iOS et Android
+// iOS Safari et Android Chrome gèrent backdrop-filter différemment
+
+@mixin backdrop-blur($blur: 10px, $saturate: 180%) {
+  backdrop-filter: blur($blur) saturate($saturate);
+  -webkit-backdrop-filter: blur($blur) saturate($saturate);
+}
+
+// ============================================
+// NORMALISATION DES TRANSFORMS
+// ============================================
+
+// 🎯 UNIFORMISATION : Normaliser les transforms pour GPU acceleration
+// iOS et Android bénéficient de l'accélération GPU pour les transforms
+
+@mixin gpu-accelerated {
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+// ============================================
+// NORMALISATION DES FONTS
+// ============================================
+
+// 🎯 UNIFORMISATION : Normaliser le rendu des polices
+body,
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  
+  // Normaliser le font rendering sur iOS
+  .platform-ios & {
+    -webkit-font-smoothing: antialiased;
+  }
+  
+  // Normaliser le font rendering sur Android
+  .platform-android & {
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+// ============================================
+// NORMALISATION PWA
+// ============================================
+
+// 🎯 UNIFORMISATION : Optimisations spécifiques pour PWA
+@media (display-mode: standalone) {
+  // PWA en mode standalone (installé)
+  body {
+    // Safe areas supplémentaires pour PWA
+    padding-top: env(safe-area-inset-top, 0);
+    padding-bottom: env(safe-area-inset-bottom, 0);
+    padding-left: env(safe-area-inset-left, 0);
+    padding-right: env(safe-area-inset-right, 0);
+    
+    // Empêcher le pull-to-refresh sur iOS PWA
+    overscroll-behavior-y: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  
+  // Normaliser les modals en PWA
+  .modal-overlay {
+    @include safe-area-padding(0, 0, 0, 0);
+  }
+  
+  // Normaliser les bottom bars en PWA
+  .bottom-nav,
+  .bottom-bar {
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0));
+  }
+}
+
+// ============================================
+// NORMALISATION RESPONSIVE
+// ============================================
+
+// 🎯 UNIFORMISATION : Breakpoints cohérents pour iOS et Android
+$breakpoint-xs: 480px;
+$breakpoint-sm: 640px;
+$breakpoint-md: 768px;
+$breakpoint-lg: 1024px;
+$breakpoint-xl: 1280px;
+
+// Mixin pour media queries responsive
+@mixin mobile-only {
+  @media (max-width: #{$breakpoint-md - 1px}) {
+    @content;
+  }
+}
+
+@mixin tablet-up {
+  @media (min-width: #{$breakpoint-md}) {
+    @content;
+  }
+}
+
+@mixin desktop-up {
+  @media (min-width: #{$breakpoint-lg}) {
+    @content;
+  }
+}
+
