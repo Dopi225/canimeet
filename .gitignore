@@ -11,10 +11,14 @@ build/
 .env
 .env.local
 .env.production
+.env.dev
+backend/config/.env
+backend/config/.env.dev
 
 # Configuration files (contiennent des secrets)
 backend/config/config.php
 # Garder config.php.example pour la documentation
+*.md
 
 # Logs
 *.log

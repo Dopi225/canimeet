@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import { getImageUrl, safeImage } from '@/lib/imageUtils'
+import { walkSocialApi } from '@/services/api'
+import { useActivePetStore } from '@/store/activePetStore'
 import './MapUserPopup.scss'
 
 /**
@@ -19,6 +21,31 @@ export default function MapUserPopup({
   formatDuration
 }) {
   const [imageError, setImageError] = useState(false)
+  const { activePetId } = useActivePetStore()
+  const viewTrackedRef = useRef(false)
+  
+  // 🔥 PRIORITÉ 1 : Tracker la vue quand le popup s'ouvre (seulement pour walking)
+  useEffect(() => {
+    if (!item || !activePetId || type !== 'walking' || viewTrackedRef.current) {
+      return
+    }
+
+    // Tracker la vue après un court délai (pour éviter les clics accidentels)
+    const timeoutId = setTimeout(() => {
+      if (item.user_id && item.pet_id) {
+        walkSocialApi.trackView({
+          viewed_user_id: item.user_id,
+          viewed_pet_id: item.pet_id,
+          viewer_pet_id: activePetId
+        }).catch(() => {
+          // Erreur silencieuse, ne pas bloquer l'UX
+        })
+        viewTrackedRef.current = true
+      }
+    }, 1000) // 1 seconde de délai
+
+    return () => clearTimeout(timeoutId)
+  }, [item, activePetId, type])
   
   // 🔥 FIX : Vérification de sécurité pour éviter les erreurs
   if (!item) {

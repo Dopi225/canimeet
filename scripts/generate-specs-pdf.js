@@ -529,7 +529,7 @@ addCode('npm install - Installer dépendances');
 addCode('npm run build - Compiler le frontend');
 addCode('# Copier build/ vers public_html/ - Déployer');
 addSubtitle('Base de Données');
-addCode('mysql -u user -p database < database/CANIMEET_DATABASE_FINAL.sql');
+addCode('mysql -u user -p database < database/CANIMEET_DATABASE_COMPLETE_2025.sql');
 addSubtitle('Permissions');
 addList([
   'backend/public/uploads/: 755',

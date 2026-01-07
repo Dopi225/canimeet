@@ -52,6 +52,11 @@ if (!$isDiagnosticFile) {
 
     // Gestionnaire d'exceptions non capturées
     set_exception_handler(function($exception) use ($isProduction) {
+        // Capturer l'exception dans Sentry
+        if (class_exists('SentryIntegration')) {
+            SentryIntegration::captureException($exception);
+        }
+        
         // Utiliser Response::exception si disponible, sinon fallback
         if (class_exists('Response')) {
             try {
@@ -183,6 +188,10 @@ if (file_exists(__DIR__ . '/../vendor/autoload.php')) {
     require_once __DIR__ . '/../vendor/autoload.php';
 }
 
+// Initialiser Sentry tôt pour capturer toutes les erreurs
+require_once __DIR__ . '/../core/SentryIntegration.php';
+SentryIntegration::init();
+
 // MAINTENANT charger les fichiers core (seulement si ce n'est pas un fichier PHP direct)
 require_once __DIR__ . '/../core/Database.php';
 require_once __DIR__ . '/../core/JWT.php';
@@ -286,7 +295,14 @@ require_once __DIR__ . '/../routes/feedback.php';
 require_once __DIR__ . '/../routes/subscription.php';
 require_once __DIR__ . '/../routes/walk_status.php';
 require_once __DIR__ . '/../routes/walk_history.php';
+require_once __DIR__ . '/../routes/walk_social.php';
 require_once __DIR__ . '/../routes/push.php';
+
+// Routes support
+require_once __DIR__ . '/../routes/support.php';
+
+// Routes analytics
+require_once __DIR__ . '/../routes/analytics.php';
 
 // Dispatch
 $router->dispatch();

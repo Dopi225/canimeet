@@ -1,0 +1,12 @@
+# Ignorer les fichiers PHP (pas de linting JS)
+**/*.php
+**/*.phpt
+
+# Ignorer les tests PHP
+tests/unit/*.php
+
+# Ignorer les node_modules
+node_modules/
+dist/
+build/
+

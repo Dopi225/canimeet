@@ -30,6 +30,9 @@ try {
         '001_add_embedding_v2.sql',
         '002_add_event_outbox.sql',
         '003_add_indexes_embeddings.sql',
+        '004_add_walk_views.sql',
+        '005_add_walk_streaks.sql',
+        '006_add_walk_badges.sql',
     ];
     
     $migrationsDir = __DIR__ . '/migrations';

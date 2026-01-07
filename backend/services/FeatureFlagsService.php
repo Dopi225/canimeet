@@ -1,87 +1,173 @@
 <?php
-/**
- * 🎯 SERVICE FEATURE FLAGS & KILL SWITCHES - GOD MODE
- * 
- * Permet à l'admin de contrôler TOUTES les features en temps réel :
- * - Activer/désactiver des features
- * - Modes dégradés
- * - Kill switches d'urgence
- */
 
-class FeatureFlagsService { 
+require_once __DIR__ . '/../core/Database.php';
+require_once __DIR__ . '/../core/Logger.php';
+
+/**
+ * Service de feature flags
+ * Permet d'activer/désactiver des features sans déploiement
+ * Supporte A/B testing et rollback instantané
+ */
+class FeatureFlagsService {
     private $db;
+    private static $cache = [];
+    private static $cacheExpiry = 300; // 5 minutes
     
     public function __construct() {
         $this->db = Database::getInstance();
-        $this->ensureTableExists();
+        $this->initTable();
     }
     
     /**
-     * Crée la table si elle n'existe pas
+     * Initialise la table des feature flags
      */
-    private function ensureTableExists() {
+    private function initTable() {
         try {
             $this->db->query("
                 CREATE TABLE IF NOT EXISTS feature_flags (
-                    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-                    flag_key VARCHAR(100) UNIQUE NOT NULL,
-                    flag_value TEXT NOT NULL,
-                    description TEXT NULL,
-                    is_kill_switch BOOLEAN DEFAULT FALSE,
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    flag_key VARCHAR(100) NOT NULL UNIQUE,
+                    enabled BOOLEAN DEFAULT FALSE,
+                    rollout_percentage INT DEFAULT 0,
+                    target_users JSON,
+                    metadata JSON,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                    INDEX idx_flag_key (flag_key),
-                    INDEX idx_is_kill_switch (is_kill_switch)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                    INDEX idx_key (flag_key),
+                    INDEX idx_enabled (enabled)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             ");
-        } catch (Exception $e) {
-            Logger::warning('FeatureFlagsService::ensureTableExists - ' . $e->getMessage());
+        } catch (\Exception $e) {
+            Logger::error('FeatureFlagsService: Erreur lors de l\'initialisation', [
+                'error' => $e->getMessage()
+            ]);
         }
     }
     
     /**
-     * Récupère la valeur d'un feature flag
+     * Vérifie si un feature flag est activé pour un utilisateur
+     * @param string $flagKey Clé du flag
+     * @param int|null $userId ID de l'utilisateur (optionnel)
+     * @return bool
      */
-    public function getFlag($key, $default = false) {
+    public function isEnabled($flagKey, $userId = null) {
+        // Vérifier le cache
+        $cacheKey = "{$flagKey}_{$userId}";
+        if (isset(self::$cache[$cacheKey]) && 
+            (time() - self::$cache[$cacheKey]['timestamp']) < self::$cacheExpiry) {
+            return self::$cache[$cacheKey]['value'];
+        }
+        
         try {
-            $result = $this->db->fetchOne(
-                "SELECT flag_value FROM feature_flags WHERE flag_key = ?",
-                [$key]
+            $flag = $this->db->fetchOne(
+                "SELECT enabled, rollout_percentage, target_users 
+                 FROM feature_flags 
+                 WHERE flag_key = ?",
+                [$flagKey]
             );
             
-            if ($result) {
-                $value = json_decode($result['flag_value'], true);
-                return $value !== null ? $value : $result['flag_value'];
+            if (!$flag) {
+                // Flag n'existe pas = désactivé par défaut
+                $result = false;
+            } elseif (!$flag['enabled']) {
+                // Flag désactivé globalement
+                $result = false;
+            } elseif ($flag['rollout_percentage'] === 100) {
+                // 100% = activé pour tous
+                $result = true;
+            } elseif ($userId === null) {
+                // Pas d'utilisateur = désactivé
+                $result = false;
+            } else {
+                // Vérifier si l'utilisateur est dans la liste cible
+                $targetUsers = json_decode($flag['target_users'] ?? '[]', true);
+                if (in_array($userId, $targetUsers)) {
+                    $result = true;
+                } else {
+                    // Rollout par pourcentage (hash stable)
+                    $hash = crc32("{$flagKey}_{$userId}");
+                    $percentage = abs($hash % 100);
+                    $result = $percentage < $flag['rollout_percentage'];
+                }
             }
             
-            return $default;
-        } catch (Exception $e) {
-            Logger::warning('FeatureFlagsService::getFlag - ' . $e->getMessage());
-            return $default;
+            // Mettre en cache
+            self::$cache[$cacheKey] = [
+                'value' => $result,
+                'timestamp' => time()
+            ];
+            
+            return $result;
+        } catch (\Exception $e) {
+            Logger::error('FeatureFlagsService: Erreur lors de la vérification', [
+                'flag_key' => $flagKey,
+                'error' => $e->getMessage()
+            ]);
+            // En cas d'erreur, retourner false (sécurité)
+            return false;
         }
     }
     
     /**
-     * Définit un feature flag
+     * Crée ou met à jour un feature flag
+     * @param string $flagKey Clé du flag
+     * @param bool $enabled Activé ou non
+     * @param int $rolloutPercentage Pourcentage de rollout (0-100)
+     * @param array $targetUsers Liste d'IDs utilisateurs cibles
+     * @param array $metadata Métadonnées additionnelles
      */
-    public function setFlag($key, $value, $description = null, $isKillSwitch = false) {
+    public function setFlag($flagKey, $enabled = false, $rolloutPercentage = 0, $targetUsers = [], $metadata = []) {
         try {
-            $valueJson = is_string($value) ? $value : json_encode($value, JSON_UNESCAPED_UNICODE);
-            
             $this->db->query(
-                "INSERT INTO feature_flags (flag_key, flag_value, description, is_kill_switch)
-                 VALUES (?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE 
-                 flag_value = VALUES(flag_value),
-                 description = VALUES(description),
-                 is_kill_switch = VALUES(is_kill_switch),
-                 updated_at = CURRENT_TIMESTAMP",
-                [$key, $valueJson, $description, $isKillSwitch ? 1 : 0]
+                "INSERT INTO feature_flags (flag_key, enabled, rollout_percentage, target_users, metadata)
+                 VALUES (?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                    enabled = VALUES(enabled),
+                    rollout_percentage = VALUES(rollout_percentage),
+                    target_users = VALUES(target_users),
+                    metadata = VALUES(metadata),
+                    updated_at = CURRENT_TIMESTAMP",
+                [
+                    $flagKey,
+                    $enabled ? 1 : 0,
+                    max(0, min(100, $rolloutPercentage)),
+                    json_encode($targetUsers),
+                    json_encode($metadata)
+                ]
             );
             
+            // Invalider le cache
+            $this->clearCache($flagKey);
+            
+            Logger::info('FeatureFlagsService: Flag mis à jour', [
+                'flag_key' => $flagKey,
+                'enabled' => $enabled,
+                'rollout_percentage' => $rolloutPercentage
+            ]);
+            
             return true;
-        } catch (Exception $e) {
-            Logger::error('FeatureFlagsService::setFlag - ' . $e->getMessage());
+        } catch (\Exception $e) {
+            Logger::error('FeatureFlagsService: Erreur lors de la mise à jour', [
+                'flag_key' => $flagKey,
+                'error' => $e->getMessage()
+            ]);
+            return false;
+        }
+    }
+    
+    /**
+     * Supprime un feature flag
+     */
+    public function deleteFlag($flagKey) {
+        try {
+            $this->db->query("DELETE FROM feature_flags WHERE flag_key = ?", [$flagKey]);
+            $this->clearCache($flagKey);
+            return true;
+        } catch (\Exception $e) {
+            Logger::error('FeatureFlagsService: Erreur lors de la suppression', [
+                'flag_key' => $flagKey,
+                'error' => $e->getMessage()
+            ]);
             return false;
         }
     }
@@ -91,70 +177,28 @@ class FeatureFlagsService {
      */
     public function getAllFlags() {
         try {
-            $flags = $this->db->fetchAll(
-                "SELECT flag_key, flag_value, description, is_kill_switch, updated_at
-                 FROM feature_flags
-                 ORDER BY is_kill_switch DESC, flag_key ASC"
-            );
-            
-            foreach ($flags as &$flag) {
-                $value = json_decode($flag['flag_value'], true);
-                $flag['flag_value'] = $value !== null ? $value : $flag['flag_value'];
-            }
-            
-            return $flags;
-        } catch (Exception $e) {
-            Logger::error('FeatureFlagsService::getAllFlags - ' . $e->getMessage());
+            return $this->db->fetchAll("SELECT * FROM feature_flags ORDER BY flag_key");
+        } catch (\Exception $e) {
+            Logger::error('FeatureFlagsService: Erreur lors de la récupération', [
+                'error' => $e->getMessage()
+            ]);
             return [];
         }
     }
     
     /**
-     * Supprime un feature flag
+     * Vide le cache pour un flag spécifique ou tous les flags
      */
-    public function deleteFlag($key) {
-        try {
-            $this->db->query(
-                "DELETE FROM feature_flags WHERE flag_key = ?",
-                [$key]
-            );
-            return true;
-        } catch (Exception $e) {
-            Logger::error('FeatureFlagsService::deleteFlag - ' . $e->getMessage());
-            return false;
-        }
-    }
-    
-    /**
-     * Vérifie si une feature est activée
-     */
-    public function isEnabled($key, $default = false) {
-        $value = $this->getFlag($key, $default);
-        return filter_var($value, FILTER_VALIDATE_BOOLEAN);
-    }
-    
-    /**
-     * Récupère tous les kill switches
-     */
-    public function getKillSwitches() {
-        try {
-            $switches = $this->db->fetchAll(
-                "SELECT flag_key, flag_value, description, updated_at
-                 FROM feature_flags
-                 WHERE is_kill_switch = 1
-                 ORDER BY updated_at DESC"
-            );
-            
-            foreach ($switches as &$switch) {
-                $value = json_decode($switch['flag_value'], true);
-                $switch['flag_value'] = $value !== null ? $value : $switch['flag_value'];
+    private function clearCache($flagKey = null) {
+        if ($flagKey === null) {
+            self::$cache = [];
+        } else {
+            // Supprimer toutes les entrées de cache pour ce flag
+            foreach (array_keys(self::$cache) as $key) {
+                if (strpos($key, $flagKey) === 0) {
+                    unset(self::$cache[$key]);
+                }
             }
-            
-            return $switches;
-        } catch (Exception $e) {
-            Logger::error('FeatureFlagsService::getKillSwitches - ' . $e->getMessage());
-            return [];
         }
     }
 }
-

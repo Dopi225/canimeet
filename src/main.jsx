@@ -24,8 +24,10 @@ setupOfflineSync()
 // Initialiser le monitoring des performances
 initPerformanceMonitoring()
 
-// Initialiser le monitoring des erreurs
-initMonitoring()
+// Initialiser le monitoring des erreurs (Sentry)
+initMonitoring().catch((error) => {
+  logger.error('Erreur lors de l\'initialisation du monitoring:', error)
+})
 
 // Intercepter et supprimer TOUTES les erreurs 404 d'images de la console
 // CRITIQUE : Empêcher les erreurs 404 d'images d'apparaître dans la console

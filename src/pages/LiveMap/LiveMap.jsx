@@ -4,7 +4,7 @@ import { useOptimisticWalkStart } from '@/hooks/useOptimisticWalkStart'
 import { useNavigate } from 'react-router-dom'
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet'
 import { defaultMapOptions, tileLayerOptions, osmTileUrl, createUserIcon } from '@/lib/leafletConfig'
-import { walkStatusApi, locationApi, likeApi } from '@/services/api'
+import { walkStatusApi, locationApi, likeApi, walkSocialApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { useActivePetStore } from '@/store/activePetStore'
 import { geocodeCity } from '@/lib/geocoding'
@@ -14,6 +14,11 @@ import LazyImage from '@/components/LazyImage/LazyImage'
 import ProximityAlert from '@/components/ProximityAlert/ProximityAlert'
 import MapUserPopup from '@/components/MapUserPopup/MapUserPopup'
 import MapUserListItem from '@/components/MapUserListItem/MapUserListItem'
+import WalkViewCounter from '@/components/WalkViewCounter/WalkViewCounter'
+import WalkStreak from '@/components/WalkStreak/WalkStreak'
+import SocialStats from '@/components/SocialStats/SocialStats'
+import ZoneActiveBadge from '@/components/ZoneActiveBadge/ZoneActiveBadge'
+import SocialHistory from '@/components/SocialHistory/SocialHistory'
 import toast from 'react-hot-toast'
 import logger from '@/lib/logger'
 import 'leaflet/dist/leaflet.css'
@@ -284,7 +289,6 @@ export default function LiveMap() {
   const [emptyStateModalOpen, setEmptyStateModalOpen] = useState(true) // 🔥 FIX : Initialiser à true pour être visible
   const [visibilityModalOpen, setVisibilityModalOpen] = useState(true)
   const [likesCounterModalOpen, setLikesCounterModalOpen] = useState(true)
-  const [startWalkButtonModalOpen] = useState(true)
 
   // Tracking des likes depuis la carte (max 2/jour)
   const getMapLikesToday = useCallback(() => {
@@ -408,7 +412,16 @@ export default function LiveMap() {
       
       return { previousStatus, previousMapData }
     },
-    onSuccess: () => {
+    onSuccess: async () => {
+      // 🔥 PRIORITÉ 2 : Mettre à jour le streak après la fin de balade
+      if (activePetId) {
+        try {
+          await walkSocialApi.updateStreak(activePetId)
+        } catch (error) {
+          logger.warn('[LiveMap] Erreur mise à jour streak:', error)
+        }
+      }
+      
       // 🔥 OPTIMISATION PERFORMANCE : Synchronisation non-bloquante en arrière-plan
       syncAllWalkQueries(queryClient, { wait: false })
       
@@ -957,9 +970,11 @@ export default function LiveMap() {
     return !isLoading && walkingNow.length === 0 && availableToday.length === 0 && planned.length === 0
   }, [isLoading, walkingNow.length, availableToday.length, planned.length])
   
+  // 🎯 MODAL LISTE : Visible uniquement lorsqu'on est en balade
   const hasDataForDrawer = useMemo(() => {
-    return walkingNow.length > 0 || availableToday.length > 0 || planned.length > 0
-  }, [walkingNow.length, availableToday.length, planned.length])
+    // Afficher uniquement si l'utilisateur est en balade ET qu'il y a des données
+    return isWalking && (walkingNow.length > 0 || availableToday.length > 0 || planned.length > 0)
+  }, [isWalking, walkingNow.length, availableToday.length, planned.length])
   
   // 🔥 STABILITÉ : Mémoïser toutes les conditions d'affichage pour éviter les recréations
   const showVisibilityIndicator = useMemo(() => {
@@ -970,9 +985,10 @@ export default function LiveMap() {
     return !!user && !!activePetId
   }, [user, activePetId])
   
-  const showStartWalkButton = useMemo(() => {
-    return !isWalking && !!user && !!activePetId
-  }, [isWalking, user, activePetId])
+  // 🎯 MODAL LISTE : showStartWalkButton non utilisé pour l'instant (CTA commenté)
+  // const showStartWalkButton = useMemo(() => {
+  //   return !isWalking && !!user && !!activePetId
+  // }, [isWalking, user, activePetId])
   
   const showEmptyStateCTA = useMemo(() => {
     return !isWalking && !!user && !!activePetId
@@ -984,17 +1000,26 @@ export default function LiveMap() {
   }, [mapLikesToday.length])
   
   
-  // 🔥 REFONTE UX/UI : Ouvrir automatiquement le drawer s'il y a des utilisateurs (une seule fois)
+  // 🎯 MODAL LISTE : Ouvrir automatiquement le drawer quand on démarre une balade (une seule fois)
   const drawerAutoOpenedRef = useRef(false)
   useEffect(() => {
-    if (!drawerAutoOpenedRef.current && (walkingNow.length > 0 || availableToday.length > 0 || planned.length > 0)) {
+    // Ouvrir automatiquement uniquement si on est en balade et qu'il y a des données
+    if (isWalking && !drawerAutoOpenedRef.current && (walkingNow.length > 0 || availableToday.length > 0 || planned.length > 0)) {
       // Utiliser setTimeout pour éviter les cascades de rendu
       setTimeout(() => {
         setDrawerOpen(true)
         drawerAutoOpenedRef.current = true
       }, 100)
     }
-  }, [walkingNow.length, availableToday.length, planned.length])
+    // Réinitialiser quand on arrête la balade
+    if (!isWalking) {
+      drawerAutoOpenedRef.current = false
+      // Utiliser setTimeout pour éviter les cascades de rendu
+      setTimeout(() => {
+        setDrawerOpen(false)
+      }, 0)
+    }
+  }, [isWalking, walkingNow.length, availableToday.length, planned.length])
   
   // 🔥 FIX : Logger seulement en mode développement (éviter pollution logs production)
   useEffect(() => {
@@ -1272,6 +1297,21 @@ export default function LiveMap() {
     <div className="live-map-page">
       {/* 🔥 PHASE 2 : Alerte de proximité temps réel */}
       <ProximityAlert />
+      
+      {/* 🎯 PRIORITÉ 1 : Compteur de vues en temps réel */}
+      {isWalking && <WalkViewCounter />}
+      
+      {/* 🎯 PRIORITÉ 2 : Streak de balades */}
+      <WalkStreak />
+      
+      {/* 🎯 PRIORITÉ 3 : Statistiques sociales discrètes */}
+      <SocialStats />
+      
+      {/* 🎯 PRIORITÉ 1 : Badge "Zone active" sur l'icône de l'app */}
+      <ZoneActiveBadge />
+      
+      {/* 🎯 PRIORITÉ 3 : Historique social */}
+      <SocialHistory />
       
       {/* 🎯 MOBILE-FIRST : Indicateur de visibilité discret */}
       {showVisibilityIndicator && visibilityModalOpen && (

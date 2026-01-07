@@ -117,20 +117,31 @@ class ErrorMonitor {
         // Logger l'alerte
         self::log('error', "ErrorMonitor: ALERT - 5xx threshold exceeded", $alert);
         
-        // TODO: Intégrer avec Sentry, email, webhook, etc.
-        // Exemple pour Sentry:
-        // if (function_exists('sentry_capture_message')) {
-        //     sentry_capture_message("5xx errors threshold exceeded", [
-        //         'level' => 'error',
-        //         'extra' => $alert
-        //     ]);
-        // }
+        // Envoyer l'alerte via AlertingService
+        if (class_exists('AlertingService')) {
+            try {
+                $alertingService = new AlertingService();
+                $alertingService->sendAlert(
+                    'error_threshold',
+                    "Trop d'erreurs 5xx détectées",
+                    "{$data['count']} erreurs {$statusCode} sur {$endpoint} en " . self::$timeWindow . " secondes",
+                    $alert,
+                    'high'
+                );
+            } catch (\Exception $e) {
+                self::log('error', "ErrorMonitor: Erreur lors de l'envoi d'alerte", [
+                    'error' => $e->getMessage()
+                ]);
+            }
+        }
         
-        // Exemple pour email (si configuré):
-        // self::sendEmailAlert($alert);
-        
-        // Exemple pour webhook:
-        // self::sendWebhookAlert($alert);
+        // Intégration Sentry PHP (si disponible)
+        if (function_exists('sentry_capture_message')) {
+            sentry_capture_message("5xx errors threshold exceeded", [
+                'level' => 'error',
+                'extra' => $alert
+            ]);
+        }
     }
     
     /**

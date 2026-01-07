@@ -138,19 +138,44 @@ class Logger {
 
         self::init();
         
+        // Sanitizer le contexte pour la sécurité
+        $context = self::sanitizeContext($context);
+        
+        // Créer un log structuré en JSON pour faciliter l'analyse
+        $logEntry = [
+            'timestamp' => date('c'), // ISO 8601
+            'level' => $level,
+            'message' => $message,
+            'context' => $context,
+            'environment' => $_ENV['APP_ENV'] ?? 'production',
+        ];
+        
+        // Envoyer à Sentry pour les erreurs critiques
+        if (($level === 'ERROR' || $level === 'CRITICAL') && class_exists('SentryIntegration')) {
+            try {
+                SentryIntegration::captureMessage($message, strtolower($level), $context);
+            } catch (\Exception $e) {
+                // Ne pas faire échouer le logging si Sentry échoue
+            }
+        }
+        
         // Utiliser AsyncLogger pour les logs non critiques (non bloquant)
         // Pour les erreurs critiques, on peut toujours utiliser l'ancien système
         if (class_exists('AsyncLogger')) {
             AsyncLogger::log($level, $message, $context);
         } else {
             // Fallback vers l'ancien système si AsyncLogger n'est pas disponible
-            $context = self::sanitizeContext($context);
             $timestamp = date('Y-m-d H:i:s');
             $logFile = self::$logDir . '/' . date('Y-m-d') . '.log';
+            
+            // Format JSON structuré pour faciliter l'analyse
+            $jsonLogFile = self::$logDir . '/' . date('Y-m-d') . '.json.log';
+            $jsonLogMessage = json_encode($logEntry, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . PHP_EOL;
+            @file_put_contents($jsonLogFile, $jsonLogMessage, FILE_APPEND | LOCK_EX);
+            
+            // Format texte lisible (rétrocompatibilité)
             $contextStr = !empty($context) ? ' ' . json_encode($context) : '';
             $logMessage = "[$timestamp] [$level] $message$contextStr" . PHP_EOL;
-            
-            // Utiliser @ pour éviter de bloquer si le fichier est verrouillé
             @file_put_contents($logFile, $logMessage, FILE_APPEND | LOCK_EX);
         }
     }

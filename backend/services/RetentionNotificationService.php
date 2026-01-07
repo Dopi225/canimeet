@@ -37,6 +37,7 @@ class RetentionNotificationService {
         // PENDANT LA BALADE
         $this->notifyRealtimeProximity(); // Proximité temps réel
         $this->notifyLongWalkReminder(); // Rappel durée si >45min
+        $this->notifyViewNotifications(); // 🔥 PRIORITÉ 1 : "Quelqu'un vous a vu"
         
         // APRÈS LA BALADE
         $this->notifyPostWalkFeedback(); // Feedback immédiat (2-5 min)
@@ -662,6 +663,111 @@ class RetentionNotificationService {
                 'user_id' => $userId,
                 'error' => $e->getMessage()
             ]);
+        }
+    }
+
+    /**
+     * 🔥 PRIORITÉ 1 : Notification "Quelqu'un vous a vu"
+     * Envoie une notification quand quelqu'un voit votre profil en balade
+     */
+    private function notifyViewNotifications() {
+        // Récupérer les vues non notifiées des dernières 30 minutes
+        $since = date('Y-m-d H:i:s', strtotime('-30 minutes'));
+        
+        $views = $this->db->fetchAll(
+            "SELECT 
+                wv.id,
+                wv.viewed_user_id,
+                wv.viewed_pet_id,
+                wv.viewer_user_id,
+                wv.viewed_at,
+                u.first_name,
+                u.last_name,
+                p.name as pet_name
+             FROM walk_views wv
+             JOIN users u ON wv.viewer_user_id = u.id
+             LEFT JOIN pets p ON wv.viewer_pet_id = p.id
+             WHERE wv.is_notified = 0
+               AND wv.viewed_at >= ?
+               AND wv.viewed_at <= DATE_SUB(NOW(), INTERVAL 2 MINUTE)
+             ORDER BY wv.viewed_at DESC",
+            [$since]
+        );
+
+        // Grouper par utilisateur vu pour éviter le spam
+        $viewsByUser = [];
+        foreach ($views as $view) {
+            $key = $view['viewed_user_id'] . '_' . $view['viewed_pet_id'];
+            if (!isset($viewsByUser[$key])) {
+                $viewsByUser[$key] = [];
+            }
+            $viewsByUser[$key][] = $view;
+        }
+
+        foreach ($viewsByUser as $userKey => $userViews) {
+            $viewedUserId = $userViews[0]['viewed_user_id'];
+            $viewedPetId = $userViews[0]['viewed_pet_id'];
+            
+            // Vérifier que l'utilisateur est toujours en balade
+            $isWalking = $this->db->fetchOne(
+                "SELECT id FROM walk_statuses 
+                 WHERE user_id = ? AND pet_id = ? AND status = 'walking_now'",
+                [$viewedUserId, $viewedPetId]
+            );
+
+            if (!$isWalking) {
+                // Marquer comme notifiées même si pas en balade (pour éviter de renvoyer)
+                $viewIds = array_column($userViews, 'id');
+                $placeholders = implode(',', array_fill(0, count($viewIds), '?'));
+                $this->db->query(
+                    "UPDATE walk_views SET is_notified = 1 WHERE id IN ($placeholders)",
+                    $viewIds
+                );
+                continue;
+            }
+
+            // Vérifier les limites de notifications
+            if (!$this->canSendNotification($viewedUserId, 'walk_view_notification')) {
+                continue;
+            }
+
+            $viewCount = count($userViews);
+            $viewerName = $userViews[0]['first_name'] . ' ' . $userViews[0]['last_name'];
+            $petName = $userViews[0]['pet_name'] ?? 'un chien';
+
+            // Créer la notification
+            $title = $viewCount === 1 
+                ? "👁️ {$viewerName} vous a vu en balade"
+                : "👁️ {$viewCount} personnes vous ont vu en balade";
+            
+            $message = $viewCount === 1
+                ? "{$viewerName} avec {$petName} a vu votre profil"
+                : "Dont {$viewerName} avec {$petName}";
+
+            $this->db->query(
+                "INSERT INTO notifications (user_id, type, title, message) 
+                 VALUES (?, 'walk_view_notification', ?, ?)",
+                [$viewedUserId, $title, $message]
+            );
+
+            // Envoyer notification push
+            $this->sendPushNotification(
+                $viewedUserId,
+                $title,
+                $message,
+                ['type' => 'walk_view_notification', 'pet_id' => $viewedPetId],
+                '/live-map'
+            );
+
+            // Marquer comme notifiées
+            $viewIds = array_column($userViews, 'id');
+            $placeholders = implode(',', array_fill(0, count($viewIds), '?'));
+            $this->db->query(
+                "UPDATE walk_views SET is_notified = 1 WHERE id IN ($placeholders)",
+                $viewIds
+            );
+
+            $this->invalidateNotificationCache($viewedUserId);
         }
     }
 

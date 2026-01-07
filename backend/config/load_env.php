@@ -44,12 +44,35 @@ function loadEnv($envFile) {
     return true;
 }
 
-// Charger le .env depuis le répertoire backend/config ou racine du projet
-$envFiles = [
-    __DIR__ . '/.env',           // backend/config/.env
-    __DIR__ . '/../.env',        // backend/.env
-    __DIR__ . '/../../.env',     // racine/.env
-];
+// Détecter si on est en local (développement)
+$isLocal = (
+    ($_SERVER['HTTP_HOST'] ?? '') === 'localhost' ||
+    strpos($_SERVER['HTTP_HOST'] ?? '', '127.0.0.1') !== false ||
+    strpos($_SERVER['HTTP_HOST'] ?? '', 'localhost:') !== false ||
+    ($_ENV['APP_ENV'] ?? '') === 'development'
+);
+
+// Charger le .env selon l'environnement
+$envFiles = [];
+
+if ($isLocal) {
+    // En LOCAL : Chercher .env.dev d'abord
+    $envFiles = [
+        __DIR__ . '/.env.dev',           // backend/config/.env.dev
+        __DIR__ . '/../.env.dev',        // backend/.env.dev
+        __DIR__ . '/../../.env.dev',     // racine/.env.dev
+        __DIR__ . '/.env',                // Fallback vers .env si .env.dev n'existe pas
+        __DIR__ . '/../.env',
+        __DIR__ . '/../../.env',
+    ];
+} else {
+    // En PRODUCTION : Chercher .env uniquement
+    $envFiles = [
+        __DIR__ . '/.env',                // backend/config/.env
+        __DIR__ . '/../.env',             // backend/.env
+        __DIR__ . '/../../.env',          // racine/.env
+    ];
+}
 
 foreach ($envFiles as $envFile) {
     if (loadEnv($envFile)) {

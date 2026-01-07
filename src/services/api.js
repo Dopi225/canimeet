@@ -573,6 +573,91 @@ export const walkStatusApi = {
   },
 };
 
+// Walk Social (Fonctionnalités sociales autour des balades)
+export const walkSocialApi = {
+  trackView: async (data) => {
+    try {
+      const response = await api.post('/walk-social/track-view', data);
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.trackView] Erreur:', error);
+      return { tracked: false };
+    }
+  },
+  getViewCount: async (petId) => {
+    try {
+      const response = await api.get('/walk-social/view-count', { params: { pet_id: petId } });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.getViewCount] Erreur:', error);
+      return { data: { today: 0, this_week: 0, total: 0 } };
+    }
+  },
+  getViewNotifications: async (petId) => {
+    try {
+      const response = await api.get('/walk-social/view-notifications', { params: { pet_id: petId } });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.getViewNotifications] Erreur:', error);
+      return { data: [] };
+    }
+  },
+  getStreak: async (petId) => {
+    try {
+      const response = await api.get('/walk-social/streak', { params: { pet_id: petId } });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.getStreak] Erreur:', error);
+      return { data: { current_streak: 0, longest_streak: 0, total_walks: 0 } };
+    }
+  },
+  updateStreak: async (petId) => {
+    try {
+      const response = await api.post('/walk-social/update-streak', { pet_id: petId });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.updateStreak] Erreur:', error);
+      return { success: false };
+    }
+  },
+  getBadges: async (petId) => {
+    try {
+      const response = await api.get('/walk-social/badges', { params: { pet_id: petId } });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.getBadges] Erreur:', error);
+      return { data: [] };
+    }
+  },
+  getSocialStats: async () => {
+    try {
+      const response = await api.get('/walk-social/stats');
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.getSocialStats] Erreur:', error);
+      return { data: { today_walks: 0, this_week_walks: 0, active_now: 0 } };
+    }
+  },
+  isZoneActive: async () => {
+    try {
+      const response = await api.get('/walk-social/zone-active');
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.isZoneActive] Erreur:', error);
+      return { data: { is_active: false, count: 0 } };
+    }
+  },
+  getSocialHistory: async (petId) => {
+    try {
+      const response = await api.get('/walk-social/social-history', { params: { pet_id: petId } });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.getSocialHistory] Erreur:', error);
+      return { data: { this_week: 0 } };
+    }
+  },
+};
+
 // Walk History (Phase 2/3 - Historique)
 export const walkHistoryApi = {
   getHistory: async (params = {}) => {

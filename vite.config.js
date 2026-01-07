@@ -2,11 +2,29 @@
 /* global process */
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react-swc'
+import { sentryVitePlugin } from '@sentry/vite-plugin'
 import path from 'path'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    // Sentry plugin pour upload des source maps en production
+    sentryVitePlugin({
+      org: process.env.SENTRY_ORG,
+      project: process.env.SENTRY_PROJECT,
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+      // Upload source maps seulement en production
+      disable: process.env.NODE_ENV !== 'production',
+      // Options de build
+      telemetry: false,
+      sourcemaps: {
+        assets: './build',
+        ignore: ['node_modules'],
+        rewriteSources: (source) => source.replace(/^\/@/, ''),
+      },
+    }),
+  ],
   resolve: {
     alias: {
       '@': path.resolve(process.cwd(), './src'),

@@ -1,40 +1,73 @@
 /**
  * Système de monitoring des erreurs et performances
- * Prêt pour intégration avec Sentry ou autres services
+ * Intégration avec Sentry pour production
  */
 
 import logger from './logger.js'
 
+let Sentry = null
+let isInitialized = false
+
 /**
  * Initialise le monitoring (Sentry, etc.)
- * Pour l'instant, log seulement. Prêt pour intégration Sentry.
  */
-export function initMonitoring() {
+export async function initMonitoring() { 
   if (typeof window === 'undefined') return
 
-  // En production, on pourrait initialiser Sentry ici
-  if (import.meta.env.PROD) {
-    // Exemple d'intégration Sentry (décommenter si Sentry installé)
-    /*
-    import * as Sentry from '@sentry/react'
-    
-    Sentry.init({
-      dsn: import.meta.env.VITE_SENTRY_DSN,
-      environment: 'production',
-      tracesSampleRate: 0.1, // 10% des transactions
-      beforeSend(event, hint) {
-        // Filtrer les erreurs sensibles
-        if (event.request?.url?.includes('/auth/')) {
-          return null // Ne pas logger les erreurs d'auth
-        }
-        return event
-      }
-    })
-    */
-    
-    logger.debug('[Monitoring] Monitoring initialisé (mode production)')
+  // Initialiser Sentry si DSN configuré
+  const sentryDsn = import.meta.env.VITE_SENTRY_DSN
+  
+  if (sentryDsn && import.meta.env.PROD) {
+    try {
+      Sentry = await import('@sentry/react')
+      
+      Sentry.init({
+        dsn: sentryDsn,
+        environment: import.meta.env.MODE || 'production',
+        tracesSampleRate: parseFloat(import.meta.env.VITE_SENTRY_TRACES_SAMPLE_RATE || '0.1'), // 10% par défaut
+        replaysSessionSampleRate: parseFloat(import.meta.env.VITE_SENTRY_REPLAY_SESSION_SAMPLE_RATE || '0.1'),
+        replaysOnErrorSampleRate: 1.0, // Toujours enregistrer les sessions avec erreurs
+        integrations: [
+          Sentry.browserTracingIntegration(),
+          Sentry.replayIntegration({
+            maskAllText: true, // Masquer le texte pour la confidentialité
+            blockAllMedia: true, // Bloquer les médias pour la confidentialité
+          }),
+        ],
+        beforeSend(event) {
+          // Filtrer les erreurs sensibles
+          if (event.request?.url?.includes('/auth/')) {
+            return null // Ne pas logger les erreurs d'auth
+          }
+          
+          // Filtrer les erreurs 404 d'images
+          if (event.exception?.values?.[0]?.value?.includes('404') && 
+              event.request?.url?.match(/\.(jpg|jpeg|png|gif|webp)/i)) {
+            return null
+          }
+          
+          return event
+        },
+        ignoreErrors: [
+          // Erreurs réseau communes (non critiques)
+          'NetworkError',
+          'Failed to fetch',
+          'Network request failed',
+          // Erreurs de navigateur communes
+          'ResizeObserver loop limit exceeded',
+          'Non-Error promise rejection captured',
+          // Erreurs d'images 404
+          /404.*\.(jpg|jpeg|png|gif|webp)/i,
+        ],
+      })
+      
+      isInitialized = true
+      logger.debug('[Monitoring] Sentry initialisé (mode production)')
+    } catch (error) {
+      logger.warn('[Monitoring] Erreur lors de l\'initialisation de Sentry:', error)
+    }
   } else {
-    logger.debug('[Monitoring] Monitoring initialisé (mode développement)')
+    logger.debug('[Monitoring] Monitoring initialisé (mode développement ou Sentry non configuré)')
   }
 }
 
@@ -46,11 +79,18 @@ export function initMonitoring() {
 export function captureException(error, context = {}) {
   logger.error('[Monitoring] Exception capturée:', error, context)
   
-  // En production, envoyer à Sentry
-  if (import.meta.env.PROD) {
-    // if (window.Sentry) {
-    //   window.Sentry.captureException(error, { contexts: { custom: context } })
-    // }
+  // Envoyer à Sentry si initialisé
+  if (isInitialized && Sentry) {
+    try {
+      Sentry.captureException(error, {
+        contexts: { custom: context },
+        tags: {
+          component: context.component || 'unknown',
+        },
+      })
+    } catch (e) {
+      logger.warn('[Monitoring] Erreur lors de l\'envoi à Sentry:', e)
+    }
   }
 }
 
@@ -63,11 +103,16 @@ export function captureException(error, context = {}) {
 export function captureMessage(message, level = 'info', context = {}) {
   logger[level]('[Monitoring]', message, context)
   
-  // En production, envoyer à Sentry
-  if (import.meta.env.PROD) {
-    // if (window.Sentry) {
-    //   window.Sentry.captureMessage(message, { level, contexts: { custom: context } })
-    // }
+  // Envoyer à Sentry si initialisé (seulement pour warnings et errors)
+  if (isInitialized && Sentry && (level === 'warning' || level === 'error')) {
+    try {
+      Sentry.captureMessage(message, {
+        level: level === 'warning' ? 'warning' : 'error',
+        contexts: { custom: context },
+      })
+    } catch (e) {
+      logger.warn('[Monitoring] Erreur lors de l\'envoi à Sentry:', e)
+    }
   }
 }
 
@@ -76,13 +121,29 @@ export function captureMessage(message, level = 'info', context = {}) {
  * @param {object} user - Données utilisateur (sans informations sensibles)
  */
 export function setUserContext(user) {
-  if (import.meta.env.PROD) {
-    // if (window.Sentry) {
-    //   window.Sentry.setUser({
-    //     id: user.id,
-    //     // Ne PAS inclure email, password, token, etc.
-    //   })
-    // }
+  if (isInitialized && Sentry) {
+    try {
+      Sentry.setUser({
+        id: user.id?.toString(),
+        username: user.username || undefined,
+        // Ne PAS inclure email, password, token, etc. (RGPD)
+      })
+    } catch (e) {
+      logger.warn('[Monitoring] Erreur lors de la définition du contexte utilisateur:', e)
+    }
+  }
+}
+
+/**
+ * Efface le contexte utilisateur (déconnexion)
+ */
+export function clearUserContext() {
+  if (isInitialized && Sentry) {
+    try {
+      Sentry.setUser(null)
+    } catch (e) {
+      logger.warn('[Monitoring] Erreur lors de l\'effacement du contexte utilisateur:', e)
+    }
   }
 }
 
@@ -92,10 +153,12 @@ export function setUserContext(user) {
  * @param {object} context - Valeur du contexte
  */
 export function setContext(key, context) {
-  if (import.meta.env.PROD) {
-    // if (window.Sentry) {
-    //   window.Sentry.setContext(key, context)
-    // }
+  if (isInitialized && Sentry) {
+    try {
+      Sentry.setContext(key, context)
+    } catch (e) {
+      logger.warn('[Monitoring] Erreur lors de la définition du contexte:', e)
+    }
   }
 }
 
@@ -106,15 +169,17 @@ export function setContext(key, context) {
  * @param {string} level - Niveau (info, warning, error)
  */
 export function addBreadcrumb(message, category = 'default', level = 'info') {
-  if (import.meta.env.PROD) {
-    // if (window.Sentry) {
-    //   window.Sentry.addBreadcrumb({
-    //     message,
-    //     category,
-    //     level,
-    //     timestamp: Date.now() / 1000
-    //   })
-    // }
+  if (isInitialized && Sentry) {
+    try {
+      Sentry.addBreadcrumb({
+        message,
+        category,
+        level,
+        timestamp: Date.now() / 1000,
+      })
+    } catch (e) {
+      logger.warn('[Monitoring] Erreur lors de l\'ajout du breadcrumb:', e)
+    }
   }
 }
 

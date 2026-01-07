@@ -475,7 +475,7 @@ npm run build
 
 ```bash
 # Importer le schéma
-mysql -u user -p database < database/CANIMEET_DATABASE_FINAL.sql
+mysql -u user -p database < database/CANIMEET_DATABASE_COMPLETE_2025.sql
 
 # Créer les indexes
 mysql -u user -p database < database/indexes_audit_2025.sql

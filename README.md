@@ -2,6 +2,19 @@
 
 Application de mise en relation pour propriétaires d'animaux - Saillies, promenades, rencontres sociales et chat.
 
+## 📚 Documentation Principale
+
+**⚡ Quick Start** : `QUICK_START.md` (déploiement en 5 min)  
+**🚀 Guide déploiement complet** : `GUIDE_DEPLOIEMENT_HOSTINGER_FTP.md`  
+**🔐 Guide .env production** : `GUIDE_ENV_PRODUCTION.md`  
+**🔄 Guide environnements multiples** : `GUIDE_ENVIRONNEMENTS_MULTIPLES.md`  
+**💻 Guide CI/CD développement** : `GUIDE_CI_CD_DEVELOPPEMENT.md`  
+**📘 Documentation complète** : `DOCUMENTATION_SYNTHESE_COMPLETE.md`  
+**✅ Checklist** : `CHECKLIST_PRODUCTION.md`  
+**📑 Index** : `INDEX_DOCUMENTATION.md`  
+**📄 Guide rapide** : `README_RAPIDE.md`  
+**📊 Résumé final** : `RESUME_FINAL.md`
+
 ## 🎨 Identité Visuelle
 
 - **Nom** : CaniMeet
@@ -36,8 +49,19 @@ CaniMeet/
 │   └── public/          # Point d'entrée (index.php)
 │       └── uploads/     # Images uploadées
 ├── database/
-│   ├── CANIMEET_DATABASE_FINAL.sql  # Script SQL complet (création de toutes les tables)
-│   └── REINITIALISATION_COMPLETE.sql  # Script SQL de réinitialisation (vide toutes les tables)
+│   ├── CANIMEET_DATABASE_COMPLETE_2025.sql  # Script SQL complet et à jour (50+ tables)
+│   ├── REINITIALISATION_COMPLETE.sql  # Script SQL de réinitialisation (vide toutes les tables)
+│   └── migrations/  # Migrations individuelles (historique)
+├── docs/            # Documentation complète
+│   ├── API_DOCUMENTATION.md
+│   ├── DEPLOYMENT_GUIDE.md
+│   ├── GUIDE_CI_CD_COMPLET.md
+│   ├── PRODUCTION_SETUP.md
+│   └── RGPD_COMPLIANCE.md
+├── scripts/         # Scripts utilitaires
+│   ├── backup-database.php
+│   ├── backup-automated.sh
+│   └── cleanup-unused-files.ps1
 ├── public/
 │   ├── manifest.json   # Manifest PWA
 │   └── sw.js           # Service Worker
@@ -192,11 +216,16 @@ openssl rand -base64 32
 1. **Accédez à phpMyAdmin** depuis le panneau Hostinger
 2. **Sélectionnez votre base de données**
 3. **Onglet "SQL"**
-4. **Ouvrez le fichier** `database/CANIMEET_DATABASE_FINAL.sql`
+4. **Ouvrez le fichier** `database/CANIMEET_DATABASE_COMPLETE_2025.sql`
 5. **Copiez-collez TOUT le contenu** dans la zone SQL
 6. **Cliquez sur "Exécuter"**
 
-Le script créera automatiquement toutes les tables nécessaires avec l'encodage UTF8MB4.
+Le script créera automatiquement toutes les **50+ tables** nécessaires avec l'encodage UTF8MB4, incluant :
+- Tables utilisateurs et authentification
+- Tables animaux et matching
+- Tables activités et balades
+- Tables sécurité et modération
+- Tables production-ready (support, feature flags, alerts, observability)
 
 #### Réinitialisation de la Base de Données
 
@@ -305,8 +334,15 @@ Vous devriez voir l'application CaniMeet se charger.
 - `realtime_events` - Événements en temps réel (SSE)
 
 **📄 Fichiers SQL :**
-- `database/CANIMEET_DATABASE_FINAL.sql` - Création complète de toutes les tables
+- `database/CANIMEET_DATABASE_COMPLETE_2025.sql` - Création complète de toutes les tables (50+ tables, version 2025)
 - `database/REINITIALISATION_COMPLETE.sql` - Réinitialisation (vide toutes les tables et réinitialise les auto-incréments)
+
+**📚 Documentation :**
+- `docs/API_DOCUMENTATION.md` - Documentation complète de l'API
+- `docs/DEPLOYMENT_GUIDE.md` - Guide de déploiement détaillé
+- `docs/GUIDE_CI_CD_COMPLET.md` - Guide CI/CD complet avec explications
+- `docs/PRODUCTION_SETUP.md` - Configuration production
+- `docs/RGPD_COMPLIANCE.md` - Conformité RGPD
 
 ## 📝 Endpoints API Principaux
 
@@ -455,8 +491,20 @@ Pour toute question ou problème :
 
 ### Scripts SQL Disponibles
 
-- **`CANIMEET_DATABASE_FINAL.sql`** : Création complète de toutes les tables avec leurs contraintes, index et encodage UTF8MB4
+- **`CANIMEET_DATABASE_COMPLETE_2025.sql`** : Création complète de toutes les tables (50+ tables) avec leurs contraintes, index et encodage UTF8MB4. Version 2025 incluant toutes les tables production-ready.
 - **`REINITIALISATION_COMPLETE.sql`** : Réinitialisation complète (vide toutes les tables et réinitialise les auto-incréments)
+
+### Structure de la Base de Données
+
+**50+ tables organisées en catégories :**
+
+- **Utilisateurs & Authentification** (8 tables) : users, user_settings, user_consents, device_sessions, refresh_tokens, password_reset_tokens, jwt_blacklist, user_warnings
+- **Animaux** (5 tables) : pets, pet_images, pet_preferences, pet_views, heat_periods
+- **Matching & Interactions** (5 tables) : matches, likes, conversations, messages, notifications
+- **Activités & Balades** (7 tables) : activities, activity_participants, activity_conversations, activity_messages, walk_statuses, walk_history, walk_views, walk_streaks, walk_badges
+- **Sécurité & Modération** (7 tables) : reports, blocks, moderation_violations, audit_logs, behavior_logs, ip_blocks, captcha_challenges
+- **Autres** (8 tables) : locations, feedbacks, legal_logs, realtime_events, push_subscriptions, subscriptions, subscription_limits, boosts, invoices, event_outbox, schema_migrations
+- **Production-Ready** (5 tables) : support_tickets, faq, feature_flags, system_alerts, observability_events
 
 ### Réinitialisation Complète
 
@@ -476,14 +524,41 @@ Le script `REINITIALISATION_COMPLETE.sql` :
 
 ⚠️ **Attention** : Toutes les données seront supprimées définitivement !
 
+## 🔄 CI/CD
+
+L'application utilise GitHub Actions pour l'intégration et le déploiement continus.
+
+**Pipeline CI/CD :**
+1. **Lint** : Vérification de la qualité du code
+2. **Tests unitaires** : Tests automatisés avec Vitest
+3. **Tests E2E** : Tests end-to-end avec Playwright
+4. **Build** : Compilation du frontend
+5. **Déploiement** : Déploiement automatique sur `main` (production)
+
+**Documentation complète** : Voir `docs/GUIDE_CI_CD_COMPLET.md` pour tous les détails.
+
+## 📊 Production-Ready Features
+
+✅ **Monitoring** : Sentry, health checks, observability
+✅ **Alerting** : Slack, Email, système d'alertes
+✅ **Tests** : Unitaires, E2E, régression
+✅ **CI/CD** : Pipeline automatisé GitHub Actions
+✅ **Backup** : Scripts automatisés de sauvegarde
+✅ **Feature Flags** : Déploiement progressif
+✅ **Analytics** : Métriques business (conversion, rétention)
+✅ **Support** : Système de tickets et FAQ
+✅ **RGPD** : Conformité complète (export, suppression)
+
 ## 🎉 Déploiement Réussi !
 
-Votre application CaniMeet est maintenant prête pour les tests utilisateurs !
+Votre application CaniMeet est maintenant prête pour la production !
 
 **Prochaines étapes :**
 1. Créez un compte administrateur via l'API
 2. Testez toutes les fonctionnalités
-3. Configurez les backups automatiques (via Hostinger)
-4. Surveillez les logs régulièrement
+3. Configurez les backups automatiques (cron jobs)
+4. Configurez les alertes (Slack, Email)
+5. Surveillez les métriques (Sentry, logs)
+6. Activez le CI/CD pour les déploiements automatiques
 
 **Bon déploiement ! 🚀**
