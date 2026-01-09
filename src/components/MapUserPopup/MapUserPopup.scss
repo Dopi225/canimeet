@@ -192,6 +192,55 @@
     color: $text-secondary;
     font-style: italic;
   }
+  
+  // 🎨 UX POLISH : Affichage du chien actif qui va liker
+  .popup-active-pet-hint {
+    display: flex;
+    align-items: center;
+    gap: $spacing-xs;
+    padding: $spacing-xs $spacing-sm;
+    background: rgba($primary-color, 0.05);
+    border-radius: $border-radius;
+    font-size: $font-size-xs;
+    color: $text-secondary;
+    margin-top: $spacing-xs;
+    width: 100%;
+    justify-content: center;
+    
+    .hint-text {
+      font-style: italic;
+      opacity: 0.8;
+    }
+  }
+  
+  // 🎨 UX POLISH : Hint contextuel si pas de chien actif
+  .popup-hint {
+    margin: $spacing-xs 0 0 0;
+    padding: $spacing-xs $spacing-sm;
+    background: rgba($warning-color, 0.1);
+    border-radius: $border-radius;
+    font-size: $font-size-xs;
+    color: $warning-color;
+    text-align: center;
+    font-style: italic;
+  }
+  
+  // 🎨 UX POLISH : Animation de like
+  .btn-like-popup.like-action {
+    animation: like-pulse 0.4s ease-out;
+  }
+}
+
+@keyframes like-pulse {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 @keyframes pulse-green {

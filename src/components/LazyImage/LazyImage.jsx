@@ -282,7 +282,7 @@ export default function LazyImage({
           onLoad={handleLoad}
           loading={isPWA ? 'eager' : 'lazy'} // CRITIQUE PWA : Charger immédiatement en PWA
           decoding="async"
-          fetchpriority={isPWA ? 'high' : 'auto'} // CRITIQUE PWA : Priorité haute en PWA
+          fetchPriority={isPWA ? 'high' : 'auto'} // CRITIQUE PWA : Priorité haute en PWA
           style={{
             ...style,
             aspectRatio: aspectRatio || (width && height ? `${width} / ${height}` : undefined),

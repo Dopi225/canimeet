@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { walkSocialApi } from '@/services/api'
 import { useActivePetStore } from '@/store/activePetStore'
@@ -43,8 +43,49 @@ export default function WalkViewCounter() {
     return null
   }
 
+  const [isHidden, setIsHidden] = useState(false)
+
+  if (isHidden) {
+    return null
+  }
+
   return (
     <div className="walk-view-counter">
+      <button
+        onClick={() => setIsHidden(true)}
+        className="walk-counter-close-btn"
+        aria-label="Masquer"
+        style={{
+          position: 'absolute',
+          top: '0.25rem',
+          right: '0.25rem',
+          background: 'transparent',
+          border: 'none',
+          color: 'rgba(255, 255, 255, 0.8)',
+          fontSize: '1.25rem',
+          lineHeight: 1,
+          cursor: 'pointer',
+          padding: '0',
+          width: '20px',
+          height: '20px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderRadius: '50%',
+          transition: 'all 0.2s',
+          zIndex: 1
+        }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.2)'
+          e.currentTarget.style.color = 'white'
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.backgroundColor = 'transparent'
+          e.currentTarget.style.color = 'rgba(255, 255, 255, 0.8)'
+        }}
+      >
+        ×
+      </button>
       <div className="view-counter-icon">👁️</div>
       <div className="view-counter-content">
         <div className="view-counter-number">{viewCount.today}</div>

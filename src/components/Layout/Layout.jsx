@@ -109,24 +109,29 @@ export default function Layout() {
   }, [activePetId, storeActivePet, activePetData])
   
   // 🔥 FIX CRITIQUE : Sauvegarder l'ancien chien pour éviter flicker
+  // Comparer l'ID plutôt que l'objet entier pour éviter les boucles infinies
+  const currentPetId = activePet?.id
+  const previousPetId = previousActivePet?.id
   useEffect(() => {
-    if (activePet) {
+    if (activePet && currentPetId !== previousPetId) {
       setPreviousActivePet(activePet)
     }
-  }, [activePet])
+  }, [activePet, currentPetId, previousPetId])
   
   // Utiliser le chien actif ou l'ancien pendant le chargement
   const displayPet = activePet || previousActivePet
   
-  // Prefetching stratégique des pages probables
+  // 🔥 OPTIMISATION PERFORMANCE : Prefetching stratégique DÉLAYÉ (après le premier rendu)
+  // Ne pas bloquer le chargement initial avec des requêtes non essentielles
   useEffect(() => {
-    if (isAuthenticated && user) {
-      // Prefetch des données probables en arrière-plan
+    if (!isAuthenticated || !user) return
+    
+    // 🔥 OPTIMISATION : Attendre que l'app soit chargée avant de prefetch
+    // Utiliser requestIdleCallback pour ne pas bloquer le rendu initial
+    const prefetchData = () => {
       const prefetchPromises = []
       
-      // 🔥 FIX P1 : Vérifier si les données sont déjà en cache avant prefetch
-      // Prefetch matching si on n'est pas déjà sur cette page ET qu'un chien actif est défini
-      // Utiliser activePetId dans le queryKey pour ne pas polluer le cache d'un autre chien
+      // Prefetch matching seulement si on n'est pas déjà sur cette page ET qu'un chien actif est défini
       if (!location.pathname.includes('/matching') && activePetId) {
         const cachedMatchingData = queryClient.getQueryData(['matching', activePetId, null, 1, false])
         if (!cachedMatchingData) {
@@ -134,13 +139,13 @@ export default function Layout() {
             queryClient.prefetchQuery({
               queryKey: ['matching', activePetId, null, 1, false],
               queryFn: () => import('@/services/api').then(m => m.matchApi.getPotentialMatches({ limit: 20, page: 1 })),
-              staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-            }).catch(() => {}) // Ignorer les erreurs de prefetch
+              staleTime: 5 * 60 * 1000, // 🔥 OPTIMISATION : Cache de 5min pour éviter refetch inutiles
+            }).catch(() => {})
           )
         }
       }
       
-      // Prefetch chat si on n'est pas déjà sur cette page
+      // Prefetch chat seulement si on n'est pas déjà sur cette page
       if (!location.pathname.includes('/chat')) {
         const cachedConversationsData = queryClient.getQueryData(['conversations'])
         if (!cachedConversationsData) {
@@ -148,13 +153,13 @@ export default function Layout() {
             queryClient.prefetchQuery({
               queryKey: ['conversations'],
               queryFn: () => import('@/services/api').then(m => m.chatApi.getConversations()),
-              staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+              staleTime: 5 * 60 * 1000, // 🔥 OPTIMISATION : Cache de 5min
             }).catch(() => {})
           )
         }
       }
       
-      // Prefetch matches si on n'est pas déjà sur cette page
+      // Prefetch matches seulement si on n'est pas déjà sur cette page
       if (!location.pathname.includes('/matches')) {
         const cachedMatchesData = queryClient.getQueryData(['matches'])
         if (!cachedMatchesData) {
@@ -162,14 +167,24 @@ export default function Layout() {
             queryClient.prefetchQuery({
               queryKey: ['matches'],
               queryFn: () => import('@/services/api').then(m => m.matchApi.getMatches()),
-              staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+              staleTime: 5 * 60 * 1000, // 🔥 OPTIMISATION : Cache de 5min
             }).catch(() => {})
           )
         }
       }
       
       // Exécuter tous les prefetchs en parallèle (non bloquant)
-      Promise.all(prefetchPromises).catch(() => {})
+      if (prefetchPromises.length > 0) {
+        Promise.all(prefetchPromises).catch(() => {})
+      }
+    }
+    
+    // 🔥 OPTIMISATION : Délayer le prefetch pour ne pas bloquer le chargement initial
+    // Utiliser requestIdleCallback si disponible, sinon setTimeout avec délai plus long
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(prefetchData, { timeout: 3000 }) // Attendre 3s max
+    } else {
+      setTimeout(prefetchData, 2000) // Attendre 2s après le montage
     }
   }, [isAuthenticated, user, location.pathname, queryClient, activePetId])
   
@@ -941,18 +956,10 @@ export default function Layout() {
               </div>
               
               <div className="mobile-menu-content">
+                {/* 🎯 VISION PRODUIT : Navigation simplifiée mobile - Carte toujours en premier */}
                 <NavLink to="/live-map" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
                   <span className="icon">🗺️</span>
-                  <span className="label">Carte vivante</span>
-                </NavLink>
-                {/* ❌ MATCHING : Caché - le matching se fait depuis la carte uniquement */}
-                <NavLink to="/activities" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">📍</span>
-                  <span className="label">Activités</span>
-                </NavLink>
-                <NavLink to="/walk-history" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">📊</span>
-                  <span className="label">Mes balades</span>
+                  <span className="label">Carte vivante</span> 
                 </NavLink>
                 <NavLink to="/chat" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
                   <span className="icon">💬</span>
@@ -967,49 +974,45 @@ export default function Layout() {
                   <span className="icon">❤️</span>
                   <span className="label">Matches</span>
                 </NavLink>
-                {/* ❌ LIKES : Supprimé - les likes se font depuis la carte */}
-                <NavLink
-                  to="/premium/likes"
-                  className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
-                  onClick={() => setMobileMenuOpen(false)}
-                  title="Qui m'a liké (Premium)"
-                >
-                  <span className="icon">👀</span>
-                  <span className="label">Qui m'a liké</span>
-                  {!isPremium && <span className="mobile-premium-badge">Premium</span>}
-                </NavLink>
-                <NavLink
-                  to="/premium/filters"
-                  className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
-                  onClick={() => setMobileMenuOpen(false)}
-                  title="Filtres avancés (Premium)"
-                >
-                  <span className="icon">🔍</span>
-                  <span className="label">Filtres avancés</span>
-                  {!isPremium && <span className="mobile-premium-badge">Premium</span>}
-                </NavLink>
-                <NavLink
-                  to="/premium/stats"
-                  className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
-                  onClick={() => setMobileMenuOpen(false)}
-                  title="Statistiques (Premium)"
-                >
-                  <span className="icon">📊</span>
-                  <span className="label">Stats</span>
-                  {!isPremium && <span className="mobile-premium-badge">Premium</span>}
-                </NavLink>
-                <NavLink
-                  to="/premium/rewind"
-                  className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
-                  onClick={() => setMobileMenuOpen(false)}
-                  title="Rewind (Premium)"
-                >
-                  <span className="icon">⏪</span>
-                  <span className="label">Rewind</span>
-                  {!isPremium && <span className="mobile-premium-badge">Premium</span>}
-                </NavLink>
 
+                {/* 🎯 VISION PRODUIT : Éléments secondaires cachés dans "Plus" */}
                 <div className="mobile-menu-divider"></div>
+                <details className="mobile-menu-more">
+                  <summary className="mobile-menu-link" style={{ cursor: 'pointer' }}>
+                    <span className="icon">⋯</span>
+                    <span className="label">Plus</span>
+                  </summary>
+                  <div className="mobile-menu-submenu">
+                    <NavLink to="/activities" className="mobile-menu-link mobile-menu-link-sub" onClick={() => setMobileMenuOpen(false)}>
+                      <span className="icon">📍</span>
+                      <span className="label">Activités</span>
+                    </NavLink>
+                    <NavLink to="/walk-history" className="mobile-menu-link mobile-menu-link-sub" onClick={() => setMobileMenuOpen(false)}>
+                      <span className="icon">📊</span>
+                      <span className="label">Mes balades</span>
+                    </NavLink>
+                    {isPremium && (
+                      <>
+                        <NavLink to="/premium/likes" className="mobile-menu-link mobile-menu-link-sub" onClick={() => setMobileMenuOpen(false)}>
+                          <span className="icon">👀</span>
+                          <span className="label">Qui m'a liké</span>
+                        </NavLink>
+                        <NavLink to="/premium/filters" className="mobile-menu-link mobile-menu-link-sub" onClick={() => setMobileMenuOpen(false)}>
+                          <span className="icon">🔍</span>
+                          <span className="label">Filtres avancés</span>
+                        </NavLink>
+                        <NavLink to="/premium/stats" className="mobile-menu-link mobile-menu-link-sub" onClick={() => setMobileMenuOpen(false)}>
+                          <span className="icon">📊</span>
+                          <span className="label">Stats</span>
+                        </NavLink>
+                        <NavLink to="/premium/rewind" className="mobile-menu-link mobile-menu-link-sub" onClick={() => setMobileMenuOpen(false)}>
+                          <span className="icon">⏪</span>
+                          <span className="label">Rewind</span>
+                        </NavLink>
+                      </>
+                    )}
+                  </div>
+                </details>
 
                 <NavLink
                   to="/subscription"

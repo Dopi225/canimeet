@@ -366,7 +366,7 @@ export default function Home() {
         <div className="container">
           <div className="empty-state">
             <div className="empty-icon">⚠️</div>
-            <h2>Impossible de charger vos animaux</h2>
+            <h2>Problème de chargement</h2>
             <p style={{ marginBottom: '1rem', color: '#6B7280' }}>
               {petsError.response?.data?.error || petsError.message || 'Une erreur est survenue lors du chargement.'}
             </p>
@@ -378,7 +378,7 @@ export default function Home() {
               border: '1px solid #bae6fd'
             }}>
               <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1', lineHeight: '1.5' }}>
-                💡 <strong>Pas de panique !</strong> Vérifiez votre connexion internet et réessayez. Si le problème persiste, contactez le support.
+                💡 <strong>Pas de panique !</strong> Vérifie ta connexion internet et réessaye. Si le problème persiste, contacte le support.
               </p>
             </div>
             <button 
@@ -386,7 +386,7 @@ export default function Home() {
               className="btn btn-primary"
               aria-label="Réessayer de charger les animaux"
             >
-              🔄 Réessayer
+              Réessayer
             </button>
           </div>
         </div>
@@ -400,9 +400,9 @@ export default function Home() {
         {/* UX AMÉLIORÉ : Section Hero avec hiérarchie claire */}
         <div className="hero-simple-section">
           <div className="hero-emoji">🐾</div>
-          <h1>Bienvenue sur CaniMeet</h1>
+          <h1>Voir qui se balade près de chez toi</h1>
           <p className="hero-subtitle">
-            Trouvez des compagnons de balade et organisez des activités pour votre animal
+            Découvre les balades autour de toi
           </p>
         </div>
 
@@ -441,8 +441,8 @@ export default function Home() {
               )}
             </div>
             <p style={{ fontSize: '0.875rem', color: '#666', marginBottom: '1rem' }}>
-              Sélectionnez un animal pour utiliser les fonctionnalités de l'application. 
-              L'animal actif est utilisé pour le matching et les activités.
+              Choisis un animal pour utiliser l'app. 
+              L'animal actif est utilisé pour les rencontres et activités.
             </p>
             <div className="pets-grid">
               {pets.map((pet) => {
@@ -457,7 +457,7 @@ export default function Home() {
                     onClick={() => {
                       // 🔥 FEEDBACK INSTANTANÉ : Mise à jour immédiate avec feedback visuel
                       setActivePet(pet.id)
-                      toast.success(`${pet.name} est maintenant l'animal actif`, { 
+                      toast.success(`${pet.name} est maintenant ton animal actif`, { 
                         duration: 1000,
                         icon: '✅',
                         className: 'success-feedback',
@@ -525,8 +525,8 @@ export default function Home() {
             <Link to="/live-map" className="nav-card nav-card-primary">
               <div className="card-icon">🗺️</div>
               <div className="card-content">
-                <h3>Carte Vivante</h3>
-                <p>Qui est en balade maintenant ?</p>
+                <h3>Carte</h3>
+                <p>Qui se balade maintenant ?</p>
               </div>
             </Link>
 
@@ -549,16 +549,16 @@ export default function Home() {
             <Link to="/matching" className="nav-card nav-card-primary">
               <div className="card-icon">💕</div>
               <div className="card-content">
-                <h3>Matching</h3>
-                <p>Découvrir de nouveaux compagnons</p>
+                <h3>Découvrir</h3>
+                <p>Explorer les profils du quartier</p>
               </div>
             </Link>
 
             <Link to="/matches" className="nav-card">
               <div className="card-icon">❤️</div>
               <div className="card-content">
-                <h3>Mes Matches</h3>
-                <p>Vos correspondances</p>
+                <h3>Intérêts mutuels</h3>
+                <p>Tes rencontres</p>
               </div>
             </Link>
           </div>
@@ -574,7 +574,7 @@ export default function Home() {
               <div className="card-icon">💬</div>
               <div className="card-content">
                 <h3>Messages</h3>
-                <p>Discuter avec vos matches</p>
+                <p>Échanger avec les propriétaires</p>
               </div>
             </Link>
 

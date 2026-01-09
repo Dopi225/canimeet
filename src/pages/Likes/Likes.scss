@@ -197,6 +197,19 @@
         border: 3px solid white;
         z-index: 2;
         animation: pulse 2s infinite;
+        
+        // 🔥 NOUVEAU : Styles pour les badges deferred/realtime
+        &.like-badge-deferred {
+          background: linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%);
+          color: #92400E;
+          border-color: rgba(146, 64, 14, 0.3);
+        }
+        
+        &.like-badge-realtime {
+          background: linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 100%);
+          color: #065F46;
+          border-color: rgba(6, 95, 70, 0.3);
+        }
         transition: transform $transition-bounce;
 
         &:hover {

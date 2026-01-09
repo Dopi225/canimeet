@@ -56,6 +56,9 @@ export function useRealtime() {
       return
     }
 
+    // 🔥 OPTIMISATION PERFORMANCE : Délayer la connexion SSE pour ne pas bloquer le chargement initial
+    // Attendre que l'app soit chargée avant de se connecter
+    let connectTimeout
     const connect = async () => {
       // Fermer la connexion existante si elle existe
       if (eventSourceRef.current) {
@@ -65,15 +68,45 @@ export function useRealtime() {
       try {
         // Construire l'URL avec le dernier ID d'événement uniquement
         // Le token sera envoyé automatiquement via cookie HTTP-only (sécurisé)
+        // En développement, utiliser /api pour passer par le proxy Vite (comme axios)
         // En production, utiliser l'URL relative pour éviter les problèmes CORS
-        const baseUrl = import.meta.env.VITE_API_URL || '/backend/public'
+        // 🔥 FIX : Détection robuste du mode développement
+        // Vérifier directement l'URL actuelle pour être sûr
+        const isLocalhost = window.location.hostname === 'localhost' || 
+                           window.location.hostname === '127.0.0.1' ||
+                           window.location.port === '5173'
+        const isDevelopment = import.meta.env.DEV || 
+                              import.meta.env.MODE === 'development' || 
+                              isLocalhost
+        
+        // 🔥 FIX : Toujours utiliser /api en développement (comme axios), sauf si VITE_API_URL est explicitement défini
+        // Forcer /api si on est sur localhost:5173 (serveur Vite)
+        let baseUrl = import.meta.env.VITE_API_URL
+        if (!baseUrl) {
+          if (isLocalhost || isDevelopment) {
+            baseUrl = '/api' // 🔥 FORCER /api en développement pour utiliser le proxy Vite
+          } else {
+            baseUrl = '/backend/public'
+          }
+        }
         
         // S'assurer que l'URL est relative en production pour les cookies
         const isProduction = import.meta.env.PROD || window.location.protocol === 'https:'
         const finalBaseUrl = isProduction && baseUrl.startsWith('http') 
           ? baseUrl.replace(/^https?:\/\/[^/]+/, '') 
           : baseUrl
-        let url = `${finalBaseUrl}/api/realtime/events`
+        
+        // 🔥 DEBUG : Logger l'URL pour diagnostiquer les problèmes
+        logger.debug('[Realtime] Configuration URL:', {
+          isDevelopment,
+          VITE_API_URL: import.meta.env.VITE_API_URL,
+          baseUrl,
+          finalBaseUrl,
+          hostname: window.location.hostname,
+          port: window.location.port
+        })
+        
+        let url = `${finalBaseUrl}/realtime/events`
         
         // Ajouter le dernier ID d'événement si disponible
         if (lastEventIdRef.current) {
@@ -84,7 +117,9 @@ export function useRealtime() {
         // Ce cookie sera utilisé pour SSE au lieu de passer le token dans l'URL
         // IMPORTANT : Attendre que le cookie soit configuré avant de créer EventSource
         try {
-          const setupResponse = await fetch(`${finalBaseUrl}/api/realtime/setup`, {
+          const setupUrl = `${finalBaseUrl}/realtime/setup`
+          logger.debug('[Realtime] Tentative de connexion SSE setup:', setupUrl)
+          const setupResponse = await fetch(setupUrl, {
             method: 'POST',
             credentials: 'include', // Important pour envoyer/recevoir les cookies
             headers: {
@@ -1479,13 +1514,28 @@ export function useRealtime() {
       queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
     }
 
-    // Connecter au démarrage
-    connect().catch(err => {
-      logger.error('[Realtime] Erreur lors de la connexion initiale:', err)
-    })
+    // 🔥 OPTIMISATION PERFORMANCE : Délayer la connexion SSE initiale pour ne pas bloquer le chargement
+    // Attendre que l'app soit chargée avant de se connecter (1-2 secondes)
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(() => {
+        connect().catch(err => {
+          logger.error('[Realtime] Erreur lors de la connexion initiale:', err)
+        })
+      }, { timeout: 2000 })
+    } else {
+      connectTimeout = setTimeout(() => {
+        connect().catch(err => {
+          logger.error('[Realtime] Erreur lors de la connexion initiale:', err)
+        })
+      }, 1500) // Attendre 1.5s après le montage
+    }
 
     // Nettoyage complet pour éviter les memory leaks
     return () => {
+      // Nettoyer le timeout de connexion si le composant est démonté avant la connexion
+      if (connectTimeout) {
+        clearTimeout(connectTimeout)
+      }
       // Marquer comme déconnecté
       isConnectedRef.current = false
       window.__realtimeConnected = false

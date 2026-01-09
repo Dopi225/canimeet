@@ -731,8 +731,8 @@ export default function Matching() {
         if (swipeLimit !== -1 && swipeCheck >= swipeLimit) {
           setUpgradeModal({
             error: {
-              message: `Vous avez atteint la limite quotidienne (${swipeLimit} swipes).`,
-              upgrade_message: 'Premium supprime cette limite et ajoute des options de confort (filtres, visibilité, “Qui m’a liké ?”).',
+              message: `Tu as atteint la limite quotidienne (${swipeLimit} explorations).`,
+              upgrade_message: 'Premium supprime cette limite et ajoute des options de confort (filtres, visibilité, "Qui m\'a marqué son intérêt ?").',
             },
             upgradeAction: 'upgrade_to_premium',
           })
@@ -838,7 +838,7 @@ export default function Matching() {
           <div style={{ textAlign: 'center', padding: '2rem 0' }}>
             <SkeletonCard className="matching-skeleton-card" />
             <p style={{ marginTop: '1rem', color: '#6B7280', fontSize: '0.875rem' }}>
-              Recherche de profils compatibles...
+              Recherche de profils...
             </p>
           </div>
         </div>
@@ -853,9 +853,9 @@ export default function Matching() {
         <div className="container">
           <div className="empty-state">
             <div className="empty-icon">🐾</div>
-            <h2>Créez le profil de votre animal</h2>
+            <h2>Crée le profil de ton animal</h2>
             <p style={{ marginBottom: '1rem' }}>
-              Pour commencer à découvrir des compagnons de balade, vous devez d'abord créer le profil de votre animal.
+              Pour commencer à découvrir des compagnons de balade, tu dois d'abord créer le profil de ton animal.
             </p>
             <div style={{ 
               marginBottom: '1.5rem', 
@@ -865,13 +865,13 @@ export default function Matching() {
               border: '1px solid #86efac'
             }}>
               <p style={{ margin: 0, fontSize: '0.875rem', color: '#16a34a' }}>
-                <strong>💡 Un profil complet augmente vos chances :</strong>
+                <strong>💡 Un profil complet aide :</strong>
                 <br />
-                • Ajoutez plusieurs photos de votre animal
+                • Ajoute plusieurs photos
                 <br />
-                • Remplissez la description et les informations de santé
+                • Remplis la description
                 <br />
-                • Configurez vos préférences de matching
+                • Configure les préférences
               </p>
             </div>
             <Link to="/pets/new" className="btn btn-primary">
@@ -890,9 +890,9 @@ export default function Matching() {
         <div className="container">
           <div className="empty-state">
             <div className="empty-icon">🐾</div>
-            <h2>Sélectionnez un animal actif</h2>
+            <h2>Sélectionne un animal actif</h2>
             <p style={{ marginBottom: '1rem' }}>
-              Pour découvrir des matches, vous devez d'abord sélectionner un animal actif depuis la page d'accueil.
+              Pour découvrir des profils, tu dois d'abord sélectionner un animal actif depuis la page d'accueil.
             </p>
             <div style={{ 
               marginBottom: '1.5rem', 
@@ -902,7 +902,7 @@ export default function Matching() {
               border: '1px solid #bae6fd'
             }}>
               <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1' }}>
-                💡 L'animal actif est utilisé pour le matching. Vous pouvez le changer à tout moment depuis la page d'accueil.
+                💡 L'animal actif est utilisé pour découvrir. Tu peux le changer à tout moment depuis la page d'accueil.
               </p>
             </div>
             <Link to="/" className="btn btn-primary">
@@ -921,9 +921,9 @@ export default function Matching() {
         <div className="container">
           <div className="empty-state">
             <div className="empty-icon">📍</div>
-            <h2>Configurez votre localisation</h2>
+            <h2>Configure ta localisation</h2>
             <p style={{ marginBottom: '1rem' }}>
-              Pour découvrir des profils près de chez vous, vous devez d'abord configurer votre localisation.
+              Pour découvrir des profils près de chez toi, tu dois d'abord configurer ta localisation.
             </p>
             <div style={{ 
               marginBottom: '1.5rem', 
@@ -933,8 +933,7 @@ export default function Matching() {
               border: '1px solid #fde047'
             }}>
               <p style={{ margin: 0, fontSize: '0.875rem', color: '#d97706' }}>
-                💡 Votre localisation est utilisée uniquement pour trouver des propriétaires près de chez vous. 
-                Elle n'est jamais partagée avec d'autres utilisateurs.
+                💡 Ta localisation sert à trouver des profils près de toi. Elle n'est jamais partagée.
               </p>
             </div>
             <Link to="/location" className="btn btn-primary">
@@ -952,10 +951,10 @@ export default function Matching() {
         <div className="container">
           <div className="empty-state">
             <div className="empty-icon">✨</div>
-            <h2>Définissez les préférences de votre animal</h2>
+            <h2>Définis les préférences de ton animal</h2>
             <p>
               Pour proposer des profils pertinents, CaniMeet a besoin des préférences de{' '}
-              {mainPet.name || 'votre animal'}.
+              {mainPet.name || 'ton animal'}.
             </p>
             <Link to={`/pets/${mainPet.id}/preferences`} className="btn btn-primary">
               Définir mes préférences
@@ -978,14 +977,14 @@ export default function Matching() {
   if (matchesError) {
     const message =
       matchesError.response?.data?.error ||
-      'Impossible de charger les profils à matcher pour le moment.'
+      'Impossible de charger les profils pour le moment.'
 
     return (
       <div className="matching-page">
         <div className="container">
           <div className="empty-state">
             <div className="empty-icon">⚠️</div>
-            <h2>Impossible de charger les profils</h2>
+            <h2>Problème de chargement</h2>
             <p style={{ marginBottom: '1rem', color: '#6B7280' }}>{message}</p>
             <div style={{ 
               marginBottom: '1.5rem', 
@@ -1038,7 +1037,7 @@ export default function Matching() {
   const matchingEmptyState = isNewUser ? (
     <div className="empty-state">
       <div className="empty-icon">👋</div>
-      <h2>Bienvenue sur CaniMeet !</h2>
+            <h2>Bienvenue !</h2>
       {hasNoLocation ? (
         <>
           <p className="empty-micro-copy">
@@ -1062,18 +1061,18 @@ export default function Matching() {
           <p className="empty-micro-copy">
             {potentialData?.data?.data?.length === 0 ? (
               <>
-                <strong>Pas encore de profils dans votre zone.</strong>
+                <strong>Pas encore de profils près de toi.</strong>
                 <br />
                 <span style={{ fontSize: '0.9rem', opacity: 0.8, marginTop: '0.5rem', display: 'block' }}>
-                  Créez une activité ou planifiez une balade pour rencontrer d'autres propriétaires et augmenter votre visibilité !
+                  Crée une activité ou sors en balade pour rencontrer d'autres propriétaires.
                 </span>
               </>
             ) : (
               <>
-                <strong>Chargement des profils...</strong>
+                <strong>Chargement...</strong>
                 <br />
                 <span style={{ fontSize: '0.9rem', opacity: 0.8, marginTop: '0.5rem', display: 'block' }}>
-                  Nous recherchons des profils compatibles près de chez vous.
+                  Recherche de profils près de toi.
                 </span>
               </>
             )}
@@ -1101,7 +1100,7 @@ export default function Matching() {
             <p className="empty-micro-copy" style={{ marginBottom: '0.75rem', fontSize: '0.875rem', opacity: 0.9 }}>
               <strong>💡 Pourquoi créer une activité ?</strong>
               <br />
-              Les activités augmentent votre visibilité et permettent aux autres propriétaires de vous découvrir. C'est le meilleur moyen de rencontrer de nouveaux profils !
+              Les activités augmentent ta visibilité et permettent aux autres propriétaires de te découvrir.
             </p>
           </div>
         </>
@@ -1110,14 +1109,14 @@ export default function Matching() {
   ) : (
     <div className="empty-state">
       <div className="empty-icon">🐾</div>
-      <h2>Vous avez parcouru tous les profils disponibles</h2>
-      <p className="empty-micro-copy">
-        <strong>Bonne nouvelle :</strong> Vous avez vu tous les profils de cette sélection !
-        <br />
-        <span style={{ fontSize: '0.9rem', opacity: 0.8, marginTop: '0.5rem', display: 'block' }}>
-          De nouveaux profils apparaissent régulièrement. En attendant, créez une activité pour rencontrer d'autres propriétaires.
-        </span>
-      </p>
+            <h2>Tu as vu tous les profils pour l'instant</h2>
+            <p className="empty-micro-copy">
+              <strong>Bonne nouvelle :</strong> Tu as vu tous les profils de cette sélection !
+              <br />
+              <span style={{ fontSize: '0.9rem', opacity: 0.8, marginTop: '0.5rem', display: 'block' }}>
+                De nouveaux profils apparaissent régulièrement. Crée une activité pour rencontrer d'autres propriétaires.
+              </span>
+            </p>
       {premiumFiltersActive && (
         <div style={{ 
           marginTop: '1rem', 
@@ -1129,7 +1128,7 @@ export default function Matching() {
           <p className="empty-micro-copy" style={{ margin: 0, fontSize: '0.875rem' }}>
             <strong>💎 Filtres Premium actifs</strong>
             <br />
-            Vos filtres peuvent limiter les résultats. Essayez de les ajuster pour voir plus de profils.
+            Tes filtres peuvent limiter les résultats. Essaie de les ajuster pour voir plus de profils.
         </p>
         </div>
       )}
@@ -1149,7 +1148,7 @@ export default function Matching() {
       </div>
       <div className="empty-state-suggestions" style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid rgba(0,0,0,0.1)' }}>
         <p className="empty-micro-copy" style={{ marginBottom: '0.75rem', fontWeight: 600, color: 'var(--color-primary, #FF6B35)' }}>
-          💡 Rencontrez plus de profils en étant actif !
+          💡 Rencontre plus de profils en étant actif !
         </p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
           <Link to="/activities/new" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
@@ -1160,7 +1159,7 @@ export default function Matching() {
           </Link>
         </div>
         <p className="empty-micro-copy" style={{ marginTop: '0.75rem', fontSize: '0.875rem', opacity: 0.8 }}>
-          Les activités et balades augmentent votre visibilité et permettent aux autres propriétaires de vous découvrir.
+          Les activités et balades augmentent ta visibilité et permettent aux autres propriétaires de te découvrir.
         </p>
       </div>
     </div>
@@ -1199,7 +1198,7 @@ export default function Matching() {
         </div>
         <div className="matching-filters-body">
           <p className="matching-filters-hint">
-            Ajustez la priorité de proximité. Plus la valeur est faible, plus les profils proches remontent en premier.
+            Priorité de proximité. Plus la valeur est faible, plus les profils proches apparaissent en premier.
           </p>
           <div className="matching-filters-controls">
             <div className="radius-control">
@@ -1234,7 +1233,7 @@ export default function Matching() {
               to={`/pets/${mainPet.id}/preferences`}
               className="btn btn-outline btn-sm"
             >
-              Préférences de matching
+              Préférences
             </Link>
             <Link
               to="/settings"
@@ -1245,7 +1244,7 @@ export default function Matching() {
             <Link
               to="/pets"
               className="btn btn-outline btn-sm"
-              title="Gérer vos animaux et définir l'animal actif pour le matching"
+              title="Gérer tes animaux et définir l'animal actif"
             >
               {mainPet?.is_matching_active ? 'Changer d\'animal actif' : 'Définir un animal actif'}
             </Link>
@@ -1271,8 +1270,7 @@ export default function Matching() {
         <div className="page-header">
           <h1>Découvrir</h1>
           <p className="page-subtitle">
-            Faites défiler les profils pour trouver des compagnons compatibles pour votre animal.
-            Swipe à droite pour liker, swipe à gauche pour passer.
+            Explore les profils du quartier. Glisse à droite si intéressé, à gauche pour passer.
           </p>
         </div>
 
@@ -1299,7 +1297,7 @@ export default function Matching() {
             <span className="status-hint">
               {isPremium
                 ? 'Confort + options avancées (Rewind, filtres, stats)'
-                : 'Fonctionnalités essentielles pour découvrir et matcher'}
+                : 'Fonctionnalités essentielles pour découvrir'}
             </span>
           </div>
         </div>
@@ -1319,7 +1317,7 @@ export default function Matching() {
           <div className="matching-info-banner">
             <span className="info-icon">ℹ️</span>
             <p>
-              Voici d'autres profils susceptibles de vous plaire :
+              Voici d'autres profils qui pourraient t'intéresser :
             </p>
             <button 
               className="banner-close"
@@ -1336,7 +1334,7 @@ export default function Matching() {
         {isLoadingMore && (
           <div className="loading-more-indicator">
             <span className="spinner-small"></span>
-            <span>Chargement de plus de profils...</span>
+            <span>Chargement...</span>
           </div>
         )}
         

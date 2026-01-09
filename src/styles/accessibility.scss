@@ -1,0 +1,59 @@
+/**
+ * 🔥 PHASE 1.5 : Styles d'accessibilité
+ * Support WCAG 2.1 AA pour améliorer l'accessibilité
+ */
+
+// Focus visible pour navigation clavier
+*:focus-visible {
+  outline: 3px solid #FF6B35;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+// Classe pour contenu accessible uniquement aux lecteurs d'écran
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+// Support prefers-reduced-motion
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+// Amélioration du contraste pour les liens
+a:not(.btn) {
+  color: #2563EB;
+  text-decoration: underline;
+  
+  &:hover {
+    color: #1D4ED8;
+  }
+  
+  &:focus-visible {
+    outline: 3px solid #FF6B35;
+    outline-offset: 2px;
+  }
+}
+
+// Amélioration du contraste pour les boutons
+button, .btn {
+  &:focus-visible {
+    outline: 3px solid #FF6B35;
+    outline-offset: 2px;
+  }
+}
+

@@ -142,8 +142,7 @@ export default function MatchingCard({
             {/* Badge compatibilité */}
             {pet?.compatibility_score && (!PHASE_1 || isPremium) && (
               <div className="compatibility-badge">
-                <span className="compatibility-score">{pet.compatibility_score}%</span>
-                <span className="compatibility-label">compatibilité</span>
+                <span className="compatibility-label">Chiens compatibles</span>
               </div>
             )}
           </div>
@@ -275,15 +274,15 @@ export default function MatchingCard({
           onClick={onLike}
           className={`btn btn-like btn-lg ${isPending ? 'processing' : ''}`}
           disabled={isPending}
-          aria-label="Like ce profil"
+          aria-label="Marquer ton intérêt pour ce profil"
         >
           {isPending ? (
             <>
               <span className="spinner-small"></span>
-              <span>Like...</span>
+              <span>Envoi...</span>
             </>
           ) : (
-            <>❤️ Like</>
+            <>💝 Intéressé</>
           )}
         </button>
       </div>

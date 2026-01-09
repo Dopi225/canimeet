@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
 import { walkStatusApi, petApi, locationApi } from '@/services/api'
@@ -20,6 +20,9 @@ export default function StartWalk() {
   const { user } = useAuthStore()
   const { activePetId } = useActivePetStore()
   const queryClient = useQueryClient()
+  
+  // 🔥 FIX AUDIT: État pour feedback GPS pendant démarrage balade
+  const [isGpsUpdating, setIsGpsUpdating] = useState(false)
   
   // 🔥 FIX CRITIQUE : Charger les pets depuis React Query (le store n'a pas de propriété pets)
   const { data: petsData, isLoading: isLoadingPets } = useQuery({
@@ -55,6 +58,9 @@ export default function StartWalk() {
       // 🔥 NOUVEAU : Préparer les données de localisation avec priorité
       let locationDataToSend = {}
       
+      // 🔥 FIX AUDIT: Feedback visuel pendant récupération GPS
+      setIsGpsUpdating(true)
+      
       // Priorité 1 : Essayer GPS immédiatement (non bloquant)
       try {
         const gpsPosition = await getCurrentPosition()
@@ -63,10 +69,12 @@ export default function StartWalk() {
             latitude: gpsPosition.latitude,
             longitude: gpsPosition.longitude,
           }
+          setIsGpsUpdating(false)
         } else {
           throw new Error('GPS non disponible')
         }
       } catch {
+        setIsGpsUpdating(false)
         // Priorité 2 : Utiliser la ville de l'utilisateur si GPS indisponible
         if (userLocation?.city) {
           locationDataToSend = {
@@ -227,8 +235,13 @@ export default function StartWalk() {
       }}>
         <div style={{ fontSize: '48px' }}>🚶</div>
         <div style={{ fontSize: '18px', color: '#666' }}>
-          {isLoadingPets ? 'Chargement...' : 'Démarrage de la balade...'}
+          {isLoadingPets ? 'Chargement...' : (isGpsUpdating ? '📍 Récupération de votre position...' : 'Démarrage de la balade...')}
         </div>
+        {isGpsUpdating && (
+          <div style={{ fontSize: '14px', color: '#999', marginTop: '8px' }}>
+            Cela ne prend que quelques secondes
+          </div>
+        )}
       </div>
     )
   }

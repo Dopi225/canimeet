@@ -383,7 +383,7 @@ class Middleware {
                 'enabled' => true,
                 'authenticated' => ['max_requests' => 2000, 'window' => 3600, 'burst' => 100],
                 'unauthenticated' => ['max_requests' => 100, 'window' => 3600, 'burst' => 10],
-                'excluded_paths' => ['/uploads/', '/realtime/events']
+                'excluded_paths' => ['/uploads/', '/realtime/events', '/realtime/setup']
             ];
         }
         
@@ -402,6 +402,12 @@ class Middleware {
             // HOTFIX 2025-12-11: Exclure explicitement les endpoints GET critiques (trop de refetch parallèles)
             $pathLower = strtolower($path);
             $methodUpper = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+            
+            // 🔥 FIX : Exclure /realtime/setup du rate limiting (endpoint critique pour SSE, nécessite auth)
+            if (strpos($pathLower, '/realtime/setup') !== false) {
+                return true; // Exempt de rate limiting - endpoint critique pour connexion SSE
+            }
+            
             if ($methodUpper === 'GET' && (
                 strpos($pathLower, '/matches/potential') !== false ||
                 strpos($pathLower, '/conversations') !== false ||

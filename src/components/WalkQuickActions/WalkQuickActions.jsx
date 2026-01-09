@@ -135,39 +135,63 @@ export default function WalkQuickActions({ onWalkStarted, pets: petsProp }) {
 
       // 🔥 FIX CRITIQUE #1 : Démarrer immédiatement avec la localisation disponible
       // Le backend géocodera automatiquement si nécessaire (ville/adresse)
-      const updatePromise = walkStatusApi.updateStatus({
-        pet_id: petId,
-        status: 'walking_now',
-        ...locationDataToSend, // GPS, ville, ou adresse selon disponibilité
-      })
-
-      // 🔥 PHASE 2.1 : Si GPS n'était pas disponible au démarrage, essayer de le récupérer en arrière-plan
-      if (!locationDataToSend.latitude && !locationDataToSend.longitude) {
-        getCurrentPosition()
-          .then((gpsPosition) => {
-            if (gpsPosition) {
-              // Mettre à jour le statut avec la position GPS (plus précise)
-              walkStatusApi.updateStatus({
-                pet_id: petId,
-                status: 'walking_now',
-                latitude: gpsPosition.latitude,
-                longitude: gpsPosition.longitude,
-              }).then(() => {
-                toast('📍 Position GPS mise à jour', {
-                  icon: '✅',
-                  duration: 2000,
+      try {
+        const updatePromise = walkStatusApi.updateStatus({
+          pet_id: petId,
+          status: 'walking_now',
+          ...locationDataToSend, // GPS, ville, ou adresse selon disponibilité
+        })
+        const result = await updatePromise
+        
+        // 🔥 PHASE 2.1 : Si GPS n'était pas disponible au démarrage, essayer de le récupérer en arrière-plan
+        if (!locationDataToSend.latitude && !locationDataToSend.longitude) {
+          getCurrentPosition()
+            .then((gpsPosition) => {
+              if (gpsPosition) {
+                // Mettre à jour le statut avec la position GPS (plus précise)
+                walkStatusApi.updateStatus({
+                  pet_id: petId,
+                  status: 'walking_now',
+                  latitude: gpsPosition.latitude,
+                  longitude: gpsPosition.longitude,
+                }).then(() => {
+                  toast('📍 Position GPS mise à jour', {
+                    icon: '✅',
+                    duration: 2000,
+                  })
+                }).catch((error) => {
+                  logger.warn('[WalkQuickActions] Erreur mise à jour GPS:', error)
                 })
-              }).catch((error) => {
-                logger.warn('[WalkQuickActions] Erreur mise à jour GPS:', error)
-              })
+              }
+            })
+            .catch((error) => {
+              logger.warn('[WalkQuickActions] GPS non disponible en arrière-plan:', error)
+            })
+        }
+        
+        return result
+      } catch (error) {
+        // 🔥 AUDIT 2025 : Gérer les erreurs réseau en mettant en queue offline
+        if (!navigator.onLine || error.isOffline || (error.response === undefined && error.request)) {
+          const { queueOfflineAction } = await import('@/lib/offlineQueue')
+          await queueOfflineAction({
+            type: 'START_WALK',
+            petId: petId,
+            locationData: locationDataToSend
+          })
+          // Retourner un succès simulé pour l'optimistic update
+          return {
+            success: true,
+            data: {
+              status: 'walking_now',
+              pet_id: petId,
+              is_queued: true
             }
-          })
-          .catch((error) => {
-            logger.warn('[WalkQuickActions] GPS non disponible en arrière-plan:', error)
-          })
+          }
+        }
+        throw error
       }
 
-      return await updatePromise
     },
     onMutate: async () => { 
       // 🔥 FIX P2 : Utiliser le hook personnalisé pour éviter duplication
@@ -181,9 +205,20 @@ export default function WalkQuickActions({ onWalkStarted, pets: petsProp }) {
       // 🔥 OPTIMISATION PERFORMANCE : Synchronisation non-bloquante en arrière-plan
       syncAllWalkQueries(queryClient, { wait: false })
       
-      // 🔥 FIX : Message différent selon si GPS disponible
+      // 🔥 FIX AUDIT: Forcer refetch immédiat de la carte pour voir l'utilisateur apparaître
+      // syncAllWalkQueries dispatche déjà l'événement, mais on force aussi un refetch immédiat
+      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'active' }).catch(() => {})
+      
+      // 🔥 FIX : Message différent selon si GPS disponible ou si en queue
+      const isQueued = data?.data?.is_queued
       const hasGps = variables && (variables.latitude !== undefined || variables.longitude !== undefined)
-      if (hasGps) {
+      
+      if (isQueued) {
+        toast.success('Balade enregistrée ! 🚶 Elle sera synchronisée dès que la connexion reviendra.', {
+          icon: '📱',
+          duration: 4000,
+        })
+      } else if (hasGps) {
         toast.success('Balade démarrée ! 🚶 Vous êtes visible sur la carte.', {
           duration: 3000,
         })
@@ -444,7 +479,28 @@ export default function WalkQuickActions({ onWalkStarted, pets: petsProp }) {
       }
 
       // 🔥 FIX: endWalk attend petId directement, pas un objet
-      return await walkStatusApi.endWalk(activePetId)
+      try {
+        return await walkStatusApi.endWalk(activePetId)
+      } catch (error) {
+        // 🔥 AUDIT 2025 : Gérer les erreurs réseau en mettant en queue offline
+        if (!navigator.onLine || error.isOffline || (error.response === undefined && error.request)) {
+          const { queueOfflineAction } = await import('@/lib/offlineQueue')
+          await queueOfflineAction({
+            type: 'STOP_WALK',
+            petId: activePetId
+          })
+          // Retourner un succès simulé pour l'optimistic update
+          return {
+            success: true,
+            data: {
+              status: 'offline',
+              pet_id: activePetId,
+              is_queued: true
+            }
+          }
+        }
+        throw error
+      }
     },
     onMutate: async () => {
       // 🔥 FIX CRITIQUE : Mise à jour optimiste immédiate
@@ -480,6 +536,9 @@ export default function WalkQuickActions({ onWalkStarted, pets: petsProp }) {
       // 🔥 OPTIMISATION PERFORMANCE : Synchronisation non-bloquante en arrière-plan
       syncAllWalkQueries(queryClient, { wait: false })
       
+      // 🔥 FIX AUDIT: Forcer refetch immédiat de la carte pour que l'utilisateur disparaisse
+      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'active' }).catch(() => {})
+      
       // 🎉 Ouvrir le modal de feedback après la fin de la balade
       const petName = pets.find(p => p.id === activePetId)?.name || 'votre animal'
       setLastEndedWalk({
@@ -488,7 +547,15 @@ export default function WalkQuickActions({ onWalkStarted, pets: petsProp }) {
       })
       setFeedbackModalOpen(true)
       
-      toast.success('Balade terminée ! 🏠')
+      const isQueued = data?.data?.is_queued
+      if (isQueued) {
+        toast.success('Balade terminée (enregistrée) ! 🏠 Elle sera synchronisée dès que la connexion reviendra.', {
+          icon: '📱',
+          duration: 4000,
+        })
+      } else {
+        toast.success('Balade terminée ! 🏠')
+      }
     },
     onError: (error, _variables, context) => {
       // 🔥 PHASE 3.2 : Rollback en cas d'erreur

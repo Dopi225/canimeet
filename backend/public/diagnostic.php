@@ -156,21 +156,47 @@ try {
     $diagnostic['tests']['logger_class'] = 'FAILED - ' . $e->getMessage();
 }
 
-// Test 7: Vérifier les variables d'environnement critiques
+// Test 7: Vérifier l'environnement détecté
+$isLocal = (
+    ($_SERVER['HTTP_HOST'] ?? '') === 'localhost' ||
+    strpos($_SERVER['HTTP_HOST'] ?? '', '127.0.0.1') !== false ||
+    strpos($_SERVER['HTTP_HOST'] ?? '', 'localhost:') !== false
+);
+$diagnostic['environment'] = [
+    'detected' => $isLocal ? 'local' : 'production',
+    'app_env' => $_ENV['APP_ENV'] ?? 'NOT SET',
+    'http_host' => $_SERVER['HTTP_HOST'] ?? 'NOT SET',
+    'expected_file' => $isLocal ? '.env.dev' : '.env'
+];
+
+// Vérifier quel fichier .env est chargé
+$envFiles = [
+    'backend/config/.env.dev' => __DIR__ . '/../config/.env.dev',
+    'backend/config/.env' => __DIR__ . '/../config/.env',
+];
+$diagnostic['env_file_loaded'] = null;
+foreach ($envFiles as $name => $path) {
+    if (file_exists($path)) {
+        $diagnostic['env_file_loaded'] = $name;
+        break;
+    }
+}
+
+// Test 8: Vérifier les variables d'environnement critiques
 $requiredEnvVars = ['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASS', 'JWT_SECRET'];
 $diagnostic['env_vars'] = [];
 foreach ($requiredEnvVars as $var) {
     $diagnostic['env_vars'][$var] = !empty($_ENV[$var]) ? 'SET' : 'MISSING';
 }
 
-// Test 8: Vérifier les extensions PHP
+// Test 9: Vérifier les extensions PHP
 $requiredExtensions = ['pdo', 'pdo_mysql', 'json', 'mbstring', 'openssl'];
 $diagnostic['extensions'] = [];
 foreach ($requiredExtensions as $ext) {
     $diagnostic['extensions'][$ext] = extension_loaded($ext) ? 'LOADED' : 'MISSING';
 }
 
-// Test 9: Vérifier les permissions
+// Test 10: Vérifier les permissions
 $diagnostic['permissions'] = [
     'cache_dir' => is_writable(__DIR__ . '/../cache') ? 'WRITABLE' : 'NOT WRITABLE',
     'logs_dir' => is_writable(__DIR__ . '/../logs') ? 'WRITABLE' : 'NOT WRITABLE',

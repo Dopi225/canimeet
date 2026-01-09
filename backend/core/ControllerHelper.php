@@ -121,7 +121,7 @@ class ControllerHelper {
     }
     
     /**
-     * Valide les coordonnées GPS
+     * 🔥 CORRECTION : Valide les coordonnées GPS avec validation stricte
      * 
      * @param float|null $latitude Latitude
      * @param float|null $longitude Longitude
@@ -132,16 +132,32 @@ class ControllerHelper {
             return null;
         }
         
+        // 🔥 CORRECTION : Validation stricte - les deux doivent être fournis ensemble
+        if (($latitude !== null && $longitude === null) || ($latitude === null && $longitude !== null)) {
+            Response::error('Latitude and longitude must be provided together', 400);
+        }
+        
+        // 🔥 CORRECTION : Validation que les valeurs sont numériques
+        if ($latitude !== null && !is_numeric($latitude)) {
+            Response::error('Latitude must be a valid number', 400);
+        }
+        
+        if ($longitude !== null && !is_numeric($longitude)) {
+            Response::error('Longitude must be a valid number', 400);
+        }
+        
         if ($latitude !== null) {
             $lat = (float)$latitude;
-            if ($lat < -90 || $lat > 90) {
+            // 🔥 CORRECTION : Validation stricte des plages
+            if ($lat < -90 || $lat > 90 || is_nan($lat) || is_infinite($lat)) {
                 Response::error('Latitude must be between -90 and 90', 400);
             }
         }
         
         if ($longitude !== null) {
             $lon = (float)$longitude;
-            if ($lon < -180 || $lon > 180) {
+            // 🔥 CORRECTION : Validation stricte des plages
+            if ($lon < -180 || $lon > 180 || is_nan($lon) || is_infinite($lon)) {
                 Response::error('Longitude must be between -180 and 180', 400);
             }
         }

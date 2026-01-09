@@ -1,5 +1,267 @@
 @import '@/styles/variables.scss';
 
+// 🔥 NOUVEAU : Modal de sélection des chiens pour la balade
+.pet-walk-selector-modal-overlay {
+  position: fixed !important;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+  z-index: 2000 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.pet-walk-selector-modal {
+  background: white;
+  border-radius: 24px;
+  max-width: 400px;
+  width: 100%;
+  max-height: 80vh;
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  animation: slideUp 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  display: flex;
+  flex-direction: column;
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+
+  .pet-walk-selector-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.5rem 1.5rem 1rem;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+
+    h3 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #1F2937;
+      letter-spacing: -0.02em;
+    }
+
+    .pet-walk-selector-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.05);
+      border: none;
+      font-size: 1.5rem;
+      color: #6B7280;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+      -webkit-tap-highlight-color: transparent;
+
+      &:hover {
+        background: rgba(0, 0, 0, 0.1);
+        color: #1F2937;
+      }
+    }
+  }
+
+  .pet-walk-selector-content {
+    padding: 1rem 1.5rem 1.5rem;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pet-walk-selector-subtitle {
+    margin: 0 0 1rem 0;
+    font-size: 0.875rem;
+    color: #6B7280;
+    text-align: center;
+  }
+}
+
+.pet-walk-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+
+  .pet-walk-selector-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    max-height: 400px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pet-walk-selector-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem;
+    background: rgba(255, 107, 53, 0.05);
+    border: 2px solid rgba(255, 107, 53, 0.15);
+    border-radius: 16px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    -webkit-tap-highlight-color: transparent;
+
+    &:hover {
+      background: rgba(255, 107, 53, 0.1);
+      border-color: rgba(255, 107, 53, 0.3);
+    }
+
+    &.selected {
+      background: rgba(255, 107, 53, 0.15);
+      border-color: #FF6B35;
+      box-shadow: 0 0 0 3px rgba(255, 107, 53, 0.1);
+    }
+
+    .pet-walk-selector-checkbox {
+      width: 24px;
+      height: 24px;
+      cursor: pointer;
+      accent-color: #FF6B35;
+      flex-shrink: 0;
+    }
+
+    .pet-walk-selector-avatar {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: rgba(255, 107, 53, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      .pet-walk-selector-image {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .pet-walk-selector-placeholder {
+        font-size: 2rem;
+        line-height: 1;
+      }
+    }
+
+    .pet-walk-selector-info {
+      flex: 1;
+      min-width: 0;
+
+      .pet-walk-selector-name {
+        font-size: 1rem;
+        font-weight: 600;
+        color: #1F2937;
+      }
+    }
+  }
+
+  .pet-walk-selector-actions {
+    display: flex;
+    gap: 0.75rem;
+    padding-top: 1rem;
+    border-top: 1px solid rgba(0, 0, 0, 0.06);
+
+    button {
+      flex: 1;
+      padding: 0.875rem 1.5rem;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      -webkit-tap-highlight-color: transparent;
+
+      &.pet-walk-selector-cancel {
+        background: rgba(0, 0, 0, 0.05);
+        color: #6B7280;
+        border: none;
+
+        &:hover {
+          background: rgba(0, 0, 0, 0.1);
+        }
+      }
+
+      &.pet-walk-selector-confirm {
+        background: $gradient-primary;
+        color: white;
+        border: none;
+        box-shadow: $shadow-colored;
+
+        &:hover:not(:disabled) {
+          transform: translateY(-2px);
+          box-shadow: 0 8px 24px rgba(255, 107, 53, 0.4);
+        }
+
+        &:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+      }
+    }
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px) translateZ(0);
+    -webkit-transform: translateY(20px) translateZ(0);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) translateZ(0);
+    -webkit-transform: translateY(0) translateZ(0);
+  }
+}
+
+// 📱 RESPONSIVE : Ajustements pour mobile
+@media (max-width: 768px) {
+  .pet-walk-selector-modal {
+    padding: 0.75rem;
+    max-width: calc(100% - 2rem);
+
+    .pet-walk-selector-header {
+      padding: 1.25rem 1.25rem 0.875rem;
+
+      h3 {
+        font-size: 1.125rem;
+      }
+    }
+
+    .pet-walk-selector-content {
+      padding: 0.875rem 1.25rem 1.25rem;
+    }
+
+    .pet-walk-selector-item {
+      padding: 0.875rem;
+
+      .pet-walk-selector-avatar {
+        width: 48px;
+        height: 48px;
+      }
+    }
+  }
+}
+
 .quick-walk-button {
   position: fixed !important;
   bottom: 24px;
@@ -247,6 +509,58 @@
     width: 56px;
     height: 56px;
     justify-content: center;
+  }
+}
+
+// 🔥 FIX AUDIT: Indicateur GPS en arrière-plan
+.gps-update-indicator {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  background: rgba(16, 185, 129, 0.95);
+  color: white;
+  padding: 0.75rem 1.25rem;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.3);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  z-index: 9999;
+  animation: slideInUp 0.3s ease-out;
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+
+  .gps-icon {
+    font-size: 1.25rem;
+    animation: pulse-gps 1.5s ease-in-out infinite;
+  }
+
+  .gps-text {
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+}
+
+@keyframes slideInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse-gps {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.2);
+    opacity: 0.8;
   }
 }
 

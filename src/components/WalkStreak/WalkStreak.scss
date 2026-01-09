@@ -1,8 +1,8 @@
 .walk-streak {
-  position: fixed;
+  position: fixed !important;
   top: 80px;
   left: 16px;
-  z-index: 1000;
+  z-index: 1000 !important;
   background: linear-gradient(135deg, rgba(255, 107, 53, 0.95), rgba(239, 68, 68, 0.95));
   color: white;
   padding: 0.75rem 1rem;
@@ -14,12 +14,22 @@
   min-width: 160px;
   animation: slideInLeft 0.3s ease-out;
   backdrop-filter: blur(10px);
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  position: relative;
   
   @media (max-width: 768px) {
-    top: 70px;
-    left: 12px;
+    top: calc(env(safe-area-inset-top, 0px) + 70px);
+    left: calc(env(safe-area-inset-left, 0px) + 1rem); // 🎯 MOBILE : Marge pour ne pas toucher le bord
     padding: 0.625rem 0.875rem;
     min-width: 140px;
+  }
+  
+  @media (max-width: 480px) {
+    left: calc(env(safe-area-inset-left, 0px) + 1.5rem); // 🎯 MOBILE : Marge plus importante
   }
 }
 

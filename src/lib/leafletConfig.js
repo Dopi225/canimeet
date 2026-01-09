@@ -72,27 +72,41 @@ export const createCaniMeetIcon = (color = '#FFD700') => {
   })
 }
 
-// Créer une icône pour l'utilisateur
+// Créer une icône pour l'utilisateur - très visible pour indiquer clairement sa position
 export const createUserIcon = () => {
   return L.divIcon({
     className: 'canimeet-user-marker',
     html: `
       <div style="
-        background-color: #32CD32;
-        width: 35px;
-        height: 35px;
+        background: linear-gradient(135deg, #FF6B35 0%, #F7931E 100%);
+        width: 42px;
+        height: 42px;
         border-radius: 50%;
-        border: 3px solid white;
-        box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+        border: 4px solid white;
+        box-shadow: 0 4px 16px rgba(255, 107, 53, 0.6), 0 0 0 4px rgba(255, 107, 53, 0.2);
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 18px;
+        font-size: 22px;
+        position: relative;
+        animation: user-marker-pulse 2s ease-in-out infinite;
       ">📍</div>
+      <style>
+        @keyframes user-marker-pulse {
+          0%, 100% { 
+            transform: scale(1);
+            box-shadow: 0 4px 16px rgba(255, 107, 53, 0.6), 0 0 0 4px rgba(255, 107, 53, 0.2);
+          }
+          50% { 
+            transform: scale(1.1);
+            box-shadow: 0 6px 20px rgba(255, 107, 53, 0.8), 0 0 0 6px rgba(255, 107, 53, 0.3);
+          }
+        }
+      </style>
     `,
-    iconSize: [35, 35],
-    iconAnchor: [17, 35],
-    popupAnchor: [0, -35],
+    iconSize: [42, 42],
+    iconAnchor: [21, 42],
+    popupAnchor: [0, -42],
   })
 }
 
@@ -154,17 +168,17 @@ export const requestLocationPermission = () => {
         
         switch (error.code) {
           case error.PERMISSION_DENIED:
-            errorMessage = 'Permission de géolocalisation refusée. Veuillez l\'activer dans les paramètres de votre navigateur.'
+            errorMessage = 'Permission de géolocalisation refusée. Activez-la dans les paramètres de votre navigateur (icône cadenas dans la barre d\'adresse) ou saisissez votre ville manuellement.'
             break
           case error.POSITION_UNAVAILABLE:
-            errorMessage = 'Position indisponible. Vérifiez votre connexion GPS.'
+            errorMessage = 'Position GPS indisponible. Vérifiez que votre GPS est activé et que vous êtes dans une zone avec bonne réception. Vous pouvez aussi saisir votre ville manuellement.'
             break
           case error.TIMEOUT:
-            errorMessage = 'Délai d\'attente dépassé. Réessayez.'
+            errorMessage = 'Délai d\'attente dépassé. Vérifiez votre connexion GPS et réessayez, ou saisissez votre ville manuellement.'
             break
         }
         
-        reject(new Error(errorMessage))
+        reject(new Error(errorMessage)) 
       },
       options
     )

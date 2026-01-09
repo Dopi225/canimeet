@@ -5,9 +5,11 @@ Application de mise en relation pour propriétaires d'animaux - Saillies, promen
 ## 📚 Documentation Principale
 
 **⚡ Quick Start** : `QUICK_START.md` (déploiement en 5 min)  
+**⚡ Setup Environnements** : `QUICK_SETUP_ENVIRONNEMENTS.md` (config en 3 étapes)  
 **🚀 Guide déploiement complet** : `GUIDE_DEPLOIEMENT_HOSTINGER_FTP.md`  
 **🔐 Guide .env production** : `GUIDE_ENV_PRODUCTION.md`  
 **🔄 Guide environnements multiples** : `GUIDE_ENVIRONNEMENTS_MULTIPLES.md`  
+**✅ Vérification environnements** : `GUIDE_VERIFICATION_ENVIRONNEMENTS.md`  
 **💻 Guide CI/CD développement** : `GUIDE_CI_CD_DEVELOPPEMENT.md`  
 **📘 Documentation complète** : `DOCUMENTATION_SYNTHESE_COMPLETE.md`  
 **✅ Checklist** : `CHECKLIST_PRODUCTION.md`  

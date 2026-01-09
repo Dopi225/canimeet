@@ -50,11 +50,41 @@ export function useGeolocation(options = {}) {
   }, [])
 
   /**
+   * 🔥 AUDIT 2025 : Vérifie les permissions GPS avant de demander la position
+   */
+  const checkPermission = useCallback(async () => {
+    if (!navigator.geolocation || !navigator.permissions) {
+      return { status: 'unsupported' }
+    }
+
+    try {
+      const result = await navigator.permissions.query({ name: 'geolocation' })
+      return {
+        status: result.state, // 'granted', 'denied', 'prompt'
+        canAsk: result.state === 'prompt'
+      }
+    } catch {
+      // Fallback si permissions API non supportée
+      return { status: 'prompt', canAsk: true }
+    }
+  }, [])
+
+  /**
    * Récupère la position GPS actuelle
+   * 🔥 AUDIT 2025 : Vérifie les permissions avant de demander
    */
   const getCurrentPosition = useCallback(async () => {
     if (!navigator.geolocation) {
       const errorMsg = 'La géolocalisation n\'est pas supportée par votre navigateur'
+      setError(errorMsg)
+      if (onError) onError(new Error(errorMsg))
+      return null
+    }
+
+    // 🔥 AUDIT 2025 : Vérifier les permissions avant de demander
+    const permission = await checkPermission()
+    if (permission.status === 'denied') {
+      const errorMsg = 'Permission de géolocalisation refusée définitivement. Activez-la dans les paramètres de votre navigateur (icône cadenas dans la barre d\'adresse) ou utilisez votre ville manuellement.'
       setError(errorMsg)
       if (onError) onError(new Error(errorMsg))
       return null
@@ -109,25 +139,35 @@ export function useGeolocation(options = {}) {
     } catch (err) {
       let errorMessage = 'Impossible de récupérer votre position GPS'
       
-      // Messages d'erreur plus clairs selon le type d'erreur
+      // 🔥 AUDIT 2025 : Messages d'erreur plus clairs avec solutions proposées et codes d'erreur détaillés
       if (err.code === 1) {
-        errorMessage = 'Permission de géolocalisation refusée. Activez-la dans les paramètres de votre navigateur.'
+        // Permission refusée
+        errorMessage = 'Permission de géolocalisation refusée. Activez-la dans les paramètres de votre navigateur (icône cadenas dans la barre d\'adresse) ou utilisez votre ville manuellement.'
       } else if (err.code === 2) {
-        errorMessage = 'Position GPS indisponible. Vérifiez votre connexion et réessayez.'
+        // Position indisponible
+        errorMessage = 'Position GPS indisponible. Vérifiez que votre GPS est activé et que vous êtes dans une zone avec bonne réception. Vous pouvez aussi utiliser votre ville manuellement.'
       } else if (err.code === 3) {
-        errorMessage = 'Timeout : La récupération de la position a pris trop de temps.'
+        // Timeout
+        errorMessage = 'Timeout : La récupération de la position a pris trop de temps. Vérifiez votre connexion GPS et réessayez, ou utilisez votre ville manuellement.'
       } else if (err.message) {
-        errorMessage = err.message
+        errorMessage = err.message 
       }
+      
+      // 🔥 AUDIT 2025 : Enrichir l'erreur avec des informations utiles
+      const enrichedError = new Error(errorMessage)
+      enrichedError.code = err.code
+      enrichedError.originalError = err
+      enrichedError.canRetry = err.code !== 1 // Ne pas retry si permission refusée
+      enrichedError.suggestedAction = err.code === 1 ? 'open_settings' : err.code === 3 ? 'retry' : 'use_city'
 
       logger.warn('[useGeolocation] Erreur GPS:', err)
       setError(errorMessage)
-      if (onError) onError(new Error(errorMessage))
+      if (onError) onError(enrichedError || new Error(errorMessage))
       return null
     } finally {
       setIsLoading(false)
     }
-  }, [timeout, enableHighAccuracy, maximumAge, validateCoordinates, onError, onSuccess])
+  }, [timeout, enableHighAccuracy, maximumAge, validateCoordinates, onError, onSuccess, checkPermission])
 
   /**
    * Réinitialise l'état
@@ -145,6 +185,7 @@ export function useGeolocation(options = {}) {
     position,
     reset,
     validateCoordinates,
+    checkPermission, // 🔥 AUDIT 2025 : Exposer la fonction de vérification des permissions
   }
 }
 

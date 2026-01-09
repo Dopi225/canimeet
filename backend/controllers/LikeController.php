@@ -59,6 +59,17 @@ class LikeController {
             $source = in_array($data['source'], $allowedSources) ? $data['source'] : null;
         }
         
+        // 🔥 NOUVEAU : Validation et normalisation du paramètre 'like_type' (deferred, realtime)
+        // 'deferred' = like différé (sans balade, intention, non intrusif)
+        // 'realtime' = like temps réel (avec balade, consentement actif, match instantané)
+        $likeType = 'realtime'; // Par défaut : temps réel (comportement actuel)
+        if (isset($data['like_type']) && !empty($data['like_type'])) {
+            $allowedLikeTypes = ['deferred', 'realtime'];
+            if (in_array($data['like_type'], $allowedLikeTypes)) {
+                $likeType = $data['like_type'];
+            }
+        }
+        
         // Vérification des limites d'abonnement
         require_once __DIR__ . '/../services/SubscriptionService.php';
         $subscriptionService = new SubscriptionService();
@@ -141,27 +152,63 @@ class LikeController {
             
             if ($existingLike) {
                 // Like existe déjà - idempotence: mettre à jour si nécessaire
-                // 🔥 NOUVEAU : Mettre à jour aussi le source si fourni
+                // 🔥 NOUVEAU : Mettre à jour aussi le source et like_type si fournis
+                $updateFields = ['is_liked = ?'];
+                $updateParams = [$data['is_liked'] ?? true];
+                
                 if ($source !== null) {
-                    $this->db->query(
-                        "UPDATE likes SET is_liked = ?, source = ? WHERE id = ?",
-                        [$data['is_liked'] ?? true, $source, $existingLike['id']]
-                    );
-                } else {
-                    $this->db->query(
-                        "UPDATE likes SET is_liked = ? WHERE id = ?",
-                        [$data['is_liked'] ?? true, $existingLike['id']]
-                    );
+                    $updateFields[] = 'source = ?';
+                    $updateParams[] = $source;
                 }
+                
+                // 🔥 NOUVEAU : Mettre à jour like_type si fourni (vérifier si colonne existe)
+                try {
+                    // Vérifier si la colonne like_type existe
+                    $columns = $this->db->fetchAll("SHOW COLUMNS FROM likes LIKE 'like_type'");
+                    if (!empty($columns)) {
+                        $updateFields[] = 'like_type = ?';
+                        $updateParams[] = $likeType;
+                    }
+                } catch (Exception $e) {
+                    // Colonne n'existe pas encore, ignorer
+                }
+                
+                $updateParams[] = $existingLike['id'];
+                $this->db->query(
+                    "UPDATE likes SET " . implode(', ', $updateFields) . " WHERE id = ?",
+                    $updateParams
+                );
                 $likeId = $existingLike['id'];
             } else {
                 // Créer le like
                 try {
-                    // 🔥 NOUVEAU : Inclure le champ source dans l'insertion
+                    // 🔥 NOUVEAU : Inclure le champ source et like_type dans l'insertion (si colonne existe)
+                    $insertFields = ['from_pet_id', 'to_pet_id', 'from_user_id', 'to_user_id', 'is_liked'];
+                    $insertValues = ['?', '?', '?', '?', '?'];
+                    $insertParams = [$fromPet['id'], $toPetId, $userId, $toPet['user_id'], $data['is_liked'] ?? true];
+                    
+                    if ($source !== null) {
+                        $insertFields[] = 'source';
+                        $insertValues[] = '?';
+                        $insertParams[] = $source;
+                    }
+                    
+                    // Vérifier si la colonne like_type existe
+                    try {
+                        $columns = $this->db->fetchAll("SHOW COLUMNS FROM likes LIKE 'like_type'");
+                        if (!empty($columns)) {
+                            $insertFields[] = 'like_type';
+                            $insertValues[] = '?';
+                            $insertParams[] = $likeType;
+                        }
+                    } catch (Exception $e) {
+                        // Colonne n'existe pas encore, ignorer
+                    }
+                    
                     $this->db->query(
-                        "INSERT INTO likes (from_pet_id, to_pet_id, from_user_id, to_user_id, is_liked, source) 
-                         VALUES (?, ?, ?, ?, ?, ?)",
-                        [$fromPet['id'], $toPetId, $userId, $toPet['user_id'], $data['is_liked'] ?? true, $source]
+                        "INSERT INTO likes (" . implode(', ', $insertFields) . ") 
+                         VALUES (" . implode(', ', $insertValues) . ")",
+                        $insertParams
                     );
                     $likeId = $this->db->lastInsertId();
                     $isNewLike = true;
@@ -175,18 +222,31 @@ class LikeController {
                         );
                         if ($existingLike) {
                             // 🔥 FIX : Mettre à jour le like existant si nécessaire
-                            // 🔥 NOUVEAU : Mettre à jour aussi le source si fourni
+                            // 🔥 NOUVEAU : Mettre à jour aussi le source et like_type si fournis
+                            $updateFields = ['is_liked = ?'];
+                            $updateParams = [$data['is_liked'] ?? true];
+                            
                             if ($source !== null) {
-                                $this->db->query(
-                                    "UPDATE likes SET is_liked = ?, source = ? WHERE id = ?",
-                                    [$data['is_liked'] ?? true, $source, $existingLike['id']]
-                                );
-                            } else {
-                                $this->db->query(
-                                    "UPDATE likes SET is_liked = ? WHERE id = ?",
-                                    [$data['is_liked'] ?? true, $existingLike['id']]
-                                );
+                                $updateFields[] = 'source = ?';
+                                $updateParams[] = $source;
                             }
+                            
+                            // Vérifier si la colonne like_type existe
+                            try {
+                                $columns = $this->db->fetchAll("SHOW COLUMNS FROM likes LIKE 'like_type'");
+                                if (!empty($columns)) {
+                                    $updateFields[] = 'like_type = ?';
+                                    $updateParams[] = $likeType;
+                                }
+                            } catch (Exception $e) {
+                                // Colonne n'existe pas encore, ignorer
+                            }
+                            
+                            $updateParams[] = $existingLike['id'];
+                            $this->db->query(
+                                "UPDATE likes SET " . implode(', ', $updateFields) . " WHERE id = ?",
+                                $updateParams
+                            );
                             $likeId = $existingLike['id'];
                             $isNewLike = false;
                         } else {
@@ -213,7 +273,8 @@ class LikeController {
                 'to_user_id' => $toPet['user_id'],
                 'is_liked' => $data['is_liked'] ?? true,
                 'is_new' => $isNewLike,
-                'source' => $source // 🔥 NOUVEAU : Inclure la source du like
+                'source' => $source, // 🔥 NOUVEAU : Inclure la source du like
+                'like_type' => $likeType // 🔥 NOUVEAU : Inclure le type de like
             ]);
             
             // Valider la transaction
@@ -229,22 +290,33 @@ class LikeController {
             
             // 🔥 NOUVEAU : Créer une notification spéciale si le like vient de la balade/carte
             // Seulement pour les nouveaux likes (pas les passes) et si source = 'walk' ou 'map'
+            // Pour les likes différés, notification plus douce
             if ($isNewLike && ($data['is_liked'] ?? true) === true && in_array($source, ['walk', 'map'])) {
+                $notificationType = $likeType === 'deferred' ? 'like_deferred' : 'like';
                 $fromPetInfo = $this->db->fetchOne("SELECT name, profile_picture_url FROM pets WHERE id = ?", [$fromPet['id']]);
                 $fromUserInfo = $this->db->fetchOne("SELECT first_name FROM users WHERE id = ?", [$userId]);
                 
                 $sourceLabel = $source === 'walk' ? 'balade' : 'carte';
-                $message = "{$fromUserInfo['first_name']} vous a liké depuis la {$sourceLabel} ! 🚶❤️";
+                
+                // 🔥 NOUVEAU : Message différent selon le type de like
+                if ($likeType === 'deferred') {
+                    $message = "{$fromUserInfo['first_name']} s'intéresse à votre profil ! 💝";
+                    $title = '💝 Intérêt enregistré';
+                } else {
+                    $message = "{$fromUserInfo['first_name']} vous a liké depuis la {$sourceLabel} ! 🚶❤️";
+                    $title = '❤️ Nouveau like depuis la ' . $sourceLabel;
+                }
                 
                 // Créer la notification pour l'utilisateur qui a reçu le like
                 // 🔥 NOTE : related_like_id peut ne pas exister dans la table, on l'omet si nécessaire
                 try {
                     $this->db->query(
                         "INSERT INTO notifications (user_id, type, title, message, related_like_id) 
-                         VALUES (?, 'like', ?, ?, ?)",
+                         VALUES (?, ?, ?, ?, ?)",
                         [
                             $toPet['user_id'],
-                            '❤️ Nouveau like depuis la ' . $sourceLabel,
+                            $notificationType,
+                            $title,
                             $message,
                             $likeId
                         ]
@@ -253,10 +325,11 @@ class LikeController {
                     // Si related_like_id n'existe pas, créer sans ce champ
                     $this->db->query(
                         "INSERT INTO notifications (user_id, type, title, message) 
-                         VALUES (?, 'like', ?, ?)",
+                         VALUES (?, ?, ?, ?)",
                         [
                             $toPet['user_id'],
-                            '❤️ Nouveau like depuis la ' . $sourceLabel,
+                            $notificationType,
+                            $title,
                             $message
                         ]
                     );
@@ -296,7 +369,9 @@ class LikeController {
         // Émettre événements temps réel (hors transaction, via outbox worker)
         // Les événements seront traités par EventOutboxService::processPending()
 
-        // Vérifier si c'est un match (like mutuel)
+        // 🔥 NOUVEAU : Vérifier si c'est un match (like mutuel)
+        // IMPORTANT : Les likes différés ne créent PAS de match instantané
+        // Le match sera créé plus tard quand les deux utilisateurs seront en balade
         $mutualLike = $this->db->fetchOne(
             "SELECT id, from_pet_id, to_pet_id, is_liked FROM likes 
              WHERE from_pet_id = ? AND to_pet_id = ? AND is_liked = 1",
@@ -312,157 +387,187 @@ class LikeController {
         $matchData = null;
         $isMatch = false;
 
+        // 🔥 NOUVEAU : Créer un match uniquement si :
+        // 1. Like mutuel existe
+        // 2. C'est un like (pas un pass)
+        // 3. C'est un like temps réel (pas différé) OU les deux likes sont temps réel
         if ($mutualLike && ($data['is_liked'] ?? true)) {
-            $isMatch = true;
-            
-            // Calculer la distance pour le score de compatibilité
-            $userLocation = $this->db->fetchOne(
-                "SELECT latitude, longitude FROM locations WHERE user_id = ?",
-                [$userId]
-            );
-            $otherLocation = $this->db->fetchOne(
-                "SELECT latitude, longitude FROM locations WHERE user_id = ?",
-                [$toPet['user_id']]
-            );
-            
-            $distanceKm = null;
-            if ($userLocation && $otherLocation && 
-                isset($userLocation['latitude'], $userLocation['longitude']) &&
-                isset($otherLocation['latitude'], $otherLocation['longitude'])) {
-                require_once __DIR__ . '/../utils/Geo.php';
-                $distanceKm = haversineDistanceKm(
-                    (float)$userLocation['latitude'],
-                    (float)$userLocation['longitude'],
-                    (float)$otherLocation['latitude'],
-                    (float)$otherLocation['longitude']
-                );
+            // Vérifier le type de like mutuel (si colonne existe)
+            $mutualLikeType = 'realtime'; // Par défaut
+            try {
+                $columns = $this->db->fetchAll("SHOW COLUMNS FROM likes LIKE 'like_type'");
+                if (!empty($columns)) {
+                    $mutualLikeData = $this->db->fetchOne(
+                        "SELECT like_type FROM likes WHERE id = ?",
+                        [$mutualLike['id']]
+                    );
+                    if ($mutualLikeData && isset($mutualLikeData['like_type'])) {
+                        $mutualLikeType = $mutualLikeData['like_type'] ?? 'realtime';
+                    }
+                }
+            } catch (Exception $e) {
+                // Colonne n'existe pas, utiliser 'realtime' par défaut
             }
             
-            // Vérifier si le match existe déjà
-            $existingMatch = $this->db->fetchOne(
-                "SELECT id, pet1_id, pet2_id FROM matches 
-                 WHERE (pet1_id = ? AND pet2_id = ?) OR (pet1_id = ? AND pet2_id = ?)",
-                [$fromPet['id'], $toPetId, $toPetId, $fromPet['id']]
-            );
-
-            if (!$existingMatch) {
-                // Calculer le score de compatibilité avec la distance
-                $compatibilityScore = $this->matchingService->calculateCompatibility($fromPet['id'], $toPetId, $distanceKm);
+            // 🔥 NOUVEAU : Match uniquement si les deux likes sont temps réel
+            // Les likes différés ne créent pas de match instantané
+            if ($likeType === 'realtime' && $mutualLikeType === 'realtime') {
+                $isMatch = true;
                 
-                // Créer le match avec match_date (date actuelle)
-                $this->db->query(
-                    "INSERT INTO matches (pet1_id, pet2_id, user1_id, user2_id, compatibility_score, match_date, is_active) 
-                     VALUES (?, ?, ?, ?, ?, NOW(), 1)",
-                    [$fromPet['id'], $toPetId, $userId, $toPet['user_id'], $compatibilityScore]
+                // Calculer la distance pour le score de compatibilité
+                $userLocation = $this->db->fetchOne(
+                    "SELECT latitude, longitude FROM locations WHERE user_id = ?",
+                    [$userId]
+                );
+                $otherLocation = $this->db->fetchOne(
+                    "SELECT latitude, longitude FROM locations WHERE user_id = ?",
+                    [$toPet['user_id']]
+                );
+                
+                $distanceKm = null;
+                if ($userLocation && $otherLocation && 
+                    isset($userLocation['latitude'], $userLocation['longitude']) &&
+                    isset($otherLocation['latitude'], $otherLocation['longitude'])) {
+                    require_once __DIR__ . '/../utils/Geo.php';
+                    $distanceKm = haversineDistanceKm(
+                        (float)$userLocation['latitude'],
+                        (float)$userLocation['longitude'],
+                        (float)$otherLocation['latitude'],
+                        (float)$otherLocation['longitude']
+                    );
+                }
+                
+                // Vérifier si le match existe déjà
+                $existingMatch = $this->db->fetchOne(
+                    "SELECT id, pet1_id, pet2_id FROM matches 
+                     WHERE (pet1_id = ? AND pet2_id = ?) OR (pet1_id = ? AND pet2_id = ?)",
+                    [$fromPet['id'], $toPetId, $toPetId, $fromPet['id']]
                 );
 
-                $matchId = $this->db->lastInsertId();
+                if (!$existingMatch) {
+                    // Calculer le score de compatibilité avec la distance
+                    $compatibilityScore = $this->matchingService->calculateCompatibility($fromPet['id'], $toPetId, $distanceKm);
+                    
+                    // Créer le match avec match_date (date actuelle)
+                    $this->db->query(
+                        "INSERT INTO matches (pet1_id, pet2_id, user1_id, user2_id, compatibility_score, match_date, is_active) 
+                         VALUES (?, ?, ?, ?, ?, NOW(), 1)",
+                        [$fromPet['id'], $toPetId, $userId, $toPet['user_id'], $compatibilityScore]
+                    );
 
-                // Créer la conversation
-                $conversationResult = $this->db->query(
-                    "INSERT INTO conversations (match_id) VALUES (?)",
-                    [$matchId]
-                );
-                $conversationId = $this->db->lastInsertId();
-                
-                // Invalider le cache des matches pour les deux utilisateurs
-                CacheService::invalidateMatches($userId);
-                CacheService::invalidateMatches($toPet['user_id']);
-                CacheService::invalidateMatch($matchId);
-                
-                // Écrire événement match dans outbox (atomicité)
-                EventOutboxService::publish('match', $matchId, [
-                    'match_id' => $matchId,
-                    'conversation_id' => $conversationId,
-                    'user1_id' => $userId,
-                    'user2_id' => $toPet['user_id'],
-                    'pet1_id' => $fromPet['id'],
-                    'pet2_id' => $toPetId
-                ]);
-                
-                // Émettre événement temps réel (sera aussi fait par outbox worker)
-                $realtimeService = RealtimeService::getInstance();
-                $realtimeService->emitToUsers(
-                    [$userId, $toPet['user_id']],
-                    'match_created',
-                    [
+                    $matchId = $this->db->lastInsertId();
+
+                    // Créer la conversation
+                    $conversationResult = $this->db->query(
+                        "INSERT INTO conversations (match_id) VALUES (?)",
+                        [$matchId]
+                    );
+                    $conversationId = $this->db->lastInsertId();
+                    
+                    // Invalider le cache des matches pour les deux utilisateurs
+                    CacheService::invalidateMatches($userId);
+                    CacheService::invalidateMatches($toPet['user_id']);
+                    CacheService::invalidateMatch($matchId);
+                    
+                    // Écrire événement match dans outbox (atomicité)
+                    EventOutboxService::publish('match', $matchId, [
                         'match_id' => $matchId,
                         'conversation_id' => $conversationId,
                         'user1_id' => $userId,
-                        'user2_id' => $toPet['user_id']
-                    ]
-                );
-                
-                // Récupérer les noms des animaux pour les notifications
-                $fromPetInfo = $this->db->fetchOne("SELECT name FROM pets WHERE id = ?", [$fromPet['id']]);
-                $toPetInfo = $this->db->fetchOne("SELECT name FROM pets WHERE id = ?", [$toPetId]);
-                
-                // Créer des notifications pour les deux utilisateurs
-                // Notification pour l'utilisateur qui a liké (celui qui a déclenché le match)
-                $this->db->query(
-                    "INSERT INTO notifications (user_id, type, title, message, related_match_id, related_conversation_id) 
-                     VALUES (?, 'match', ?, ?, ?, ?)",
-                    [
-                        $userId,
-                        '🎉 Nouveau match !',
-                        "Vous avez un nouveau match avec {$toPetInfo['name']} !",
-                        $matchId,
-                        $conversationId
-                    ]
-                );
-                $notificationId1 = $this->db->lastInsertId();
-                
-                // Notification pour l'autre utilisateur
-                $this->db->query(
-                    "INSERT INTO notifications (user_id, type, title, message, related_match_id, related_conversation_id) 
-                     VALUES (?, 'match', ?, ?, ?, ?)",
-                    [
-                        $toPet['user_id'],
-                        '🎉 Nouveau match !',
-                        "Vous avez un nouveau match avec {$fromPetInfo['name']} !",
-                        $matchId,
-                        $conversationId
-                    ]
-                );
-                $notificationId2 = $this->db->lastInsertId();
-                
-                // Invalider le cache des notifications pour les deux utilisateurs
-                CacheService::invalidateNotifications($userId);
-                CacheService::invalidateNotifications($toPet['user_id']);
-                
-                // Émettre des événements en temps réel pour les notifications
-                $realtimeService = RealtimeService::getInstance();
-                $notification1 = $this->db->fetchOne(
-                    "SELECT id, user_id, type, title, message, related_match_id, 
-                            related_conversation_id, related_activity_id, is_read, created_at 
-                     FROM notifications WHERE id = ?", 
-                    [$notificationId1]
-                );
-                $notification2 = $this->db->fetchOne(
-                    "SELECT id, user_id, type, title, message, related_match_id, 
-                            related_conversation_id, related_activity_id, is_read, created_at 
-                     FROM notifications WHERE id = ?", 
-                    [$notificationId2]
-                );
-                
-                // Convertir is_read en booléen
-                $notification1['is_read'] = (bool)$notification1['is_read'];
-                $notification2['is_read'] = (bool)$notification2['is_read'];
-                
-                $realtimeService->emit($userId, 'notification_created', ['notification' => $notification1]);
-                $realtimeService->emit($toPet['user_id'], 'notification_created', ['notification' => $notification2]);
+                        'user2_id' => $toPet['user_id'],
+                        'pet1_id' => $fromPet['id'],
+                        'pet2_id' => $toPetId
+                    ]);
+                    
+                    // Émettre événement temps réel (sera aussi fait par outbox worker)
+                    $realtimeService = RealtimeService::getInstance();
+                    $realtimeService->emitToUsers(
+                        [$userId, $toPet['user_id']],
+                        'match_created',
+                        [
+                            'match_id' => $matchId,
+                            'conversation_id' => $conversationId,
+                            'user1_id' => $userId,
+                            'user2_id' => $toPet['user_id']
+                        ]
+                    );
+                    
+                    // Récupérer les noms des animaux pour les notifications
+                    $fromPetInfo = $this->db->fetchOne("SELECT name FROM pets WHERE id = ?", [$fromPet['id']]);
+                    $toPetInfo = $this->db->fetchOne("SELECT name FROM pets WHERE id = ?", [$toPetId]);
+                    
+                    // Créer des notifications pour les deux utilisateurs
+                    // Notification pour l'utilisateur qui a liké (celui qui a déclenché le match)
+                    $this->db->query(
+                        "INSERT INTO notifications (user_id, type, title, message, related_match_id, related_conversation_id) 
+                         VALUES (?, 'match', ?, ?, ?, ?)",
+                        [
+                            $userId,
+                            '🎉 Nouveau match !',
+                            "Vous avez un nouveau match avec {$toPetInfo['name']} !",
+                            $matchId,
+                            $conversationId
+                        ]
+                    );
+                    $notificationId1 = $this->db->lastInsertId();
+                    
+                    // Notification pour l'autre utilisateur
+                    $this->db->query(
+                        "INSERT INTO notifications (user_id, type, title, message, related_match_id, related_conversation_id) 
+                         VALUES (?, 'match', ?, ?, ?, ?)",
+                        [
+                            $toPet['user_id'],
+                            '🎉 Nouveau match !',
+                            "Vous avez un nouveau match avec {$fromPetInfo['name']} !",
+                            $matchId,
+                            $conversationId
+                        ]
+                    );
+                    $notificationId2 = $this->db->lastInsertId();
+                    
+                    // Invalider le cache des notifications pour les deux utilisateurs
+                    CacheService::invalidateNotifications($userId);
+                    CacheService::invalidateNotifications($toPet['user_id']);
+                    
+                    // Émettre des événements en temps réel pour les notifications
+                    $realtimeService = RealtimeService::getInstance();
+                    $notification1 = $this->db->fetchOne(
+                        "SELECT id, user_id, type, title, message, related_match_id, 
+                                related_conversation_id, related_activity_id, is_read, created_at 
+                         FROM notifications WHERE id = ?", 
+                        [$notificationId1]
+                    );
+                    $notification2 = $this->db->fetchOne(
+                        "SELECT id, user_id, type, title, message, related_match_id, 
+                                related_conversation_id, related_activity_id, is_read, created_at 
+                         FROM notifications WHERE id = ?", 
+                        [$notificationId2]
+                    );
+                    
+                    // Convertir is_read en booléen
+                    $notification1['is_read'] = (bool)$notification1['is_read'];
+                    $notification2['is_read'] = (bool)$notification2['is_read'];
+                    
+                    $realtimeService->emit($userId, 'notification_created', ['notification' => $notification1]);
+                    $realtimeService->emit($toPet['user_id'], 'notification_created', ['notification' => $notification2]);
 
-                $matchData = [
-                    'match_id' => $matchId,
-                    'conversation_id' => $conversationId,
-                    'compatibility_score' => $compatibilityScore
-                ];
-                
+                    $matchData = [
+                        'match_id' => $matchId,
+                        'conversation_id' => $conversationId,
+                        'compatibility_score' => $compatibilityScore
+                    ];
+                    
+                } else {
+                    $matchData = [
+                        'match_id' => $existingMatch['id'],
+                        'already_matched' => true
+                    ];
+                }
             } else {
-                $matchData = [
-                    'match_id' => $existingMatch['id'],
-                    'already_matched' => true
-                ];
+                // 🔥 NOUVEAU : Like différé - pas de match instantané
+                // Le match sera créé plus tard quand les deux utilisateurs seront en balade
+                $isMatch = false;
+                $matchData = null;
             }
         }
 
@@ -660,8 +765,10 @@ class LikeController {
         }
         
         // Likes envoyés (les chiens que l'utilisateur a likés)
+        // 🔥 NOUVEAU : Inclure like_type pour distinguer intérêts (deferred) et likes temps réel (realtime)
         $sentLikes = $this->db->fetchAll(
             "SELECT l.*, 
+                    COALESCE(l.like_type, 'realtime') as like_type,
                     p.id as pet_id, p.name as pet_name, p.type, p.gender, p.breed, p.age, 
                     p.profile_picture_url as pet_picture,
                     u.id as owner_id, u.first_name, u.last_name, u.city as owner_city

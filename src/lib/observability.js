@@ -413,7 +413,75 @@ export function observeFormAbandon(formId, timeSpent, fieldsFilled = 0, metadata
 /**
  * Initialise l'observabilité globale
  */
+/** 
+ * 🔥 PHASE 3.2 : Métriques de performance Web Vitals
+ */
+export function trackWebVitals() {
+  if (typeof window === 'undefined') return
+  
+  // First Contentful Paint (FCP)
+  if ('PerformanceObserver' in window) {
+    try {
+      const observer = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          if (entry.name === 'first-contentful-paint') {
+            observePerformanceMetric('fcp', entry.startTime)
+          }
+        }
+      })
+      observer.observe({ entryTypes: ['paint'] })
+    } catch {
+      // Ignorer si non supporté
+    }
+  }
+  
+  // Largest Contentful Paint (LCP)
+  if ('PerformanceObserver' in window) {
+    try {
+      const observer = new PerformanceObserver((list) => {
+        const entries = list.getEntries()
+        const lastEntry = entries[entries.length - 1]
+        observePerformanceMetric('lcp', lastEntry.renderTime || lastEntry.loadTime)
+      })
+      observer.observe({ entryTypes: ['largest-contentful-paint'] })
+    } catch {
+      // Ignorer si non supporté
+    }
+  }
+  
+  // Cumulative Layout Shift (CLS)
+  if ('PerformanceObserver' in window) {
+    try {
+      let clsValue = 0
+      const observer = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          if (!entry.hadRecentInput) {
+            clsValue += entry.value
+          }
+        }
+        observePerformanceMetric('cls', clsValue)
+      })
+      observer.observe({ entryTypes: ['layout-shift'] })
+    } catch {
+      // Ignorer si non supporté
+    }
+  }
+}
+
+function observePerformanceMetric(metric, value) {
+  if (typeof window !== 'undefined' && window.__sentry) {
+    window.__sentry.addBreadcrumb({
+      category: 'performance',
+      message: `${metric}: ${value.toFixed(2)}ms`,
+      level: 'info',
+      data: { metric, value }
+    })
+  }
+}
+
 export function initObservability() {
+  // 🔥 PHASE 3.2 : Initialiser le tracking des Web Vitals
+  trackWebVitals()
   if (typeof window === 'undefined') return
   
   // 🔥 FIX CRITIQUE : Nettoyer d'abord si déjà initialisé (éviter doubles listeners)

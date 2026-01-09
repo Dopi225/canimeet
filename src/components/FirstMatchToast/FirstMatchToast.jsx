@@ -3,10 +3,10 @@ import React from 'react'
 export const FirstMatchToast = () => (
   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
     <div style={{ fontSize: '1.1rem', fontWeight: 600 }}>
-      🎉 Félicitations ! Votre premier match !
+      🎉 Félicitations ! Ton premier intérêt mutuel !
     </div>
     <div style={{ fontSize: '0.9rem', opacity: 0.9 }}>
-      Vous pouvez maintenant discuter et organiser une rencontre
+      Tu peux maintenant échanger et organiser une rencontre
     </div>
   </div>
 )

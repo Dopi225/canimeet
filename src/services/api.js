@@ -500,6 +500,19 @@ export const walkStatusApi = {
       throw error;
     }
   },
+  // 🔥 NOUVEAU : Récupère toutes les balades actives de l'utilisateur (tous ses chiens)
+  getAllMyWalks: async () => {
+    try {
+      const response = await api.get('/walk-status/my/all');
+      if (!response || !response.data) {
+        throw new Error('Réponse invalide du serveur');
+      }
+      return response.data;
+    } catch (error) {
+      logger.error('[walkStatusApi.getAllMyWalks] Erreur:', error);
+      return { data: [] };
+    }
+  },
   updateStatus: async (data) => {
     try {
       if (!data || !data.pet_id || !data.status) {

@@ -3,19 +3,124 @@
 // 🎯 MOBILE-FIRST : Carte vivante optimisée PWA, responsive et orientée action
 .live-map-page {
   position: fixed;
-  top: 0;
+  // 🎯 CARTE PLEIN ÉCRAN : Entre la nav du haut (topbar ~56px + safe-area-top) et la nav du bas (bottom-nav ~64px + safe-area-bottom)
+  top: calc(56px + env(safe-area-inset-top, 0)); // Hauteur du topbar + safe-area-top
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: calc(64px + env(safe-area-inset-bottom, 0)); // Hauteur du bottom-nav + safe-area-bottom
   width: 100vw;
-  height: 100vh;
+  height: calc(100vh - 56px - 64px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0)); // Hauteur totale moins les navigations et safe-areas
   overflow: hidden;
   background: #f5f5f5; // Fond clair et désaturé
   display: flex;
   flex-direction: column;
   z-index: 1;
+  
+  @media (max-width: 768px) {
+    // Sur mobile, le topbar et bottom-nav sont visibles
+    top: calc(56px + env(safe-area-inset-top, 0));
+    bottom: calc(64px + env(safe-area-inset-bottom, 0));
+    height: calc(100vh - 56px - 64px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  }
+  
+  @media (min-width: 769px) {
+    // Sur desktop, pas de bottom-nav, mais on garde l'espace pour le topbar
+    top: calc(56px + env(safe-area-inset-top, 0));
+    bottom: 0;
+    height: calc(100vh - 56px - env(safe-area-inset-top, 0));
+  }
+  
+  // 🎨 UX POLISH : Header avec chien actif - FIXE ET STABLE
+  .live-map-active-pet-header {
+    position: fixed !important;
+    top: env(safe-area-inset-top, 0.75rem);
+    left: 50%;
+    transform: translateX(-50%) translateZ(0);
+    -webkit-transform: translateX(-50%) translateZ(0);
+    z-index: 1001 !important;
+    max-width: calc(100% - 2rem);
+    width: auto;
+    pointer-events: none;
+    will-change: transform;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    
+    @media (max-width: $breakpoint-md) {
+      top: calc(env(safe-area-inset-top, 0.75rem) + 2rem);
+    }
+  }
+  
+  // 🎨 UX POLISH : Encadrés d'aide contextuels - FIXE, STABLE ET VISIBLE
+  .live-map-contextual-help {
+    position: fixed !important;
+    // Positionné juste en dessous du header du chien actif (si présent) ou en haut
+    top: calc(env(safe-area-inset-top, 0px) + 4.5rem);
+    left: 50%;
+    transform: translateX(-50%) translateZ(0);
+    -webkit-transform: translateX(-50%) translateZ(0);
+    z-index: 1002 !important; // Au-dessus de la carte (1000) et du header (1001)
+    width: calc(100% - 2rem);
+    max-width: 500px;
+    pointer-events: auto;
+    will-change: transform;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    padding: 0 1rem;
+    box-sizing: border-box;
+    
+    // 🔥 STABILITÉ : Empêcher tout mouvement avec le scroll
+    // Le composant reste fixe même si la carte bouge
+    .contextual-help {
+      margin: 0;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(0, 0, 0, 0.05);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      background: rgba(255, 255, 255, 0.98) !important;
+      border: 2px solid rgba(255, 107, 53, 0.25) !important;
+      animation: contextual-help-slide-down 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    }
+    
+    @media (max-width: 768px) {
+      // Sur mobile, positionné juste en dessous du header ou en haut si pas de header
+      top: calc(env(safe-area-inset-top, 0px) + 4rem);
+      width: calc(100% - 1rem);
+      padding: 0 0.5rem;
+      
+      .contextual-help {
+        padding: 0.875rem !important;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(0, 0, 0, 0.08);
+      }
+    }
+    
+    // 📱 RESPONSIVE : Ajustements pour très petits écrans
+    @media (max-width: 480px) {
+      top: calc(env(safe-area-inset-top, 0px) + 3.5rem);
+      width: calc(100% - 0.75rem);
+      padding: 0 0.375rem;
+      
+      .contextual-help {
+        padding: 0.75rem !important;
+        border-width: 1.5px !important;
+        font-size: 0.875rem;
+      }
+    }
+  }
+  
+  // Animation d'apparition fluide
+  @keyframes contextual-help-slide-down {
+    from {
+      opacity: 0;
+      transform: translateY(-20px) translateZ(0);
+      -webkit-transform: translateY(-20px) translateZ(0);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) translateZ(0);
+      -webkit-transform: translateY(0) translateZ(0);
+    }
+  }
 
-  // 🗺️ CARTE PLEIN ÉCRAN : Container pour la carte
+  // 🗺️ CARTE PLEIN ÉCRAN : Container pour la carte - Entre topbar et bottom-nav
   .live-map-container {
     flex: 1;
     position: relative;
@@ -23,34 +128,108 @@
     height: 100%;
     min-height: 0;
     z-index: 1;
+    // 🎯 CARTE PLEIN ÉCRAN : Pas de marges, la carte prend tout l'espace entre les navigations
+    overflow: hidden;
+    
+    // 🎯 MOBILE : Ajuster pour laisser l'espace au topbar et bottom-nav
+    @media (max-width: 768px) {
+      // Le topbar fait environ 56px, le bottom-nav fait environ 64px + safe-area
+      // La carte prend tout l'espace entre les deux
+    }
   }
 
-  // 🔒 MICRO-COPY DE SÉCURITÉ : Discret en haut de la carte, fixe sur mobile/PWA
-  .map-privacy-notice {
+  // 🏠 HOME = CARTE : Message en haut de la carte
+  .map-header-message {
     position: fixed !important; // 🎯 MOBILE/PWA : Forcer position fixed
     top: env(safe-area-inset-top, 0.75rem) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important; // 🎯 MOBILE/PWA : GPU acceleration
     -webkit-transform: translateX(-50%) translateZ(0) !important;
-    z-index: 1000;
-    background: rgba(255, 255, 255, 0.95);
-    backdrop-filter: blur(10px);
-    padding: 0.5rem 1rem;
-    border-radius: 20px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-    font-size: 0.75rem;
-    color: #6B7280;
+    z-index: 1001; // Au-dessus du privacy notice
+    background: rgba(255, 255, 255, 0.98);
+    backdrop-filter: blur(20px);
+    padding: 0.75rem 1.5rem;
+    border-radius: 24px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+    font-size: 0.9375rem;
+    color: #1F2937;
     text-align: center;
     max-width: calc(100% - 2rem);
-    border: 1px solid rgba(0, 0, 0, 0.05);
+    border: 1px solid rgba(0, 0, 0, 0.06);
     pointer-events: none; // Ne pas bloquer les interactions
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    justify-content: center;
+    font-weight: 600;
     // 🎯 MOBILE/PWA : Empêcher mouvement au scroll
     will-change: transform;
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
+    
+    .header-icon {
+      font-size: 1.125rem;
+    }
+    
+    .header-text {
+      letter-spacing: -0.01em;
+    }
+    
+    @media (max-width: $breakpoint-md) {
+      font-size: 0.875rem;
+      padding: 0.625rem 1.25rem;
+      top: calc(env(safe-area-inset-top, 0.75rem) + 3.5rem) !important; // En dessous du header actif pet
+    }
   }
 
-  // 🚶 CTA PRINCIPAL : "Je suis en balade" - Thumb-friendly
+  // 🔒 MICRO-COPY DE SÉCURITÉ : Discret en haut de la carte, fixe sur mobile/PWA, rassurant - FIXE ET STABLE
+  .map-privacy-notice {
+    position: fixed !important; // 🎯 MOBILE/PWA : Forcer position fixed
+    top: calc(env(safe-area-inset-top, 0.75rem) + 3.5rem) !important; // En dessous du message principal
+    left: 50% !important;
+    transform: translateX(-50%) translateZ(0) !important; // 🎯 MOBILE/PWA : GPU acceleration
+    -webkit-transform: translateX(-50%) translateZ(0) !important;
+    z-index: 1000 !important;
+    will-change: transform;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    background: rgba(255, 255, 255, 0.98);
+    backdrop-filter: blur(20px);
+    padding: 0.625rem 1.25rem;
+    border-radius: 24px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+    font-size: 0.8125rem;
+    color: #4B5563;
+    text-align: center;
+    max-width: calc(100% - 2rem);
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    pointer-events: none; // Ne pas bloquer les interactions
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    justify-content: center;
+    font-weight: 500;
+    // 🎯 MOBILE/PWA : Empêcher mouvement au scroll
+    will-change: transform;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    
+    .privacy-icon {
+      font-size: 1rem;
+      opacity: 0.8;
+    }
+    
+    .privacy-text {
+      letter-spacing: -0.01em;
+    }
+    
+    @media (max-width: $breakpoint-md) {
+      top: calc(env(safe-area-inset-top, 0.75rem) + 7.5rem) !important; // En dessous du message principal et header
+    }
+  }
+
+  // 🎨 UX POLISH : Le CTA principal est maintenant dans FloatingActions (QuickWalkButton)
+  // Styles conservés pour compatibilité mais non utilisés
   .btn-start-walk-main {
     position: fixed !important; // 🎯 MOBILE/PWA : Forcer position fixed
     bottom: calc(env(safe-area-inset-bottom, 0) + 5.5rem); // Au-dessus de la bottom nav
@@ -62,25 +241,37 @@
     will-change: transform;
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
-    padding: 1rem 2rem;
+    padding: 1.125rem 2.5rem; // Plus grand pour thumb-friendly
     background: linear-gradient(135deg, #FF6B35 0%, #F7931E 100%);
     color: white;
     border: none;
     border-radius: 50px;
-    font-size: 1rem;
+    font-size: 1.0625rem; // Légèrement plus grand
     font-weight: 700;
+    letter-spacing: -0.01em;
     cursor: pointer;
-    box-shadow: 0 8px 24px rgba(255, 107, 53, 0.4), 0 0 0 4px rgba(255, 107, 53, 0.1);
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 12px 32px rgba(255, 107, 53, 0.45), 0 0 0 5px rgba(255, 107, 53, 0.12);
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    min-width: 200px;
+    gap: 0.875rem;
+    min-width: 240px; // Plus large pour être thumb-friendly
+    min-height: 56px; // Zone tactile ≥ 44px (56px pour confort)
     justify-content: center;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     will-change: transform;
     backface-visibility: hidden;
+    
+    // État actif (en balade)
+    &.is-walking {
+      background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+      box-shadow: 0 12px 32px rgba(16, 185, 129, 0.45), 0 0 0 5px rgba(16, 185, 129, 0.12);
+      
+      &::before {
+        background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+      }
+    }
 
     // Animation pulse légère
     &::before {
@@ -95,15 +286,16 @@
     }
 
     &:hover:not(:disabled) {
-      transform: translateX(-50%) translateY(-2px) scale(1.02) translateZ(0);
-      -webkit-transform: translateX(-50%) translateY(-2px) scale(1.02) translateZ(0);
-      box-shadow: 0 12px 32px rgba(255, 107, 53, 0.5), 0 0 0 6px rgba(255, 107, 53, 0.15);
+      transform: translateX(-50%) translateY(-3px) scale(1.03) translateZ(0);
+      -webkit-transform: translateX(-50%) translateY(-3px) scale(1.03) translateZ(0);
+      box-shadow: 0 16px 40px rgba(255, 107, 53, 0.5), 0 0 0 6px rgba(255, 107, 53, 0.15);
     }
 
     &:active:not(:disabled) {
-      transform: translateX(-50%) translateY(0) scale(0.98) translateZ(0);
-      -webkit-transform: translateX(-50%) translateY(0) scale(0.98) translateZ(0);
-      box-shadow: 0 4px 16px rgba(255, 107, 53, 0.4);
+      transform: translateX(-50%) translateY(-1px) scale(0.97) translateZ(0);
+      -webkit-transform: translateX(-50%) translateY(-1px) scale(0.97) translateZ(0);
+      box-shadow: 0 8px 20px rgba(255, 107, 53, 0.4);
+      transition: all 0.1s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
     &:disabled {
@@ -126,120 +318,381 @@
     }
   }
 
-  // 📱 BOTTOM SHEET : Responsive (mobile full, tablette split, desktop panneau)
-  .map-bottom-sheet {
-    position: fixed !important; // 🎯 MOBILE/PWA : Forcer position fixed
-    bottom: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
-    background: rgba(255, 255, 255, 0.98);
+  // 📱 PANNEAUX LATÉRAUX : Liste A (gauche) et Liste B (droite)
+  
+  // Boutons flèches pour ouvrir/fermer les panneaux - FIXES ET STABLES
+  .side-drawer-toggle {
+    position: fixed !important;
+    top: 50%;
+    transform: translateY(-50%) translateZ(0);
+    -webkit-transform: translateY(-50%) translateZ(0);
+    z-index: 600 !important;
+    min-width: 56px;
+    height: auto;
+    min-height: 56px; // Zone tactile ≥ 44px
+    padding: 0.5rem 0.75rem;
+    border-radius: 28px;
+    background: rgba(255, 255, 255, 0.95);
     backdrop-filter: blur(20px);
-    border-top: 1px solid rgba(0, 0, 0, 0.08);
-    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.12);
-    z-index: 500;
-    transform: translateY(calc(100% - 60px)) translateZ(0); // 🎯 MOBILE/PWA : GPU acceleration
-    -webkit-transform: translateY(calc(100% - 60px)) translateZ(0);
-    transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-    max-height: 70vh;
+    border: 2px solid rgba(255, 107, 53, 0.2);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+    cursor: pointer;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    will-change: transform;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    -webkit-tap-highlight-color: transparent;
+
+    &:hover:not(:disabled) {
+      transform: translateY(-50%) scale(1.05) translateZ(0);
+      -webkit-transform: translateY(-50%) scale(1.05) translateZ(0);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
+      border-color: rgba(255, 107, 53, 0.4);
+      background: rgba(255, 255, 255, 1);
+    }
+
+    &:active:not(:disabled) {
+      transform: translateY(-50%) scale(0.98) translateZ(0);
+      -webkit-transform: translateY(-50%) scale(0.98) translateZ(0);
+    }
+
+    .arrow-icon {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #FF6B35;
+      transition: transform 0.3s ease;
+      flex-shrink: 0;
+    }
+
+    .toggle-label {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: #1F2937;
+      white-space: nowrap;
+      letter-spacing: -0.01em;
+    }
+
+    .toggle-badge {
+      position: absolute;
+      top: -8px;
+      background: linear-gradient(135deg, #FF6B35 0%, #F7931E 100%);
+      color: white;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 0.25rem 0.5rem;
+      border-radius: 12px;
+      min-width: 24px;
+      min-height: 24px;
+      text-align: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 8px rgba(255, 107, 53, 0.4);
+      border: 2px solid white;
+    }
+
+    &.side-drawer-toggle-left {
+      left: 16px;
+      
+      .toggle-badge {
+        right: -8px;
+      }
+      
+      &.open {
+        left: 336px; // Se déplace quand le panneau est ouvert (320px + 16px)
+        transition: left 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+      }
+    }
+
+    &.side-drawer-toggle-right {
+      right: 16px;
+      
+      .toggle-badge {
+        left: -8px;
+      }
+      
+      &.open {
+        right: 336px; // Se déplace quand le panneau est ouvert (320px + 16px)
+        transition: right 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+      }
+    }
+  }
+
+  // Panneaux latéraux - FIXES ET STABLES
+  .side-drawer {
+    position: fixed !important;
+    top: 0;
+    bottom: 0;
+    width: 320px;
+    max-width: 85vw;
+    background: rgba(255, 255, 255, 0.99);
+    backdrop-filter: blur(30px);
+    box-shadow: 0 0 48px rgba(0, 0, 0, 0.2);
+    z-index: 550 !important;
     display: flex;
     flex-direction: column;
-    border-top-left-radius: 24px;
-    border-top-right-radius: 24px;
     will-change: transform;
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
     touch-action: pan-y;
     overscroll-behavior: contain;
 
-    &.open {
-      transform: translateY(-45px) translateZ(0) !important; // 🎯 MOBILE/PWA : GPU acceleration
-      -webkit-transform: translateY(-45px) translateZ(0) !important;
-      box-shadow: 0 -12px 48px rgba(0, 0, 0, 0.18);
+    &.side-drawer-left {
+      top: calc(56px + env(safe-area-inset-top, 0));
+      left: 0;
+      transform: translateX(-100%) translateZ(0);
+      -webkit-transform: translateX(-100%) translateZ(0);
+      border-right: 1px solid rgba(0, 0, 0, 0.06);
+      transition: transform 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+
+      &.open {
+        transform: translateX(0) translateZ(0) !important;
+        -webkit-transform: translateX(0) translateZ(0) !important;
+      }
     }
 
-    // Handle pour le swipe
-    .sheet-handle {
-      width: 40px;
-      height: 4px;
-      background: rgba(0, 0, 0, 0.2);
-      border-radius: 2px;
-      margin: 0.75rem auto;
-      transition: all 0.2s ease;
+    &.side-drawer-right {
+      right: 0;
+      transform: translateX(100%) translateZ(0);
+      -webkit-transform: translateX(100%) translateZ(0);
+      border-left: 1px solid rgba(0, 0, 0, 0.06);
+      transition: transform 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+
+      &.open {
+        transform: translateX(0) translateZ(0) !important;
+        -webkit-transform: translateX(0) translateZ(0) !important;
+      }
     }
 
-    .sheet-toggle {
-      width: 100%;
-      padding: 0.75rem 1rem;
-      background: transparent;
-      border: none;
-      border-bottom: 1px solid rgba(0, 0, 0, 0.05);
-      cursor: pointer;
+    .side-drawer-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 0.875rem;
-      font-weight: 600;
-      color: #1F2937;
-      transition: all 0.2s ease;
-      user-select: none;
-      -webkit-tap-highlight-color: transparent;
+      padding: 1.25rem;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+      background: rgba(255, 255, 255, 0.8);
+      backdrop-filter: blur(10px);
 
-      &:active {
-        background: rgba(0, 0, 0, 0.02);
+      .side-drawer-title {
+        font-size: 1.125rem;
+        font-weight: 700;
+        color: #1F2937;
+        margin: 0;
+        letter-spacing: -0.02em;
       }
 
-      .sheet-badge {
-        background: linear-gradient(135deg, #FF6B35 0%, #F7931E 100%);
-        color: white;
-        font-size: 0.75rem;
-        font-weight: 700;
-        padding: 0.25rem 0.75rem;
-        border-radius: 12px;
-        min-width: 24px;
-        text-align: center;
-        box-shadow: 0 2px 8px rgba(255, 107, 53, 0.3);
+      .side-drawer-close {
+        width: 40px;
+        height: 40px;
+        min-height: 40px;
+        border-radius: 50%;
+        background: rgba(0, 0, 0, 0.05);
+        border: none;
+        font-size: 1.5rem;
+        color: #6B7280;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s ease;
+        -webkit-tap-highlight-color: transparent;
+
+        &:hover {
+          background: rgba(0, 0, 0, 0.1);
+          color: #1F2937;
+        }
+
+        &:active {
+          transform: scale(0.95);
+        }
       }
     }
 
-    .sheet-content {
+    .side-drawer-content {
       flex: 1;
       overflow-y: auto;
       overflow-x: hidden;
-      padding: 1rem;
-      -webkit-overflow-scrolling: touch; // Scroll fluide sur iOS
-      overscroll-behavior: contain; // Empêcher le scroll de se propager à la carte
+      padding: 1.25rem;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
       scroll-behavior: smooth;
-      min-height: 0; // Important pour que le scroll fonctionne dans un flex container
+      min-height: 0;
+    }
+  }
+
+  // 🎨 UX POLISH : Styles pour la liste des utilisateurs (réutilisés)
+  .users-list-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #1F2937;
+    margin: 0 0 0.5rem 0;
+    letter-spacing: -0.02em;
+  }
+  
+  .users-list-subtitle {
+    font-size: 0.875rem;
+    color: #6B7280;
+    margin: 0 0 1.25rem 0;
+    line-height: 1.5;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  }
+  
+  .users-section {
+    margin-bottom: 1.5rem;
+    
+    .section-title {
+      font-size: 0.9375rem;
+      font-weight: 600;
+      color: #374151;
+      margin: 0 0 0.875rem 0;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      
+      &.section-walking {
+        color: #059669;
+      }
+      
+      &.section-available {
+        color: #D97706;
+      }
+      
+      &.section-planned {
+        color: #2563EB;
+      }
+    }
+    
+    .users-items {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+  }
+
+  // 📱 RESPONSIVE : Ajustements pour mobile
+  @media (max-width: 768px) {
+    .side-drawer {
+      width: 100vw;
+      max-width: 100vw;
+    }
+
+    .side-drawer-toggle {
+      min-width: 48px;
+      height: auto;
+      min-height: 48px;
+      padding: 0.375rem 0.625rem;
+      gap: 0.375rem;
+
+      &.side-drawer-toggle-left {
+        left: 12px;
+        
+        &.open {
+          left: calc(100vw - 60px); // Se déplace à droite quand ouvert
+        }
+      }
+
+      &.side-drawer-toggle-right {
+        right: 12px;
+        
+        &.open {
+          right: calc(100vw - 60px); // Se déplace à gauche quand ouvert
+        }
+      }
+
+      .arrow-icon {
+        font-size: 1.125rem;
+      }
+
+      .toggle-label {
+        font-size: 0.75rem;
+      }
+
+      .toggle-badge {
+        font-size: 0.6875rem;
+        min-width: 20px;
+        min-height: 20px;
+        padding: 0.125rem 0.375rem;
+      }
     }
   }
 
   // 🎨 FOND DE CARTE CLAIR ET DÉSATURÉ : Override Leaflet
   :global(.leaflet-container) {
-    background: #f5f5f5;
+    background: #f8f9fa; // Fond encore plus clair et rassurant
     z-index: 1;
 
-    // Désaturer les tuiles
+    // Désaturer les tuiles pour un rendu calme et lisible
     :global(.leaflet-tile-pane) {
-      filter: grayscale(20%) brightness(1.1);
+      filter: grayscale(30%) brightness(1.15) contrast(0.95);
+      transition: filter 0.3s ease;
     }
 
-    // Popups optimisées
+    // Popups optimisées avec design moderne
     :global(.leaflet-popup-content-wrapper) {
-      border-radius: 16px !important;
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12) !important;
-      border: 1px solid rgba(0, 0, 0, 0.05) !important;
-      backdrop-filter: blur(10px) !important;
+      border-radius: 20px !important;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15) !important;
+      border: 1px solid rgba(0, 0, 0, 0.06) !important;
+      backdrop-filter: blur(20px) !important;
+      background: rgba(255, 255, 255, 0.98) !important;
     }
 
     :global(.leaflet-popup-content) {
       margin: 0 !important;
-      padding: 1rem !important;
+      padding: 1.25rem !important;
+      font-size: 0.9375rem;
+      line-height: 1.6;
+      min-width: 280px;
+      max-width: 320px;
+    }
+    
+    // Flèche de popup plus douce
+    :global(.leaflet-popup-tip) {
+      background: rgba(255, 255, 255, 0.98) !important;
+      border: 1px solid rgba(0, 0, 0, 0.06) !important;
+    }
+    
+    // Popup des zones de densité - style spécial
+    :global(.density-zone-popup) {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      
+      // Animation d'apparition
+      animation: popup-fade-in 0.3s ease-out;
+    }
+  }
+  
+  // Animation pour les popups de zones
+  @keyframes popup-fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
     }
   }
 
-  // 🎯 ZONES D'ACTIVITÉ : Cercles avec animations pulse légères
+  // 🎯 ZONES D'ACTIVITÉ : Cercles avec animations pulse subtiles (<300ms)
   :global(.leaflet-interactive) {
-    animation: zone-pulse 4s ease-in-out infinite;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    will-change: opacity, transform;
+    
+    // Animation pulse très subtile (4s pour être discret)
+    animation: zone-pulse-subtle 4s ease-in-out infinite;
+    
+    // Hover léger sur desktop uniquement
+    @media (min-width: 1024px) {
+      &:hover {
+        opacity: 0.9;
+        transform: scale(1.02);
+      }
+    }
   }
 
   // 🎨 MARQUEURS : Animations légères
@@ -343,13 +796,94 @@
   }
 }
 
-@keyframes zone-pulse {
+@keyframes zone-pulse-subtle {
   0%, 100% {
     opacity: 1;
+    transform: scale(1);
   }
   50% {
-    opacity: 0.8;
+    opacity: 0.92;
+    transform: scale(1.01);
   }
+}
+
+// 🎨 POSITION UTILISATEUR : Halos très visibles avec animation pour indiquer clairement la position
+.user-location-halo {
+  animation: halo-pulse-outer 3s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 1000 !important; // Au-dessus des autres éléments
+}
+
+.user-location-halo-middle {
+  animation: halo-pulse-middle 2.8s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 1001 !important;
+}
+
+.user-location-halo-inner {
+  animation: halo-pulse-inner 2.5s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 1002 !important;
+}
+
+@keyframes halo-pulse-outer {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes halo-pulse-middle {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes halo-pulse-inner {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(1.03);
+  }
+}
+
+// 🎨 Marqueur utilisateur - style personnalisé pour le rendre très visible
+:global(.canimeet-user-marker) {
+  z-index: 1003 !important; // Au-dessus de tout
+  
+  > div {
+    animation: user-marker-pulse 2s ease-in-out infinite;
+    box-shadow: 0 4px 16px rgba(255, 107, 53, 0.6), 0 0 0 4px rgba(255, 107, 53, 0.2) !important;
+  }
+}
+
+@keyframes user-marker-pulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 4px 16px rgba(255, 107, 53, 0.6), 0 0 0 4px rgba(255, 107, 53, 0.2);
+  }
+  50% {
+    transform: scale(1.1);
+    box-shadow: 0 6px 20px rgba(255, 107, 53, 0.8), 0 0 0 6px rgba(255, 107, 53, 0.3);
+  }
+}
+
+// 🎨 UX POLISH : Popup de position utilisateur
+.user-location-popup {
+  text-align: center;
+  min-width: 200px;
 }
 
 @keyframes spin {
@@ -387,6 +921,9 @@
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   transform: translateZ(0);
+  touch-action: none !important; // 🎯 FIX : Empêcher le mouvement au touch
+  -webkit-touch-callout: none !important;
+  user-select: none !important;
   -webkit-transform: translateZ(0);
   pointer-events: auto;
 }
@@ -410,8 +947,19 @@
   border-radius: 16px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
   border: 1px solid rgba(0, 0, 0, 0.05);
-  max-width: min(90%, 300px);
+  max-width: calc(100% - 3rem); // 🎯 MOBILE : Marges pour ne pas toucher les bords
   width: auto;
+  
+  @media (max-width: 768px) {
+    max-width: calc(100% - 2rem);
+    left: calc(50% + env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) !important;
+    padding: 1.5rem;
+  }
+  
+  @media (max-width: 480px) {
+    max-width: calc(100% - 2.5rem);
+    padding: 1.25rem;
+  }
 
   .spinner {
     width: 48px;
@@ -467,59 +1015,52 @@
   }
 }
 
-// 🎯 INDICATEUR DE VISIBILITÉ : Discret et fixe sur mobile/PWA
-.visibility-indicator-modal {
-  @extend .map-modal;
-  top: 22% !important;
-  left: 50% !important;
-  transform: translateX(-40%) translateZ(0) !important; // 🎯 MOBILE/PWA : Forcer GPU acceleration
-  -webkit-transform: translateX(-40%) translateZ(0) !important;
-  right: auto !important;
-  bottom: auto !important;
-  max-width: calc(100% - 2rem);
-  width: 100%;
-  padding: 0.75rem 1.25rem;
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.95), rgba(5, 150, 105, 0.95));
-  color: white;
-  border-radius: 50px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  box-shadow: 0 4px 20px rgba(16, 185, 129, 0.4);
-  backdrop-filter: blur(10px);
-  // 🎯 MOBILE/PWA : Empêcher mouvement au scroll
-  position: fixed !important;
-  will-change: transform;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-
-  .visibility-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: white;
-    animation: blink 1.5s ease-in-out infinite;
-  }
-
-  .btn-end-walk {
-    margin-left: 0.5rem;
-    padding: 0.375rem 0.75rem;
-    background: rgba(255, 255, 255, 0.2);
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    border-radius: 8px;
+  // 🎯 INDICATEUR DE VISIBILITÉ : Discret et fixe sur mobile/PWA (sans bouton, la quick action gère l'arrêt)
+  .visibility-indicator-modal {
+    @extend .map-modal;
+    top: 22% !important;
+    left: 50% !important;
+    transform: translateX(-50%) translateZ(0) !important; // 🎯 MOBILE/PWA : Centré
+    -webkit-transform: translateX(-50%) translateZ(0) !important;
+    right: auto !important;
+    bottom: auto !important;
+    max-width: calc(100% - 2rem);
+    width: auto;
+    padding: 0.75rem 1.5rem;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.95), rgba(5, 150, 105, 0.95));
     color: white;
-    font-size: 0.75rem;
+    border-radius: 50px;
+    font-size: 0.875rem;
     font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    box-shadow: 0 4px 20px rgba(16, 185, 129, 0.4);
+    backdrop-filter: blur(10px);
+    // 🎯 MOBILE/PWA : Empêcher mouvement au scroll
+    position: fixed !important;
+    will-change: transform;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    touch-action: none !important; // 🎯 FIX : Empêcher le mouvement au touch
+    -webkit-touch-callout: none !important;
+    user-select: none !important;
 
-    &:hover {
-      background: rgba(255, 255, 255, 0.3);
+    .visibility-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: white;
+      animation: blink 1.5s ease-in-out infinite;
+    }
+    
+    .visibility-hint {
+      font-size: 0.75rem;
+      opacity: 0.9;
+      font-weight: 500;
+      margin-left: 0.25rem;
     }
   }
-}
 
 @keyframes blink {
   0%, 100% {
@@ -540,7 +1081,7 @@
   right: auto !important;
   bottom: auto !important;
   max-width: min(90%, 400px);
-  width: calc(100vw - 2rem);
+  width: calc(100vw - 3rem); // 🎯 MOBILE : Marges pour ne pas toucher les bords
   max-height: 67vh; // Hauteur maximale pour permettre le scroll
   padding: 0; // Pas de padding sur le modal, il sera sur le contenu scrollable
   background: rgba(255, 255, 255, 0.98);
@@ -555,6 +1096,15 @@
   will-change: transform;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+  
+  @media (max-width: 768px) {
+    width: calc(100vw - 2rem);
+    left: calc(50% + env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) !important;
+  }
+  
+  @media (max-width: 480px) {
+    width: calc(100vw - 2.5rem);
+  }
 
   // 🎯 SCROLL : Contenu scrollable
   .map-empty-state {
@@ -582,6 +1132,35 @@
     margin-bottom: 1.5rem;
   }
 
+  // 🎨 UX POLISH : Styles pour le hint de la quick action dans l'état vide
+  .empty-cta-hint {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem 1.25rem;
+    background: rgba(255, 107, 53, 0.08);
+    border-radius: 16px;
+    border: 1px solid rgba(255, 107, 53, 0.15);
+    
+    .hint-icon {
+      font-size: 1.5rem;
+      flex-shrink: 0;
+    }
+    
+    .hint-text {
+      margin: 0;
+      font-size: 0.9375rem;
+      color: #1F2937;
+      line-height: 1.5;
+      
+      strong {
+        color: #FF6B35;
+        font-weight: 700;
+      }
+    }
+  }
+  
+  // Styles conservés pour compatibilité mais non utilisés
   .btn-start-walk-hero {
     width: 100%;
     padding: 1rem 1.5rem;
@@ -617,7 +1196,364 @@
   }
 }
 
-// 🎯 COMPTEUR DE LIKES : Discret en haut à droite
+// 🎯 BADGE STATUT : Fixe et stable, ne bouge pas au touch
+.walk-status-badge {
+  position: fixed !important;
+  touch-action: none !important; // 🎯 FIX : Empêcher le mouvement au touch
+  -webkit-touch-callout: none !important;
+  user-select: none !important;
+  pointer-events: auto !important;
+  
+  // 🎯 MOBILE : Marges pour ne pas toucher les bords
+  @media (max-width: 768px) {
+    max-width: calc(100% - 3rem) !important;
+    left: calc(50% + env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) !important;
+  }
+  
+  @media (max-width: 480px) {
+    max-width: calc(100% - 4rem) !important;
+  }
+}
+
+// 🎯 MESSAGE ÉTAT VIDE : Fixe et stable, ne bouge pas au touch
+.empty-state-message {
+  position: fixed !important;
+  touch-action: none !important; // 🎯 FIX : Empêcher le mouvement au touch
+  -webkit-touch-callout: none !important;
+  user-select: none !important;
+  pointer-events: auto !important;
+  
+  // 🎯 MOBILE : Marges pour ne pas toucher les bords
+  @media (max-width: 768px) {
+    max-width: calc(100% - 3rem) !important;
+    left: calc(50% + env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) !important;
+  }
+  
+  @media (max-width: 480px) {
+    max-width: calc(100% - 4rem) !important;
+  }
+}
+
+// 🎯 ZONES FLOUTÉES : Empêcher le mouvement au touch
+.leaflet-interactive {
+  touch-action: pan-x pan-y !important; // Permettre le pan de la carte mais pas le mouvement des zones
+}
+
+// 🧭 PREMIER LANCEMENT : Tooltip unique affiché une seule fois - FIXE ET STABLE
+.first-launch-tooltip {
+  position: fixed !important; // 🎯 MOBILE/PWA : Forcer position fixed
+  top: calc(env(safe-area-inset-top, 0.75rem) + 4rem) !important;
+  left: 50% !important;
+  transform: translateX(-50%) translateZ(0) !important; // 🎯 MOBILE/PWA : GPU acceleration
+  -webkit-transform: translateX(-50%) translateZ(0) !important;
+  z-index: 1002 !important;
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  max-width: calc(100% - 2rem);
+  width: auto;
+  min-width: 280px;
+  background: rgba(255, 255, 255, 0.98);
+  backdrop-filter: blur(20px);
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  padding: 1rem 1.25rem;
+  animation: slideInDown 0.3s ease-out;
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  
+  .tooltip-close-btn {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(0, 0, 0, 0.08);
+    color: #1F2937;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    
+    &:hover {
+      background: rgba(0, 0, 0, 0.12);
+      transform: scale(1.1);
+    }
+    
+    &:active {
+      transform: scale(0.95);
+    }
+  }
+  
+  .tooltip-content {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    
+    .tooltip-icon {
+      font-size: 1.5rem;
+      flex-shrink: 0;
+    }
+    
+    .tooltip-text {
+      flex: 1;
+      
+      strong {
+        display: block;
+        font-size: 0.9375rem;
+        font-weight: 700;
+        color: #1F2937;
+        margin-bottom: 0.25rem;
+        line-height: 1.4;
+      }
+      
+      p {
+        margin: 0;
+        font-size: 0.8125rem;
+        color: #6B7280;
+        line-height: 1.5;
+      }
+    }
+  }
+}
+
+@keyframes slideInDown {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-20px) translateZ(0);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) translateZ(0);
+  }
+}
+
+// 🔥 NOUVEAU : Modal de sélection du chien pour liker
+.pet-selector-modal-overlay {
+  position: fixed !important;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+  z-index: 2000 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.pet-selector-modal {
+  background: white;
+  border-radius: 24px;
+  max-width: 400px;
+  width: 100%;
+  max-height: 80vh;
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  animation: slideUp 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  display: flex;
+  flex-direction: column;
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+
+  .pet-selector-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.5rem 1.5rem 1rem;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+
+    h3 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #1F2937;
+      letter-spacing: -0.02em;
+    }
+
+    .pet-selector-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.05);
+      border: none;
+      font-size: 1.5rem;
+      color: #6B7280;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+      -webkit-tap-highlight-color: transparent;
+
+      &:hover {
+        background: rgba(0, 0, 0, 0.1);
+        color: #1F2937;
+      }
+    }
+  }
+
+  .pet-selector-content {
+    padding: 1rem 1.5rem 1.5rem;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pet-selector-subtitle {
+    margin: 0 0 1rem 0;
+    font-size: 0.875rem;
+    color: #6B7280;
+    text-align: center;
+  }
+
+  .pet-selector-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .pet-selector-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem;
+    background: rgba(255, 107, 53, 0.05);
+    border: 2px solid rgba(255, 107, 53, 0.15);
+    border-radius: 16px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-align: left;
+    width: 100%;
+    -webkit-tap-highlight-color: transparent;
+
+    &:hover {
+      background: rgba(255, 107, 53, 0.1);
+      border-color: rgba(255, 107, 53, 0.3);
+      transform: translateX(4px);
+    }
+
+    &:active {
+      transform: translateX(2px) scale(0.98);
+    }
+
+    .pet-selector-avatar {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: rgba(255, 107, 53, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      .pet-selector-image {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .pet-selector-placeholder {
+        font-size: 2rem;
+        line-height: 1;
+      }
+    }
+
+    .pet-selector-info {
+      flex: 1;
+      min-width: 0;
+
+      .pet-selector-name {
+        font-size: 1rem;
+        font-weight: 600;
+        color: #1F2937;
+        margin-bottom: 0.25rem;
+      }
+
+      .pet-selector-badge {
+        display: inline-block;
+        font-size: 0.75rem;
+        padding: 0.25rem 0.5rem;
+        background: rgba(16, 185, 129, 0.1);
+        color: #059669;
+        border-radius: 8px;
+        font-weight: 600;
+      }
+    }
+
+    .pet-selector-arrow {
+      font-size: 1.5rem;
+      color: #FF6B35;
+      flex-shrink: 0;
+    }
+  }
+
+  // 📱 RESPONSIVE : Ajustements pour mobile
+  @media (max-width: 768px) {
+    padding: 0.75rem;
+    max-width: calc(100% - 2rem);
+
+    .pet-selector-header {
+      padding: 1.25rem 1.25rem 0.875rem;
+
+      h3 {
+        font-size: 1.125rem;
+      }
+    }
+
+    .pet-selector-content {
+      padding: 0.875rem 1.25rem 1.25rem;
+    }
+
+    .pet-selector-item {
+      padding: 0.875rem;
+
+      .pet-selector-avatar {
+        width: 48px;
+        height: 48px;
+      }
+    }
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px) translateZ(0);
+    -webkit-transform: translateY(20px) translateZ(0);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) translateZ(0);
+    -webkit-transform: translateY(0) translateZ(0);
+  }
+}
+
+// 🎯 COMPTEUR DE LIKES : Discret en haut à droite - FIXE ET STABLE
 .likes-counter-floating {
   position: fixed !important; // 🎯 MOBILE/PWA : Forcer position fixed
   top: env(safe-area-inset-top, 1rem);
@@ -628,7 +1564,7 @@
   border-radius: 50px;
   font-size: 0.875rem;
   font-weight: 600;
-  z-index: 1001;
+  z-index: 1001 !important;
   display: flex;
   align-items: center;
   gap: 0.5rem;

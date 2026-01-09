@@ -49,15 +49,16 @@ export function prefetchCriticalRoutes(options = {}) {
 
   const run = () => {
     runImports(phase1)
-    // Laisser respirer le réseau avant la phase 2
-    setTimeout(() => runImports(phase2), 1200)
+    // 🔥 OPTIMISATION : Laisser plus de temps avant la phase 2 pour ne pas surcharger le réseau
+    setTimeout(() => runImports(phase2), 3000) // Augmenté à 3s
   }
 
-  // requestIdleCallback = idéal, sinon fallback léger
+  // 🔥 OPTIMISATION PERFORMANCE : Délayer encore plus le prefetch pour ne pas bloquer le chargement initial
+  // Attendre que l'app soit complètement chargée avant de prefetch
   if ('requestIdleCallback' in window) {
-    window.requestIdleCallback(() => run(), { timeout: 2000 })
+    window.requestIdleCallback(() => run(), { timeout: 5000 }) // Augmenté à 5s max
   } else {
-    setTimeout(run, 1200)
+    setTimeout(run, 3000) // Augmenté à 3s pour laisser l'app se charger d'abord
   }
 }
 

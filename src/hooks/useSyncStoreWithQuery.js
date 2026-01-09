@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useActivePetStore } from '@/store/activePetStore'
 import { useActivityParticipationStore } from '@/store/activityParticipationStore'
+import logger from '@/lib/logger'
 
 /**
  * Hook pour synchroniser les stores Zustand avec React Query cache
@@ -139,16 +140,11 @@ export function useSyncStoreWithQuery() {
             }
               } catch (error) {
                 // 🔥 FIX CRITIQUE : Logger toutes les erreurs avec contexte
-                import('@/lib/logger').then(({ default: logger }) => {
-                  logger.error('[useSyncStoreWithQuery] Erreur lors de la synchronisation:', {
-                    error,
-                    queryKey,
-                    activePetId: currentActivePetId,
-                    stack: error.stack
-                  })
-                }).catch(() => {
-                  // Fallback si logger non disponible
-                  console.error('[useSyncStoreWithQuery] Erreur:', error)
+                logger.error('[useSyncStoreWithQuery] Erreur lors de la synchronisation:', {
+                  error,
+                  queryKey,
+                  activePetId: currentActivePetId,
+                  stack: error.stack
                 })
               } finally {
                 // CRITIQUE : Toujours réinitialiser le flag, même en cas d'erreur

@@ -9,6 +9,10 @@ import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
+import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
+import ContextualHelp from '@/components/ContextualHelp/ContextualHelp'
+import LightLoader from '@/components/LightLoader/LightLoader'
+import Tooltip from '@/components/Tooltip/Tooltip'
 import logger from '@/lib/logger.js'
 import toast from 'react-hot-toast'
 import './Activities.scss'
@@ -519,6 +523,21 @@ export default function ActivityForm() {
       toast.error('Veuillez choisir une date')
       return
     }
+    
+    // 🎯 VISION PRODUIT : Limiter la durée à 1 mois maximum
+    const activityDate = new Date(formData.activity_date)
+    const now = new Date()
+    const oneMonthFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
+    
+    if (activityDate > oneMonthFromNow) {
+      toast.error('Les activités ne peuvent pas être planifiées plus de 1 mois à l\'avance')
+      return
+    }
+    
+    if (activityDate < now) {
+      toast.error('La date de l\'activité ne peut pas être dans le passé')
+      return
+    }
     if (!formData.title || formData.title.trim() === '') {
       toast.error('Veuillez renseigner un titre')
       return
@@ -533,7 +552,7 @@ export default function ActivityForm() {
     // Valider les coordonnées GPS si elles sont fournies (optionnelles)
     // CRITIQUE : Les coordonnées GPS sont totalement optionnelles
     // L'utilisateur peut créer une activité avec juste la ville et l'adresse écrites en dur
-    let lat = null
+    let lat = null 
     let lon = null
     
     // Convertir les coordonnées seulement si elles sont fournies et non vides
@@ -782,6 +801,30 @@ export default function ActivityForm() {
       <div className="container">
         <h1>{isEditMode ? 'Modifier l\'activité' : 'Créer une activité'}</h1>
 
+        {/* 🎨 UX POLISH : Afficher le chien actif */}
+        {myPets.length > 0 && (
+          <div className="activity-form-active-pet">
+            <ActivePetBadge 
+              variant="banner" 
+              showLabel={true}
+              showGender={true}
+              showAge={true}
+              showActiveBadge={true}
+            />
+          </div>
+        )}
+
+        {/* 🎨 UX POLISH : Encadré d'aide contextuel pour créer une activité */}
+        {!isEditMode && myPets.length > 0 && (
+          <ContextualHelp
+            title="Créer une activité"
+            content="Sélectionnez les animaux organisateurs, choisissez le type d'activité, la date et le lieu. Les autres utilisateurs pourront voir et rejoindre votre activité."
+            icon="💡"
+            variant="tip"
+            dismissible={true}
+          />
+        )}
+
         {!myPets.length && (
           <div className="card mb-3">
             <div className="card-body">
@@ -805,7 +848,15 @@ export default function ActivityForm() {
           <form onSubmit={handleSubmit} className="activities-form">
             {!isEditMode && (
               <div className="form-group">
-                <label>Animaux organisateurs *</label>
+                <Tooltip 
+                  content="Sélectionnez un ou plusieurs animaux qui organiseront cette activité. Le premier sera l'organisateur principal."
+                  position="top"
+                >
+                  <label>
+                    Animaux organisateurs *
+                    <span className="form-hint">Sélectionnez au moins un animal</span>
+                  </label>
+                </Tooltip>
                 <div className="pets-selection">
                   {myPets.map((pet) => {
                     // Normaliser les IDs pour la comparaison (tous en nombres)
@@ -893,7 +944,7 @@ export default function ActivityForm() {
                     )
                   })}
                 </div>
-                <small style={{ color: '#666', fontSize: '0.875rem', display: 'block', marginTop: '0.5rem' }}>
+                <small className="form-hint" style={{ display: 'block', marginTop: '0.5rem' }}>
                   Vous pouvez sélectionner plusieurs animaux. Le premier sera utilisé comme organisateur principal.
                 </small>
               </div>
@@ -927,17 +978,34 @@ export default function ActivityForm() {
             </div>
 
             <div className="form-group">
-              <label>Titre *</label>
+              <Tooltip 
+                content="Donnez un titre clair et descriptif à votre activité pour attirer les participants."
+                position="top"
+              >
+                <label>
+                  Titre *
+                  <span className="form-hint">Titre clair et descriptif</span>
+                </label>
+              </Tooltip>
               <input
                 type="text"
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                 placeholder="Ex: Promenade au parc dimanche après-midi"
+                required
               />
             </div>
 
             <div className="form-group">
-              <label>Description</label>
+              <Tooltip 
+                content="Décrivez votre activité en détail : niveau d'énergie, durée prévue, ce que vous attendez des participants, etc."
+                position="top"
+              >
+                <label>
+                  Description
+                  <span className="form-hint">Optionnel mais recommandé</span>
+                </label>
+              </Tooltip>
               <textarea
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
@@ -953,7 +1021,12 @@ export default function ActivityForm() {
                   type="datetime-local"
                   value={formData.activity_date}
                   onChange={(e) => setFormData({ ...formData, activity_date: e.target.value })}
+                  min={new Date().toISOString().slice(0, 16)}
+                  max={new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16)}
                 />
+                <small style={{ fontSize: '0.8125rem', color: '#6B7280', marginTop: '0.25rem', display: 'block' }}>
+                  🎯 VISION PRODUIT : Maximum 1 mois à l'avance
+                </small>
               </div>
               <div className="form-group">
                 <label>Durée (minutes)</label>
@@ -1040,13 +1113,14 @@ export default function ActivityForm() {
                 className="btn btn-primary"
                 disabled={isEditMode ? updateMutation.isPending : createMutation.isPending}
               >
-                {isEditMode
-                  ? updateMutation.isPending
-                    ? 'Modification...'
-                    : 'Modifier l\'activité'
-                  : createMutation.isPending
-                  ? 'Création...'
-                  : 'Créer l\'activité'}
+                {(isEditMode ? updateMutation.isPending : createMutation.isPending) ? (
+                  <>
+                    <LightLoader size="small" variant="inline" />
+                    <span>{isEditMode ? 'Modification...' : 'Création...'}</span>
+                  </>
+                ) : (
+                  <span>{isEditMode ? 'Modifier l\'activité' : 'Créer l\'activité'}</span>
+                )}
               </button>
             </div>
           </form>

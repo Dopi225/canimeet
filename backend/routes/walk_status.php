@@ -3,6 +3,7 @@
 $walkStatusController = new WalkStatusController();
 
 $router->get('/walk-status/my', [$walkStatusController, 'getMyStatus'], ['Middleware::auth']);
+$router->get('/walk-status/my/all', [$walkStatusController, 'getAllMyWalks'], ['Middleware::auth']); // 🔥 NOUVEAU : Toutes les balades actives de l'utilisateur
 $router->post('/walk-status/update', [$walkStatusController, 'updateStatus'], ['Middleware::auth']);
 $router->get('/walk-status/nearby', [$walkStatusController, 'getNearby'], ['Middleware::auth']);
 $router->get('/walk-status/all', [$walkStatusController, 'getAll'], ['Middleware::auth']);

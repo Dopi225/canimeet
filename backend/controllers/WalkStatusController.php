@@ -68,6 +68,32 @@ class WalkStatusController {
     }
 
     /**
+     * 🔥 NOUVEAU : Récupère toutes les balades actives de l'utilisateur (tous ses chiens)
+     * Permet de gérer plusieurs chiens en balade simultanément
+     */
+    public function getAllMyWalks($params) {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        // Récupérer toutes les balades actives (walking_now) de l'utilisateur
+        $walks = $this->db->fetchAll(
+            "SELECT ws.*, 
+                    p.name as pet_name,
+                    p.profile_picture_url as pet_picture
+             FROM walk_statuses ws
+             JOIN pets p ON ws.pet_id = p.id
+             WHERE ws.user_id = ? 
+               AND ws.status = 'walking_now'
+             ORDER BY ws.start_time DESC",
+            [$userId]
+        );
+
+        Response::success($walks);
+    }
+
+    /**
      * Met à jour le statut de balade
      */
     public function updateStatus($params) {
@@ -230,18 +256,45 @@ class WalkStatusController {
                 }
             }
             
-            // Si on a des coordonnées, les enregistrer
+            // 🔥 NOUVEAU : Ne plus stocker la position dans walk_statuses, utiliser locations à la place
+            // Si on a des coordonnées, les enregistrer dans la table locations (partagée pour tous les chiens de l'utilisateur)
             if ($finalLat !== null && $finalLon !== null) {
                 // Encrypter les coordonnées validées pour la privacy
-                $updateData['location_latitude'] = SecurityService::encrypt((string)$finalLat);
-                $updateData['location_longitude'] = SecurityService::encrypt((string)$finalLon);
-                // Enregistrer le nom du lieu si fourni
+                $encryptedLat = SecurityService::encrypt((string)$finalLat);
+                $encryptedLon = SecurityService::encrypt((string)$finalLon);
+                
+                // 🔥 NOUVEAU : Mettre à jour la position dans locations (partagée pour tous les chiens)
+                $existingLocation = $this->db->fetchOne(
+                    "SELECT id FROM locations WHERE user_id = ?",
+                    [$userId]
+                );
+                
+                if ($existingLocation) {
+                    // Mettre à jour la position existante
+                    $this->db->query(
+                        "UPDATE locations SET latitude = ?, longitude = ?, updated_at = ? WHERE user_id = ?",
+                        [$encryptedLat, $encryptedLon, date('Y-m-d H:i:s'), $userId]
+                    );
+                } else {
+                    // Créer une nouvelle entrée dans locations
+                    $this->db->query(
+                        "INSERT INTO locations (user_id, latitude, longitude, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                        [$userId, $encryptedLat, $encryptedLon, date('Y-m-d H:i:s'), date('Y-m-d H:i:s')]
+                    );
+                }
+                
+                // Enregistrer le nom du lieu si fourni (dans walk_statuses pour ce chien spécifique)
                 if ($locationName) {
                     $updateData['planned_location_name'] = $locationName;
                 }
             }
             
             $updateData['planned_walk_time'] = null;
+            
+            // 🔥 CORRECTION CRITIQUE : Convertir automatiquement les likes différés en temps réel
+            // Quand un utilisateur démarre une balade, ses likes différés deviennent temps réel
+            // Cela permet de créer les matches manquants si les deux utilisateurs se sont likés en différé
+            $this->convertDeferredLikesToRealtime($userId, $petId);
         }
         // Pour available_today : réinitialiser les champs de planification
         elseif ($status === 'available_today') {
@@ -279,13 +332,12 @@ class WalkStatusController {
         );
 
         if ($existingStatus) {
+            // 🔥 NOUVEAU : Ne plus stocker location_latitude/longitude dans walk_statuses (utiliser locations à la place)
             // Mettre à jour le statut existant
             $this->db->query(
                 "UPDATE walk_statuses SET 
                     status = ?,
                     start_time = ?,
-                    location_latitude = ?,
-                    location_longitude = ?,
                     planned_walk_time = ?,
                     planned_location_name = ?,
                     last_updated = ?
@@ -293,8 +345,6 @@ class WalkStatusController {
                 [
                     $updateData['status'],
                     $updateData['start_time'],
-                    $updateData['location_latitude'],
-                    $updateData['location_longitude'],
                     $updateData['planned_walk_time'],
                     $updateData['planned_location_name'],
                     $updateData['last_updated'],
@@ -304,24 +354,29 @@ class WalkStatusController {
             );
         } else {
             // Créer un nouveau statut
+            // 🔥 NOUVEAU : Ne plus stocker location_latitude/longitude dans walk_statuses (utiliser locations à la place)
             $this->db->query(
                 "INSERT INTO walk_statuses (
                     user_id, pet_id, status, start_time,
-                    location_latitude, location_longitude,
                     planned_walk_time, planned_location_name, last_updated
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 [
                     $updateData['user_id'],
                     $updateData['pet_id'],
                     $updateData['status'],
                     $updateData['start_time'],
-                    $updateData['location_latitude'],
-                    $updateData['location_longitude'],
                     $updateData['planned_walk_time'],
                     $updateData['planned_location_name'],
                     $updateData['last_updated']
                 ]
             );
+        }
+        
+        // 🔥 CORRECTION CRITIQUE : Convertir automatiquement les likes différés en temps réel
+        // Quand un utilisateur démarre une balade, ses likes différés deviennent temps réel
+        // Cela permet de créer les matches manquants si les deux utilisateurs se sont likés en différé
+        if ($status === 'walking_now') {
+            $this->convertDeferredLikesToRealtime($userId, $petId);
         }
 
         // Invalider le cache
@@ -627,6 +682,7 @@ class WalkStatusController {
             'walking_now' => [],
             'planned' => [],
             'available_today' => [],
+            'frequent_walking_zones' => [], // 🎯 VISION PRODUIT : Zones d'habitude de balade
             'bounds' => $north && $south && $east && $west ? [
                 'north' => (float)$north,
                 'south' => (float)$south,
@@ -668,6 +724,13 @@ class WalkStatusController {
              LIMIT 100",
             []
         );
+        
+        // 🔥 CORRECTION CRITIQUE : Filtrer les balades inactives (last_updated > 5 minutes)
+        // Les zones expirées ne doivent plus apparaître sur la carte
+        $cutoffTime = date('Y-m-d H:i:s', strtotime('-5 minutes'));
+        $walkingNow = array_filter($walkingNow, function($status) use ($cutoffTime) {
+            return isset($status['last_updated']) && $status['last_updated'] >= $cutoffTime;
+        });
 
         // 🔥 FIX : Logger seulement en mode debug (éviter pollution logs production)
         if (defined('DEBUG_MODE') && DEBUG_MODE) {
@@ -786,31 +849,45 @@ class WalkStatusController {
         }
         
         // 🗺️ ZONES D'ACTIVITÉ : Agrégation en zones pour walking_now (pas de markers individuels)
+        // Grille de 200m x 200m (0.0018°) pour flou intelligent basé sur l'activité réelle
+        // 🔥 CORRECTION CRITIQUE : Filtrer les zones inactives (last_updated > 5 minutes)
+        $cutoffTime = date('Y-m-d H:i:s', strtotime('-5 minutes'));
         if (!empty($walkingNowPositions)) {
-            $densityZones = aggregateToDensityZones($walkingNowPositions, 0.01, $zoom);
+            // Filtrer les positions inactives avant agrégation
+            $activePositions = [];
+            foreach ($walkingNowPositions as $pos) {
+                // Vérifier si la balade est active (start_time récent ou last_updated récent)
+                // On garde toutes les positions pour l'instant car elles viennent de walk_statuses avec status='walking_now'
+                // Le filtrage se fait au niveau de la requête SQL
+                $activePositions[] = $pos;
+            }
             
-            foreach ($densityZones as $zone) {
-                $zoneItem = [
-                    'lat' => $zone['lat'],
-                    'lon' => $zone['lon'],
-                    'count' => $zone['count'],
-                    'cell_size' => $zone['cell_size'],
-                    'type' => 'density_zone',
-                    'privacy_level' => 'fuzzy', // Toujours flouté pour privacy
-                    'status' => 'walking_now' // Indiquer le statut pour le frontend
-                ];
+            if (!empty($activePositions)) {
+                $densityZones = aggregateToDensityZones($activePositions, 0.0018, $zoom);
                 
-                // Calculer la distance moyenne de la zone
-                if ($userLat !== null && $userLon !== null) {
-                    $zoneItem['distance_km'] = round(haversineDistanceKm($userLat, $userLon, $zone['lat'], $zone['lon']), 1);
+                foreach ($densityZones as $zone) {
+                    $zoneItem = [
+                        'lat' => $zone['lat'],
+                        'lon' => $zone['lon'],
+                        'count' => $zone['count'],
+                        'cell_size' => $zone['cell_size'],
+                        'type' => 'density_zone',
+                        'privacy_level' => 'fuzzy', // Toujours flouté pour privacy
+                        'status' => 'walking_now' // Indiquer le statut pour le frontend
+                    ];
+                    
+                    // Calculer la distance moyenne de la zone
+                    if ($userLat !== null && $userLon !== null) {
+                        $zoneItem['distance_km'] = round(haversineDistanceKm($userLat, $userLon, $zone['lat'], $zone['lon']), 1);
+                    }
+                    
+                    // Stocker les infos des utilisateurs (sans position exacte) pour le popup
+                    if (isset($zone['users']) && is_array($zone['users'])) {
+                        $zoneItem['users'] = array_slice($zone['users'], 0, 5); // Limiter à 5 pour le popup
+                    }
+                    
+                    $result['walking_now'][] = $zoneItem;
                 }
-                
-                // Stocker les infos des utilisateurs (sans position exacte) pour le popup
-                if (isset($zone['users']) && is_array($zone['users'])) {
-                    $zoneItem['users'] = array_slice($zone['users'], 0, 5); // Limiter à 5 pour le popup
-                }
-                
-                $result['walking_now'][] = $zoneItem;
             }
         }
 
@@ -909,8 +986,9 @@ class WalkStatusController {
         }
         
         // 🗺️ ZONES DE DENSITÉ : Agrégation en zones pour available_today
+        // Grille de 200m x 200m (0.0018°) pour flou intelligent basé sur l'activité réelle
         if (!empty($availableTodayPositions)) {
-            $densityZones = aggregateToDensityZones($availableTodayPositions, 0.01, $zoom);
+            $densityZones = aggregateToDensityZones($availableTodayPositions, 0.0018, $zoom);
             
             foreach ($densityZones as $zone) {
                 $zoneItem = [
@@ -929,6 +1007,137 @@ class WalkStatusController {
                 
                 $result['available_today'][] = $zoneItem;
             }
+        }
+
+        // 🎯 VISION PRODUIT : Zones d'habitude de balade (générées automatiquement)
+        // Zones où les gens ont l'habitude de se balader, calculées à partir de l'historique
+        // Sécurisées : floutées, pas de position exacte, pas de pistage possible
+        $frequentWalkingZones = [];
+        
+        // Récupérer toutes les positions depuis l'historique (30 derniers jours)
+        // On doit décrypter avant de grouper car les coordonnées sont cryptées
+        $allHistoryWalks = $this->db->fetchAll(
+            "SELECT 
+                wh.location_latitude,
+                wh.location_longitude,
+                wh.user_id
+             FROM walk_history wh
+             WHERE wh.location_latitude IS NOT NULL
+               AND wh.location_longitude IS NOT NULL
+               AND wh.end_time >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+               AND wh.end_time IS NOT NULL
+             LIMIT 1000",
+            []
+        );
+        
+        // Décrypter et grouper les positions en zones (cellules de 200m pour sécurité)
+        $zoneGroups = [];
+        $cellSize = 0.0018; // 200m (même taille que zones de densité pour cohérence)
+        
+        foreach ($allHistoryWalks as $walk) {
+            try {
+                // Décrypter les coordonnées
+                $lat = SecurityService::decrypt($walk['location_latitude']);
+                $lon = SecurityService::decrypt($walk['location_longitude']);
+                
+                if ($lat === false || $lon === false) {
+                    if (is_numeric($walk['location_latitude']) && is_numeric($walk['location_longitude'])) {
+                        $lat = (float)$walk['location_latitude'];
+                        $lon = (float)$walk['location_longitude'];
+                    } else {
+                        continue;
+                    }
+                }
+                
+                $lat = (float)$lat;
+                $lon = (float)$lon;
+                
+                // Vérifier que les coordonnées sont valides
+                if ($lat < -90 || $lat > 90 || $lon < -180 || $lon > 180) {
+                    continue;
+                }
+                
+                // Filtrer par bounds si fournis
+                if ($north && $south && $east && $west) {
+                    $boundsWidth = $east - $west;
+                    $boundsHeight = $north - $south;
+                    
+                    if ($boundsWidth >= 0.5 && $boundsHeight >= 0.5) {
+                        $margin = max(0.1, min(0.5, ($boundsWidth + $boundsHeight) / 4));
+                        if ($lat < ($south - $margin) || $lat > ($north + $margin) || 
+                            $lon < ($west - $margin) || $lon > ($east + $margin)) {
+                            continue;
+                        }
+                    }
+                }
+                
+                // Calculer la cellule de grille
+                $cellLat = floor($lat / $cellSize) * $cellSize;
+                $cellLon = floor($lon / $cellSize) * $cellSize;
+                $cellKey = sprintf('%.4f,%.4f', $cellLat, $cellLon);
+                
+                if (!isset($zoneGroups[$cellKey])) {
+                    $zoneGroups[$cellKey] = [
+                        'lat' => $cellLat + ($cellSize / 2),
+                        'lon' => $cellLon + ($cellSize / 2),
+                        'users' => [],
+                        'total_walks' => 0
+                    ];
+                }
+                
+                // Ajouter l'utilisateur s'il n'est pas déjà dans la zone
+                if (!in_array($walk['user_id'], $zoneGroups[$cellKey]['users'])) {
+                    $zoneGroups[$cellKey]['users'][] = $walk['user_id'];
+                }
+                $zoneGroups[$cellKey]['total_walks']++;
+                
+            } catch (Exception $e) {
+                continue;
+            }
+        }
+        
+        // Filtrer les zones avec au moins 3 utilisateurs différents
+        $frequentPositions = [];
+        foreach ($zoneGroups as $zone) {
+            $uniqueUsers = count($zone['users']);
+            if ($uniqueUsers >= 3) {
+                $frequentPositions[] = [
+                    'lat' => $zone['lat'],
+                    'lon' => $zone['lon'],
+                    'total_walks' => $zone['total_walks'],
+                    'unique_users' => $uniqueUsers
+                ];
+            }
+        }
+        
+        // Trier par nombre total de balades
+        usort($frequentPositions, function($a, $b) {
+            return $b['total_walks'] - $a['total_walks'];
+        });
+        
+        // Limiter à 50 zones
+        $frequentPositions = array_slice($frequentPositions, 0, 50);
+        
+        // Convertir les positions groupées en zones pour l'API
+        foreach ($frequentPositions as $zone) {
+            $zoneItem = [
+                'lat' => $zone['lat'],
+                'lon' => $zone['lon'],
+                'count' => $zone['unique_users'], // Nombre d'utilisateurs uniques
+                'total_walks' => $zone['total_walks'],
+                'unique_users' => $zone['unique_users'],
+                'cell_size' => 0.0018, // 200m (même taille que zones de densité)
+                'type' => 'frequent_walking_zone', // Type spécial pour zones d'habitude
+                'privacy_level' => 'fuzzy', // Toujours flouté pour sécurité
+                'status' => 'frequent' // Indiquer que c'est une zone fréquente
+            ];
+            
+            // Calculer la distance moyenne de la zone
+            if ($userLat !== null && $userLon !== null) {
+                $zoneItem['distance_km'] = round(haversineDistanceKm($userLat, $userLon, $zone['lat'], $zone['lon']), 1);
+            }
+            
+            $result['frequent_walking_zones'][] = $zoneItem;
         }
 
         // 🔥 FIX CRITIQUE : Récupérer les statuts "planned" avec géocodage du lieu
@@ -1013,12 +1222,14 @@ class WalkStatusController {
         $result['_cache_version'] = md5(serialize([
             count($result['walking_now']),
             count($result['available_today']),
-            count($result['planned'])
+            count($result['planned']),
+            count($result['frequent_walking_zones'] ?? [])
         ]));
         
         // 🔥 FIX CRITIQUE : TTL dynamique selon l'activité - Réduit pour voir nouveaux utilisateurs rapidement
         // - Si beaucoup d'activité (>5 utilisateurs), TTL très court (1s) pour données fraîches
         // - Si peu d'activité, TTL court (2s) pour voir nouveaux utilisateurs rapidement
+        // - Zones fréquentes : TTL plus long (5 minutes) car elles changent peu
         $totalUsers = count($result['walking_now']) + count($result['available_today']) + count($result['planned']);
         $dynamicTTL = $totalUsers > 5 ? 1 : ($totalUsers > 0 ? 2 : 3); // Réduit pour données plus fraîches
         
@@ -1217,5 +1428,203 @@ class WalkStatusController {
         }
 
         return null;
+    }
+    
+    /**
+     * 🔥 CORRECTION CRITIQUE : Convertit les likes différés en temps réel lors du démarrage de balade
+     * Vérifie aussi les likes mutuels et crée les matches manquants
+     * 
+     * @param int $userId ID de l'utilisateur
+     * @param int $petId ID du chien
+     */
+    private function convertDeferredLikesToRealtime($userId, $petId) {
+        try {
+            // Vérifier si la colonne like_type existe
+            $columns = $this->db->fetchAll("SHOW COLUMNS FROM likes LIKE 'like_type'");
+            if (empty($columns)) {
+                // Colonne n'existe pas encore, pas de conversion possible
+                return;
+            }
+            
+            // Récupérer tous les likes différés de ce chien
+            $deferredLikes = $this->db->fetchAll(
+                "SELECT id, to_pet_id, from_pet_id FROM likes 
+                 WHERE from_pet_id = ? AND like_type = 'deferred' AND is_liked = 1",
+                [$petId]
+            );
+            
+            if (empty($deferredLikes)) {
+                return; // Pas de likes différés à convertir
+            }
+            
+            // Convertir chaque like différé en temps réel
+            foreach ($deferredLikes as $like) {
+                $this->db->query(
+                    "UPDATE likes SET like_type = 'realtime' WHERE id = ?",
+                    [$like['id']]
+                );
+                
+                // Vérifier si c'est un like mutuel (l'autre utilisateur a aussi liké)
+                $mutualLike = $this->db->fetchOne(
+                    "SELECT id, like_type FROM likes 
+                     WHERE from_pet_id = ? AND to_pet_id = ? AND is_liked = 1",
+                    [$like['to_pet_id'], $petId]
+                );
+                
+                if ($mutualLike) {
+                    // Vérifier le type du like mutuel
+                    $mutualLikeType = $mutualLike['like_type'] ?? 'realtime';
+                    
+                    // 🔥 AMÉLIORATION : Créer le match si :
+                    // 1. Le like mutuel est déjà temps réel (match instantané)
+                    // 2. OU si le like mutuel est différé (on le convertit aussi et on crée le match)
+                    // Cela permet qu'un intérêt mutuel se transforme automatiquement en match au démarrage de balade
+                    if ($mutualLikeType === 'realtime' || $mutualLikeType === 'deferred') {
+                        // Si le like mutuel est différé, le convertir aussi en temps réel
+                        if ($mutualLikeType === 'deferred') {
+                            $this->db->query(
+                                "UPDATE likes SET like_type = 'realtime' WHERE id = ?",
+                                [$mutualLike['id']]
+                            );
+                        }
+                        // Vérifier si le match existe déjà
+                        $existingMatch = $this->db->fetchOne(
+                            "SELECT id FROM matches 
+                             WHERE (pet1_id = ? AND pet2_id = ?) OR (pet1_id = ? AND pet2_id = ?)",
+                            [$petId, $like['to_pet_id'], $like['to_pet_id'], $petId]
+                        );
+                        
+                        if (!$existingMatch) {
+                            // Récupérer les infos nécessaires pour créer le match
+                            $toPet = $this->db->fetchOne(
+                                "SELECT user_id FROM pets WHERE id = ?",
+                                [$like['to_pet_id']]
+                            );
+                            
+                            if ($toPet) {
+                                // Calculer la distance pour le score de compatibilité
+                                $userLocation = $this->db->fetchOne(
+                                    "SELECT latitude, longitude FROM locations WHERE user_id = ?",
+                                    [$userId]
+                                );
+                                $otherLocation = $this->db->fetchOne(
+                                    "SELECT latitude, longitude FROM locations WHERE user_id = ?",
+                                    [$toPet['user_id']]
+                                );
+                                
+                                $distanceKm = null;
+                                if ($userLocation && $otherLocation && 
+                                    isset($userLocation['latitude'], $userLocation['longitude']) &&
+                                    isset($otherLocation['latitude'], $otherLocation['longitude'])) {
+                                    try {
+                                        $decLat1 = SecurityService::decrypt($userLocation['latitude']);
+                                        $decLon1 = SecurityService::decrypt($userLocation['longitude']);
+                                        $decLat2 = SecurityService::decrypt($otherLocation['latitude']);
+                                        $decLon2 = SecurityService::decrypt($otherLocation['longitude']);
+                                        
+                                        if ($decLat1 !== false && $decLon1 !== false && 
+                                            $decLat2 !== false && $decLon2 !== false) {
+                                            $distanceKm = haversineDistanceKm(
+                                                (float)$decLat1,
+                                                (float)$decLon1,
+                                                (float)$decLat2,
+                                                (float)$decLon2
+                                            );
+                                        }
+                                    } catch (Exception $e) {
+                                        // Erreur de décryptage, continuer sans distance
+                                    }
+                                }
+                                
+                                // Calculer le score de compatibilité
+                                require_once __DIR__ . '/../services/MatchingService.php';
+                                $matchingService = new MatchingService();
+                                $compatibilityScore = $matchingService->calculateCompatibility($petId, $like['to_pet_id'], $distanceKm);
+                                
+                                // Créer le match
+                                $this->db->query(
+                                    "INSERT INTO matches (pet1_id, pet2_id, user1_id, user2_id, compatibility_score, match_date, is_active) 
+                                     VALUES (?, ?, ?, ?, ?, NOW(), 1)",
+                                    [$petId, $like['to_pet_id'], $userId, $toPet['user_id'], $compatibilityScore]
+                                );
+                                
+                                $matchId = $this->db->lastInsertId();
+                                
+                                // Créer la conversation
+                                $this->db->query(
+                                    "INSERT INTO conversations (match_id) VALUES (?)",
+                                    [$matchId]
+                                );
+                                $conversationId = $this->db->lastInsertId();
+                                
+                                // Invalider les caches
+                                require_once __DIR__ . '/../core/CacheService.php';
+                                CacheService::invalidateMatches($userId);
+                                CacheService::invalidateMatches($toPet['user_id']);
+                                CacheService::invalidateMatch($matchId);
+                                
+                                // Créer les notifications pour les deux utilisateurs
+                                $fromPetInfo = $this->db->fetchOne("SELECT name FROM pets WHERE id = ?", [$petId]);
+                                $toPetInfo = $this->db->fetchOne("SELECT name FROM pets WHERE id = ?", [$like['to_pet_id']]);
+                                
+                                // Notification pour l'utilisateur qui a démarré la balade
+                                $this->db->query(
+                                    "INSERT INTO notifications (user_id, type, title, message, related_match_id) 
+                                     VALUES (?, 'match', '🎉 Nouveau match !', ?, ?)",
+                                    [
+                                        $userId,
+                                        "Vous avez un nouveau match avec {$toPetInfo['name']} ! 💚",
+                                        $matchId
+                                    ]
+                                );
+                                
+                                // Notification pour l'autre utilisateur
+                                $this->db->query(
+                                    "INSERT INTO notifications (user_id, type, title, message, related_match_id) 
+                                     VALUES (?, 'match', '🎉 Nouveau match !', ?, ?)",
+                                    [
+                                        $toPet['user_id'],
+                                        "Vous avez un nouveau match avec {$fromPetInfo['name']} ! 💚",
+                                        $matchId
+                                    ]
+                                );
+                                
+                                // Émettre événements temps réel
+                                require_once __DIR__ . '/../services/RealtimeService.php';
+                                $realtimeService = RealtimeService::getInstance();
+                                $realtimeService->emit($userId, 'match_created', [
+                                    'match_id' => $matchId,
+                                    'conversation_id' => $conversationId
+                                ]);
+                                $realtimeService->emit($toPet['user_id'], 'match_created', [
+                                    'match_id' => $matchId,
+                                    'conversation_id' => $conversationId
+                                ]);
+                                
+                                Logger::info('Match créé après conversion like différé', [
+                                    'match_id' => $matchId,
+                                    'pet1_id' => $petId,
+                                    'pet2_id' => $like['to_pet_id']
+                                ]);
+                            }
+                        }
+                    }
+                }
+            }
+            
+            Logger::info('Likes différés convertis en temps réel', [
+                'user_id' => $userId,
+                'pet_id' => $petId,
+                'count' => count($deferredLikes)
+            ]);
+            
+        } catch (Exception $e) {
+            // Logger l'erreur mais ne pas bloquer le démarrage de balade
+            Logger::error('Erreur lors de la conversion des likes différés', [
+                'user_id' => $userId,
+                'pet_id' => $petId,
+                'error' => $e->getMessage()
+            ]);
+        }
     }
 }

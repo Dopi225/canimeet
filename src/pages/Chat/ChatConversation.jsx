@@ -24,6 +24,11 @@ export default function ChatConversation() {
   const { user } = useAuthStore()
   const queryClient = useQueryClient()
   
+  // 🔥 FIX AUDIT: Définir conversationType AVANT son utilisation dans les hooks
+  // Détecter le type de conversation depuis l'URL
+  const searchParams = new URLSearchParams(window.location.search)
+  const conversationType = searchParams.get('type') || 'match'
+  
   // 🔥 INSTANTANÉ : Synchronisation automatique avec le cache React Query
   useInstantSync()
   
@@ -103,10 +108,6 @@ export default function ChatConversation() {
   const lastSendRef = useRef(0)
   // 🔥 FIX CRITIQUE : Ref pour nettoyer les timeouts de scroll
   const scrollTimeoutRef = useRef(null)
-  
-  // Détecter le type de conversation depuis l'URL
-  const searchParams = new URLSearchParams(window.location.search)
-  const conversationType = searchParams.get('type') || 'match'
 
   const isActive = !document.hidden
   // 🔥 FIX P2 : Désactiver complètement le polling si SSE est connecté
@@ -721,7 +722,7 @@ export default function ChatConversation() {
   })
 
   const handleDeleteConversation = () => {
-    if (window.confirm('Êtes-vous sûr de vouloir supprimer définitivement cette conversation ?\n\nCette action supprimera également le match associé et ne pourra pas être annulée.')) {
+    if (window.confirm('Es-tu sûr de vouloir supprimer définitivement cette conversation ?\n\nCette action supprimera également l\'intérêt mutuel associé et ne pourra pas être annulée.')) {
       deleteConversationMutation.mutate()
     }
   }
@@ -999,9 +1000,9 @@ export default function ChatConversation() {
         <div className="chat-container">
           <div className="messages-list">
             {isLoading ? (
-              <div className="loading-state">Chargement des messages...</div>
+              <div className="loading-state">Chargement...</div>
             ) : messages.length === 0 ? (
-              <div className="empty-state">Aucun message. Commencez la conversation !</div>
+              <div className="empty-state">Aucun message. Commence la conversation !</div>
             ) : useVirtualization ? (
               // AUDIT 2025 : Liste virtualisée pour performance (messages longs)
               <VirtualizedList
@@ -1069,7 +1070,7 @@ export default function ChatConversation() {
                 type="text"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder={isBlocked ? "Vous ne pouvez pas envoyer de message à un utilisateur bloqué" : "Tapez votre message..."}
+                placeholder={isBlocked ? "Tu ne peux pas envoyer de message à un utilisateur bloqué" : "Tape ton message..."}
                 disabled={sendMutation.isPending || isBlocked}
               />
               <label className="image-upload-btn" title="Ajouter une image" style={{ pointerEvents: isBlocked ? 'none' : 'auto', opacity: isBlocked ? 0.5 : 1 }}>

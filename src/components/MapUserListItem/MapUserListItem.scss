@@ -120,14 +120,23 @@
       line-height: 1;
     }
 
-    .spinner-small {
-      width: 16px;
-      height: 16px;
-      border: 2px solid rgba(255, 255, 255, 0.3);
-      border-top-color: white;
-      border-radius: 50%;
-      animation: spin 0.6s linear infinite;
+    // 🎨 UX POLISH : Animation de like
+    &.like-action {
+      animation: like-pulse 0.4s ease-out;
     }
+  }
+}
+
+// 🎨 UX POLISH : Animation de like
+@keyframes like-pulse {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
   }
 }
 
@@ -135,5 +144,41 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+// 🔥 PHASE 2.4 : Badges pour clarifier deferred/realtime - Améliorés
+.like-badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  margin-right: 6px;
+  cursor: help;
+  transition: all 0.2s ease;
+  
+  &:hover {
+    transform: scale(1.05);
+  }
+  
+  &.badge-deferred {
+    background: linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%);
+    color: #92400E;
+    border: 1px solid rgba(146, 64, 14, 0.2);
+    box-shadow: 0 1px 3px rgba(146, 64, 14, 0.1);
+  }
+  
+  &.badge-realtime {
+    background: linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 100%);
+    color: #065F46;
+    border: 1px solid rgba(6, 95, 70, 0.2);
+    box-shadow: 0 1px 3px rgba(6, 95, 70, 0.1);
+  }
+}
+
+.item-action {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 

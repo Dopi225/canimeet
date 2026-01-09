@@ -6,8 +6,13 @@ import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
 import { useAuthStore } from '@/store/authStore'
+import { useActivePetStore } from '@/store/activePetStore'
 import { useInstantSync } from '@/hooks/useInstantSync'
 import { usePageSync } from '@/hooks/usePageSync'
+import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
+import ContextualHelp from '@/components/ContextualHelp/ContextualHelp'
+import LightLoader from '@/components/LightLoader/LightLoader'
+import Tooltip from '@/components/Tooltip/Tooltip'
 import ReportModal from '@/components/ReportModal/ReportModal'
 import toast from 'react-hot-toast'
 import './Chat.scss'
@@ -204,7 +209,27 @@ const ConversationItem = memo(function ConversationItem({
                 {conversation.conversation_type === 'activity' ? (
                   <span className="badge badge-activity">🏃 Activité</span>
                 ) : (
-                  <span className="badge badge-match">🐶 Match</span>
+                  <>
+                    <span className="badge badge-match">💝 Intérêt mutuel</span>
+                    {/* 🎯 VISION PRODUIT : Badge "Rencontre en balade" si conversation démarrée pendant une balade */}
+                    {conversation.started_during_walk && (
+                      <span 
+                        className="badge badge-walk" 
+                        style={{
+                          marginLeft: '0.5rem',
+                          backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                          color: '#047857',
+                          fontSize: '0.75rem',
+                          padding: '0.25rem 0.5rem',
+                          borderRadius: '6px',
+                          fontWeight: 600
+                        }}
+                        title="Conversation démarrée pendant une balade"
+                      >
+                        🚶 Croisé en balade
+                      </span>
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -432,6 +457,9 @@ export default function Chat() {
   const queryClient = useQueryClient()
   const location = useLocation()
   
+  // 🎨 UX POLISH : Récupérer le chien actif (avant les early returns)
+  const { activePetId } = useActivePetStore()
+  
   // 🔥 INSTANTANÉ : Synchronisation automatique avec le cache React Query
   useInstantSync()
   
@@ -624,10 +652,44 @@ export default function Chat() {
   const conversations = data?.data ?? (Array.isArray(data) ? data : [])
   const matchConversations = conversations.filter(c => c.conversation_type === 'match' || !c.conversation_type)
   const activityConversations = conversations.filter(c => c.conversation_type === 'activity')
-  const displayedConversations = viewMode === 'matches' ? matchConversations : activityConversations
+  
+  // 🎯 VISION PRODUIT : Prioriser les conversations démarrées PENDANT une balade
+  // Si une conversation a un flag started_during_walk ou une date récente pendant une balade, la mettre en avant
+  const prioritizeWalkConversations = useMemo(() => {
+    return (convs) => {
+      const now = Date.now()
+      const oneDayAgo = now - (24 * 60 * 60 * 1000)
+      
+      return [...convs].sort((a, b) => {
+        // Priorité 1 : Conversations démarrées pendant une balade (flag ou date récente)
+        const aIsWalkConversation = a.started_during_walk || 
+          (a.created_at && new Date(a.created_at).getTime() > oneDayAgo && a.conversation_type === 'match')
+        const bIsWalkConversation = b.started_during_walk || 
+          (b.created_at && new Date(b.created_at).getTime() > oneDayAgo && b.conversation_type === 'match')
+        
+        if (aIsWalkConversation && !bIsWalkConversation) return -1
+        if (!aIsWalkConversation && bIsWalkConversation) return 1
+        
+        // Priorité 2 : Messages non lus
+        if (a.unread_count > 0 && b.unread_count === 0) return -1
+        if (a.unread_count === 0 && b.unread_count > 0) return 1
+        
+        // Priorité 3 : Date de mise à jour (plus récent en premier)
+        const aDate = a.updated_at ? new Date(a.updated_at).getTime() : 0
+        const bDate = b.updated_at ? new Date(b.updated_at).getTime() : 0
+        return bDate - aDate
+      })
+    }
+  }, [])
+  
+  const displayedConversations = useMemo(() => {
+    return prioritizeWalkConversations(
+      viewMode === 'matches' ? matchConversations : activityConversations
+    )
+  }, [prioritizeWalkConversations, viewMode, matchConversations, activityConversations])
 
   /* Keep virtualization state in sync with displayed count */
-  useEffect(() => {
+  useEffect(() => { 
     setTimeout(() => {
       setUseVirtualizationForCurrent(displayedConversations.length > 20)
     }, 0)
@@ -655,9 +717,8 @@ export default function Chat() {
       <div className="chat-page">
         <div className="container">
           <div className="loading-state">
-            <div className="spinner-large"></div>
-            <p style={{ marginTop: '1rem', marginBottom: '0.5rem' }}>Chargement de vos conversations...</p>
-            <small style={{ opacity: 0.7, color: '#6B7280' }}>Cela ne prend que quelques instants</small>
+            <LightLoader size="large" text="Chargement..." />
+            <p style={{ marginTop: '1rem', marginBottom: '0.5rem' }}>Cela ne prend que quelques instants</p>
           </div>
         </div>
       </div>
@@ -670,7 +731,7 @@ export default function Chat() {
         <div className="container">
           <div className="empty-state">
             <div className="empty-icon">⚠️</div>
-            <h2>Impossible de charger vos conversations</h2>
+            <h2>Problème de chargement</h2>
             <p style={{ marginBottom: '1rem' }}>
               {error.response?.data?.error || 'Une erreur est survenue lors du chargement.'}
             </p>
@@ -682,7 +743,7 @@ export default function Chat() {
               border: '1px solid #bae6fd'
             }}>
               <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1' }}>
-                💡 Vérifiez votre connexion internet et réessayez. Si le problème persiste, contactez le support.
+                💡 Vérifie ta connexion internet et réessaye. Si le problème persiste, contacte le support.
               </p>
             </div>
             <button
@@ -698,7 +759,7 @@ export default function Chat() {
               disabled={isLoading}
               aria-label="Réessayer de charger les conversations"
             >
-              {isLoading ? '⏳ Chargement...' : '🔄 Réessayer'}
+              {isLoading ? '⏳ Chargement...' : 'Réessayer'}
             </button>
           </div>
         </div>
@@ -713,9 +774,32 @@ export default function Chat() {
         <div className="page-header">
           <h1>Messages</h1>
           <p className="page-subtitle">
-            Retrouvez ici tous vos echanges avec les autres proprietaires : messages issus de vos matches
-            et des activites auxquelles vous participez.
+            Tes échanges avec les autres propriétaires.
           </p>
+          
+          {/* 🎨 UX POLISH : Afficher le chien actif */}
+          {activePetId && (
+            <div className="chat-active-pet-display">
+              <ActivePetBadge 
+                variant="banner" 
+                showLabel={true}
+                showGender={true}
+                showAge={true}
+                showActiveBadge={true}
+              />
+            </div>
+          )}
+          
+          {/* 🎨 UX POLISH : Encadré d'aide contextuel */}
+          {conversations.length === 0 && (
+            <ContextualHelp
+              title="Comment recevoir des messages ?"
+              content="Pour recevoir des messages : complète le profil de ton chien et explore les profils du quartier."
+              icon="💡"
+              variant="info"
+              dismissible={true}
+            />
+          )}
           <div className="page-header-actions">
             <div className="view-toggle" aria-label="Filtrer les conversations" role="tablist">
               <button
@@ -724,8 +808,8 @@ export default function Chat() {
                 role="tab"
                 aria-selected={viewMode === 'matches'}
               >
-                <span className="toggle-icon">🐶</span>
-                Matchs {matchConversations.length > 0 && `(${matchConversations.length})`}
+                <span className="toggle-icon">💝</span>
+                Intérêts mutuels {matchConversations.length > 0 && `(${matchConversations.length})`}
               </button>
               <button
                 className={viewMode === 'activities' ? 'active' : ''}
@@ -739,7 +823,7 @@ export default function Chat() {
             </div>
             <div className="primary-actions">
               <Link to="/matching" className="btn btn-outline btn-sm">
-                Découvrir des profils
+                Explorer les profils
               </Link>
               <Link to="/activities" className="btn btn-ghost btn-sm">
                 Voir les activités
@@ -752,10 +836,9 @@ export default function Chat() {
         {conversations.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">💬</div>
-            <h2>Vous n'avez pas encore de conversations</h2>
+            <h2>Pas encore de messages</h2>
             <p style={{ marginBottom: '1rem' }}>
-              Les conversations se créent automatiquement lorsque vous faites un match avec un autre propriétaire, 
-              ou lorsque vous participez à une activité.
+              Les conversations apparaissent quand il y a un intérêt mutuel ou une activité partagée.
             </p>
             <div style={{ 
               marginBottom: '1.5rem', 
@@ -808,8 +891,8 @@ export default function Chat() {
               </p>
             </div>
             {viewMode === 'matches' ? (
-              <Link to="/matching" className="btn btn-primary">
-                🐾 Découvrir des profils
+              <Link to="/live-map" className="btn btn-primary">
+                🗺️ Voir la carte
               </Link>
             ) : (
               <Link to="/activities" className="btn btn-primary">

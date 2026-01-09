@@ -10,24 +10,39 @@ import { initMonitoring } from './lib/monitoring.js'
 import { prefetchCriticalRoutes } from './lib/prefetchCriticalRoutes.js'
 import { useAuthStore } from './store/authStore.js'
 import logger from './lib/logger.js'
-import 'leaflet/dist/leaflet.css'
-import './styles/leaflet-overrides.scss'
+// 🔥 OPTIMISATION PERFORMANCE : Lazy load Leaflet CSS seulement quand nécessaire
+// Leaflet est lourd (~200KB), on le charge seulement si la carte est utilisée
+// import 'leaflet/dist/leaflet.css' // Déplacé vers LiveMap.jsx
+// import './styles/leaflet-overrides.scss' // Déplacé vers LiveMap.jsx
 import './index.css'
+// 🔥 PHASE 1.5 : Import styles d'accessibilité
+import './styles/accessibility.scss'
 import App from './App.jsx'
 
-// Initialiser le CSRF au démarrage
+// 🔥 OPTIMISATION PERFORMANCE : Initialiser le CSRF immédiatement (critique pour la sécurité)
 initCsrf()
 
-// Initialiser la synchronisation offline
-setupOfflineSync()
+// 🔥 OPTIMISATION PERFORMANCE : Lazy load les initialisations non-critiques après le premier rendu
+// Utiliser requestIdleCallback pour ne pas bloquer le chargement initial
+const initNonCriticalServices = () => {
+  // Initialiser la synchronisation offline (peut attendre)
+  setupOfflineSync()
+  
+  // Initialiser le monitoring des performances (peut attendre)
+  initPerformanceMonitoring()
+  
+  // Initialiser le monitoring des erreurs (Sentry) - peut attendre
+  initMonitoring().catch((error) => {
+    logger.error('Erreur lors de l\'initialisation du monitoring:', error)
+  })
+}
 
-// Initialiser le monitoring des performances
-initPerformanceMonitoring()
-
-// Initialiser le monitoring des erreurs (Sentry)
-initMonitoring().catch((error) => {
-  logger.error('Erreur lors de l\'initialisation du monitoring:', error)
-})
+// Délayer l'initialisation des services non-critiques
+if ('requestIdleCallback' in window) {
+  window.requestIdleCallback(initNonCriticalServices, { timeout: 2000 })
+} else {
+  setTimeout(initNonCriticalServices, 1500) // Attendre 1.5s après le premier rendu
+}
 
 // Intercepter et supprimer TOUTES les erreurs 404 d'images de la console
 // CRITIQUE : Empêcher les erreurs 404 d'images d'apparaître dans la console
@@ -316,11 +331,18 @@ if (!rootElement) {
 
 try {
   const root = createRoot(rootElement)
-  root.render(
-    <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
-          <App />
+  // 🔥 FIX DEV CRITIQUE : Désactiver StrictMode en mode dev pour éviter les problèmes avec Leaflet
+  // StrictMode cause des doubles initialisations qui font échouer Leaflet avec "Map container is already initialized"
+  // En production, StrictMode n'est généralement pas utilisé de toute façon
+  const AppContent = (
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter
+        future={{
+          v7_startTransition: true,
+          v7_relativeSplatPath: true,
+        }}
+      >
+        <App />
           <Toaster 
             position="top-right" 
             toastOptions={{
@@ -349,17 +371,37 @@ try {
           />
         </BrowserRouter>
       </QueryClientProvider>
-    </StrictMode>,
+  )
+  
+  // 🔥 FIX DEV : Désactiver StrictMode en mode dev pour éviter les problèmes avec Leaflet
+  // En production, on peut réactiver StrictMode si nécessaire
+  root.render(
+    import.meta.env.DEV ? AppContent : <StrictMode>{AppContent}</StrictMode>
   )
 
-  // Précharger en idle les pages les plus consultées (navigation instantanée)
-  let isAuthenticated
-  try {
-    isAuthenticated = useAuthStore?.getState?.()?.isAuthenticated
-  } catch {
-    isAuthenticated = undefined
+  // 🔥 OPTIMISATION PERFORMANCE : Précharger en idle les pages les plus consultées APRÈS le premier rendu
+  // Ne pas bloquer le chargement initial avec le prefetch
+  if ('requestIdleCallback' in window) {
+    window.requestIdleCallback(() => {
+      let isAuthenticated
+      try {
+        isAuthenticated = useAuthStore?.getState?.()?.isAuthenticated
+      } catch {
+        isAuthenticated = undefined
+      }
+      prefetchCriticalRoutes({ pathname: window.location.pathname, isAuthenticated })
+    }, { timeout: 4000 }) // Attendre 4s max après le premier rendu
+  } else {
+    setTimeout(() => {
+      let isAuthenticated
+      try {
+        isAuthenticated = useAuthStore?.getState?.()?.isAuthenticated
+      } catch {
+        isAuthenticated = undefined
+      }
+      prefetchCriticalRoutes({ pathname: window.location.pathname, isAuthenticated })
+    }, 3000) // Attendre 3s après le premier rendu
   }
-  prefetchCriticalRoutes({ pathname: window.location.pathname, isAuthenticated })
 } catch (error) {
   logger.error('Erreur lors du rendu de l\'application:', error)
   rootElement.innerHTML = `

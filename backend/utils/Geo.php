@@ -16,10 +16,10 @@ function haversineDistanceKm(float $lat1, float $lon1, float $lat2, float $lon2)
  * 
  * @param float $lat Latitude
  * @param float $lon Longitude
- * @param float $cellSize Taille de la cellule en degrés (défaut: 0.01 ≈ 1.1km)
+ * @param float $cellSize Taille de la cellule en degrés (défaut: 0.0018 ≈ 200m)
  * @return array ['cell_lat' => float, 'cell_lon' => float, 'cell_key' => string]
  */
-function getGridCell(float $lat, float $lon, float $cellSize = 0.01): array {
+function getGridCell(float $lat, float $lon, float $cellSize = 0.0018): array {
     // Arrondir à la cellule la plus proche
     $cellLat = floor($lat / $cellSize) * $cellSize;
     $cellLon = floor($lon / $cellSize) * $cellSize;
@@ -39,18 +39,19 @@ function getGridCell(float $lat, float $lon, float $cellSize = 0.01): array {
  * 🗺️ ZONES DE DENSITÉ : Agrège des positions en zones de densité
  * 
  * @param array $positions Array de ['lat' => float, 'lon' => float, ...]
- * @param float $cellSize Taille de la cellule en degrés (défaut: 0.01 ≈ 1.1km)
+ * @param float $cellSize Taille de la cellule en degrés (défaut: 0.0018 ≈ 200m)
  * @param int|null $zoom Niveau de zoom pour adapter la taille des cellules
  * @return array Array de zones avec ['lat' => float, 'lon' => float, 'count' => int, 'users' => array]
  */
-function aggregateToDensityZones(array $positions, float $cellSize = 0.01, ?int $zoom = null): array {
-    // 🗺️ ZONES D'ACTIVITÉ : Adapter la taille de la cellule selon le zoom (grille géographique adaptative)
-    // Plus le zoom est élevé, plus les cellules sont petites, mais jamais assez pour identifier précisément
+function aggregateToDensityZones(array $positions, float $cellSize = 0.0018, ?int $zoom = null): array {
+    // 🗺️ FLOU INTELLIGENT : Grille géographique adaptative basée sur l'activité réelle
+    // Plus le zoom est élevé, plus les cellules sont petites, mais jamais plus précis que 200m
+    // 200m = 0.0018° (200 / 111000)
     if ($zoom !== null) {
         // Zoom 6-8: 0.1° (≈11km) - Vue très large
         // Zoom 9-11: 0.05° (≈5.5km) - Vue large
         // Zoom 12-13: 0.01° (≈1.1km) - Vue moyenne
-        // Zoom 14: 0.005° (≈550m) - Vue proche (MAX, jamais plus précis)
+        // Zoom 14: 0.0018° (≈200m) - Vue proche (MAX, jamais plus précis que 200m)
         if ($zoom <= 8) {
             $cellSize = 0.1;
         } elseif ($zoom <= 11) {
@@ -58,8 +59,8 @@ function aggregateToDensityZones(array $positions, float $cellSize = 0.01, ?int 
         } elseif ($zoom <= 13) {
             $cellSize = 0.01;
         } else {
-            // Zoom 14 max : jamais plus précis que 550m
-            $cellSize = 0.005;
+            // Zoom 14 max : jamais plus précis que 200m (0.0018°)
+            $cellSize = 0.0018;
         }
     }
     

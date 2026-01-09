@@ -45,12 +45,19 @@ function loadEnv($envFile) {
 }
 
 // Détecter si on est en local (développement)
+// Vérifier d'abord HTTP_HOST (plus fiable)
+$httpHost = $_SERVER['HTTP_HOST'] ?? '';
 $isLocal = (
-    ($_SERVER['HTTP_HOST'] ?? '') === 'localhost' ||
-    strpos($_SERVER['HTTP_HOST'] ?? '', '127.0.0.1') !== false ||
-    strpos($_SERVER['HTTP_HOST'] ?? '', 'localhost:') !== false ||
-    ($_ENV['APP_ENV'] ?? '') === 'development'
+    $httpHost === 'localhost' ||
+    strpos($httpHost, '127.0.0.1') !== false ||
+    strpos($httpHost, 'localhost:') !== false ||
+    strpos($httpHost, 'localhost') === 0
 );
+
+// Si HTTP_HOST ne permet pas de déterminer, vérifier APP_ENV (si déjà chargé)
+if (!$isLocal && isset($_ENV['APP_ENV'])) {
+    $isLocal = ($_ENV['APP_ENV'] === 'development');
+}
 
 // Charger le .env selon l'environnement
 $envFiles = [];

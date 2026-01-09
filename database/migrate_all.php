@@ -33,6 +33,7 @@ try {
         '004_add_walk_views.sql',
         '005_add_walk_streaks.sql',
         '006_add_walk_badges.sql',
+        '007_add_like_type.sql', // 🔥 NOUVEAU : Support likes différés vs temps réel
     ];
     
     $migrationsDir = __DIR__ . '/migrations';

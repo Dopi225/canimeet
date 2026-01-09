@@ -472,21 +472,38 @@ class MatchController {
             array_merge($params, [$limit, $offset])
         );
         
+        // 🔥 PHASE 2.1 : Optimisation N+1 - Récupérer toutes les images en une seule requête
+        $allPetIds = [];
+        foreach ($matches as $match) {
+            $allPetIds[] = $match['pet1_id'];
+            $allPetIds[] = $match['pet2_id'];
+        }
+        $allPetIds = array_unique($allPetIds);
+        
+        $petImages = [];
+        if (!empty($allPetIds)) {
+            $placeholders = implode(',', array_fill(0, count($allPetIds), '?'));
+            $imagesData = $this->db->fetchAll(
+                "SELECT pet_id, image_url, is_primary, created_at 
+                 FROM pet_images 
+                 WHERE pet_id IN ($placeholders) 
+                 ORDER BY pet_id, is_primary DESC, created_at ASC",
+                $allPetIds
+            );
+            
+            // Grouper par pet_id et prendre la première (is_primary ou la plus ancienne)
+            foreach ($imagesData as $img) {
+                $petId = $img['pet_id'];
+                if (!isset($petImages[$petId])) {
+                    $petImages[$petId] = $img['image_url'];
+                }
+            }
+        }
+        
         // Ajouter les images pour chaque match
         foreach ($matches as &$match) {
-            // Image pour pet1
-            $pet1Images = $this->db->fetchAll(
-                "SELECT image_url FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC LIMIT 1",
-                [$match['pet1_id']]
-            );
-            $match['pet1_picture'] = !empty($pet1Images) ? $pet1Images[0]['image_url'] : null;
-            
-            // Image pour pet2
-            $pet2Images = $this->db->fetchAll(
-                "SELECT image_url FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC LIMIT 1",
-                [$match['pet2_id']]
-            );
-            $match['pet2_picture'] = !empty($pet2Images) ? $pet2Images[0]['image_url'] : null;
+            $match['pet1_picture'] = $petImages[$match['pet1_id']] ?? null;
+            $match['pet2_picture'] = $petImages[$match['pet2_id']] ?? null;
             
             // S'assurer que match_date est toujours défini
             if (empty($match['match_date'])) {

@@ -89,11 +89,22 @@ function validateSecret($secret, $key) {
     
     if (strpos($key, 'ENCRYPTION_KEY') !== false) {
         // Clé de chiffrement doit faire exactement 32 bytes (64 caractères en hex) ou 32 caractères
+        // En développement, on accepte aussi Base64 (44 caractères) qui sera converti
         $isHex = ctype_xdigit($secret) && strlen($secret) === 64;
         $isBinary = strlen($secret) === 32;
-        if (!$isHex && !$isBinary) {
+        $isBase64 = strlen($secret) === 44 && base64_decode($secret, true) !== false;
+        
+        // En développement, on est plus permissif (la clé sera hashée si nécessaire)
+        $isDevelopment = ($_ENV['APP_ENV'] ?? 'development') === 'development';
+        
+        if (!$isHex && !$isBinary && !$isBase64) {
+            // En développement, accepter n'importe quelle longueur (sera hashée)
+            if ($isDevelopment && strlen($secret) >= 16) {
+                return true;
+            }
+            
             if (function_exists('error_log')) {
-                error_log("Clé de chiffrement '{$key}' invalide: doit être 32 bytes (64 hex) ou 32 caractères");
+                error_log("Clé de chiffrement '{$key}' invalide: doit être 32 bytes (64 hex), 32 caractères, ou 44 caractères (Base64). En dev: minimum 16 caractères");
             }
             return false;
         }

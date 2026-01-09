@@ -1,5 +1,6 @@
 <?php
 
+
 /**
  * Intégration Sentry pour PHP
  * Initialise et configure Sentry pour le monitoring des erreurs backend

@@ -8,6 +8,8 @@ import { usePushNotifications } from '@/hooks/usePushNotifications'
 import { useGeolocation } from '@/hooks/useGeolocation'
 import { useOptimisticWalkStart } from '@/hooks/useOptimisticWalkStart'
 import { syncAllWalkQueries } from '@/utils/walkSync'
+import LazyImage from '@/components/LazyImage/LazyImage'
+import { getImageUrl, safeImage } from '@/lib/imageUtils'
 import toast from 'react-hot-toast'
 import logger from '@/lib/logger'
 import './QuickWalkButton.scss'
@@ -50,6 +52,12 @@ export default function QuickWalkButton({ onWalkStarted }) {
   const { isSubscribed, subscribe, isLoading: isPushLoading } = usePushNotifications()
   const [isProcessing, setIsProcessing] = useState(false)
   
+  // 🔥 NOUVEAU : État pour gérer la sélection des chiens pour la balade
+  const [petSelectorOpen, setPetSelectorOpen] = useState(false)
+  
+  // 🔥 FIX AUDIT: État pour feedback GPS pendant démarrage balade
+  const [isGpsUpdating, setIsGpsUpdating] = useState(false)
+  
   // 🔥 FIX : Utiliser le hook centralisé pour GPS
   const { getCurrentPosition } = useGeolocation({
     timeout: 10000,
@@ -65,8 +73,33 @@ export default function QuickWalkButton({ onWalkStarted }) {
     return savedCount ? parseInt(savedCount, 10) : 0
   })
  
-  // 🔥 SYNCHRONISATION INSTANTANÉE : Vérifier le statut actuel de balade
+  // 🔥 NOUVEAU : Récupérer TOUTES les balades actives (plusieurs chiens possibles)
   const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
+  const { data: allMyWalksData } = useQuery({
+    queryKey: ['walk-status', 'my', 'all'],
+    queryFn: async () => {
+      if (!user) return { data: [] }
+      return await walkStatusApi.getAllMyWalks()
+    },
+    enabled: !!user,
+    staleTime: 0,
+    refetchInterval: isRealtimeConnected ? false : 10000,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+  })
+
+  // 🔥 NOUVEAU : Liste de tous les chiens en balade
+  const myActiveWalks = useMemo(() => {
+    const walks = allMyWalksData?.data || []
+    return Array.isArray(walks) ? walks : []
+  }, [allMyWalksData?.data])
+
+  // 🔥 NOUVEAU : isWalking = true si AU MOINS UN chien est en balade
+  const isWalking = useMemo(() => {
+    return myActiveWalks.length > 0
+  }, [myActiveWalks.length])
+
+  // 🔥 COMPATIBILITÉ : Garder myWalkStatus pour le chien actif (si existe)
   const { data: myWalkStatusData } = useQuery({
     queryKey: ['walk-status', 'my', activePetId],
     queryFn: async () => {
@@ -74,14 +107,13 @@ export default function QuickWalkButton({ onWalkStarted }) {
       return await walkStatusApi.getMyStatus(activePetId)
     },
     enabled: !!activePetId,
-    staleTime: 0, // 🔥 SYNCHRONISATION INSTANTANÉE : Toujours considérer comme stale
-    refetchInterval: isRealtimeConnected ? false : 10000, // 🔥 SYNCHRONISATION INSTANTANÉE : Désactiver polling si SSE connecté
+    staleTime: 0,
+    refetchInterval: isRealtimeConnected ? false : 10000,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   })
 
   const myWalkStatus = myWalkStatusData?.data || null
-  const isWalking = myWalkStatus?.status === 'walking_now'
   const isPlanned = myWalkStatus?.status === 'planned'
 
   // Query pour les personnes en balade à proximité (badge contextuel)
@@ -116,6 +148,9 @@ export default function QuickWalkButton({ onWalkStarted }) {
       // 🔥 NOUVEAU : Préparer les données de localisation avec priorité
       let locationDataToSend = {}
       
+      // 🔥 FIX AUDIT: Feedback visuel pendant récupération GPS
+      setIsGpsUpdating(true)
+      
       // Priorité 1 : Essayer GPS immédiatement (non bloquant)
       try {
         const gpsPosition = await getCurrentPosition()
@@ -124,10 +159,12 @@ export default function QuickWalkButton({ onWalkStarted }) {
             latitude: gpsPosition.latitude,
             longitude: gpsPosition.longitude,
           }
+          setIsGpsUpdating(false)
         } else {
           throw new Error('GPS non disponible')
         }
       } catch {
+        setIsGpsUpdating(false)
         // Priorité 2 : Utiliser la ville de l'utilisateur si GPS indisponible
         if (userLocation?.city) {
           locationDataToSend = {
@@ -149,39 +186,63 @@ export default function QuickWalkButton({ onWalkStarted }) {
 
       // 🔥 FIX CRITIQUE #1 : Démarrer immédiatement avec la localisation disponible
       // Le backend géocodera automatiquement si nécessaire (ville/adresse)
-      const updatePromise = walkStatusApi.updateStatus({
-        pet_id: petId,
-        status: 'walking_now',
-        ...locationDataToSend, // GPS, ville, ou adresse selon disponibilité
-      })
-
-      // 🔥 PHASE 2.1 : Si GPS n'était pas disponible au démarrage, essayer de le récupérer en arrière-plan
-      if (!locationDataToSend.latitude && !locationDataToSend.longitude) {
-        getCurrentPosition()
-          .then((gpsPosition) => {
-            if (gpsPosition) {
-              // Mettre à jour le statut avec la position GPS (plus précise)
-              walkStatusApi.updateStatus({
-                pet_id: petId,
-                status: 'walking_now',
-                latitude: gpsPosition.latitude,
-                longitude: gpsPosition.longitude,
-              }).then(() => {
-                toast('📍 Position GPS mise à jour', {
-                  icon: '✅',
-                  duration: 2000,
+      try {
+        const updatePromise = walkStatusApi.updateStatus({
+          pet_id: petId,
+          status: 'walking_now',
+          ...locationDataToSend, // GPS, ville, ou adresse selon disponibilité
+        })
+        const result = await updatePromise
+        
+        // 🔥 PHASE 2.1 : Si GPS n'était pas disponible au démarrage, essayer de le récupérer en arrière-plan
+        if (!locationDataToSend.latitude && !locationDataToSend.longitude) {
+          getCurrentPosition()
+            .then((gpsPosition) => {
+              if (gpsPosition) {
+                // Mettre à jour le statut avec la position GPS (plus précise)
+                walkStatusApi.updateStatus({
+                  pet_id: petId,
+                  status: 'walking_now',
+                  latitude: gpsPosition.latitude,
+                  longitude: gpsPosition.longitude,
+                }).then(() => {
+                  toast('📍 Position GPS mise à jour', {
+                    icon: '✅',
+                    duration: 2000,
+                  })
+                }).catch((error) => {
+                  logger.warn('[QuickWalkButton] Erreur mise à jour GPS:', error)
                 })
-              }).catch((error) => {
-                logger.warn('[QuickWalkButton] Erreur mise à jour GPS:', error)
-              })
+              }
+            })
+            .catch((error) => {
+              logger.warn('[QuickWalkButton] GPS non disponible en arrière-plan:', error)
+            })
+        }
+        
+        return result
+      } catch (error) {
+        // 🔥 AUDIT 2025 : Gérer les erreurs réseau en mettant en queue offline
+        if (!navigator.onLine || error.isOffline || (error.response === undefined && error.request)) {
+          const { queueOfflineAction } = await import('@/lib/offlineQueue')
+          await queueOfflineAction({
+            type: 'START_WALK',
+            petId: petId,
+            locationData: locationDataToSend
+          })
+          // Retourner un succès simulé pour l'optimistic update
+          return {
+            success: true,
+            data: {
+              status: 'walking_now',
+              pet_id: petId,
+              is_queued: true
             }
-          })
-          .catch((error) => {
-            logger.warn('[QuickWalkButton] GPS non disponible en arrière-plan:', error)
-          })
+          }
+        }
+        throw error
       }
 
-      return await updatePromise
     },
     onMutate: async ({ petId }) => {
       // 🔥 FIX P2 : Utiliser le hook personnalisé pour éviter duplication
@@ -191,14 +252,25 @@ export default function QuickWalkButton({ onWalkStarted }) {
       // 🔥 OPTIMISATION PERFORMANCE : Synchronisation non-bloquante en arrière-plan
       syncAllWalkQueries(queryClient, { wait: false })
       
+      // 🔥 FIX AUDIT: Forcer refetch immédiat de la carte pour voir l'utilisateur apparaître
+      // syncAllWalkQueries dispatche déjà l'événement, mais on force aussi un refetch immédiat
+      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'active' }).catch(() => {})
+      
       // Haptic feedback si supporté
       if ('vibrate' in navigator) {
         navigator.vibrate(50) // Vibration légère de 50ms
       }
       
-      // 🔥 FIX : Message différent selon si GPS disponible ou non
+      // 🔥 FIX : Message différent selon si GPS disponible ou non ou si en queue
+      const isQueued = data?.data?.is_queued
       const hasGps = variables && (variables.latitude !== undefined || variables.longitude !== undefined)
-      if (hasGps) {
+      
+      if (isQueued) {
+        toast.success('Balade enregistrée ! 🚶 Elle sera synchronisée dès que la connexion reviendra.', {
+          icon: '📱',
+          duration: 4000,
+        })
+      } else if (hasGps) {
         toast.success('Balade démarrée ! 🚶✨ Vous êtes visible sur la carte.', {
           icon: '🚶',
           duration: 3000,
@@ -409,16 +481,48 @@ export default function QuickWalkButton({ onWalkStarted }) {
   // Handler pour terminer la balade
   const endWalkMutation = useMutation({
     mutationFn: async ({ petId }) => {
-      return await walkStatusApi.endWalk(petId)
+      try {
+        return await walkStatusApi.endWalk(petId)
+      } catch (error) {
+        // 🔥 AUDIT 2025 : Gérer les erreurs réseau en mettant en queue offline
+        if (!navigator.onLine || error.isOffline || (error.response === undefined && error.request)) {
+          const { queueOfflineAction } = await import('@/lib/offlineQueue')
+          await queueOfflineAction({
+            type: 'STOP_WALK',
+            petId: petId
+          })
+          // Retourner un succès simulé pour l'optimistic update
+          return {
+            success: true,
+            data: {
+              status: 'offline',
+              pet_id: petId,
+              is_queued: true
+            }
+          }
+        }
+        throw error
+      }
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       // 🔥 OPTIMISATION PERFORMANCE : Synchronisation non-bloquante en arrière-plan
       syncAllWalkQueries(queryClient, { wait: false })
       
-      toast.success('Balade terminée ! Merci pour cette sortie 🐾', {
-        icon: '🐾',
-        duration: 3000,
-      })
+      // 🔥 FIX AUDIT: Forcer refetch immédiat de la carte pour que l'utilisateur disparaisse
+      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'active' }).catch(() => {})
+      
+      const isQueued = data?.data?.is_queued
+      if (isQueued) {
+        toast.success('Balade terminée (enregistrée) ! 🐾 Elle sera synchronisée dès que la connexion reviendra.', {
+          icon: '📱',
+          duration: 4000,
+        })
+      } else {
+        toast.success('Balade terminée ! Merci pour cette sortie 🐾', {
+          icon: '🐾',
+          duration: 3000,
+        })
+      }
     },
     onError: (error) => {
       logger.error('[QuickWalkButton] Erreur fin de balade:', error)
@@ -543,60 +647,76 @@ export default function QuickWalkButton({ onWalkStarted }) {
       return
     }
 
-    // Si déjà en balade, terminer la balade
-    // Utiliser le pet_id de la balade en cours plutôt que activePetId
-    // car activePetId peut être null/undefined mais la balade existe toujours
-    if (isWalking && myWalkStatus?.pet_id) {
-      setIsProcessing(true)
-      await endWalkMutation.mutateAsync({ petId: myWalkStatus.pet_id })
-      return
-    }
-    
-    // Fallback : si pas de pet_id dans myWalkStatus mais activePetId existe
-    if (isWalking && activePetId) {
-      setIsProcessing(true)
-      await endWalkMutation.mutateAsync({ petId: activePetId })
-      return
-    }
-
     // Si pas d'utilisateur, ne rien faire
     if (!user) return
-
+    
     // Si pas d'animaux, rediriger vers création
     if (!pets || pets.length === 0) {
       toast.error('Créez d\'abord un profil pour votre animal')
       return
     }
-
-    // Si un seul animal, démarrer directement
-    if (pets.length === 1) {
-      setIsProcessing(true)
-      await startWalkMutation.mutateAsync({ petId: pets[0].id })
+    
+    // 🔥 NOUVEAU : Si déjà en balade avec au moins un chien, empêcher de démarrer une nouvelle balade
+    // Il faut d'abord terminer la balade en cours avant de pouvoir en démarrer une nouvelle
+    if (isWalking && myActiveWalks.length > 0) {
+      // Si plusieurs chiens en balade, proposer de tous les arrêter
+      if (myActiveWalks.length > 1) {
+        const confirmed = window.confirm(
+          `Vous êtes déjà en balade avec ${myActiveWalks.length} chien${myActiveWalks.length > 1 ? 's' : ''}. ` +
+          `Terminez la balade en cours avant d'en démarrer une nouvelle. ` +
+          `Voulez-vous terminer toutes les balades en cours ?`
+        )
+        if (confirmed) {
+          setIsProcessing(true)
+          // Terminer toutes les balades en cours
+          const endPromises = myActiveWalks.map(walk => 
+            endWalkMutation.mutateAsync({ petId: walk.pet_id })
+          )
+          await Promise.all(endPromises)
+          setIsProcessing(false)
+        }
+      } else {
+        // Un seul chien en balade, proposer de l'arrêter
+        const confirmed = window.confirm(
+          'Vous êtes déjà en balade. Terminez la balade en cours avant d\'en démarrer une nouvelle. Voulez-vous terminer la balade actuelle ?'
+        )
+        if (confirmed) {
+          setIsProcessing(true)
+          await endWalkMutation.mutateAsync({ petId: myActiveWalks[0].pet_id })
+          setIsProcessing(false)
+        }
+      }
       return
     }
-
-    // Si plusieurs animaux
-    if (activePetId) {
-      // 🔥 FIX CRITIQUE : Vérifier que l'animal actif existe toujours dans la liste
-      const activePetExists = pets.some(p => p.id === activePetId)
-      if (activePetExists) {
-        // Animal actif disponible, démarrer avec celui-ci
-        setIsProcessing(true)
-        await startWalkMutation.mutateAsync({ petId: activePetId })
-      } else {
-        // Si l'animal actif n'existe plus, utiliser le premier disponible
-        logger.warn('[QuickWalkButton] activePetId ne correspond à aucun animal, utilisation du premier')
-        setIsProcessing(true)
-        await startWalkMutation.mutateAsync({ petId: pets[0].id })
-      }
-    } else {
-      // Pas d'animal actif, demander sélection
-      toast('Sélectionnez un animal pour démarrer la balade', {
-        icon: '🐾',
+    
+    // 🔥 NOUVEAU : Filtrer les chiens disponibles pour la balade (actifs uniquement)
+    const availablePets = pets.filter(pet => {
+      if (!pet.is_active) return false
+      return true
+    })
+    
+    // Si aucun chien disponible
+    if (availablePets.length === 0) {
+      toast.error('Aucun chien actif disponible', {
+        icon: '⚠️',
         duration: 3000,
       })
+      return
     }
-  }, [user, pets, activePetId, startWalkMutation, endWalkMutation, cancelPlannedWalkMutation, isProcessing, isWalking, isPlanned, myWalkStatus])
+    
+    // 🔥 NOUVEAU : Si un seul chien disponible, démarrer automatiquement
+    if (availablePets.length === 1) {
+      setIsProcessing(true)
+      await startWalkMutation.mutateAsync({ petId: availablePets[0].id })
+      return
+    }
+    
+    // 🔥 NOUVEAU : Si plusieurs chiens disponibles, ouvrir le sélecteur
+    if (availablePets.length > 1) {
+      setPetSelectorOpen(true)
+      return
+    }
+  }, [user, pets, myActiveWalks, startWalkMutation, isProcessing, isPlanned, isWalking, activePetId, myWalkStatus, cancelPlannedWalkMutation, endWalkMutation])
 
   // Synchroniser walkCount avec localStorage quand il change
   useEffect(() => {
@@ -604,6 +724,130 @@ export default function QuickWalkButton({ onWalkStarted }) {
       localStorage.setItem('walk_count', walkCount.toString())
     }
   }, [walkCount])
+  
+  // 🔥 NOUVEAU : Handler pour démarrer une balade avec un ou plusieurs chiens sélectionnés
+  const handleStartWalkWithPets = useCallback(async (selectedPetIds) => {
+    if (!selectedPetIds || selectedPetIds.length === 0) {
+      toast.error('Sélectionnez au moins un chien', { icon: '⚠️' })
+      return
+    }
+    
+    setIsProcessing(true)
+    setPetSelectorOpen(false)
+    
+    try {
+      // 🔥 NOUVEAU : Préparer les données de localisation une seule fois (partagée pour tous les chiens)
+      let locationDataToSend = {}
+      
+      // Priorité 1 : Essayer GPS immédiatement (non bloquant)
+      try {
+        const gpsPosition = await getCurrentPosition()
+        if (gpsPosition) {
+          locationDataToSend = {
+            latitude: gpsPosition.latitude,
+            longitude: gpsPosition.longitude,
+          }
+        } else {
+          throw new Error('GPS non disponible')
+        }
+      } catch {
+        // Priorité 2 : Utiliser la ville de l'utilisateur si GPS indisponible
+        if (userLocation?.city) {
+          locationDataToSend = {
+            city: userLocation.city,
+            country: userLocation.country || 'FR',
+          }
+          logger.info('[QuickWalkButton] GPS indisponible, utilisation de la ville:', userLocation.city)
+        } else {
+          // Priorité 3 : Utiliser l'adresse si disponible
+          if (userLocation?.address) {
+            locationDataToSend = {
+              address: userLocation.address,
+            }
+            logger.info('[QuickWalkButton] GPS indisponible, utilisation de l\'adresse')
+          }
+          // Si rien n'est disponible, le backend utilisera la position depuis locations comme fallback
+        }
+      }
+      
+      // 🔥 NOUVEAU : Démarrer une balade pour chaque chien sélectionné (en parallèle)
+      const promises = selectedPetIds.map(petId => 
+        walkStatusApi.updateStatus({
+          pet_id: petId,
+          status: 'walking_now',
+          ...locationDataToSend, // Position partagée pour tous les chiens
+        })
+      )
+      
+      await Promise.all(promises)
+      
+      // Synchroniser toutes les queries
+      syncAllWalkQueries(queryClient, { wait: false })
+      
+      // Haptic feedback
+      if ('vibrate' in navigator) {
+        navigator.vibrate(50)
+      }
+      
+      // Message de succès
+      const petCount = selectedPetIds.length
+      toast.success(
+        `Balade démarrée avec ${petCount} chien${petCount > 1 ? 's' : ''} ! 🚶✨`,
+        {
+          icon: '🚶',
+          duration: 3000,
+        }
+      )
+      
+      // Si GPS n'était pas disponible, essayer de le récupérer en arrière-plan
+      if (!locationDataToSend.latitude && !locationDataToSend.longitude) {
+        getCurrentPosition()
+          .then((gpsPosition) => {
+            if (gpsPosition) {
+              // Mettre à jour le statut avec la position GPS pour tous les chiens
+              const updatePromises = selectedPetIds.map(petId =>
+                walkStatusApi.updateStatus({
+                  pet_id: petId,
+                  status: 'walking_now',
+                  latitude: gpsPosition.latitude,
+                  longitude: gpsPosition.longitude,
+                })
+              )
+              Promise.all(updatePromises).then(() => {
+                toast('📍 Position GPS mise à jour', {
+                  icon: '✅',
+                  duration: 2000,
+                })
+              }).catch((error) => {
+                logger.warn('[QuickWalkButton] Erreur mise à jour GPS:', error)
+              })
+            }
+          })
+          .catch((error) => {
+            logger.warn('[QuickWalkButton] GPS non disponible en arrière-plan:', error)
+          })
+      }
+      
+    } catch (error) {
+      logger.error('[QuickWalkButton] Erreur démarrage balade multiple:', error)
+      toast.error('Erreur lors du démarrage de la balade', {
+        icon: '❌',
+        duration: 3000,
+      })
+    } finally {
+      setIsProcessing(false)
+    }
+  }, [getCurrentPosition, userLocation, queryClient])
+  
+  // 🔥 NOUVEAU : Chiens disponibles pour la balade (pour le modal)
+  // Note: On ne filtre plus les chiens déjà en balade car on empêche de démarrer une nouvelle balade si une est en cours
+  // Tous les chiens actifs sont disponibles (mais on ne peut pas démarrer si une balade est déjà en cours)
+  const availablePetsForWalk = useMemo(() => {
+    return pets.filter(pet => {
+      if (!pet.is_active) return false
+      return true
+    })
+  }, [pets])
 
   // Ne pas afficher si pas d'utilisateur ou pas d'animaux
   if (!user || !pets || pets.length === 0) {
@@ -611,6 +855,7 @@ export default function QuickWalkButton({ onWalkStarted }) {
   }
 
   return (
+    <>
     <button
       className={`quick-walk-button ${isProcessing ? 'processing' : ''} ${isWalking ? 'walking' : ''} ${isPlanned ? 'planned' : ''}`}
       onClick={handleClick}
@@ -653,6 +898,116 @@ export default function QuickWalkButton({ onWalkStarted }) {
         </span>
       )}
     </button>
+    
+      {/* 🔥 FIX AUDIT: Indicateur GPS en arrière-plan */}
+      {isGpsUpdating && (
+        <div className="gps-update-indicator">
+          <span className="gps-icon">📍</span>
+          <span className="gps-text">Récupération de votre position...</span>
+        </div>
+      )}
+      
+      {/* 🔥 NOUVEAU : Modal de sélection des chiens pour la balade */}
+      {petSelectorOpen && availablePetsForWalk.length > 0 && (
+        <div className="pet-walk-selector-modal-overlay" onClick={() => setPetSelectorOpen(false)}>
+          <div className="pet-walk-selector-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="pet-walk-selector-header">
+              <h3>Avec quel(s) chien(s) partir en balade ?</h3>
+              <button
+                className="pet-walk-selector-close"
+                onClick={() => setPetSelectorOpen(false)}
+                aria-label="Fermer"
+              >
+                ×
+              </button>
+            </div>
+            <div className="pet-walk-selector-content">
+              <p className="pet-walk-selector-subtitle">
+                Sélectionnez un ou plusieurs chiens
+              </p>
+              <PetWalkSelector
+                pets={availablePetsForWalk}
+                onConfirm={handleStartWalkWithPets}
+                onCancel={() => setPetSelectorOpen(false)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+// 🔥 NOUVEAU : Composant de sélection des chiens (avec checkboxes)
+function PetWalkSelector({ pets, onConfirm, onCancel }) {
+  const [selectedPetIds, setSelectedPetIds] = useState([])
+  
+  const togglePet = useCallback((petId) => {
+    setSelectedPetIds(prev => {
+      if (prev.includes(petId)) {
+        return prev.filter(id => id !== petId)
+      } else {
+        return [...prev, petId]
+      }
+    })
+  }, [])
+  
+  const handleConfirm = useCallback(() => {
+    if (selectedPetIds.length === 0) {
+      toast.error('Sélectionnez au moins un chien', { icon: '⚠️' })
+      return
+    }
+    onConfirm(selectedPetIds)
+  }, [selectedPetIds, onConfirm])
+  
+  return (
+    <div className="pet-walk-selector">
+      <div className="pet-walk-selector-list">
+        {pets.map((pet) => (
+          <label
+            key={pet.id}
+            className={`pet-walk-selector-item ${selectedPetIds.includes(pet.id) ? 'selected' : ''}`}
+          >
+            <input
+              type="checkbox"
+              checked={selectedPetIds.includes(pet.id)}
+              onChange={() => togglePet(pet.id)}
+              className="pet-walk-selector-checkbox"
+            />
+            <div className="pet-walk-selector-avatar">
+              {pet.profile_picture_url ? (
+                <LazyImage
+                  src={getImageUrl(safeImage(pet.profile_picture_url))}
+                  alt={pet.name || 'Animal'}
+                  className="pet-walk-selector-image"
+                  placeholder="🐾"
+                />
+              ) : (
+                <div className="pet-walk-selector-placeholder">🐾</div>
+              )}
+            </div>
+            <div className="pet-walk-selector-info">
+              <div className="pet-walk-selector-name">{pet.name || 'Animal'}</div>
+            </div>
+          </label>
+        ))}
+      </div>
+      <div className="pet-walk-selector-actions">
+        <button
+          className="pet-walk-selector-cancel"
+          onClick={onCancel}
+        >
+          Annuler
+        </button>
+        <button
+          className="pet-walk-selector-confirm"
+          onClick={handleConfirm}
+          disabled={selectedPetIds.length === 0}
+        >
+          Démarrer ({selectedPetIds.length})
+        </button>
+      </div>
+    </div>
   )
 }
 

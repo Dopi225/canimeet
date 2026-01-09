@@ -11,6 +11,10 @@ import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
+import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
+import ContextualHelp from '@/components/ContextualHelp/ContextualHelp'
+import LightLoader from '@/components/LightLoader/LightLoader'
+import Tooltip from '@/components/Tooltip/Tooltip'
 import logger from '@/lib/logger.js'
 import './Pets.scss'
 
@@ -264,6 +268,31 @@ export default function Pets() {
             Gérez les profils de vos animaux et choisissez celui qui sera actif pour le matching.
             Un seul animal peut être actif à la fois pour des rencontres plus claires.
           </p>
+          
+          {/* 🎨 UX POLISH : Afficher le chien actif en haut de la page */}
+          {activePetId && pets.length > 0 && (
+            <div className="pets-active-pet-display">
+              <ActivePetBadge 
+                variant="banner" 
+                showLabel={true}
+                showGender={true}
+                showAge={true}
+                showActiveBadge={true}
+              />
+            </div>
+          )}
+          
+          {/* 🎨 UX POLISH : Encadré d'aide contextuel pour guider l'utilisateur */}
+          {pets.length > 0 && !activePetId && (
+            <ContextualHelp
+              title="Chien actif requis"
+              content="Pour utiliser le matching et la carte, vous devez d'abord activer un chien. Cliquez sur 'Activer' sous le chien de votre choix."
+              icon="💡"
+              variant="info"
+              dismissible={true}
+            />
+          )}
+          
           {hasMaxPets ? (
             <div
               className="pets-limit-message"
@@ -366,21 +395,28 @@ export default function Pets() {
 
                       <div className="pet-actions">
                         <div className="pet-actions-row">
-                          <button
-                            className={`btn btn-sm ${pet.is_matching_active ? 'btn-primary' : 'btn-outline'}`}
-                            onClick={() => handleSetActive(pet.id, !pet.is_matching_active)}
-                            disabled={setActiveMutation.isPending || processingPetId === pet.id}
-                            title={pet.is_matching_active ? 'Désactiver pour le matching' : 'Activer pour le matching'}
+                          <Tooltip 
+                            content={pet.is_matching_active 
+                              ? 'Ce chien est actif pour le matching. Désactivez-le pour activer un autre chien.' 
+                              : 'Activer ce chien pour le matching. Un seul chien peut être actif à la fois.'}
+                            position="top"
                           >
-                            {(setActiveMutation.isPending && processingPetId === pet.id) ? (
-                              <>
-                                <span className="spinner-small"></span>
-                                <span>Chargement...</span>
-                              </>
-                            ) : (
-                              pet.is_matching_active ? '⭐ Actif' : 'Activer'
-                            )}
-                          </button>
+                            <button
+                              className={`btn btn-sm ${pet.is_matching_active ? 'btn-primary' : 'btn-outline'} ${processingPetId === pet.id ? 'active-pet-change' : ''}`}
+                              onClick={() => handleSetActive(pet.id, !pet.is_matching_active)}
+                              disabled={setActiveMutation.isPending || processingPetId === pet.id}
+                              title={pet.is_matching_active ? 'Désactiver pour le matching' : 'Activer pour le matching'}
+                            >
+                              {(setActiveMutation.isPending && processingPetId === pet.id) ? (
+                                <>
+                                  <LightLoader size="small" variant="inline" />
+                                  <span>Chargement...</span>
+                                </>
+                              ) : (
+                                pet.is_matching_active ? '⭐ Actif' : 'Activer'
+                              )}
+                            </button>
+                          </Tooltip>
 
                           {!readiness.hasPhoto && (
                             <Link to={`/pets/${pet.id}`} className="btn btn-sm btn-ghost" title="Ajouter une photo">
