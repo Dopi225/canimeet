@@ -70,15 +70,24 @@ function SafeMapContainer({ containerId, children, ...props }) {
   // useLayoutEffect s'exécute de manière synchrone avant que le navigateur ne peigne
   // On nettoie TOUJOURS le conteneur avant de rendre MapContainer
   useLayoutEffect(() => {
-    // Nettoyer TOUS les conteneurs Leaflet existants
+    // 🔥 FIX PROD : Nettoyer TOUS les conteneurs Leaflet existants AVANT tout
     const allElements = document.querySelectorAll('[id^="map-container-"]')
     allElements.forEach((element) => {
-      if (element._leaflet_id) {
+      if (element._leaflet_id || element._leaflet) {
         try {
+          // Vérifier si Leaflet a une référence à cette carte
+          if (window.L && window.L.Map && element._leaflet_id) {
+            const existingMap = window.L.Map.get(element._leaflet_id)
+            if (existingMap) {
+              existingMap.remove()
+            }
+          }
+          // Nettoyer aussi la référence directe
           const existingMap = element._leaflet
-          if (existingMap) {
+          if (existingMap && typeof existingMap.remove === 'function') {
             existingMap.remove()
           }
+          // Supprimer toutes les propriétés Leaflet
           delete element._leaflet_id
           delete element._leaflet
           Object.keys(element).forEach(key => {
@@ -86,20 +95,36 @@ function SafeMapContainer({ containerId, children, ...props }) {
               delete element[key]
             }
           })
-        } catch {
-          // Ignorer les erreurs
+          // Vider le contenu HTML du conteneur pour forcer une réinitialisation propre
+          if (element.innerHTML) {
+            element.innerHTML = ''
+          }
+        } catch (e) {
+          // Ignorer les erreurs mais logger en dev
+          if (import.meta.env.DEV) {
+            console.debug('[SafeMapContainer] Erreur nettoyage conteneur:', e)
+          }
         }
       }
     })
     
     // Nettoyer aussi le conteneur spécifique
     const containerElement = document.getElementById(containerId)
-    if (containerElement && containerElement._leaflet_id) {
+    if (containerElement) {
       try {
+        // Vérifier si Leaflet a une référence à cette carte
+        if (window.L && window.L.Map && containerElement._leaflet_id) {
+          const existingMap = window.L.Map.get(containerElement._leaflet_id)
+          if (existingMap) {
+            existingMap.remove()
+          }
+        }
+        // Nettoyer aussi la référence directe
         const existingMap = containerElement._leaflet
-        if (existingMap) {
+        if (existingMap && typeof existingMap.remove === 'function') {
           existingMap.remove()
         }
+        // Supprimer toutes les propriétés Leaflet
         delete containerElement._leaflet_id
         delete containerElement._leaflet
         Object.keys(containerElement).forEach(key => {
@@ -107,8 +132,15 @@ function SafeMapContainer({ containerId, children, ...props }) {
             delete containerElement[key]
           }
         })
-      } catch {
-        // Ignorer les erreurs
+        // Vider le contenu HTML du conteneur pour forcer une réinitialisation propre
+        if (containerElement.innerHTML) {
+          containerElement.innerHTML = ''
+        }
+      } catch (e) {
+        // Ignorer les erreurs mais logger en dev
+        if (import.meta.env.DEV) {
+          console.debug('[SafeMapContainer] Erreur nettoyage conteneur spécifique:', e)
+        }
       }
     }
   }, [containerId]) // S'exécute à chaque fois que containerId change

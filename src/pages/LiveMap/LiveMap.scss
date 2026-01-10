@@ -454,10 +454,14 @@
         transform: translateX(0) translateZ(0) !important;
         -webkit-transform: translateX(0) translateZ(0) !important;
       }
+
+      .users-section {
+        height: 57vh;
+      }
       
       // 🔥 FIX PROD : Scroll spécifique pour users-items dans le panneau gauche (liste avant balade)
       .users-section .users-items {
-        height: 50vh;
+        height: 40vh;
         max-height: 60vh;
         overflow-y: auto;
         overflow-x: hidden;

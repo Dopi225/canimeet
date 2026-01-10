@@ -644,11 +644,15 @@ export const walkSocialApi = {
   },
   getSocialStats: async () => {
     try {
-      const response = await api.get('/walk-social/stats');
+      // 🔥 FIX PROD : Augmenter le timeout pour cette requête (peut être lente)
+      const response = await api.get('/walk-social/stats', {
+        timeout: 20000 // 20 secondes au lieu de 10
+      });
       return response.data;
     } catch (error) {
       logger.error('[walkSocialApi.getSocialStats] Erreur:', error);
-      return { data: { today_walks: 0, this_week_walks: 0, active_now: 0 } };
+      // Retourner des valeurs par défaut pour éviter les crashes
+      return { data: { today_walks: 0, this_week_walks: 0, active_now: 0, city: null } };
     }
   },
   isZoneActive: async () => {
