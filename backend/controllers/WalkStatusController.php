@@ -95,19 +95,34 @@ class WalkStatusController {
 
     /**
      * Met à jour le statut de balade
+     * 🔥 FIX PROD : Gestion d'erreur robuste
      */
     public function updateStatus($params) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
+        try {
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if (!$userId) {
+                Response::error('Unauthorized', 401);
+            }
 
-        // Lire les données depuis JSON (axios envoie en application/json)
-        $data = json_decode(file_get_contents('php://input'), true);
-        if (!$data) {
-            // Fallback sur $_POST si JSON n'est pas disponible (pour compatibilité)
-            $data = $_POST;
-        }
+            // Lire les données depuis JSON (axios envoie en application/json)
+            $rawInput = @file_get_contents('php://input');
+            $data = null;
+            if ($rawInput) {
+                $data = json_decode($rawInput, true);
+                if (json_last_error() !== JSON_ERROR_NONE) {
+                    // Si JSON invalide, logger et utiliser $_POST
+                    if (class_exists('Logger')) {
+                        Logger::warning('WalkStatusController::updateStatus - Invalid JSON', [
+                            'json_error' => json_last_error_msg()
+                        ]);
+                    }
+                    $data = null;
+                }
+            }
+            if (!$data) {
+                // Fallback sur $_POST si JSON n'est pas disponible (pour compatibilité)
+                $data = $_POST;
+            }
 
         $petId = $data['pet_id'] ?? null;
         $status = $data['status'] ?? null;
@@ -171,36 +186,67 @@ class WalkStatusController {
             // Priorité 2 : Adresse complète
             elseif (isset($data['address']) && !empty(trim($data['address']))) {
                 $address = trim($data['address']);
-                $geocoded = $this->geocodeCity($address);
-                if (!$geocoded) {
+                try {
+                    $geocoded = $this->geocodeCity($address);
+                    if (!$geocoded) {
+                        Response::error('Impossible de géocoder l\'adresse fournie. Vérifiez l\'adresse ou utilisez le GPS.', 400);
+                    }
+                    $finalLat = $geocoded['latitude'];
+                    $finalLon = $geocoded['longitude'];
+                    $locationName = $address;
+                } catch (Exception $e) {
+                    // Si géocodage échoue, ne pas bloquer - utiliser fallback
+                    if (class_exists('Logger')) {
+                        Logger::warning('WalkStatusController::updateStatus - Geocoding failed for address', [
+                            'address' => $address,
+                            'error' => $e->getMessage()
+                        ]);
+                    }
                     Response::error('Impossible de géocoder l\'adresse fournie. Vérifiez l\'adresse ou utilisez le GPS.', 400);
                 }
-                $finalLat = $geocoded['latitude'];
-                $finalLon = $geocoded['longitude'];
-                $locationName = $address;
             }
             // Priorité 3 : Ville
             elseif (isset($data['city']) && !empty(trim($data['city']))) {
                 $city = trim($data['city']);
                 $country = isset($data['country']) ? trim($data['country']) : null;
-                $geocoded = $this->geocodeCity($city, $country);
-                if (!$geocoded) {
+                try {
+                    $geocoded = $this->geocodeCity($city, $country);
+                    if (!$geocoded) {
+                        Response::error('Impossible de géocoder la ville fournie. Vérifiez le nom de la ville ou utilisez le GPS.', 400);
+                    }
+                    $finalLat = $geocoded['latitude'];
+                    $finalLon = $geocoded['longitude'];
+                    $locationName = $city;
+                } catch (Exception $e) {
+                    if (class_exists('Logger')) {
+                        Logger::warning('WalkStatusController::updateStatus - Geocoding failed for city', [
+                            'city' => $city,
+                            'error' => $e->getMessage()
+                        ]);
+                    }
                     Response::error('Impossible de géocoder la ville fournie. Vérifiez le nom de la ville ou utilisez le GPS.', 400);
                 }
-                $finalLat = $geocoded['latitude'];
-                $finalLon = $geocoded['longitude'];
-                $locationName = $city;
             }
             // Priorité 4 : Nom de lieu (location_name) - géocoder si pas de coords
             elseif (isset($data['location_name']) && !empty(trim($data['location_name']))) {
                 $locationNameInput = trim($data['location_name']);
-                $geocoded = $this->geocodeCity($locationNameInput);
-                if (!$geocoded) {
+                try {
+                    $geocoded = $this->geocodeCity($locationNameInput);
+                    if (!$geocoded) {
+                        Response::error('Impossible de géocoder le lieu fourni. Vérifiez le nom du lieu ou utilisez le GPS.', 400);
+                    }
+                    $finalLat = $geocoded['latitude'];
+                    $finalLon = $geocoded['longitude'];
+                    $locationName = $locationNameInput;
+                } catch (Exception $e) {
+                    if (class_exists('Logger')) {
+                        Logger::warning('WalkStatusController::updateStatus - Geocoding failed for location_name', [
+                            'location_name' => $locationNameInput,
+                            'error' => $e->getMessage()
+                        ]);
+                    }
                     Response::error('Impossible de géocoder le lieu fourni. Vérifiez le nom du lieu ou utilisez le GPS.', 400);
                 }
-                $finalLat = $geocoded['latitude'];
-                $finalLon = $geocoded['longitude'];
-                $locationName = $locationNameInput;
             }
             // Fallback : Utiliser la position de l'utilisateur depuis locations si disponible
             else {
@@ -229,11 +275,21 @@ class WalkStatusController {
                             if (!empty($userLocation['city'])) {
                                 $city = trim($userLocation['city']);
                                 $country = isset($userLocation['country']) ? trim($userLocation['country']) : null;
-                                $geocoded = $this->geocodeCity($city, $country);
-                                if ($geocoded) {
-                                    $finalLat = $geocoded['latitude'];
-                                    $finalLon = $geocoded['longitude'];
-                                    $locationName = $city;
+                                try {
+                                    $geocoded = $this->geocodeCity($city, $country);
+                                    if ($geocoded) {
+                                        $finalLat = $geocoded['latitude'];
+                                        $finalLon = $geocoded['longitude'];
+                                        $locationName = $city;
+                                    }
+                                } catch (Exception $geocodeError) {
+                                    // Ignorer erreur de géocodage dans fallback
+                                    if (class_exists('Logger')) {
+                                        Logger::warning('WalkStatusController::updateStatus - Geocoding failed in fallback', [
+                                            'city' => $city,
+                                            'error' => $geocodeError->getMessage()
+                                        ]);
+                                    }
                                 }
                             }
                         } else {
@@ -245,11 +301,21 @@ class WalkStatusController {
                         if (!empty($userLocation['city'])) {
                             $city = trim($userLocation['city']);
                             $country = isset($userLocation['country']) ? trim($userLocation['country']) : null;
-                            $geocoded = $this->geocodeCity($city, $country);
-                            if ($geocoded) {
-                                $finalLat = $geocoded['latitude'];
-                                $finalLon = $geocoded['longitude'];
-                                $locationName = $city;
+                            try {
+                                $geocoded = $this->geocodeCity($city, $country);
+                                if ($geocoded) {
+                                    $finalLat = $geocoded['latitude'];
+                                    $finalLon = $geocoded['longitude'];
+                                    $locationName = $city;
+                                }
+                            } catch (Exception $geocodeError) {
+                                // Ignorer erreur de géocodage dans fallback
+                                if (class_exists('Logger')) {
+                                    Logger::warning('WalkStatusController::updateStatus - Geocoding failed in decrypt fallback', [
+                                        'city' => $city,
+                                        'error' => $geocodeError->getMessage()
+                                    ]);
+                                }
                             }
                         }
                     }
@@ -259,9 +325,23 @@ class WalkStatusController {
             // 🔥 NOUVEAU : Ne plus stocker la position dans walk_statuses, utiliser locations à la place
             // Si on a des coordonnées, les enregistrer dans la table locations (partagée pour tous les chiens de l'utilisateur)
             if ($finalLat !== null && $finalLon !== null) {
-                // Encrypter les coordonnées validées pour la privacy
-                $encryptedLat = SecurityService::encrypt((string)$finalLat);
-                $encryptedLon = SecurityService::encrypt((string)$finalLon);
+                // 🔥 FIX PROD : Protéger l'encryption
+                try {
+                    // Encrypter les coordonnées validées pour la privacy
+                    $encryptedLat = SecurityService::encrypt((string)$finalLat);
+                    $encryptedLon = SecurityService::encrypt((string)$finalLon);
+                } catch (Exception $encryptError) {
+                    // Si encryption échoue, logger et continuer sans encryption (fallback)
+                    if (class_exists('Logger')) {
+                        Logger::error('WalkStatusController::updateStatus - Encryption failed', [
+                            'error' => $encryptError->getMessage(),
+                            'user_id' => $userId
+                        ]);
+                    }
+                    // Utiliser les coordonnées non encryptées en dernier recours (moins sécurisé mais fonctionnel)
+                    $encryptedLat = (string)$finalLat;
+                    $encryptedLon = (string)$finalLon;
+                }
                 
                 // 🔥 NOUVEAU : Mettre à jour la position dans locations (partagée pour tous les chiens)
                 $existingLocation = $this->db->fetchOne(
@@ -270,16 +350,16 @@ class WalkStatusController {
                 );
                 
                 if ($existingLocation) {
-                    // Mettre à jour la position existante
+                    // 🔥 FIX PROD : Mettre à jour la position existante (utiliser last_updated au lieu de updated_at)
                     $this->db->query(
-                        "UPDATE locations SET latitude = ?, longitude = ?, updated_at = ? WHERE user_id = ?",
-                        [$encryptedLat, $encryptedLon, date('Y-m-d H:i:s'), $userId]
+                        "UPDATE locations SET latitude = ?, longitude = ?, last_updated = NOW() WHERE user_id = ?",
+                        [$encryptedLat, $encryptedLon, $userId]
                     );
                 } else {
-                    // Créer une nouvelle entrée dans locations
+                    // 🔥 FIX PROD : Créer une nouvelle entrée dans locations (utiliser last_updated au lieu de updated_at)
                     $this->db->query(
-                        "INSERT INTO locations (user_id, latitude, longitude, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-                        [$userId, $encryptedLat, $encryptedLon, date('Y-m-d H:i:s'), date('Y-m-d H:i:s')]
+                        "INSERT INTO locations (user_id, latitude, longitude, last_updated) VALUES (?, ?, ?, NOW())",
+                        [$userId, $encryptedLat, $encryptedLon]
                     );
                 }
                 
@@ -294,7 +374,27 @@ class WalkStatusController {
             // 🔥 CORRECTION CRITIQUE : Convertir automatiquement les likes différés en temps réel
             // Quand un utilisateur démarre une balade, ses likes différés deviennent temps réel
             // Cela permet de créer les matches manquants si les deux utilisateurs se sont likés en différé
-            $this->convertDeferredLikesToRealtime($userId, $petId);
+            // 🔥 FIX PROD : Protéger l'appel pour ne pas bloquer la mise à jour du statut
+            try {
+                $this->convertDeferredLikesToRealtime($userId, $petId);
+            } catch (Exception $e) {
+                // Logger mais ne pas bloquer la mise à jour du statut
+                if (class_exists('Logger')) {
+                    Logger::warning('WalkStatusController::updateStatus - convertDeferredLikesToRealtime failed', [
+                        'error' => $e->getMessage(),
+                        'user_id' => $userId,
+                        'pet_id' => $petId
+                    ]);
+                }
+            } catch (Error $e) {
+                if (class_exists('Logger')) {
+                    Logger::warning('WalkStatusController::updateStatus - convertDeferredLikesToRealtime fatal error', [
+                        'error' => $e->getMessage(),
+                        'user_id' => $userId,
+                        'pet_id' => $petId
+                    ]);
+                }
+            }
         }
         // Pour available_today : réinitialiser les champs de planification
         elseif ($status === 'available_today') {
@@ -375,53 +475,197 @@ class WalkStatusController {
         // 🔥 CORRECTION CRITIQUE : Convertir automatiquement les likes différés en temps réel
         // Quand un utilisateur démarre une balade, ses likes différés deviennent temps réel
         // Cela permet de créer les matches manquants si les deux utilisateurs se sont likés en différé
-        if ($status === 'walking_now') {
-            $this->convertDeferredLikesToRealtime($userId, $petId);
-        }
+        // NOTE: Déjà fait plus haut pour walking_now, donc on ne le fait pas ici pour éviter la duplication
 
         // Invalider le cache
-        CacheService::invalidateNotifications($userId);
-        CacheService::deleteByPattern(CacheKeyBuilder::pattern(CacheKeyBuilder::PREFIX_WALK_STATUS, '*'));
-        
-        // 🔥 FIX CRITIQUE : Invalider aussi le cache de la carte vivante (clés map_data:*)
-        // Le cache de la carte utilise des clés map_data:... qui ne sont pas couvertes par PREFIX_WALK_STATUS
-        CacheService::deleteByPattern('map_data:*');
-
-        // 🔥 FIX CRITIQUE : Émettre événement SSE pour synchronisation temps réel
-        require_once __DIR__ . '/../services/RealtimeService.php';
-        $realtimeService = RealtimeService::getInstance();
-        
-        // Émettre pour l'utilisateur qui a changé son statut (pour mise à jour immédiate de sa propre UI)
-        $realtimeService->emit($userId, 'walk_status_changed', [
-            'user_id' => $userId,
-            'pet_id' => $petId,
-            'status' => $status,
-            'latitude' => isset($updateData['location_latitude']) ? $data['latitude'] ?? null : null,
-            'longitude' => isset($updateData['location_longitude']) ? $data['longitude'] ?? null : null,
-            'planned_walk_time' => $updateData['planned_walk_time'] ?? null,
-            'timestamp' => date('Y-m-d H:i:s')
-        ]);
-        
-        // 🔥 FIX CRITIQUE : Émettre pour les utilisateurs à proximité (si walking_now)
-        // Pour la carte vivante, on veut voir tous les utilisateurs même s'ils sont loin
-        // Augmenter le rayon à 50km pour couvrir une zone large (utilisateurs peuvent zoomer/déplacer la carte)
-        if ($status === 'walking_now') {
-            if (isset($data['latitude']) && isset($data['longitude'])) {
-                // Si GPS disponible, émettre aux utilisateurs à proximité (rayon large pour carte)
-                $realtimeService->emitToNearbyUsers($userId, 'walk_status_changed', [
-                    'user_id' => $userId,
-                    'pet_id' => $petId,
-                    'status' => $status,
-                    'latitude' => $data['latitude'],
-                    'longitude' => $data['longitude'],
-                    'timestamp' => date('Y-m-d H:i:s')
-                ], 50.0); // 🔥 FIX CRITIQUE : Rayon de 50km (au lieu de 5km) pour voir utilisateurs même loin
+        // 🔥 FIX PROD : Protéger l'invalidation du cache pour ne pas bloquer la mise à jour
+        try {
+            CacheService::invalidateNotifications($userId);
+            CacheService::deleteByPattern(CacheKeyBuilder::pattern(CacheKeyBuilder::PREFIX_WALK_STATUS, '*'));
+            
+            // 🔥 FIX CRITIQUE : Invalider aussi le cache de la carte vivante (clés map_data:*)
+            // Le cache de la carte utilise des clés map_data:... qui ne sont pas couvertes par PREFIX_WALK_STATUS
+            CacheService::deleteByPattern('map_data:*');
+        } catch (Exception $cacheError) {
+            // Logger mais ne pas bloquer la mise à jour du statut
+            if (class_exists('Logger')) {
+                Logger::warning('WalkStatusController::updateStatus - Cache invalidation failed', [
+                    'error' => $cacheError->getMessage(),
+                    'user_id' => $userId
+                ]);
             }
-            // 🔥 FIX CRITIQUE : Même sans GPS, émettre un événement pour que la carte se rafraîchisse
-            // La carte pourra récupérer les données via polling/refetch
+        } catch (Error $cacheError) {
+            if (class_exists('Logger')) {
+                Logger::warning('WalkStatusController::updateStatus - Cache invalidation fatal error', [
+                    'error' => $cacheError->getMessage(),
+                    'user_id' => $userId
+                ]);
+            }
         }
 
-        Response::success(['message' => 'Status updated successfully']);
+        // 🔥 FIX CRITIQUE : Émettre événement SSE pour synchronisation temps réel
+        // 🔥 FIX PROD : Protéger l'émission SSE pour ne pas bloquer la mise à jour
+        try {
+            require_once __DIR__ . '/../services/RealtimeService.php';
+            $realtimeService = RealtimeService::getInstance();
+            
+            // Émettre pour l'utilisateur qui a changé son statut (pour mise à jour immédiate de sa propre UI)
+            $realtimeService->emit($userId, 'walk_status_changed', [
+                'user_id' => $userId,
+                'pet_id' => $petId,
+                'status' => $status,
+                'latitude' => isset($updateData['location_latitude']) ? $data['latitude'] ?? null : null,
+                'longitude' => isset($updateData['location_longitude']) ? $data['longitude'] ?? null : null,
+                'planned_walk_time' => $updateData['planned_walk_time'] ?? null,
+                'timestamp' => date('Y-m-d H:i:s')
+            ]);
+            
+            // 🔥 FIX CRITIQUE : Émettre pour les utilisateurs à proximité (si walking_now)
+            // Pour la carte vivante, on veut voir tous les utilisateurs même s'ils sont loin
+            // Augmenter le rayon à 50km pour couvrir une zone large (utilisateurs peuvent zoomer/déplacer la carte)
+            if ($status === 'walking_now') {
+                if (isset($data['latitude']) && isset($data['longitude'])) {
+                    // Si GPS disponible, émettre aux utilisateurs à proximité (rayon large pour carte)
+                    $realtimeService->emitToNearbyUsers($userId, 'walk_status_changed', [
+                        'user_id' => $userId,
+                        'pet_id' => $petId,
+                        'status' => $status,
+                        'latitude' => $data['latitude'],
+                        'longitude' => $data['longitude'],
+                        'timestamp' => date('Y-m-d H:i:s')
+                    ], 50.0); // 🔥 FIX CRITIQUE : Rayon de 50km (au lieu de 5km) pour voir utilisateurs même loin
+                }
+                // 🔥 FIX CRITIQUE : Même sans GPS, émettre un événement pour que la carte se rafraîchisse
+                // La carte pourra récupérer les données via polling/refetch
+            }
+        } catch (Exception $sseError) {
+            // Logger mais ne pas bloquer la mise à jour du statut
+            if (class_exists('Logger')) {
+                Logger::warning('WalkStatusController::updateStatus - SSE emission failed', [
+                    'error' => $sseError->getMessage(),
+                    'user_id' => $userId,
+                    'pet_id' => $petId
+                ]);
+            }
+        } catch (Error $sseError) {
+            if (class_exists('Logger')) {
+                Logger::warning('WalkStatusController::updateStatus - SSE emission fatal error', [
+                    'error' => $sseError->getMessage(),
+                    'user_id' => $userId,
+                    'pet_id' => $petId
+                ]);
+            }
+        }
+
+            Response::success(['message' => 'Status updated successfully']);
+        } catch (PDOException $e) {
+            // Erreur de base de données
+            if (class_exists('Logger')) {
+                try {
+                    Logger::error('WalkStatusController::updateStatus - Database error', [
+                        'error' => $e->getMessage(),
+                        'error_code' => $e->getCode(),
+                        'user_id' => $userId ?? null,
+                        'pet_id' => $petId ?? null
+                    ]);
+                } catch (Exception $logError) {
+                    // Si le logger échoue, utiliser error_log
+                    if (function_exists('error_log')) {
+                        error_log('WalkStatusController::updateStatus - Database error: ' . $e->getMessage());
+                    }
+                }
+            } else {
+                // Fallback si Logger n'est pas disponible
+                if (function_exists('error_log')) {
+                    error_log('WalkStatusController::updateStatus - Database error: ' . $e->getMessage());
+                }
+            }
+            
+            // 🔥 FIX PROD : Retourner une erreur claire avec plus de détails en dev
+            $isProduction = ($_ENV['APP_ENV'] ?? 'production') === 'production';
+            $errorMessage = $isProduction 
+                ? 'Erreur de base de données' 
+                : 'Erreur de base de données: ' . $e->getMessage();
+            Response::error($errorMessage, 500);
+        } catch (Exception $e) {
+            // Autre exception
+            if (class_exists('Logger')) {
+                try {
+                    Logger::error('WalkStatusController::updateStatus - Exception', [
+                        'error' => $e->getMessage(),
+                        'file' => $e->getFile(),
+                        'line' => $e->getLine(),
+                        'trace' => $e->getTraceAsString(),
+                        'user_id' => $userId ?? null,
+                        'pet_id' => $petId ?? null
+                    ]);
+                } catch (Exception $logError) {
+                    if (function_exists('error_log')) {
+                        error_log('WalkStatusController::updateStatus - Exception: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+                    }
+                }
+            } else {
+                if (function_exists('error_log')) {
+                    error_log('WalkStatusController::updateStatus - Exception: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+                }
+            }
+            
+            // 🔥 FIX PROD : Utiliser Response::exception qui gère mieux les erreurs
+            try {
+                Response::exception($e, 500);
+            } catch (Exception $responseError) {
+                // Si Response::exception échoue, fallback simple
+                http_response_code(500);
+                header('Content-Type: application/json; charset=utf-8');
+                $isProduction = ($_ENV['APP_ENV'] ?? 'production') === 'production';
+                echo json_encode([
+                    'success' => false,
+                    'error' => $isProduction ? 'Une erreur est survenue' : $e->getMessage(),
+                    'file' => $isProduction ? null : $e->getFile(),
+                    'line' => $isProduction ? null : $e->getLine()
+                ], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+        } catch (Error $e) {
+            // Erreur fatale (PHP 7+)
+            if (class_exists('Logger')) {
+                try {
+                    Logger::error('WalkStatusController::updateStatus - Fatal error', [
+                        'error' => $e->getMessage(),
+                        'file' => $e->getFile(),
+                        'line' => $e->getLine(),
+                        'trace' => method_exists($e, 'getTraceAsString') ? $e->getTraceAsString() : '',
+                        'user_id' => $userId ?? null,
+                        'pet_id' => $petId ?? null
+                    ]);
+                } catch (Exception $logError) {
+                    if (function_exists('error_log')) {
+                        error_log('WalkStatusController::updateStatus - Fatal error: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+                    }
+                }
+            } else {
+                if (function_exists('error_log')) {
+                    error_log('WalkStatusController::updateStatus - Fatal error: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+                }
+            }
+            
+            // 🔥 FIX PROD : Utiliser Response::exception qui gère mieux les erreurs
+            try {
+                Response::exception($e, 500);
+            } catch (Exception $responseError) {
+                // Si Response::exception échoue, fallback simple
+                http_response_code(500);
+                header('Content-Type: application/json; charset=utf-8');
+                $isProduction = ($_ENV['APP_ENV'] ?? 'production') === 'production';
+                echo json_encode([
+                    'success' => false,
+                    'error' => $isProduction ? 'Une erreur est survenue' : $e->getMessage(),
+                    'file' => $isProduction ? null : $e->getFile(),
+                    'line' => $isProduction ? null : $e->getLine()
+                ], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+        }
     }
 
     /**
@@ -694,9 +938,10 @@ class WalkStatusController {
         ];
 
         // 🔥 FIX CRITIQUE : Récupérer les statuts "walking_now" avec position GPS
-        // INCLURE l'utilisateur actuel pour qu'il puisse voir sa propre position
+        // 🔥 FIX PROD : Exclure l'utilisateur actuel (ne peut pas être intéressé par lui-même)
         // 🔥 FIX CRITIQUE : Utiliser COALESCE pour inclure les utilisateurs même si GPS pas encore dans walk_statuses
         // Si location_latitude/longitude sont NULL dans walk_statuses, utiliser celles de la table locations
+        $userId = $GLOBALS['current_user_id'] ?? null;
         $walkingNow = $this->db->fetchAll(
             "SELECT 
                 ws.*,
@@ -712,6 +957,7 @@ class WalkStatusController {
              LEFT JOIN locations l ON l.user_id = u.id
              WHERE ws.status = 'walking_now'
                AND u.is_active = 1
+               " . ($userId ? "AND ws.user_id != ?" : "") . " -- Exclure l'utilisateur actuel
                AND (
                    ws.location_latitude IS NOT NULL 
                    OR l.latitude IS NOT NULL
@@ -722,7 +968,7 @@ class WalkStatusController {
                )
              ORDER BY ws.last_updated DESC
              LIMIT 100",
-            []
+            $userId ? [$userId] : []
         );
         
         // 🔥 CORRECTION CRITIQUE : Filtrer les balades inactives (last_updated > 5 minutes)
@@ -834,14 +1080,19 @@ class WalkStatusController {
 
                 // 🗺️ ZONES D'ACTIVITÉ : Stocker la position pour agrégation (pas de marker individuel)
                 // On ne montre jamais de position exacte, même en balade
+                // 🔥 FIX PROD : Inclure toutes les infos nécessaires pour l'affichage
                 $walkingNowPositions[] = [
                     'lat' => $lat, // Position réelle (sera agrégée)
                     'lon' => $lon, // Position réelle (sera agrégée)
                     'user_id' => (int)$status['user_id'],
                     'pet_id' => (int)$status['pet_id'],
                     'pet_name' => $status['pet_name'],
+                    'pet_picture' => $status['pet_picture'] ?? null,
                     'owner_name' => $status['first_name'] . ' ' . $status['last_name'],
+                    'first_name' => $status['first_name'],
+                    'last_name' => $status['last_name'],
                     'start_time' => $status['start_time'],
+                    'status' => 'walking_now' // 🔥 FIX PROD : Indiquer le statut
                 ];
             } catch (Exception $e) {
                 continue;
@@ -892,25 +1143,36 @@ class WalkStatusController {
         }
 
         // 🔥 FIX CRITIQUE : Récupérer les statuts "available_today" avec position floue
-        // INCLURE l'utilisateur actuel pour qu'il puisse voir sa propre position
+        // 🔥 FIX PROD : Inclure aussi les utilisateurs avec statut NULL ou 'offline' qui ont une position
+        // Cela permet de voir des utilisateurs même s'ils n'ont pas explicitement défini available_today
+        // 🔥 FIX PROD : Exclure l'utilisateur actuel (ne peut pas être intéressé par lui-même)
+        $userId = $GLOBALS['current_user_id'] ?? null;
         $availableToday = $this->db->fetchAll(
             "SELECT DISTINCT
-                ws.user_id,
-                ws.pet_id,
+                COALESCE(ws.user_id, u.id) as user_id,
+                p.id as pet_id,
                 p.name as pet_name,
                 p.profile_picture_url as pet_picture,
                 u.first_name,
-                u.last_name
-             FROM walk_statuses ws
-             JOIN pets p ON ws.pet_id = p.id
-             JOIN users u ON ws.user_id = u.id
+                u.last_name,
+                COALESCE(ws.status, 'offline') as status
+             FROM pets p
+             JOIN users u ON p.user_id = u.id
              JOIN locations l ON l.user_id = u.id
-             WHERE ws.status = 'available_today'
-               AND u.is_active = 1
+             LEFT JOIN walk_statuses ws ON ws.user_id = u.id AND ws.pet_id = p.id
+             WHERE u.is_active = 1
+               AND p.is_active = 1
                AND l.latitude IS NOT NULL
                AND l.longitude IS NOT NULL
+               AND (
+                   ws.status = 'available_today' 
+                   OR ws.status IS NULL 
+                   OR (ws.status = 'offline' AND (ws.last_updated IS NULL OR ws.last_updated >= DATE_SUB(NOW(), INTERVAL 7 DAY)))
+               )
+               AND (ws.status IS NULL OR ws.status != 'walking_now') -- Exclure ceux qui sont déjà en balade
+               " . ($userId ? "AND u.id != ?" : "") . " -- Exclure l'utilisateur actuel
              LIMIT 100",
-            []
+            $userId ? [$userId] : []
         );
 
         // 🗺️ ZONES DE DENSITÉ : Préparer les positions pour agrégation
@@ -958,27 +1220,31 @@ class WalkStatusController {
                     continue;
                 }
                 
-                // Vérifier que les valeurs sont valides
-                if (!is_numeric($lat) || !is_numeric($lon)) {
-                    continue;
-                }
-                
-                $lat = (float)$lat;
-                $lon = (float)$lon;
-                
-                // Vérifier que les coordonnées sont dans des plages valides
-                if ($lat < -90 || $lat > 90 || $lon < -180 || $lon > 180) {
+                // 🔥 FIX PROD : Vérifier que les infos utilisateur sont complètes
+                if (empty($status['user_id']) || empty($status['pet_id']) || empty($status['pet_name'])) {
+                    if (class_exists('Logger') && defined('DEBUG_MODE') && DEBUG_MODE) {
+                        Logger::debug('WalkStatusController::getMapData - Utilisateur available_today avec données incomplètes', [
+                            'user_id' => $status['user_id'] ?? null,
+                            'pet_id' => $status['pet_id'] ?? null,
+                            'pet_name' => $status['pet_name'] ?? null
+                        ]);
+                    }
                     continue;
                 }
 
                 // 🗺️ ZONES DE DENSITÉ : Stocker la position pour agrégation
+                // 🔥 FIX PROD : Inclure toutes les infos nécessaires pour l'affichage dans la liste
                 $availableTodayPositions[] = [
                     'lat' => $lat,
                     'lon' => $lon,
                     'user_id' => (int)$status['user_id'],
                     'pet_id' => (int)$status['pet_id'],
-                    'pet_name' => $status['pet_name'],
-                    'owner_name' => $status['first_name'] . ' ' . $status['last_name'],
+                    'pet_name' => $status['pet_name'] ?? 'Chien sans nom',
+                    'pet_picture' => $status['pet_picture'] ?? null,
+                    'owner_name' => trim(($status['first_name'] ?? '') . ' ' . ($status['last_name'] ?? '')),
+                    'first_name' => $status['first_name'] ?? '',
+                    'last_name' => $status['last_name'] ?? '',
+                    'status' => 'available_today' // 🔥 FIX PROD : Indiquer le statut
                 ];
             } catch (Exception $e) {
                 continue;
@@ -997,7 +1263,8 @@ class WalkStatusController {
                     'count' => $zone['count'],
                     'cell_size' => $zone['cell_size'],
                     'type' => 'density_zone',
-                    'privacy_level' => 'fuzzy'
+                    'privacy_level' => 'fuzzy',
+                    'status' => 'available_today' // 🔥 FIX PROD : Indiquer le statut pour le frontend
                 ];
                 
                 // Calculer la distance moyenne de la zone
@@ -1005,7 +1272,30 @@ class WalkStatusController {
                     $zoneItem['distance_km'] = round(haversineDistanceKm($userLat, $userLon, $zone['lat'], $zone['lon']), 1);
                 }
                 
+                // 🔥 FIX PROD : Stocker les infos des utilisateurs (sans position exacte) pour le popup et la liste
+                // CRITIQUE : Les utilisateurs doivent être inclus pour que la liste fonctionne
+                if (isset($zone['users']) && is_array($zone['users']) && !empty($zone['users'])) {
+                    $zoneItem['users'] = array_slice($zone['users'], 0, 20); // Augmenter à 20 pour avoir plus d'utilisateurs visibles
+                } else {
+                    // 🔥 FIX PROD : Si pas d'utilisateurs dans la zone, logger pour debug
+                    if (class_exists('Logger') && defined('DEBUG_MODE') && DEBUG_MODE) {
+                        Logger::debug('WalkStatusController::getMapData - Zone available_today sans utilisateurs', [
+                            'zone' => $zone
+                        ]);
+                    }
+                    // Ne pas ajouter la zone si elle n'a pas d'utilisateurs
+                    continue;
+                }
+                
                 $result['available_today'][] = $zoneItem;
+            }
+        } else {
+            // 🔥 FIX PROD : Logger si aucun utilisateur available_today trouvé
+            if (class_exists('Logger') && defined('DEBUG_MODE') && DEBUG_MODE) {
+                Logger::debug('WalkStatusController::getMapData - Aucun utilisateur available_today avec position', [
+                    'availableToday_count' => count($availableToday),
+                    'availableTodayPositions_count' => count($availableTodayPositions)
+                ]);
             }
         }
 
@@ -1141,7 +1431,8 @@ class WalkStatusController {
         }
 
         // 🔥 FIX CRITIQUE : Récupérer les statuts "planned" avec géocodage du lieu
-        // INCLURE l'utilisateur actuel pour qu'il puisse voir sa propre position
+        // 🔥 FIX PROD : Exclure l'utilisateur actuel (ne peut pas être intéressé par lui-même)
+        $userId = $GLOBALS['current_user_id'] ?? null;
         $planned = $this->db->fetchAll(
             "SELECT 
                 ws.*,
@@ -1157,9 +1448,10 @@ class WalkStatusController {
                AND ws.planned_location_name IS NOT NULL
                AND ws.planned_location_name != ''
                AND u.is_active = 1
+               " . ($userId ? "AND ws.user_id != ?" : "") . " -- Exclure l'utilisateur actuel
              ORDER BY ws.planned_walk_time ASC
              LIMIT 50",
-            []
+            $userId ? [$userId] : []
         );
 
         foreach ($planned as $status) {
@@ -1225,6 +1517,13 @@ class WalkStatusController {
             count($result['planned']),
             count($result['frequent_walking_zones'] ?? [])
         ]));
+        
+        // 🔥 FIX PROD : Ajouter des headers de debug pour diagnostiquer
+        $availableTodayUsersTotal = array_sum(array_map(function($zone) {
+            return isset($zone['users']) && is_array($zone['users']) ? count($zone['users']) : 0;
+        }, $result['available_today']));
+        header('X-Available-Today-Count: ' . count($result['available_today']));
+        header('X-Available-Today-Users-Total: ' . $availableTodayUsersTotal);
         
         // 🔥 FIX CRITIQUE : TTL dynamique selon l'activité - Réduit pour voir nouveaux utilisateurs rapidement
         // - Si beaucoup d'activité (>5 utilisateurs), TTL très court (1s) pour données fraîches

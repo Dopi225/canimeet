@@ -6,7 +6,23 @@
 // Charger le fichier .env si disponible
 require_once __DIR__ . '/load_env.php';
 
-$isProduction = ($_ENV['APP_ENV'] ?? 'development') === 'production';
+// 🔥 SÉCURITÉ PROD : Détecter l'environnement de manière sécurisée
+// Vérifier HTTP_HOST pour éviter qu'un APP_ENV=development en .env.dev soit utilisé en prod
+$httpHost = $_SERVER['HTTP_HOST'] ?? '';
+$isLocalByHost = (
+    $httpHost === 'localhost' ||
+    strpos($httpHost, '127.0.0.1') !== false ||
+    strpos($httpHost, 'localhost:') !== false ||
+    strpos($httpHost, 'localhost') === 0
+);
+
+// Si HTTP_HOST indique production, forcer production même si APP_ENV dit autre chose
+if (!$isLocalByHost) {
+    $isProduction = true; // Forcer production si pas localhost
+} else {
+    // En local, respecter APP_ENV
+    $isProduction = ($_ENV['APP_ENV'] ?? 'development') === 'production';
+}
 
 /**
  * ============================================================

@@ -44,8 +44,8 @@ function loadEnv($envFile) {
     return true;
 }
 
-// Détecter si on est en local (développement)
-// Vérifier d'abord HTTP_HOST (plus fiable)
+// 🔥 SÉCURITÉ PROD : Détecter si on est en local (développement)
+// PRIORITÉ 1 : HTTP_HOST (le plus fiable, ne peut pas être falsifié facilement)
 $httpHost = $_SERVER['HTTP_HOST'] ?? '';
 $isLocal = (
     $httpHost === 'localhost' ||
@@ -54,16 +54,35 @@ $isLocal = (
     strpos($httpHost, 'localhost') === 0
 );
 
-// Si HTTP_HOST ne permet pas de déterminer, vérifier APP_ENV (si déjà chargé)
-if (!$isLocal && isset($_ENV['APP_ENV'])) {
-    $isLocal = ($_ENV['APP_ENV'] === 'development');
+// 🔥 SÉCURITÉ PROD : Si HTTP_HOST indique production, NE JAMAIS considérer comme local
+// Même si APP_ENV=development est défini (sécurité renforcée)
+if (!$isLocal) {
+    // En production, vérifier aussi SERVER_NAME pour plus de sécurité
+    $serverName = $_SERVER['SERVER_NAME'] ?? '';
+    $isLocal = (
+        $serverName === 'localhost' ||
+        strpos($serverName, '127.0.0.1') !== false ||
+        strpos($serverName, 'localhost') === 0
+    );
+}
+
+// 🔥 SÉCURITÉ PROD : Si on n'est PAS en local selon HTTP_HOST/SERVER_NAME,
+// NE JAMAIS charger .env.dev même si APP_ENV=development
+// Cela évite qu'un .env.dev accidentellement uploadé en prod soit utilisé
+if (!$isLocal) {
+    // En production détectée, forcer APP_ENV=production si non défini
+    // Mais ne pas écraser si déjà défini par le serveur (respecter la config serveur)
+    if (!isset($_ENV['APP_ENV']) && !isset($_SERVER['APP_ENV'])) {
+        $_ENV['APP_ENV'] = 'production';
+        $_SERVER['APP_ENV'] = 'production';
+    }
 }
 
 // Charger le .env selon l'environnement
 $envFiles = [];
 
 if ($isLocal) {
-    // En LOCAL : Chercher .env.dev d'abord
+    // 🔥 LOCAL : Chercher .env.dev d'abord (uniquement si détecté comme local)
     $envFiles = [
         __DIR__ . '/.env.dev',           // backend/config/.env.dev
         __DIR__ . '/../.env.dev',        // backend/.env.dev
@@ -73,12 +92,29 @@ if ($isLocal) {
         __DIR__ . '/../../.env',
     ];
 } else {
-    // En PRODUCTION : Chercher .env uniquement
+    // 🔥 PRODUCTION : Chercher .env UNIQUEMENT (jamais .env.dev)
+    // Même si un fichier .env.dev existe par erreur en prod, il ne sera JAMAIS chargé
     $envFiles = [
         __DIR__ . '/.env',                // backend/config/.env
         __DIR__ . '/../.env',             // backend/.env
         __DIR__ . '/../../.env',          // racine/.env
     ];
+    
+    // 🔥 SÉCURITÉ : Vérifier qu'aucun .env.dev n'est chargé par erreur
+    // Si un .env.dev existe en prod, logger un avertissement mais ne pas le charger
+    $devEnvFiles = [
+        __DIR__ . '/.env.dev',
+        __DIR__ . '/../.env.dev',
+        __DIR__ . '/../../.env.dev',
+    ];
+    foreach ($devEnvFiles as $devFile) {
+        if (file_exists($devFile)) {
+            // Logger un avertissement mais ne pas charger le fichier
+            if (function_exists('error_log')) {
+                error_log("SECURITY WARNING: .env.dev file found in production but will NOT be loaded: " . $devFile);
+            }
+        }
+    }
 }
 
 foreach ($envFiles as $envFile) {

@@ -6,9 +6,13 @@
  * Initialise et configure Sentry pour le monitoring des erreurs backend
  */
 
-// Charger le stub Sentry pour Intelephense (si Sentry n'est pas installé)
+// 🔥 FIX PROD : Charger le stub Sentry pour Intelephense (si Sentry n'est pas installé)
+// Protéger le chargement pour éviter les erreurs si le fichier n'existe pas
 if (!class_exists('\Sentry\SentrySdk')) {
-    require_once __DIR__ . '/sentry-stub.php';
+    $stubFile = __DIR__ . '/sentry-stub.php';
+    if (file_exists($stubFile)) {
+        require_once $stubFile;
+    }
 }
 
 class SentryIntegration {
@@ -84,15 +88,28 @@ class SentryIntegration {
             return;
         }
         
+        // 🔥 FIX PROD : Vérifier que Sentry est disponible avant d'appeler
+        if (!function_exists('\Sentry\captureException') && !function_exists('sentry_capture_exception')) {
+            return;
+        }
+        
         try {
-            \Sentry\captureException($exception);
+            if (function_exists('\Sentry\captureException')) {
+                \Sentry\captureException($exception);
+            } elseif (function_exists('sentry_capture_exception')) {
+                sentry_capture_exception($exception);
+            }
             if (!empty($context)) {
-                \Sentry\configureScope(function (\Sentry\State\Scope $scope) use ($context): void {
-                    $scope->setContext('custom', $context);
-                });
+                if (function_exists('\Sentry\configureScope')) {
+                    \Sentry\configureScope(function (\Sentry\State\Scope $scope) use ($context): void {
+                        $scope->setContext('custom', $context);
+                    });
+                }
             }
         } catch (\Exception $e) {
             // Ne pas faire échouer si Sentry échoue
+        } catch (\Error $e) {
+            // Ne pas faire échouer si Sentry échoue (PHP 7+)
         }
     }
     
@@ -101,6 +118,11 @@ class SentryIntegration {
      */
     public static function captureMessage($message, $level = 'info', $context = []) {
         if (!self::$initialized) {
+            return;
+        }
+        
+        // 🔥 FIX PROD : Vérifier que Sentry est disponible avant d'appeler
+        if (!function_exists('\Sentry\captureMessage') && !function_exists('sentry_capture_message')) {
             return;
         }
         
@@ -115,14 +137,22 @@ class SentryIntegration {
             ];
             $sentryLevel = $levelMap[strtolower($level)] ?? \Sentry\Severity::info();
             
-            \Sentry\captureMessage($message, $sentryLevel);
+            if (function_exists('\Sentry\captureMessage')) {
+                \Sentry\captureMessage($message, $sentryLevel);
+            } elseif (function_exists('sentry_capture_message')) {
+                sentry_capture_message($message, $sentryLevel);
+            }
             if (!empty($context)) {
-                \Sentry\configureScope(function (\Sentry\State\Scope $scope) use ($context): void {
-                    $scope->setContext('custom', $context);
-                });
+                if (function_exists('\Sentry\configureScope')) {
+                    \Sentry\configureScope(function (\Sentry\State\Scope $scope) use ($context): void {
+                        $scope->setContext('custom', $context);
+                    });
+                }
             }
         } catch (\Exception $e) {
             // Ne pas faire échouer si Sentry échoue
+        } catch (\Error $e) {
+            // Ne pas faire échouer si Sentry échoue (PHP 7+)
         }
     }
     
@@ -131,6 +161,11 @@ class SentryIntegration {
      */
     public static function setUser($user) {
         if (!self::$initialized) {
+            return;
+        }
+        
+        // 🔥 FIX PROD : Vérifier que Sentry est disponible avant d'appeler
+        if (!function_exists('\Sentry\configureScope')) {
             return;
         }
         
@@ -144,6 +179,8 @@ class SentryIntegration {
             });
         } catch (\Exception $e) {
             // Ne pas faire échouer si Sentry échoue
+        } catch (\Error $e) {
+            // Ne pas faire échouer si Sentry échoue (PHP 7+)
         }
     }
     
@@ -155,12 +192,19 @@ class SentryIntegration {
             return;
         }
         
+        // 🔥 FIX PROD : Vérifier que Sentry est disponible avant d'appeler
+        if (!function_exists('\Sentry\configureScope')) {
+            return;
+        }
+        
         try {
             \Sentry\configureScope(function (\Sentry\State\Scope $scope) use ($key, $context): void {
                 $scope->setContext($key, $context);
             });
         } catch (\Exception $e) {
             // Ne pas faire échouer si Sentry échoue
+        } catch (\Error $e) {
+            // Ne pas faire échouer si Sentry échoue (PHP 7+)
         }
     }
 }

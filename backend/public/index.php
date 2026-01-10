@@ -51,36 +51,100 @@ if (!$isDiagnosticFile) {
     });
 
     // Gestionnaire d'exceptions non capturées
+    // 🔥 FIX PROD : Gère aussi les Error (PHP 7+)
     set_exception_handler(function($exception) use ($isProduction) {
-        // Capturer l'exception dans Sentry
+        // 🔥 FIX PROD : Capturer l'exception dans Sentry (seulement si configuré)
         if (class_exists('SentryIntegration')) {
-            SentryIntegration::captureException($exception);
+            try {
+                // Vérifier que Sentry est initialisé avant d'appeler
+                SentryIntegration::captureException($exception);
+            } catch (Exception $e) {
+                // Ignorer si Sentry échoue
+            } catch (Error $e) {
+                // Ignorer si Sentry échoue (PHP 7+)
+            }
         }
         
         // Utiliser Response::exception si disponible, sinon fallback
         if (class_exists('Response')) {
             try {
-            Response::exception($exception, 500);
+                Response::exception($exception, 500);
             } catch (Exception $e) {
                 // Si Response::exception échoue, fallback simple
                 http_response_code(500);
-                header('Content-Type: application/json');
+                header('Content-Type: application/json; charset=utf-8');
                 echo json_encode([
                     'success' => false,
                     'error' => $isProduction ? 'Une erreur est survenue' : $exception->getMessage()
-                ]);
+                ], JSON_UNESCAPED_UNICODE);
+                exit;
+            } catch (Error $e) {
+                // Gérer aussi les Error
+                http_response_code(500);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode([
+                    'success' => false,
+                    'error' => $isProduction ? 'Une erreur est survenue' : $exception->getMessage()
+                ], JSON_UNESCAPED_UNICODE);
                 exit;
             }
         } else {
             http_response_code(500);
-            header('Content-Type: application/json');
+            header('Content-Type: application/json; charset=utf-8');
             // Ne pas charger config.php ici pour éviter les boucles d'erreurs
+            $message = ($exception instanceof Exception || $exception instanceof Error) 
+                ? $exception->getMessage() 
+                : 'Une erreur est survenue';
+            $file = ($exception instanceof Exception || $exception instanceof Error) 
+                ? $exception->getFile() 
+                : null;
+            $line = ($exception instanceof Exception || $exception instanceof Error) 
+                ? $exception->getLine() 
+                : null;
             echo json_encode([
                 'success' => false,
-                'error' => $isProduction ? 'Une erreur est survenue' : $exception->getMessage(),
-                'file' => $isProduction ? null : $exception->getFile(),
-                'line' => $isProduction ? null : $exception->getLine()
-            ]);
+                'error' => $isProduction ? 'Une erreur est survenue' : $message,
+                'file' => $isProduction ? null : $file,
+                'line' => $isProduction ? null : $line
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+    });
+    
+    // 🔥 FIX PROD : Gestionnaire d'erreurs fatales (Error, pas Exception)
+    set_error_handler(function($errno, $errstr, $errfile, $errline) use ($isProduction) {
+        // Ne capturer que les erreurs fatales
+        if (!in_array($errno, [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR])) {
+            return false; // Laisser PHP gérer les autres
+        }
+        
+        // Créer une Error pour la traiter comme une exception
+        $error = new Error($errstr, $errno);
+        $error->file = $errfile;
+        $error->line = $errline;
+        
+        // Utiliser le gestionnaire d'exceptions
+        if (class_exists('Response')) {
+            try {
+                Response::exception($error, 500);
+            } catch (Exception $e) {
+                http_response_code(500);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode([
+                    'success' => false,
+                    'error' => $isProduction ? 'Une erreur est survenue' : $errstr
+                ], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+        } else {
+            http_response_code(500);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode([
+                'success' => false,
+                'error' => $isProduction ? 'Une erreur est survenue' : $errstr,
+                'file' => $isProduction ? null : $errfile,
+                'line' => $isProduction ? null : $errline
+            ], JSON_UNESCAPED_UNICODE);
             exit;
         }
     });

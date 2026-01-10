@@ -1049,13 +1049,16 @@ export default function LiveMap() {
       if (!zone || !zone.users) return
       if (!Array.isArray(zone.users)) return
       
-      zone.users.forEach(user => {
+      zone.users.forEach(userItem => {
         // 🔥 FIX AUDIT: Vérifier que user est valide avant d'ajouter
-        if (!user || !user.pet_id) return
+        if (!userItem || !userItem.pet_id) return
+        
+        // 🔥 FIX PROD : Exclure l'utilisateur actuel (ne peut pas être intéressé par lui-même)
+        if (userItem.user_id === user?.id) return
         
         // Ajouter la distance de la zone à l'utilisateur
         users.push({
-          ...user,
+          ...userItem,
           distance_km: zone.distance_km || 999,
           zone_id: `${zone.lat || 0}-${zone.lon || 0}`
         })
@@ -1063,7 +1066,7 @@ export default function LiveMap() {
     })
     // Trier par distance
     return users.sort((a, b) => (a.distance_km || 999) - (b.distance_km || 999))
-  }, [walkingNowZones])
+  }, [walkingNowZones, user?.id])
   
   // 🗺️ ZONES DE DENSITÉ : Filtrer available_today pour ne garder que les zones de densité
   // 🔥 DONNÉES API : mapData vient de walkStatusApi.getMapData() (ligne 738)
@@ -1082,9 +1085,11 @@ export default function LiveMap() {
                  Array.isArray(mapData?.planned) ? mapData.planned : []
     // 🔥 FIX AUDIT: Protection robuste - vérifier que data est un array avant sort
     if (!Array.isArray(data)) return []
+    // 🔥 FIX PROD : Exclure l'utilisateur actuel (ne peut pas être intéressé par lui-même)
+    const filtered = data.filter(item => item && item.user_id !== user?.id)
     // 🔥 STABILITÉ : Trier par ID pour garantir un ordre stable et éviter les recréations
-    return data.sort((a, b) => (a?.id || '').localeCompare(b?.id || ''))
-  }, [mapData])
+    return filtered.sort((a, b) => (a?.id || '').localeCompare(b?.id || ''))
+  }, [mapData, user?.id])
   
   // 🎯 VISION PRODUIT : Zones d'habitude de balade (générées automatiquement)
   // Zones où les gens ont l'habitude de se balader, calculées à partir de l'historique
@@ -1132,13 +1137,16 @@ export default function LiveMap() {
       if (!zone || !zone.users) return
       if (!Array.isArray(zone.users)) return
       
-      zone.users.forEach(user => {
+      zone.users.forEach(userItem => {
         // 🔥 FIX AUDIT: Vérifier que user est valide avant d'ajouter
-        if (!user || !user.pet_id) return
+        if (!userItem || !userItem.pet_id) return
+        
+        // 🔥 FIX PROD : Exclure l'utilisateur actuel (ne peut pas être intéressé par lui-même)
+        if (userItem.user_id === user?.id) return
         
         // Ajouter la distance de la zone à l'utilisateur
         users.push({
-          ...user,
+          ...userItem,
           distance_km: zone.distance_km || 999,
           zone_id: `${zone.lat || 0}-${zone.lon || 0}`
         })
@@ -1146,7 +1154,7 @@ export default function LiveMap() {
     })
     // Trier par distance
     return users.sort((a, b) => (a.distance_km || 999) - (b.distance_km || 999))
-  }, [availableTodayZones])
+  }, [availableTodayZones, user?.id])
   
   // 🎯 VISION PRODUIT : Matching passif limité à 3 profils/jour
   // Suivre les profils vus aujourd'hui dans localStorage
@@ -2733,6 +2741,38 @@ export default function LiveMap() {
                       </p>
                     </div>
                   )}
+                </div>
+              )}
+
+              {/* 🔥 FIX PROD : Afficher TOUS les utilisateurs disponibles (pas seulement les 3 du matching passif) */}
+              {availableTodayUsers.length > 0 && (
+                <div className="users-section">
+                  <h4 className="section-title section-available">
+                    Chiens disponibles ({availableTodayUsers.length})
+                  </h4>
+                  <div className="users-items">
+                    {availableTodayUsers.filter(item => item && item.pet_id && item.user_id).map((item) => {
+                      // 🔥 FIX AUDIT: Protection robuste - vérifier que item est valide
+                      if (!item || !item.pet_id || !item.user_id) return null
+                      
+                      return (
+                        <MapUserListItem
+                          key={`list-available-all-${item.user_id}-${item.pet_id}`}
+                          item={item}
+                          type="available"
+                          onLike={activePetId && item.pet_id ? () => {
+                            handleLikeFromMap(item.pet_id, 'map', 'deferred')
+                            handlePassiveMatchingSeen(item.pet_id)
+                          } : null}
+                          isLiked={item.pet_id ? (mapLikesToday.includes(item.pet_id) || likedPetIdsFromMatching.has(String(item.pet_id))) : false}
+                          isDisabled={!activePetId || (item.pet_id ? likedPetIdsFromMatching.has(String(item.pet_id)) : false)}
+                          isPending={likingPetId === item.pet_id}
+                          formatDuration={formatDuration}
+                          likeType="deferred"
+                        />
+                      )
+                    })}
+                  </div>
                 </div>
               )}
 
