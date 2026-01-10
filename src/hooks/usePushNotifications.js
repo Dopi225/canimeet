@@ -17,6 +17,8 @@ export function usePushNotifications() {
   const [permission, setPermission] = useState('default')
 
   // Vérifier le support et l'état initial
+  // 🔥 FIX : Ne pas initialiser automatiquement au montage pour éviter la violation de permission
+  // L'initialisation se fera de manière lazy lors du premier appel à subscribe()
   useEffect(() => {
     const checkSupport = async () => {
       setIsSupported(pushNotificationService.isSupported)
@@ -25,17 +27,26 @@ export function usePushNotifications() {
         return
       }
 
-      // Vérifier la permission
+      // Vérifier la permission (sans la demander)
+      let currentPermission = 'default'
       if ('Notification' in window) {
-        setPermission(Notification.permission)
+        currentPermission = Notification.permission
+        setPermission(currentPermission)
       }
 
-      // Initialiser le service
-      const initialized = await pushNotificationService.initialize()
-      if (initialized) {
-        // Vérifier si déjà abonné
-        const subscribed = await pushNotificationService.isSubscribed()
-        setIsSubscribed(subscribed)
+      // 🔥 FIX : Vérifier l'état d'abonnement seulement si la permission est déjà accordée
+      // Cela évite la violation "Only request notification permission in response to a user gesture"
+      // Si la permission est 'granted', on peut vérifier l'état d'abonnement de manière lazy
+      if (currentPermission === 'granted') {
+        try {
+          const initialized = await pushNotificationService.initialize()
+          if (initialized) {
+            const subscribed = await pushNotificationService.isSubscribed()
+            setIsSubscribed(subscribed)
+          }
+        } catch (error) {
+          logger.error('[usePushNotifications] Erreur vérification abonnement:', error)
+        }
       }
     }
 
@@ -59,7 +70,16 @@ export function usePushNotifications() {
     setIsLoading(true)
 
     try {
-      // Demander la permission si nécessaire
+      // 🔥 FIX : Initialiser le service de manière lazy (seulement lors d'un geste utilisateur)
+      // Cela évite la violation "Only request notification permission in response to a user gesture"
+      const initialized = await pushNotificationService.initialize()
+      if (!initialized) {
+        toast.error('Impossible d\'initialiser les notifications push')
+        setIsLoading(false)
+        return false
+      }
+
+      // Demander la permission si nécessaire (seulement lors d'un geste utilisateur)
       if (permission === 'default') {
         const newPermission = await Notification.requestPermission()
         setPermission(newPermission)

@@ -65,118 +65,16 @@ import L from 'leaflet'
 
 // 🔥 FIX DEV CRITIQUE : Composant wrapper qui nettoie le conteneur AVANT de rendre MapContainer
 // Ce composant nettoie le conteneur de manière synchrone juste avant que MapContainer ne soit rendu
-function SafeMapContainer({ containerId, children, ...props }) {
-  // 🔥 FIX DEV CRITIQUE : Nettoyer le conteneur de manière synchrone AVANT le rendu
-  // useLayoutEffect s'exécute de manière synchrone avant que le navigateur ne peigne
-  // On nettoie TOUJOURS le conteneur avant de rendre MapContainer
-  useLayoutEffect(() => {
-    // 🔥 FIX PROD : Nettoyer TOUS les conteneurs Leaflet existants AVANT tout
-    const allElements = document.querySelectorAll('[id^="map-container-"]')
-    allElements.forEach((element) => {
-      if (element._leaflet_id || element._leaflet) {
-        try {
-          // Vérifier si Leaflet a une référence à cette carte
-          if (window.L && window.L.Map && element._leaflet_id) {
-            const existingMap = window.L.Map.get(element._leaflet_id)
-            if (existingMap) {
-              existingMap.remove()
-            }
-          }
-          // Nettoyer aussi la référence directe
-          const existingMap = element._leaflet
-          if (existingMap && typeof existingMap.remove === 'function') {
-            existingMap.remove()
-          }
-          // Supprimer toutes les propriétés Leaflet
-          delete element._leaflet_id
-          delete element._leaflet
-          Object.keys(element).forEach(key => {
-            if (key.startsWith('_leaflet')) {
-              delete element[key]
-            }
-          })
-          // Vider le contenu HTML du conteneur pour forcer une réinitialisation propre
-          if (element.innerHTML) {
-            element.innerHTML = ''
-          }
-        } catch (e) {
-          // Ignorer les erreurs mais logger en dev
-          if (import.meta.env.DEV) {
-            console.debug('[SafeMapContainer] Erreur nettoyage conteneur:', e)
-          }
-        }
-      }
-    })
-    
-    // Nettoyer aussi le conteneur spécifique
-    const containerElement = document.getElementById(containerId)
-    if (containerElement) {
-      try {
-        // Vérifier si Leaflet a une référence à cette carte
-        if (window.L && window.L.Map && containerElement._leaflet_id) {
-          const existingMap = window.L.Map.get(containerElement._leaflet_id)
-          if (existingMap) {
-            existingMap.remove()
-          }
-        }
-        // Nettoyer aussi la référence directe
-        const existingMap = containerElement._leaflet
-        if (existingMap && typeof existingMap.remove === 'function') {
-          existingMap.remove()
-        }
-        // Supprimer toutes les propriétés Leaflet
-        delete containerElement._leaflet_id
-        delete containerElement._leaflet
-        Object.keys(containerElement).forEach(key => {
-          if (key.startsWith('_leaflet')) {
-            delete containerElement[key]
-          }
-        })
-        // Vider le contenu HTML du conteneur pour forcer une réinitialisation propre
-        if (containerElement.innerHTML) {
-          containerElement.innerHTML = ''
-        }
-      } catch (e) {
-        // Ignorer les erreurs mais logger en dev
-        if (import.meta.env.DEV) {
-          console.debug('[SafeMapContainer] Erreur nettoyage conteneur spécifique:', e)
-        }
-      }
-    }
-  }, [containerId]) // S'exécute à chaque fois que containerId change
-  
-  // 🔥 FIX DEV CRITIQUE : Nettoyer aussi dans le ref callback AVANT que Leaflet n'initialise
-  // Le ref callback est appelé pendant l'initialisation de Leaflet, donc on nettoie juste avant
-  const mapRef = useRef(null)
-  const handleMapRef = useCallback((instance) => {
-    if (instance) {
-      // Nettoyer le conteneur juste avant que Leaflet ne l'initialise
-      const containerElement = document.getElementById(containerId)
-      if (containerElement && containerElement._leaflet_id) {
-        try {
-          const existingMap = containerElement._leaflet
-          if (existingMap && existingMap !== instance) {
-            existingMap.remove()
-          }
-          delete containerElement._leaflet_id
-          delete containerElement._leaflet
-          Object.keys(containerElement).forEach(key => {
-            if (key.startsWith('_leaflet')) {
-              delete containerElement[key]
-            }
-          })
-        } catch {
-          // Ignorer les erreurs
-        }
-      }
-      mapRef.current = instance
-    } else {
-      mapRef.current = null
-    }
-  }, [containerId])
+function SafeMapContainer({ containerId, children, whenCreated, ...props }) {
+  // 🔥 FIX PROD : Simplifier - laisser LazyMap gérer tout le nettoyage
+  // On ne fait plus de nettoyage ici pour éviter les conflits avec react-leaflet
+  // Le nettoyage est maintenant entièrement géré dans LazyMap
   
   // 🔥 PHASE 1.1 : Utiliser LazyMap au lieu de MapContainer pour lazy loading
-  return <LazyMap {...props} ref={handleMapRef}>{children}</LazyMap>
+  // Le nettoyage est maintenant géré dans LazyMap lui-même
+  // S'assurer que l'ID est bien passé à LazyMap
+  // Passer whenCreated directement à LazyMap pour éviter les conflits
+  return <LazyMap {...props} id={containerId} whenCreated={whenCreated}>{children}</LazyMap>
 }
 
 // 🗺️ CENTRAGE CARTE : Composant pour centrer la carte sur la position de l'utilisateur
@@ -350,7 +248,11 @@ export default function LiveMap() {
   // 🔥 FIX DEV CRITIQUE : Compteur de montage pour forcer un nouveau conteneur à chaque montage en mode dev
   // En mode dev avec StrictMode, React monte le composant deux fois, donc on doit forcer un nouveau conteneur
   const [mountCount, setMountCount] = useState(() => import.meta.env.DEV ? 1 : 0)
-  const [mapContainerId, setMapContainerId] = useState(() => `map-container-${Date.now()}-${import.meta.env.DEV ? 1 : 0}-${Math.random().toString(36).substr(2, 9)}`)
+  const [mapContainerId, setMapContainerId] = useState(() => {
+    // Utiliser une fonction pour générer l'ID de manière pure
+    const randomId = Math.random().toString(36).substr(2, 9)
+    return `map-container-${import.meta.env.DEV ? 1 : 0}-${randomId}`
+  })
   const mapContainerRef = useRef(null)
   const isInitializingRef = useRef(false)
   const mapInstanceRef = useRef(null) // 🔥 FIX DEV : Référence à l'instance de la carte pour éviter les doubles initialisations
@@ -360,7 +262,8 @@ export default function LiveMap() {
     if (import.meta.env.DEV) {
       setMountCount(prev => {
         const newCount = prev + 1
-        setMapContainerId(`map-container-${Date.now()}-${newCount}-${Math.random().toString(36).substr(2, 9)}`)
+        const randomId = Math.random().toString(36).substr(2, 9)
+        setMapContainerId(`map-container-${newCount}-${randomId}`)
         return newCount
       })
     }
@@ -1265,10 +1168,11 @@ export default function LiveMap() {
   }, [availableTodayUsers.length, visibleZonesForMap.planned.length])
   
   const hasDataForRightDrawer = useMemo(() => {
-    // Liste B : Accessible uniquement si en balade ET données temps réel
-    // Basée uniquement sur walkingNowUsers
-    return isWalking && walkingNowUsers.length > 0
-  }, [isWalking, walkingNowUsers.length])
+    // 🔥 FIX : Liste B accessible dès qu'on est en balade, même s'il n'y a pas encore d'autres utilisateurs
+    // L'utilisateur doit pouvoir voir le drawer et le bouton pour savoir qu'il est en balade
+    // et voir la liste (même vide) pour comprendre qu'il est le seul pour l'instant
+    return isWalking
+  }, [isWalking])
   
   // 🧭 PREMIER LANCEMENT : Tooltip unique affiché une seule fois
   const [showFirstLaunchTooltip, setShowFirstLaunchTooltip] = useState(false)
@@ -1318,10 +1222,11 @@ export default function LiveMap() {
   // 🎯 MODAL LISTE : Ouvrir automatiquement le drawer quand on démarre une balade (une seule fois)
   // Note: Pour Liste A (différée), l'utilisateur ouvre manuellement
   // Pour Liste B (temps réel), on peut ouvrir automatiquement quand on démarre une balade
+  // 🔥 FIX : Ouvrir automatiquement dès le démarrage de la balade, même s'il n'y a pas encore d'autres utilisateurs
   const drawerRightAutoOpenedRef = useRef(false)
   useEffect(() => {
-    // Ouvrir automatiquement le panneau droit (Liste B) si on est en balade et qu'il y a des données temps réel
-    if (isWalking && !drawerRightAutoOpenedRef.current && walkingNowUsers.length > 0) {
+    // Ouvrir automatiquement le panneau droit (Liste B) dès qu'on démarre une balade
+    if (isWalking && !drawerRightAutoOpenedRef.current) {
       // Utiliser setTimeout pour éviter les cascades de rendu
       setTimeout(() => {
         setDrawerRightOpen(true)
@@ -1332,7 +1237,7 @@ export default function LiveMap() {
     if (!isWalking) {
       drawerRightAutoOpenedRef.current = false
     }
-  }, [isWalking, walkingNowUsers.length])
+  }, [isWalking])
   
   // 🔥 FIX : Logger seulement en mode développement (éviter pollution logs production)
   useEffect(() => {
@@ -1816,7 +1721,7 @@ export default function LiveMap() {
 
   return (
     <div className="live-map-page">
-      {/* 🎯 VISION PRODUIT : Indicateur d'état clair en haut de la carte - FIXE ET FERMABLE */}
+      {/* 🎯 VISION PRODUIT : Indicateur d'état + confidentialité en haut de la carte - FIXE ET STABLE SUR MOBILE */}
       <div 
         className="walk-status-badge"
         role="status"
@@ -1844,14 +1749,29 @@ export default function LiveMap() {
           willChange: 'transform',
           backfaceVisibility: 'hidden',
           WebkitBackfaceVisibility: 'hidden',
-          maxWidth: 'calc(100% - 3rem)', // 🎯 MOBILE : Plus de marge sur les côtés
-          touchAction: 'none', // 🎯 FIX : Empêcher le mouvement au touch
+          // 🎯 MOBILE : Stable et fixe
+          maxWidth: 'calc(100% - 2rem)',
+          minWidth: 'auto',
+          width: 'auto',
+          touchAction: 'none', // Empêcher le mouvement au touch
           WebkitTouchCallout: 'none', // Désactiver le menu contextuel iOS
-          userSelect: 'none' // Empêcher la sélection
+          userSelect: 'none', // Empêcher la sélection
+          // 🎯 MOBILE : Empêcher le scroll et le zoom sur le badge
+          WebkitUserSelect: 'none',
+          MozUserSelect: 'none',
+          msUserSelect: 'none',
+          // 🎯 MOBILE : Empêcher le reflow
+          contain: 'layout style paint',
+          isolation: 'isolate'
         }}
       >
         <span aria-hidden="true">{walkStatusBadge.emoji}</span>
         <span>{walkStatusBadge.text}</span>
+        <span style={{ margin: '0 0.25rem', opacity: 0.5 }}>•</span>
+        <span className="privacy-icon" aria-hidden="true">🔒</span>
+        <span className="privacy-text" style={{ fontSize: '0.8125rem', fontWeight: 400, opacity: 0.9 }}>
+          Zones actives, positions floutées
+        </span>
         <button
           onClick={() => {
             // Optionnel : cacher le badge (peut être réactivé via settings)
@@ -1873,7 +1793,8 @@ export default function LiveMap() {
             alignItems: 'center',
             justifyContent: 'center',
             opacity: 0.7,
-            transition: 'opacity 0.2s'
+            transition: 'opacity 0.2s',
+            flexShrink: 0
           }}
           onMouseEnter={(e) => e.currentTarget.style.opacity = '1'}
           onMouseLeave={(e) => e.currentTarget.style.opacity = '0.7'}
@@ -2038,11 +1959,6 @@ export default function LiveMap() {
         <span className="header-text">Regarde où se baladent des chiens près de toi</span>
       </div> */}
       
-      {/* 🗺️ MICRO-COPY DE SÉCURITÉ : Discret en haut, rassurant */}
-      <div className="map-privacy-notice">
-        <span className="privacy-icon">🔒</span>
-        <span className="privacy-text">Zones actives, positions floutées</span>
-      </div>
       
       {/* 🧭 PREMIER LANCEMENT : Tooltip unique affiché une seule fois */}
       {showFirstLaunchTooltip && (
@@ -2130,7 +2046,7 @@ export default function LiveMap() {
             {/* 🗺️ ZONES D'ACTIVITÉ : Zoom max fixé à 14 (jamais de position exacte) */}
             {/* 🔥 FIX DEV CRITIQUE : Utiliser SafeMapContainer qui nettoie le conteneur AVANT le rendu */}
             <SafeMapContainer
-            key={`map-${mapContainerId}-${mountCount}`} // 🔥 FIX DEV : Clé unique avec compteur de montage pour forcer un remontage complet en mode dev
+            key={`map-${mapContainerId}-${mountCount}`} // 🔥 FIX DEV : Clé unique avec compteur pour forcer un nouveau composant à chaque montage
             containerId={mapContainerId} // 🔥 FIX DEV : Passer l'ID du conteneur pour le nettoyage
             center={center}
             zoom={zoom}
@@ -2138,38 +2054,13 @@ export default function LiveMap() {
             maxZoom={14}
             style={{ height: '100%', width: '100%' }}
             {...defaultMapOptions}
-            ref={(instance) => {
-              // 🔥 FIX DEV CRITIQUE : Nettoyer le conteneur AVANT que Leaflet ne l'initialise
-              // Le ref callback est appelé pendant l'initialisation de Leaflet, donc on doit nettoyer AVANT
+            whenCreated={(instance) => {
+              // 🔥 FIX PROD : Stocker l'instance de la carte pour utilisation dans LiveMap
+              // Le nettoyage est géré par LazyMap, on stocke juste la référence ici
               if (instance) {
-                // Nettoyer le conteneur DOM juste avant que Leaflet ne l'initialise
-                // Cela évite l'erreur "Map container is already initialized" en mode dev avec StrictMode
-                const containerElement = document.getElementById(mapContainerId)
-                if (containerElement && containerElement._leaflet_id) {
-                  try {
-                    // Si le conteneur a déjà une carte initialisée, la supprimer
-                    const existingMap = containerElement._leaflet
-                    if (existingMap && existingMap !== instance) {
-                      existingMap.remove()
-                    }
-                    // Supprimer toutes les propriétés Leaflet
-                    delete containerElement._leaflet_id
-                    delete containerElement._leaflet
-                    Object.keys(containerElement).forEach(key => {
-                      if (key.startsWith('_leaflet')) {
-                        delete containerElement[key]
-                      }
-                    })
-                  } catch {
-                    // Ignorer les erreurs (carte déjà supprimée)
-                  }
-                }
-                
-                // Stocker l'instance de la carte
                 mapInstanceRef.current = instance
                 mapContainerRef.current = instance
-              } else if (mapInstanceRef.current) {
-                // Si l'instance est null, nettoyer la référence
+              } else {
                 mapInstanceRef.current = null
                 mapContainerRef.current = null
               }
@@ -2905,7 +2796,9 @@ export default function LiveMap() {
                 <span aria-hidden="true">🚶</span> En balade maintenant
               </h3>
               <p style={{ fontSize: '0.75rem', color: '#6B7280', marginTop: '0.25rem', fontWeight: 400 }}>
-                Ces chiens sont en balade près de toi. Tu peux les croiser.
+                {walkingNowUsers.length > 0 
+                  ? "Ces chiens sont en balade près de toi. Tu peux les croiser."
+                  : "Tu es le seul en balade pour l'instant. Les autres utilisateurs te verront bientôt sur la carte."}
               </p>
               <button
                 className="side-drawer-close"

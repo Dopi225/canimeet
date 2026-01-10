@@ -15,6 +15,8 @@ class PushNotificationService {
 
   /**
    * Initialise le service de push notifications
+   * 🔥 FIX : Ne demande PAS la permission automatiquement (violation des règles du navigateur)
+   * La permission doit être demandée uniquement lors d'un geste utilisateur
    */
   async initialize() {
     if (!this.isSupported) {
@@ -36,11 +38,16 @@ class PushNotificationService {
         return false
       }
 
-      // Vérifier la permission actuelle
-      const permission = await Notification.requestPermission()
-      if (permission !== 'granted') {
-        logger.warn('[PushNotification] Permission refusée:', permission)
-        return false
+      // 🔥 FIX : Vérifier la permission actuelle SANS la demander
+      // Ne pas appeler requestPermission() ici car cela doit être fait lors d'un geste utilisateur
+      if ('Notification' in window) {
+        const permission = Notification.permission
+        if (permission === 'denied') {
+          logger.warn('[PushNotification] Permission refusée:', permission)
+          return false
+        }
+        // Si permission est 'default' ou 'granted', on continue
+        // La demande de permission sera faite dans subscribe() lors d'un geste utilisateur
       }
 
       return true
@@ -57,6 +64,12 @@ class PushNotificationService {
    */
   async subscribe(userId) {
     if (!this.isSupported || !this.registration) {
+      return false
+    }
+
+    // 🔥 FIX : Vérifier la permission avant de s'abonner
+    if ('Notification' in window && Notification.permission !== 'granted') {
+      logger.warn('[PushNotification] Permission non accordée:', Notification.permission)
       return false
     }
 
@@ -128,10 +141,15 @@ class PushNotificationService {
   /**
    * Vérifier si l'utilisateur est abonné
    * @returns {Promise<boolean>}
+   * 🔥 FIX : Initialise de manière lazy si nécessaire, sans demander la permission
    */
   async isSubscribed() {
+    // Initialiser de manière lazy si pas encore fait (sans demander la permission)
     if (!this.registration) {
-      return false
+      const initialized = await this.initialize()
+      if (!initialized) {
+        return false
+      }
     }
 
     try {
