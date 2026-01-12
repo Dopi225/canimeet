@@ -1,5 +1,6 @@
 import { useEffect, useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { safeAddEventListener } from '@/utils/eventLoopProtection'
 import logger from '@/lib/logger'
 
 /**
@@ -46,9 +47,11 @@ export const useInstantSync = () => {
     // Événement : Changement de statut de balade
     const handleWalkStatusChange = (event) => {
       logger.debug('[useInstantSync] 🚶 Changement statut balade:', event.detail)
+      // 🔥 FIX BOUCLE : Utiliser 'active' uniquement pour éviter les boucles infinies
+      // Le système de protection garantit qu'on ne traite pas le même événement deux fois
       queryClient.invalidateQueries({
         queryKey: ['walk-status'],
-        refetchType: 'all', // Refetch TOUTES les queries (actives + inactives)
+        refetchType: 'active', // 🔥 FIX BOUCLE : 'active' uniquement pour éviter les boucles
         exact: false
       })
       // Invalider aussi les activités (peuvent afficher les statuts)
@@ -183,8 +186,10 @@ export const useInstantSync = () => {
       })
     }
 
-    // Écouter TOUS les événements personnalisés
-    window.addEventListener('walk-status-changed', handleWalkStatusChange)
+    // 🔥 FIX BOUCLE : Utiliser safeAddEventListener pour walk-status-changed pour éviter les boucles
+    // Les autres événements peuvent utiliser addEventListener normal car ils ne créent pas de boucles
+    const cleanupWalkStatus = safeAddEventListener('walk-status-changed', handleWalkStatusChange, 2000)
+    
     window.addEventListener('match-created', handleMatchCreated)
     window.addEventListener('like-action', handleLikeAction)
     window.addEventListener('activity-changed', handleActivityChange)
@@ -193,7 +198,7 @@ export const useInstantSync = () => {
     window.addEventListener('pet-changed', handlePetChange)
 
     return () => {
-      window.removeEventListener('walk-status-changed', handleWalkStatusChange)
+      cleanupWalkStatus()
       window.removeEventListener('match-created', handleMatchCreated)
       window.removeEventListener('like-action', handleLikeAction)
       window.removeEventListener('activity-changed', handleActivityChange)

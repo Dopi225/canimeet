@@ -1142,9 +1142,10 @@ class WalkStatusController {
             }
         }
 
-        // 🔥 FIX CRITIQUE : Récupérer les statuts "available_today" avec position floue
+        // 🎯 SYSTÈME INTELLIGENT : Récupérer les profils actifs dans les 30 derniers jours
         // 🔥 FIX PROD : Inclure aussi les utilisateurs avec statut NULL ou 'offline' qui ont une position
         // Cela permet de voir des utilisateurs même s'ils n'ont pas explicitement défini available_today
+        // 🔥 FIX PROD : Permettre l'affichage de profils d'autres villes (pas de restriction de bounds)
         // 🔥 FIX PROD : Exclure l'utilisateur actuel (ne peut pas être intéressé par lui-même)
         $userId = $GLOBALS['current_user_id'] ?? null;
         $availableToday = $this->db->fetchAll(
@@ -1155,7 +1156,10 @@ class WalkStatusController {
                 p.profile_picture_url as pet_picture,
                 u.first_name,
                 u.last_name,
-                COALESCE(ws.status, 'offline') as status
+                COALESCE(ws.status, 'offline') as status,
+                ws.last_updated,
+                l.city,
+                l.country
              FROM pets p
              JOIN users u ON p.user_id = u.id
              JOIN locations l ON l.user_id = u.id
@@ -1167,11 +1171,20 @@ class WalkStatusController {
                AND (
                    ws.status = 'available_today' 
                    OR ws.status IS NULL 
-                   OR (ws.status = 'offline' AND (ws.last_updated IS NULL OR ws.last_updated >= DATE_SUB(NOW(), INTERVAL 7 DAY)))
+                   OR (ws.status = 'offline' AND (ws.last_updated IS NULL OR ws.last_updated >= DATE_SUB(NOW(), INTERVAL 30 DAY)))
+                   OR (ws.last_updated IS NOT NULL AND ws.last_updated >= DATE_SUB(NOW(), INTERVAL 30 DAY))
                )
                AND (ws.status IS NULL OR ws.status != 'walking_now') -- Exclure ceux qui sont déjà en balade
                " . ($userId ? "AND u.id != ?" : "") . " -- Exclure l'utilisateur actuel
-             LIMIT 100",
+             ORDER BY 
+                CASE 
+                    WHEN ws.status = 'available_today' THEN 1
+                    WHEN ws.last_updated >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 2
+                    WHEN ws.last_updated >= DATE_SUB(NOW(), INTERVAL 14 DAY) THEN 3
+                    ELSE 4
+                END,
+                ws.last_updated DESC
+             LIMIT 200",
             $userId ? [$userId] : []
         );
 
@@ -1233,7 +1246,8 @@ class WalkStatusController {
                 }
 
                 // 🗺️ ZONES DE DENSITÉ : Stocker la position pour agrégation
-                // 🔥 FIX PROD : Inclure toutes les infos nécessaires pour l'affichage dans la liste
+                // 🎯 SYSTÈME INTELLIGENT : Inclure toutes les infos nécessaires pour l'algorithme de scoring
+                // 🔥 FIX PROD : Inclure last_updated et city pour le système de sélection intelligente
                 $availableTodayPositions[] = [
                     'lat' => $lat,
                     'lon' => $lon,
@@ -1244,7 +1258,10 @@ class WalkStatusController {
                     'owner_name' => trim(($status['first_name'] ?? '') . ' ' . ($status['last_name'] ?? '')),
                     'first_name' => $status['first_name'] ?? '',
                     'last_name' => $status['last_name'] ?? '',
-                    'status' => 'available_today' // 🔥 FIX PROD : Indiquer le statut
+                    'status' => $status['status'] ?? 'available_today',
+                    'last_updated' => $status['last_updated'] ?? null, // 🎯 SYSTÈME INTELLIGENT : Pour l'algorithme de scoring
+                    'city' => $status['city'] ?? null, // 🎯 SYSTÈME INTELLIGENT : Pour afficher la ville
+                    'country' => $status['country'] ?? null // 🎯 SYSTÈME INTELLIGENT : Pour afficher le pays
                 ];
             } catch (Exception $e) {
                 continue;

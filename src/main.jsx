@@ -236,23 +236,29 @@ if ('serviceWorker' in navigator) {
 // - Invalidations ciblées pour propagation instantanée
 // - Cache court (2min) pour performance sans sacrifier fraîcheur
 // 
-// RÉSULTAT : L'app semble VIVANTE, INSTANTANÉE, RÉACTIVE
+// 🔥 PWA ULTRA-RAPIDE : Configuration React Query optimisée pour PWA et mobile
+// Détecter si on est en PWA (standalone mode)
+const isPWA = window.matchMedia('(display-mode: standalone)').matches || 
+              (window.navigator.standalone === true) ||
+              document.referrer.includes('android-app://');
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 0, // 🔥 CRITIQUE : 0 = toujours stale, refetch immédiat
-      refetchOnWindowFocus: true, // 🔥 Refetch immédiat au retour sur l'app
-      refetchOnReconnect: true, // 🔥 Refetch immédiat à la reconnexion
-      refetchOnMount: 'always', // 🔥 TOUJOURS refetch au mount (données fraîches garanties)
+      // 🔥 PWA : Cache agressif pour données stables, fraîcheur pour données dynamiques
+      staleTime: isPWA ? 5 * 60 * 1000 : 0, // 5min en PWA, 0 en navigateur
+      refetchOnWindowFocus: isPWA ? false : true, // PWA : pas de refetch automatique (meilleure batterie)
+      refetchOnReconnect: true, // Toujours refetch à la reconnexion
+      refetchOnMount: isPWA ? false : 'always', // PWA : utiliser cache d'abord
       retry: (failureCount, error) => {
         // Retry intelligent : seulement pour erreurs réseau, pas pour 4xx
         if (error?.response?.status >= 400 && error?.response?.status < 500) {
           return false // Pas de retry pour erreurs client (4xx)
         }
-        return failureCount < 2 // Retry max 2 fois pour erreurs réseau
+        return failureCount < (isPWA ? 3 : 2) // Plus de retries en PWA (réseau mobile)
       },
       refetchInterval: false, // Pas de polling global (géré par query individuelle)
-      gcTime: 2 * 60 * 1000, // 🔥 Cache court (2min) pour fraîcheur maximale
+      gcTime: isPWA ? 30 * 60 * 1000 : 2 * 60 * 1000, // 🔥 Cache long en PWA (30min), court en navigateur (2min)
       // HOTFIX 2025-12-11: Gestion d'erreurs globale pour queries (429 non-fatale)
       // NOTE: onError est appelé pour chaque erreur, même pendant les retries
       onError: (error) => {

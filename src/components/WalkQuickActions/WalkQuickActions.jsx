@@ -203,11 +203,11 @@ export default function WalkQuickActions({ onWalkStarted, pets: petsProp }) {
     },
     onSuccess: (data, variables) => {
       // 🔥 OPTIMISATION PERFORMANCE : Synchronisation non-bloquante en arrière-plan
+      // syncAllWalkQueries invalide déjà les queries et dispatche l'événement avec protection
       syncAllWalkQueries(queryClient, { wait: false })
       
-      // 🔥 FIX AUDIT: Forcer refetch immédiat de la carte pour voir l'utilisateur apparaître
-      // syncAllWalkQueries dispatche déjà l'événement, mais on force aussi un refetch immédiat
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'active' }).catch(() => {})
+      // 🔥 FIX BOUCLE : Ne pas refetch manuellement ni dispatcher - syncAllWalkQueries le fait déjà
+      // Utiliser 'active' uniquement pour éviter les boucles infinies
       
       // 🔥 FIX : Message différent selon si GPS disponible ou si en queue
       const isQueued = data?.data?.is_queued
@@ -533,11 +533,13 @@ export default function WalkQuickActions({ onWalkStarted, pets: petsProp }) {
       return { previousStatus }
     },
     onSuccess: (data) => {
+      // 🔥 SYNCHRONISATION INSTANTANÉE : Synchroniser immédiatement toutes les queries
       // 🔥 OPTIMISATION PERFORMANCE : Synchronisation non-bloquante en arrière-plan
+      // syncAllWalkQueries invalide déjà les queries et dispatche l'événement avec protection
       syncAllWalkQueries(queryClient, { wait: false })
       
-      // 🔥 FIX AUDIT: Forcer refetch immédiat de la carte pour que l'utilisateur disparaisse
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'active' }).catch(() => {})
+      // 🔥 FIX BOUCLE : Ne pas refetch manuellement ni dispatcher - syncAllWalkQueries le fait déjà
+      // Utiliser 'active' uniquement pour éviter les boucles infinies
       
       // 🎉 Ouvrir le modal de feedback après la fin de la balade
       const petName = pets.find(p => p.id === activePetId)?.name || 'votre animal'

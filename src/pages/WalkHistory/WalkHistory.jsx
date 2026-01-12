@@ -7,6 +7,7 @@ import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import { useInstantSync } from '@/hooks/useInstantSync'
 import { usePageSync } from '@/hooks/usePageSync'
+import { safeAddEventListener } from '@/utils/eventLoopProtection'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import logger from '@/lib/logger'
@@ -22,32 +23,22 @@ export default function WalkHistory() {
 
   // 🔥 FIX : Écouter les événements walk-status-changed SANS créer de boucle infinie
   useEffect(() => {
-    let isHandling = false // Flag pour éviter les boucles infinies
-    
     const handleWalkStatusChanged = () => {
-      // 🔥 FIX : Éviter les boucles infinies - ne pas refaire si déjà en cours
-      if (isHandling) return
-      isHandling = true
+      // 🔥 FIX BOUCLE : Invalider seulement les queries actives (pas de refetch manuel)
+      // React Query refetch automatiquement si la query est active
+      // Le système de protection garantit qu'on ne traite pas le même événement deux fois
+      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false, refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['walk-history'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'active' })
       
-      // 🔥 OPTIMISATION : Invalider et refetch seulement les queries actives (sans dispatcher l'événement)
-      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false })
-      queryClient.invalidateQueries({ queryKey: ['walk-history'] })
-      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'], exact: false })
-      
-      // Refetch en arrière-plan sans bloquer
-      Promise.all([
-        queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false, refetchType: 'active' }),
-        queryClient.refetchQueries({ queryKey: ['walk-history'], refetchType: 'active' }),
-        queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'active' })
-      ]).catch(() => {}).finally(() => {
-        isHandling = false
-      })
+      // Ne PAS faire de refetchQueries manuel - l'invalidation suffit
+      // Cela évite les boucles infinies
     }
     
-    window.addEventListener('walk-status-changed', handleWalkStatusChanged)
-    return () => {
-      window.removeEventListener('walk-status-changed', handleWalkStatusChanged)
-    }
+    // 🔥 FIX BOUCLE : Utiliser safeAddEventListener pour protection automatique contre les boucles
+    const cleanup = safeAddEventListener('walk-status-changed', handleWalkStatusChanged, 2000)
+    
+    return cleanup
   }, [queryClient])
 
   // Query pour l'historique avec gestion d'erreurs robuste

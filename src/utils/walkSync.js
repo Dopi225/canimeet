@@ -12,6 +12,8 @@
  * - Tous les composants qui affichent le statut de balade
  */
 
+import { safeDispatchEvent } from './eventLoopProtection'
+
 /**
  * Invalide et refetch toutes les queries liées aux balades
  * @param {QueryClient} queryClient - Instance React Query
@@ -112,30 +114,30 @@ export function invalidateWalkQueriesForPet(queryClient, petId, options = {}) {
  * @returns {Promise} Promise qui se résout quand toutes les queries sont synchronisées (si wait=true)
  */
 export function syncAllWalkQueries(queryClient, options = {}) {
-  const { wait = false } = options
+  const { wait = false, skipEvent = false } = options // 🔥 FIX BOUCLE : Option pour éviter double dispatch
 
   // 🔥 SYNCHRONISATION INSTANTANÉE : Invalider toutes les queries de balades (immédiat, non-bloquant)
-  queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false })
-  queryClient.invalidateQueries({ queryKey: ['walk-history'] })
-  queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'], exact: false })
-  queryClient.invalidateQueries({ queryKey: ['walk-status', 'nearby'] })
-  queryClient.invalidateQueries({ queryKey: ['walk-status', 'all'] })
-  queryClient.invalidateQueries({ queryKey: ['pets'] })
+  // 🔥 FIX BOUCLE : Utiliser seulement 'active' pour éviter les boucles infinies
+  queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false, refetchType: 'active' })
+  queryClient.invalidateQueries({ queryKey: ['walk-history'], refetchType: 'active' })
+  queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'active' })
+  queryClient.invalidateQueries({ queryKey: ['walk-status', 'nearby'], refetchType: 'active' })
+  queryClient.invalidateQueries({ queryKey: ['walk-status', 'all'], refetchType: 'active' })
+  queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active' })
 
-  // 🔥 FIX : Dispatcher l'événement immédiatement pour synchronisation instantanée
-  window.dispatchEvent(new CustomEvent('walk-status-changed'))
+  // 🔥 FIX BOUCLE : Utiliser safeDispatchEvent pour éviter les boucles infinies
+  // Le système de protection empêche les dispatches multiples et les boucles
+  if (!skipEvent) {
+    safeDispatchEvent('walk-status-changed', {
+      source: 'sync',
+      skipRefetch: true // Indiquer que c'est depuis sync (pas SSE)
+    }, 500) // Throttle de 500ms minimum entre dispatches
+  }
 
-  // 🔥 OPTIMISATION PERFORMANCE : Refetch en arrière-plan sans bloquer l'UI
-  const refetchPromise = Promise.all([
-    queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false, refetchType: 'active' }),
-    queryClient.refetchQueries({ queryKey: ['walk-history'], refetchType: 'active' }),
-    queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'active' }),
-    queryClient.refetchQueries({ queryKey: ['walk-status', 'nearby'], refetchType: 'active' }),
-    queryClient.refetchQueries({ queryKey: ['walk-status', 'all'], refetchType: 'active' }),
-    queryClient.refetchQueries({ queryKey: ['pets'], refetchType: 'active' })
-  ]).catch(() => {
-    // Ignorer les erreurs silencieuses
-  })
+  // 🔥 FIX BOUCLE : Ne PAS faire de refetch manuel avec 'all' - l'invalidation suffit
+  // React Query refetch automatiquement les queries actives après invalidation
+  // Utiliser 'all' peut déclencher des effets de bord et créer des boucles
+  const refetchPromise = Promise.resolve() // Pas de refetch manuel nécessaire
 
   // 🔥 OPTIMISATION : Refetch des queries inactives en arrière-plan avec délai pour ne pas bloquer
   if (typeof requestIdleCallback !== 'undefined') {

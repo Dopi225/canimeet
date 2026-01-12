@@ -124,28 +124,72 @@ self.addEventListener('fetch', (event) => {
   const isSSE = url.pathname.includes('/realtime/events') || url.href.includes('/realtime/events');
   if (isSSE) return;
 
-  // ASSETS : Stale-While-Revalidate + chunks critiques haute priorité
+  // 🔥 PWA ULTRA-RAPIDE : Cache-First pour assets (instantané en PWA)
   const isAsset = url.pathname.startsWith('/assets/') || url.pathname.match(/\.(js|css|png|jpg|jpeg|gif|svg|webp|avif|woff2?|ttf|eot|ico)$/i) || url.pathname.startsWith('/icon-');
-  const isCriticalChunk = url.pathname.includes('react-vendor') || url.pathname.includes('router-vendor') || url.pathname.includes('query-vendor');
+  const isCriticalChunk = url.pathname.includes('react-vendor') || url.pathname.includes('router-vendor') || url.pathname.includes('query-vendor') || url.pathname.includes('ui-vendor');
+  const isMapVendor = url.pathname.includes('map-vendor'); // 🔥 NOUVEAU : Chunk Leaflet (critique pour carte)
+  const isImage = url.pathname.match(/\.(png|jpg|jpeg|gif|svg|webp|avif)$/i);
+  
+  // 🔥 NOUVEAU : Détecter les tuiles Leaflet (OpenStreetMap) pour cache agressif
+  const isLeafletTile = url.hostname.includes('tile.openstreetmap.org') || 
+                        url.hostname.includes('tile.openstreetmap.fr') ||
+                        url.pathname.match(/\/\d+\/\d+\/\d+\.png$/); // Format /z/x/y.png
 
   if (isAsset) {
     event.respondWith(
       caches.open(RUNTIME_CACHE).then(async (cache) => {
+        // 🔥 CACHE-FIRST : Servir depuis le cache immédiatement (0ms en PWA)
         const cached = await cache.match(request);
-        // Serve cache immédiatement si disponible
         if (cached) {
-          // Mise à jour asynchrone du cache
-          fetch(request, isCriticalChunk ? { priority: 'high', cache: 'default' } : {})
-            .then(resp => { if (resp && resp.status === 200 && resp.type === 'basic') cache.put(request, resp.clone()).catch(() => {}); })
-            .catch(() => {});
+          // Pour les tuiles Leaflet : cache permanent (ne changent jamais)
+          if (isLeafletTile) {
+            return cached; // Pas de mise à jour en arrière-plan pour les tuiles
+          }
+          // Pour les images, servir immédiatement sans mise à jour en arrière-plan
+          if (isImage) {
+            return cached;
+          }
+          // Pour JS/CSS critiques : mise à jour en arrière-plan (Stale-While-Revalidate)
+          if (isCriticalChunk || isMapVendor) {
+            // 🔥 NOUVEAU : Leaflet est critique, priorité haute
+            fetch(request, { priority: 'high', cache: 'default' })
+              .then(resp => { 
+                if (resp && resp.status === 200 && resp.type === 'basic') {
+                  cache.put(request, resp.clone()).catch(() => {});
+                }
+              })
+              .catch(() => {});
+          } else {
+            // Pour autres assets : mise à jour en arrière-plan
+            fetch(request)
+              .then(resp => { 
+                if (resp && resp.status === 200 && resp.type === 'basic') {
+                  cache.put(request, resp.clone()).catch(() => {});
+                }
+              })
+              .catch(() => {});
+          }
           return cached;
         }
         // Pas de cache : fetch réseau avec priorité si critique
         try {
-          const networkResp = await fetch(request, isCriticalChunk ? { priority: 'high', cache: 'default' } : {});
-          if (networkResp && networkResp.status === 200 && networkResp.type === 'basic') cache.put(request, networkResp.clone()).catch(() => {});
+          const networkResp = await fetch(request, (isCriticalChunk || isMapVendor) ? { priority: 'high', cache: 'default' } : {});
+          if (networkResp && networkResp.status === 200 && networkResp.type === 'basic') {
+            // 🔥 NOUVEAU : Cache agressif pour tuiles Leaflet (cache permanent)
+            if (isLeafletTile) {
+              // Les tuiles ne changent jamais, cache permanent
+              cache.put(request, networkResp.clone()).catch(() => {});
+            } else {
+              cache.put(request, networkResp.clone()).catch(() => {});
+            }
+          }
           return ensureResponse(networkResp);
         } catch {
+          // Pour les tuiles Leaflet, essayer de servir depuis le cache même si fetch échoue
+          if (isLeafletTile) {
+            const cachedTile = await cache.match(request);
+            if (cachedTile) return cachedTile;
+          }
           return new Response('Asset non disponible', { status: 503 });
         }
       })
@@ -153,9 +197,51 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // API : Network First avec fallback cache + cache des cartes vues
+  // 🔥 PWA ULTRA-RAPIDE : API avec cache intelligent selon endpoint
   const isApi = url.pathname.startsWith('/api/') || url.pathname.includes('/backend/public/api/');
   if (isApi) {
+    // Endpoints avec cache agressif (données qui changent peu)
+    const cacheableEndpoints = [
+      '/api/pets', // Liste des pets (change rarement)
+      '/api/user/profile', // Profil utilisateur (change rarement)
+      '/api/location', // Localisation (change rarement)
+      '/api/activities', // Activités (peut être caché)
+    ];
+    const shouldCacheAggressively = cacheableEndpoints.some(endpoint => url.pathname.includes(endpoint));
+    
+    if (shouldCacheAggressively) {
+      event.respondWith(
+        caches.open(RUNTIME_CACHE).then(async (cache) => {
+          // Cache-First pour données stables
+          const cached = await cache.match(request);
+          if (cached) {
+            // Mise à jour en arrière-plan
+            fetch(request)
+              .then(resp => {
+                if (resp && resp.status === 200) {
+                  cache.put(request, resp.clone()).catch(() => {});
+                }
+              })
+              .catch(() => {});
+            return cached;
+          }
+          // Pas de cache : fetch réseau
+          try {
+            const networkResp = await fetch(request);
+            if (networkResp && networkResp.status === 200) {
+              cache.put(request, networkResp.clone()).catch(() => {});
+            }
+            return ensureResponse(networkResp);
+          } catch {
+            return new Response(JSON.stringify({ success: false, error: 'Hors ligne' }), { 
+              status: 503, 
+              headers: { 'Content-Type': 'application/json' } 
+            });
+          }
+        })
+      );
+      return;
+    }
     // 🔥 NOUVEAU : Endpoints critiques nécessitant toujours une connexion
     const criticalEndpoints = [
       '/api/matches/potential', 

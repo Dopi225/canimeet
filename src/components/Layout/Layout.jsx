@@ -68,6 +68,21 @@ export default function Layout() {
     }
   }
   
+  // 🔥 FIX CRITIQUE : Charger les pets de manière proactive au login (même sans activePetId)
+  // Cela garantit que les pets sont disponibles même sur un nouvel appareil sans cache
+  // Note: Les données sont lues par useInitializeActivePet depuis le cache, pas directement ici
+  useQuery({
+    queryKey: ['pets', { user_id: user?.id }],
+    queryFn: () => petApi.getAll({ user_id: user?.id }),
+    enabled: !!user?.id, // Charger dès qu'on a un user, même sans activePetId
+    staleTime: 0, // Toujours considérer comme stale pour forcer le fetch
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    refetchOnMount: 'always', // Toujours refetch au mount
+    retry: 2, // Retry 2 fois en cas d'erreur
+    gcTime: 2 * 60 * 1000,
+  })
+
   // Query pour récupérer les données complètes du chien actif (seulement si le store n'a pas toutes les données)
   // Le store est mis à jour instantanément dans useSetActiveDog, donc on l'utilise en priorité
   // Optimisé : staleTime augmenté et refetchOnMount désactivé pour éviter les requêtes inutiles
@@ -168,6 +183,21 @@ export default function Layout() {
               queryKey: ['matches'],
               queryFn: () => import('@/services/api').then(m => m.matchApi.getMatches()),
               staleTime: 5 * 60 * 1000, // 🔥 OPTIMISATION : Cache de 5min
+            }).catch(() => {})
+          )
+        }
+      }
+      
+      // 🔥 NOUVEAU : Précharger les données de la carte (zones d'habitudes et d'activités)
+      // Critique pour la réactivité de la carte vivante
+      if (!location.pathname.includes('/live-map')) {
+        const cachedMapData = queryClient.getQueryData(['walk-status', 'map-data'])
+        if (!cachedMapData) {
+          prefetchPromises.push(
+            queryClient.prefetchQuery({
+              queryKey: ['walk-status', 'map-data'],
+              queryFn: () => import('@/services/api').then(m => m.walkStatusApi.getMapData()),
+              staleTime: 2 * 60 * 1000, // 🔥 Cache de 2min (données dynamiques mais importantes)
             }).catch(() => {})
           )
         }

@@ -31,7 +31,7 @@ export const LazyPopup = Popup
 // 🔥 FIX PROD : Fonction de nettoyage synchrone pour éviter "Map container is already initialized"
 // ⚠️ IMPORTANT : Ne nettoyer QUE avant l'initialisation, JAMAIS pendant le démontage
 // ⚠️ CRITIQUE : Ne JAMAIS appeler remove() ici - laisser react-leaflet gérer
-function cleanupLeafletContainer(containerId) {
+function cleanupLeafletContainer(containerId, currentMapInstance = null) {
   if (!containerId) return
   
   const containerElement = document.getElementById(containerId)
@@ -40,6 +40,16 @@ function cleanupLeafletContainer(containerId) {
   // 🔥 FIX PROD : Ne nettoyer QUE si le conteneur a déjà une carte initialisée
   if (!containerElement._leaflet_id && !containerElement._leaflet) {
     return // Pas de carte existante, pas besoin de nettoyer
+  }
+  
+  // 🔥 FIX : Vérifier si c'est la carte actuelle - si oui, ne pas nettoyer
+  const existingMap = containerElement._leaflet
+  if (existingMap && currentMapInstance && existingMap === currentMapInstance) {
+    // C'est la carte actuelle, ne pas nettoyer
+    if (import.meta.env.DEV) {
+      console.debug('[LazyMap] Carte actuelle détectée, pas de nettoyage nécessaire')
+    }
+    return
   }
   
   try {
@@ -74,7 +84,7 @@ export default function LazyMap({ children, whenCreated, id, ...props }) {
   const mapInstanceRef = useRef(null)
   
   // 🔥 FIX PROD : Nettoyer le conteneur de manière synchrone AVANT le rendu
-  // MAIS seulement si une carte existe déjà (pour éviter de bloquer l'initialisation)
+  // MAIS seulement si une carte existe déjà ET qu'elle semble être d'un montage précédent
   useLayoutEffect(() => {
     if (!containerId) return
     
@@ -82,20 +92,41 @@ export default function LazyMap({ children, whenCreated, id, ...props }) {
     isMountedRef.current = true
     
     // Nettoyer le conteneur AVANT que MapContainer ne soit rendu
-    // Mais seulement s'il a déjà une carte initialisée
+    // Mais seulement s'il a déjà une carte initialisée qui semble être d'un montage précédent
     // ⚠️ IMPORTANT : Nettoyer AVANT le rendu, pas pendant le démontage
     const containerElement = document.getElementById(containerId)
     if (containerElement && (containerElement._leaflet_id || containerElement._leaflet)) {
-      // Nettoyer seulement les propriétés (sans appeler remove())
-      cleanupLeafletContainer(containerId)
+      // Vérifier si c'est la carte actuelle - si oui, ne pas nettoyer
+      const existingMap = containerElement._leaflet
+      if (existingMap && mapInstanceRef.current && existingMap === mapInstanceRef.current) {
+        // C'est la carte actuelle, ne pas nettoyer
+        return
+      }
+      
+      // 🔥 FIX BOUCLE : Vérifier si la carte est en train d'être initialisée
+      // Si oui, ne pas nettoyer pour éviter les conflits
+      if (existingMap && existingMap._initHooks && existingMap._initHooks.length > 0) {
+        // La carte est en train d'être initialisée, ne pas nettoyer
+        return
+      }
+      
+      // Si le conteneur a une carte mais que mapInstanceRef n'est pas encore défini,
+      // c'est probablement une carte d'un montage précédent (React StrictMode)
+      // On nettoie seulement les propriétés (sans appeler remove()) pour permettre une nouvelle initialisation
+      // ⚠️ CRITIQUE : Ne pas appeler remove() ici car cela pourrait causer des problèmes
+      // si react-leaflet est en train d'initialiser la carte
+      cleanupLeafletContainer(containerId, mapInstanceRef.current)
     }
     
     // Cleanup au démontage - NE PAS nettoyer ici, laisser react-leaflet gérer
     return () => {
       isMountedRef.current = false
-      mapInstanceRef.current = null
-      // ⚠️ CRITIQUE : Ne PAS nettoyer ici car react-leaflet le fait déjà lors du démontage
+      // ⚠️ CRITIQUE : Ne PAS nettoyer mapInstanceRef ici car react-leaflet le fait déjà lors du démontage
       // Nettoyer ici causerait l'erreur "Map container is being reused by another instance"
+      // On ne nettoie que la référence si le composant est démonté
+      if (!isMountedRef.current) {
+        mapInstanceRef.current = null
+      }
     }
   }, [containerId])
   
@@ -104,7 +135,10 @@ export default function LazyMap({ children, whenCreated, id, ...props }) {
   const handleMapRef = (instance) => {
     if (!isMountedRef.current) {
       // Si le composant est démonté, ne rien faire
-      return
+      if (instance) {
+        // Si une instance est passée mais le composant est démonté, ne pas la stocker
+        return
+      }
     }
     
     if (containerId && instance) {
@@ -112,30 +146,29 @@ export default function LazyMap({ children, whenCreated, id, ...props }) {
       mapInstanceRef.current = instance
       
       // 🔥 FIX PROD : Vérifier si le conteneur a déjà une carte différente
-      // Si oui, nettoyer proprement AVANT que react-leaflet n'essaie de réutiliser le conteneur
+      // Si oui, c'est un problème car react-leaflet ne devrait pas initialiser deux fois
+      // On vérifie seulement pour logger en dev, mais on ne nettoie pas ici car
+      // le nettoyage doit se faire AVANT l'initialisation (dans useLayoutEffect)
       try {
         const containerElement = document.getElementById(containerId)
         if (containerElement && containerElement._leaflet_id && containerElement._leaflet) {
           const existingMap = containerElement._leaflet
-          // Si c'est une carte différente, nettoyer seulement les propriétés (sans remove())
+          // Si c'est une carte différente, c'est un problème
           if (existingMap && existingMap !== instance) {
             if (import.meta.env.DEV) {
-              console.debug('[LazyMap] Carte différente détectée, nettoyage des propriétés')
+              console.warn('[LazyMap] Carte différente détectée lors de l\'initialisation - cela ne devrait pas arriver')
             }
-            // ⚠️ CRITIQUE : Ne PAS appeler remove() - laisser react-leaflet gérer
-            // On supprime seulement les références pour permettre une nouvelle initialisation
-            delete containerElement._leaflet_id
-            delete containerElement._leaflet
-            // Nettoyer aussi toutes les autres propriétés Leaflet
-            Object.keys(containerElement).forEach(key => {
-              if (key.startsWith('_leaflet')) {
-                delete containerElement[key]
-              }
-            })
+            // ⚠️ CRITIQUE : Ne PAS nettoyer ici car react-leaflet est déjà en train d'initialiser
+            // Le nettoyage doit se faire AVANT dans useLayoutEffect
+          } else if (existingMap === instance) {
+            // C'est la même instance, tout va bien
+            if (import.meta.env.DEV) {
+              console.debug('[LazyMap] Carte correctement initialisée')
+            }
           }
         }
       } catch (e) {
-        // Ignorer les erreurs de nettoyage - elles ne devraient pas bloquer l'initialisation
+        // Ignorer les erreurs de vérification - elles ne devraient pas bloquer l'initialisation
         if (import.meta.env.DEV) {
           console.debug('[LazyMap] Erreur lors de la vérification du conteneur:', e)
         }

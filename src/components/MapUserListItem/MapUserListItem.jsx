@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import { getImageUrl, safeImage } from '@/lib/imageUtils'
 import LightLoader from '@/components/LightLoader/LightLoader'
@@ -104,25 +105,49 @@ export default function MapUserListItem({
       role="listitem"
       aria-label={`${item.pet_name || 'Chien'} - ${item.owner_name || 'Propriétaire'}`}
     >
-      {/* Photo */}
-      <div className="item-avatar">
-        {imageUrl && !imageError ? (
-          <LazyImage
-            src={imageUrl}
-            alt={item.pet_name || 'Animal'}
-            className="avatar-image"
-            placeholder="🐾"
-            onError={() => setImageError(true)}
-          />
-        ) : (
-          <div className="avatar-placeholder">{config.icon}</div>
-        )}
-      </div>
+      {/* Photo - Cliquable pour voir le profil */}
+      {item.pet_id ? (
+        <Link to={`/pets/${item.pet_id}`} className="item-avatar-link" onClick={(e) => e.stopPropagation()}>
+          <div className="item-avatar">
+            {imageUrl && !imageError ? (
+              <LazyImage
+                src={imageUrl}
+                alt={item.pet_name || 'Animal'}
+                className="avatar-image"
+                placeholder="🐾"
+                onError={() => setImageError(true)}
+              />
+            ) : (
+              <div className="avatar-placeholder">{config.icon}</div>
+            )}
+          </div>
+        </Link>
+      ) : (
+        <div className="item-avatar">
+          {imageUrl && !imageError ? (
+            <LazyImage
+              src={imageUrl}
+              alt={item.pet_name || 'Animal'}
+              className="avatar-image"
+              placeholder="🐾"
+              onError={() => setImageError(true)}
+            />
+          ) : (
+            <div className="avatar-placeholder">{config.icon}</div>
+          )}
+        </div>
+      )}
 
-      {/* Informations */}
+      {/* Informations - Cliquable pour voir le profil */}
       {/* 🎯 VISION PRODUIT : Informations MINIMALES - UNE seule raison affichée */}
       <div className="item-info">
-        <div className="item-name">{item.pet_name || 'Animal'}</div>
+        {item.pet_id ? (
+          <Link to={`/pets/${item.pet_id}`} className="item-name-link" onClick={(e) => e.stopPropagation()}>
+            <div className="item-name">{item.pet_name || 'Animal'}</div>
+          </Link>
+        ) : (
+          <div className="item-name">{item.pet_name || 'Animal'}</div>
+        )}
         <div className="item-owner">{item.owner_name}</div>
         <div className="item-details"> 
           {/* 🎯 VISION PRODUIT : UNE seule raison selon le type */}
@@ -134,7 +159,7 @@ export default function MapUserListItem({
           )}
           {type === 'available' && (
             <span className="detail-item" style={{ fontSize: '0.875rem', color: '#D97706', fontWeight: 500 }}>
-              🐾 Se balade souvent près de toi{distanceCategory ? ` • ${distanceCategory}` : ''}
+              ⭐ Récemment actif{distanceCategory ? ` • ${distanceCategory}` : ''}
             </span>
           )}
           {type === 'planned' && item.planned_time && (() => {

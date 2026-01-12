@@ -493,10 +493,12 @@
 
     &.side-drawer-right {
       right: 0;
-      transform: translateX(100%) translateZ(0);
-      -webkit-transform: translateX(100%) translateZ(0);
-      border-left: 1px solid rgba(0, 0, 0, 0.06);
+      top: calc(56px + env(safe-area-inset-top, 0));
+      transform: translateX(-100%) translateZ(0);
+      -webkit-transform: translateX(-100%) translateZ(0);
+      border-right: 1px solid rgba(0, 0, 0, 0.06);
       transition: transform 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+
 
       &.open {
         transform: translateX(0) translateZ(0) !important;
@@ -660,7 +662,8 @@
   // 🎨 FOND DE CARTE CLAIR ET DÉSATURÉ : Override Leaflet
   :global(.leaflet-container) {
     background: #f8f9fa; // Fond encore plus clair et rassurant
-    z-index: 1;
+    z-index: 100; // 🔥 FIX : Z-index plus élevé pour que la carte soit cliquable
+    position: relative; // 🔥 FIX : S'assurer que le z-index fonctionne
 
     // Désaturer les tuiles pour un rendu calme et lisible
     :global(.leaflet-tile-pane) {
@@ -715,8 +718,13 @@
 
   // 🎯 ZONES D'ACTIVITÉ : Cercles avec animations pulse subtiles (<300ms)
   :global(.leaflet-interactive) {
+    // 🔥 OPTIMISATION GPU : Utiliser transform3d pour forcer l'accélération GPU
+    transform: translate3d(0, 0, 0);
+    -webkit-transform: translate3d(0, 0, 0);
     transition: opacity 0.2s ease, transform 0.2s ease;
     will-change: opacity, transform;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
     
     // Animation pulse très subtile (4s pour être discret)
     animation: zone-pulse-subtle 4s ease-in-out infinite;
@@ -725,8 +733,29 @@
     @media (min-width: 1024px) {
       &:hover {
         opacity: 0.9;
-        transform: scale(1.02);
+        transform: translate3d(0, 0, 0) scale(1.02);
+        -webkit-transform: translate3d(0, 0, 0) scale(1.02);
       }
+    }
+  }
+
+  // 🎨 ZONES DE DENSITÉ : Animation d'apparition avec fade-in progressif
+  :global(.density-zone-circle) {
+    // Animation d'apparition au chargement
+    animation: zone-fade-in 0.4s ease-out forwards, zone-pulse-subtle 4s ease-in-out 0.4s infinite;
+    opacity: 0; // Commence invisible, l'animation le rend visible
+    
+    // Optimisation GPU
+    transform: translate3d(0, 0, 0);
+    -webkit-transform: translate3d(0, 0, 0);
+    will-change: opacity, transform;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    
+    // Pause l'animation pendant le déplacement de la carte pour améliorer les performances
+    .leaflet-panning &,
+    .leaflet-zooming & {
+      animation-play-state: paused;
     }
   }
 
@@ -834,11 +863,23 @@
 @keyframes zone-pulse-subtle {
   0%, 100% {
     opacity: 1;
-    transform: scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
   50% {
     opacity: 0.92;
-    transform: scale(1.01);
+    transform: translate3d(0, 0, 0) scale(1.01);
+  }
+}
+
+// 🎨 Animation d'apparition pour les zones (fade-in progressif)
+@keyframes zone-fade-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
@@ -1387,6 +1428,48 @@
   justify-content: center;
   padding: 1rem;
   animation: fadeIn 0.2s ease-out;
+}
+
+// 🔥 FIX : Modal profil du jour - Z-index très élevé pour rester au-dessus de tout
+.intelligent-profile-modal-overlay {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  z-index: 99999 !important; // 🔥 FIX : Z-index très élevé
+  background: rgba(0, 0, 0, 0.5) !important;
+  backdrop-filter: blur(4px);
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  pointer-events: auto !important; // 🔥 FIX : Permettre les clics
+  isolation: isolate !important; // 🔥 FIX : Nouveau contexte d'empilement
+  will-change: opacity;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  
+  // 🔥 FIX : Cacher complètement quand fermé
+  &:not([style*="display: flex"]) {
+    display: none !important;
+    pointer-events: none !important;
+  }
+}
+
+.intelligent-profile-modal-content {
+  position: relative !important;
+  z-index: 100000 !important; // 🔥 FIX : Z-index encore plus élevé pour le contenu
+  pointer-events: auto !important; // 🔥 FIX : Permettre les clics
+  max-width: 500px;
+  width: 90%;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: #ffffff !important;
+  border-radius: 16px;
+  padding: 2rem;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
 }
 
 .pet-selector-modal {

@@ -127,15 +127,12 @@ export default function StartWalk() {
     },
     onSuccess: () => {
       // 🔥 SYNCHRONISATION INSTANTANÉE : Synchroniser immédiatement toutes les queries SANS délai
+      // 🔥 SYNCHRONISATION INSTANTANÉE : Synchroniser immédiatement toutes les queries SANS délai
+      // syncAllWalkQueries invalide déjà les queries et dispatche l'événement avec protection
       syncAllWalkQueries(queryClient)
       
-      // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement pour synchronisation immédiate
-      window.dispatchEvent(new CustomEvent('walk-status-changed'))
-      
-      // 🔥 SYNCHRONISATION INSTANTANÉE : Forcer le refetch immédiat de toutes les queries actives
-      queryClient.refetchQueries({ queryKey: ['walk-status'], exact: false, refetchType: 'all' }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-history'], refetchType: 'all' }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'all' }).catch(() => {})
+      // 🔥 FIX BOUCLE : Ne pas refetch manuellement ni dispatcher - syncAllWalkQueries le fait déjà
+      // Utiliser 'active' uniquement pour éviter les boucles infinies
       
       // 🔥 FIX : Message cohérent (GPS sera mis à jour en arrière-plan)
       toast.success('Balade démarrée ! 🚶 Vous êtes visible sur la carte.', {

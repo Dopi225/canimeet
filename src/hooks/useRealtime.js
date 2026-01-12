@@ -1,10 +1,12 @@
 import { useEffect, useRef, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/authStore'
-import { syncAllWalkQueries } from '@/utils/walkSync'
+// 🔥 FIX BOUCLE : Ne plus importer syncAllWalkQueries pour éviter les boucles infinies
+// L'invalidation directe suffit pour synchroniser les queries actives
 import logger from '@/lib/logger.js'
 import { debounce } from '@/lib/utils.js'
 import { PHASE_1 } from '@/config/phase1'
+import { safeDispatchEvent } from '@/utils/eventLoopProtection'
 
 /**
  * Hook pour écouter les événements en temps réel via Server-Sent Events (SSE)
@@ -1397,11 +1399,30 @@ export function useRealtime() {
     }
 
     // 🔥 SYNCHRONISATION GLOBALE : Handler pour changements de statut de balade via SSE
+    // 🔥 FIX CRITIQUE : Ce handler fonctionne même après 30+ minutes de balade
+    // La connexion SSE reste active indéfiniment (reconnexion automatique si déconnexion)
+    // 🔥 FIX BOUCLE INFINIE : Utiliser seulement 'active' et système de protection
     const handleWalkStatusChanged = (data) => {
       logger.debug('[Realtime] 🚶 Changement statut balade:', data)
       
-      // 🔥 SYNCHRONISATION GLOBALE : Invalider et synchroniser toutes les queries de balades
-      syncAllWalkQueries(queryClient)
+      // 🔥 FIX BOUCLE : Invalider seulement (refetch automatique si query active)
+      // Ne pas utiliser refetchType: 'all' pour éviter les boucles infinies
+      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false, refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['walk-status', 'nearby'], refetchType: 'active' })
+      
+      // 🔥 FIX BOUCLE : Utiliser safeDispatchEvent pour éviter les boucles infinies
+      // Le système de protection empêche les dispatches multiples et les boucles
+      safeDispatchEvent('walk-status-changed', { 
+        source: 'sse', 
+        data 
+      }, 1000) // Throttle de 1 seconde minimum entre dispatches
+      
+      // 🔥 FIX BOUCLE : NE PAS appeler syncAllWalkQueries ici car :
+      // 1. Il invalide déjà les mêmes queries (double invalidation)
+      // 2. Il dispatch un autre événement walk-status-changed (boucle)
+      // 3. Il utilise refetchType: 'all' qui peut déclencher des effets de bord
+      // L'invalidation ci-dessus suffit pour synchroniser les queries actives
     }
 
     const handleLikeSent = (data) => {
@@ -1514,20 +1535,21 @@ export function useRealtime() {
       queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
     }
 
-    // 🔥 OPTIMISATION PERFORMANCE : Délayer la connexion SSE initiale pour ne pas bloquer le chargement
-    // Attendre que l'app soit chargée avant de se connecter (1-2 secondes)
+    // 🔥 INSTANTANÉ PWA : Connexion SSE immédiate pour synchronisation temps réel instantanée
+    // Délai minimal (100ms) pour laisser le navigateur terminer le rendu initial
+    // En PWA, la connexion SSE est critique pour la carte vivante et la balade
     if ('requestIdleCallback' in window) {
       window.requestIdleCallback(() => {
         connect().catch(err => {
           logger.error('[Realtime] Erreur lors de la connexion initiale:', err)
         })
-      }, { timeout: 2000 })
+      }, { timeout: 100 }) // 🔥 INSTANTANÉ : 100ms au lieu de 2000ms
     } else {
       connectTimeout = setTimeout(() => {
         connect().catch(err => {
           logger.error('[Realtime] Erreur lors de la connexion initiale:', err)
         })
-      }, 1500) // Attendre 1.5s après le montage
+      }, 100) // 🔥 INSTANTANÉ : 100ms au lieu de 1500ms
     }
 
     // Nettoyage complet pour éviter les memory leaks

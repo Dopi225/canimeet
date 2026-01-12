@@ -63,12 +63,21 @@ export function useOptimisticWalkStart({ user, pets, bounds = null, zoom = null 
     const currentPet = pets?.find(p => p.id === petId)
 
     if (currentUser && currentPet) {
-      // Pour LiveMap, utiliser la query key avec bounds/zoom si disponibles
-      const mapDataQueryKey = bounds && zoom 
-        ? ['walk-status', 'map-data', bounds, zoom]
-        : ['walk-status', 'map-data']
+      // 🔥 FIX CRITIQUE : Mettre à jour TOUTES les variantes de map-data pour garantir la visibilité immédiate
+      // Cela inclut toutes les query keys possibles (avec/sans bounds/zoom)
+      const allMapDataQueries = queryClient.getQueryCache().findAll({ 
+        queryKey: ['walk-status', 'map-data'],
+        exact: false 
+      })
 
-      queryClient.setQueryData(mapDataQueryKey, (oldData) => {
+      // Si aucune query n'existe, créer une query par défaut
+      const mapDataQueryKeys = allMapDataQueries.length > 0
+        ? allMapDataQueries.map(q => q.queryKey)
+        : [['walk-status', 'map-data']]
+
+      // Mettre à jour toutes les variantes de map-data
+      mapDataQueryKeys.forEach(mapDataQueryKey => {
+        queryClient.setQueryData(mapDataQueryKey, (oldData) => {
         if (!oldData) {
           // Si pas de données, créer une structure minimale
           return {
@@ -128,6 +137,7 @@ export function useOptimisticWalkStart({ user, pets, bounds = null, zoom = null 
           }
         }
       })
+      }) // Fermeture du forEach
     }
 
     return { previousStatus, previousMapData }
