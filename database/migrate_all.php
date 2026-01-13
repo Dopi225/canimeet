@@ -34,6 +34,7 @@ try {
         '005_add_walk_streaks.sql',
         '006_add_walk_badges.sql',
         '007_add_like_type.sql', // 🔥 NOUVEAU : Support likes différés vs temps réel
+        '008_add_zone_tracking_tables.sql', // 🔥 PHASE 1: Système de tracking zones (sans impact)
     ];
     
     $migrationsDir = __DIR__ . '/migrations';

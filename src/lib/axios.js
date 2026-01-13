@@ -49,8 +49,12 @@ const obfuscateUrl = (url) => {
 // Intercepteur pour ajouter le token, CSRF, captcha et masquer les requêtes sensibles
 api.interceptors.request.use(
   async (config) => {
+    // 🔥 AUDIT 2025 : Utiliser le store réseau centralisé
+    const { useNetworkStore } = await import('@/store/networkStore')
+    const networkStatus = useNetworkStore.getState().status
+    
     // Vérifier si on est hors ligne pour les requêtes modifiantes
-    if (!navigator.onLine && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(config.method?.toUpperCase())) {
+    if (networkStatus === 'offline' && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(config.method?.toUpperCase())) {
       // Mettre en queue offline
       const { queueOfflineAction } = await import('./offlineQueue.js')
       queueOfflineAction({
@@ -501,8 +505,16 @@ api.interceptors.response.use(
       }
     }
 
-    // Gestion des erreurs réseau lentes (timeout, réseau lent)
+    // 🔥 AUDIT 2025 : Gestion des erreurs réseau lentes (timeout, réseau lent)
+    // Marquer le réseau comme lent si timeout
     if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+      // Marquer le réseau comme lent dans le store
+      try {
+        const { useNetworkStore } = await import('@/store/networkStore')
+        useNetworkStore.getState().setSlow(true)
+      } catch {
+        // Ignorer si store non disponible
+      }
       logger.warn('[API] Timeout ou réseau lent détecté')
       // Retry automatique avec backoff exponentiel pour les timeouts
       if (!originalRequest._retryTimeout && originalRequest.method?.toUpperCase() === 'GET') {

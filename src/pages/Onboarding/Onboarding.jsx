@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { petApi, locationApi, userApi } from '@/services/api'
+import { petApi, locationApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import toast from 'react-hot-toast'
 import './Onboarding.scss' 
@@ -489,13 +489,15 @@ export default function Onboarding() {
               onClick={() => {
                 try {
                   localStorage.setItem('hasSeenOnboarding', 'true')
+                  localStorage.setItem('hasAcceptedSecurityRules', 'true')
+                  localStorage.setItem('onboardingCompleted', 'true') // 🔥 FIX : Définir onboardingCompleted pour éviter la redirection
                 } catch {
                   // ignore
                 }
                 navigate('/')
               }}
             >
-              Passer le tutoriel et revenir à l’accueil
+              Passer le tutoriel et revenir à l'accueil
             </button>
             <span className="help-text">
               Vous pourrez rouvrir ce guide à tout moment depuis le menu « Profil / Tutoriel ».

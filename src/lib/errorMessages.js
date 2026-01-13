@@ -1,6 +1,7 @@
 /**
- * 🔥 PHASE 2.3 : Système centralisé de messages d'erreur contextuels
+ * 🔥 AUDIT 2025 : Système centralisé de messages d'erreur contextuels
  * Messages avec solutions proposées pour améliorer l'expérience utilisateur
+ * Utilise les stores centralisés (networkStore, gpsStore) pour des messages plus précis
  */
 
 export const ERROR_MESSAGES = {
@@ -10,6 +11,13 @@ export const ERROR_MESSAGES = {
     action: 'Réessayer',
     retryable: true,
     icon: '📡',
+  },
+  NETWORK_SLOW: {
+    title: 'Connexion lente',
+    message: 'Ta connexion est lente. L\'action peut prendre plus de temps.',
+    action: 'Réessayer',
+    retryable: true,
+    icon: '🐌',
   },
   GPS_ERROR: {
     title: 'GPS indisponible',
@@ -58,13 +66,28 @@ export const ERROR_MESSAGES = {
 
 /**
  * Récupère le message d'erreur approprié selon le type d'erreur
+ * 🔥 AUDIT 2025 : Utilise le store réseau centralisé pour détecter réseau lent
  */
 export function getErrorMessage(error) {
   if (!error) return ERROR_MESSAGES.NETWORK_ERROR
 
-  // Erreur réseau
-  if (!navigator.onLine) {
-    return ERROR_MESSAGES.NETWORK_ERROR
+  // 🔥 AUDIT 2025 : Utiliser le store réseau centralisé
+  try {
+    const { useNetworkStore } = require('@/store/networkStore')
+    const networkStatus = useNetworkStore.getState().status
+    const isSlow = useNetworkStore.getState().isSlow
+    
+    if (networkStatus === 'offline') {
+      return ERROR_MESSAGES.NETWORK_ERROR
+    }
+    if (networkStatus === 'slow' || isSlow) {
+      return ERROR_MESSAGES.NETWORK_SLOW
+    }
+  } catch {
+    // Fallback si store non disponible
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return ERROR_MESSAGES.NETWORK_ERROR
+    }
   }
 
   // Erreur HTTP

@@ -80,10 +80,41 @@ function SafeMapContainer({ containerId, children, whenCreated, ...props }) {
 }
 
 // 🗺️ CENTRAGE CARTE : Composant pour centrer la carte sur la position de l'utilisateur
+// 🔥 STABILITÉ CRITIQUE : Ne recentre QUE lors du premier chargement ou changement de ville significatif
+// JAMAIS au scroll, au clic, ou lors de petits ajustements GPS
 function MapCenter({ center, zoom }) {
   const map = useMap()
   const hasCenteredRef = useRef(false)
   const centerRef = useRef(null)
+  const isUserInteractingRef = useRef(false)
+
+  // 🔥 STABILITÉ : Détecter les interactions utilisateur (drag, zoom, etc.)
+  useEffect(() => {
+    if (!map) return
+    
+    const handleInteractionStart = () => {
+      isUserInteractingRef.current = true
+    }
+    
+    const handleInteractionEnd = () => {
+      // Réinitialiser après un court délai pour permettre les interactions normales
+      setTimeout(() => {
+        isUserInteractingRef.current = false
+      }, 1000)
+    }
+    
+    map.on('dragstart', handleInteractionStart)
+    map.on('zoomstart', handleInteractionStart)
+    map.on('dragend', handleInteractionEnd)
+    map.on('zoomend', handleInteractionEnd)
+    
+    return () => {
+      map.off('dragstart', handleInteractionStart)
+      map.off('zoomstart', handleInteractionStart)
+      map.off('dragend', handleInteractionEnd)
+      map.off('zoomend', handleInteractionEnd)
+    }
+  }, [map])
 
   useEffect(() => {
     if (!map || !center || !Array.isArray(center) || center.length < 2) return
@@ -91,23 +122,53 @@ function MapCenter({ center, zoom }) {
     const [lat, lon] = center
     if (typeof lat !== 'number' || typeof lon !== 'number' || isNaN(lat) || isNaN(lon)) return
     
-    // 🗺️ CENTRAGE CARTE : Vérifier si le centre a changé (nouvelle ville)
-    const centerKey = `${lat},${lon}`
-    const centerChanged = centerRef.current !== centerKey
+    // 🔥 STABILITÉ CRITIQUE : Ne PAS recentrer si l'utilisateur est en train d'interagir
+    if (isUserInteractingRef.current) {
+      return
+    }
+    
+    // 🔥 STABILITÉ : Vérifier si le centre a changé de manière significative (changement de ville, pas petit ajustement GPS)
+    // Arrondir à 2 décimales pour ignorer les petits ajustements GPS (< 1km)
+    const roundedLat = Math.round(lat * 100) / 100
+    const roundedLon = Math.round(lon * 100) / 100
+    const centerKey = `${roundedLat},${roundedLon}`
+    
+    // 🔥 STABILITÉ : Calculer la distance depuis le dernier centre pour détecter les changements significatifs
+    let centerChanged = false
+    if (centerRef.current) {
+      const [lastLat, lastLon] = centerRef.current.split(',').map(Number)
+      const latDiff = Math.abs(lat - lastLat)
+      const lonDiff = Math.abs(lon - lastLon)
+      // Changement significatif = au moins 0.01 degré (~1km) OU changement de ville (arrondi différent)
+      const significantChange = latDiff > 0.01 || lonDiff > 0.01 || centerKey !== centerRef.current
+      centerChanged = significantChange
+    } else {
+      // Premier centrage
+      centerChanged = true
+    }
     
     try {
-      // Si c'est le premier centrage OU si la ville a changé, recentrer
-      if (!hasCenteredRef.current || centerChanged) {
-        // Centrer sans animation au chargement initial, avec animation si changement de ville
-        // 🔥 FIX : Utiliser le zoom par défaut si non défini
+      // 🔥 STABILITÉ CRITIQUE : Recentrer UNIQUEMENT lors du premier chargement OU changement de ville significatif
+      // JAMAIS lors de petits ajustements GPS ou interactions utilisateur
+      if (!hasCenteredRef.current) {
+        // Premier centrage : sans animation pour chargement instantané
         const targetZoom = zoom || 13
         map.setView(center, targetZoom, { 
-          animate: hasCenteredRef.current && centerChanged, // Animation seulement si changement
-          duration: hasCenteredRef.current && centerChanged ? 0.5 : 0
+          animate: false, // Pas d'animation au premier chargement
+          duration: 0
         })
         hasCenteredRef.current = true
         centerRef.current = centerKey
+      } else if (centerChanged && !isUserInteractingRef.current) {
+        // Changement de ville significatif : avec animation douce
+        const targetZoom = zoom || 13
+        map.setView(center, targetZoom, { 
+          animate: true,
+          duration: 0.5
+        })
+        centerRef.current = centerKey
       }
+      // Si pas de changement significatif, NE RIEN FAIRE (stabilité absolue)
     } catch (error) {
       logger.warn('[LiveMap] Erreur lors du centrage de la carte:', error)
     }
@@ -426,17 +487,36 @@ export default function LiveMap() {
     }).catch(() => {})
   }, [user, activePetId, queryClient])
   
-  // 🔥 INSTANTANÉ PWA : Forcer le refetch des données quand on revient sur la carte
-  // Cela garantit que les données sont toujours fraîches quand on revient depuis une autre page
+  // 🔥 AUDIT 2025 : Synchronisation robuste au retour de l'app
+  // Vérifie la cohérence des balades actives quand l'app revient au premier plan
   useEffect(() => {
     if (!user || !mapVisible) return
     
     // Écouter les changements de visibilité de la page (PWA/mobile)
-    const handleVisibilityChange = () => {
+    const handleVisibilityChange = async () => {
       if (document.visibilityState === 'visible') {
-        // Quand la page redevient visible, invalider les données critiques
+        // 🔥 AUDIT 2025 : Vérifier la cohérence des balades actives au retour
+        // Cela garantit que les balades expirées ou terminées sont détectées
+        try {
+          // Récupérer les balades actives depuis le backend
+          const backendWalks = await walkStatusApi.getAllMyWalks()
+          const backendWalkIds = new Set((backendWalks?.data || []).map(w => w.pet_id))
+          
+          // Vérifier si une balade frontend n'existe plus côté backend
+          const frontendWalkIds = new Set(myActiveWalks.map(w => w.pet_id))
+          const missingWalks = [...frontendWalkIds].filter(id => !backendWalkIds.has(id))
+          
+          if (missingWalks.length > 0) {
+            logger.warn('[LiveMap] Balades actives côté frontend mais terminées côté backend:', missingWalks)
+            // Invalider les queries pour forcer la synchronisation
+            queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false, refetchType: 'active' })
+          }
+        } catch (error) {
+          logger.warn('[LiveMap] Erreur lors de la vérification de cohérence au retour:', error)
+        }
+        
+        // Invalider les données critiques pour forcer le refetch
         // React Query refetch automatiquement les queries actives
-        // 🔥 FIX BOUCLE : Utiliser 'active' uniquement pour éviter les boucles infinies
         setTimeout(() => {
           queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'active' })
           queryClient.invalidateQueries({ queryKey: ['walk-status', 'my'], exact: false, refetchType: 'active' })
@@ -449,7 +529,7 @@ export default function LiveMap() {
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
-  }, [user, mapVisible, queryClient])
+  }, [user, mapVisible, queryClient, myActiveWalks])
   
   // 🔥 FIX AUDIT: Vérification de cohérence périodique des statuts de balade
   // Vérifie toutes les 30 secondes que le statut frontend correspond au backend
@@ -987,6 +1067,8 @@ export default function LiveMap() {
     // 🔥 AUDIT 2025 : Optimisation - Ne pas refetch si on est en train de scroller/déplacer la carte
     refetchIntervalInBackground: false, // Ne pas refetch si l'onglet n'est pas actif
     // 🗺️ OPTIMISATION : Placeholder data pour affichage immédiat
+    // 🔥 DONNÉES DB : Utilise uniquement les données précédentes de l'API (pas de données fake)
+    // Cela permet d'afficher les données en cache pendant le refetch, garantissant la continuité visuelle
     placeholderData: (previousData) => previousData,
     // 🔥 FIX AUDIT: Gestion d'erreur pour éviter crash silencieux
     onError: (error) => {
@@ -1009,18 +1091,18 @@ export default function LiveMap() {
         source: event?.detail?.source,
         eventId: event?.detail?.eventId 
       })
-      
-      // 🔥 FIX BOUCLE : Invalider seulement les queries actives (pas de refetch manuel)
-      // React Query refetch automatiquement si la query est active
+        
+        // 🔥 FIX BOUCLE : Invalider seulement les queries actives (pas de refetch manuel)
+        // React Query refetch automatiquement si la query est active
       // Le système de protection garantit qu'on ne traite pas le même événement deux fois
-      queryClient.invalidateQueries({ 
-        queryKey: ['walk-status', 'map-data'], 
-        exact: false,
-        refetchType: 'active' // 🔥 FIX BOUCLE : Utiliser 'active' uniquement
-      })
-      
-      // Ne PAS faire de refetchQueries manuel - l'invalidation suffit
-      // Cela évite les boucles infinies
+        queryClient.invalidateQueries({ 
+          queryKey: ['walk-status', 'map-data'], 
+          exact: false,
+          refetchType: 'active' // 🔥 FIX BOUCLE : Utiliser 'active' uniquement
+        })
+        
+        // Ne PAS faire de refetchQueries manuel - l'invalidation suffit
+        // Cela évite les boucles infinies
     }
     
     // 🔥 FIX BOUCLE : Utiliser safeAddEventListener pour protection automatique contre les boucles
@@ -1047,7 +1129,7 @@ export default function LiveMap() {
     return () => {
       window.removeEventListener('keydown', handleEscape)
     }
-  }, [_emptyStateModalOpen, _visibilityModalOpen, drawerLeftOpen, drawerRightOpen])
+  }, [_emptyStateModalOpen, _visibilityModalOpen, drawerLeftOpen, drawerRightOpen]) // 🔥 AUDIT 2025 : Dépendances correctes pour éviter re-renders inutiles
 
   // 🔥 STABILITÉ : Mémoïser les données pour éviter les recréations de marqueurs
   // Cela empêche les marqueurs de bouger inutilement
@@ -1212,16 +1294,6 @@ export default function LiveMap() {
     }
   }, [passiveMatchingSeenToday, PASSIVE_MATCHING_STORAGE_KEY])
   
-  // Filtrer les profils disponibles pour le matching passif (max 3/jour)
-  const passiveMatchingProfiles = useMemo(() => {
-    // Filtrer les profils déjà vus aujourd'hui
-    const unseenProfiles = availableTodayUsers.filter(user => 
-      user.pet_id && !passiveMatchingSeenToday.has(String(user.pet_id))
-    )
-    // Limiter à 3 profils/jour
-    return unseenProfiles.slice(0, PASSIVE_MATCHING_LIMIT - passiveMatchingSeenToday.size)
-  }, [availableTodayUsers, passiveMatchingSeenToday])
-  
   // Handler pour marquer un profil comme vu
   const handlePassiveMatchingSeen = useCallback((petId) => {
     if (petId) {
@@ -1381,6 +1453,34 @@ export default function LiveMap() {
     }
   }, [availableTodayUsers, user, passiveMatchingSeenToday, likedPetIdsFromMatching, calculateProfileScore, INTELLIGENT_PROFILE_STORAGE_KEY])
   
+  // Filtrer les profils disponibles pour le matching passif (max 3/jour)
+  // 🔥 FIX : Exclure le profil du jour des profils actifs récemment
+  // Déplacé ICI après intelligentProfile pour éviter l'erreur de référence
+  const passiveMatchingProfiles = useMemo(() => {
+    // Filtrer les profils déjà vus aujourd'hui ET exclure le profil du jour
+    const unseenProfiles = availableTodayUsers.filter(user => {
+      if (!user.pet_id) return false
+      if (passiveMatchingSeenToday.has(String(user.pet_id))) return false
+      // 🔥 FIX : Exclure le profil du jour des profils actifs récemment
+      if (intelligentProfile && user.pet_id === intelligentProfile.pet_id && user.user_id === intelligentProfile.user_id) {
+        return false
+      }
+      return true
+    })
+    // Limiter à 3 profils/jour
+    const limited = unseenProfiles.slice(0, PASSIVE_MATCHING_LIMIT)
+    
+    // 🔥 DEBUG : Logger pour diagnostiquer
+    logger.debug('[LiveMap] Profils actifs récemment:', {
+      totalAvailable: availableTodayUsers.length,
+      unseenCount: unseenProfiles.length,
+      limitedCount: limited.length,
+      intelligentProfileId: intelligentProfile?.pet_id
+    })
+    
+    return limited
+  }, [availableTodayUsers, passiveMatchingSeenToday, intelligentProfile])
+  
   // Handler pour enregistrer le choix de l'utilisateur
   const handleIntelligentProfileChoice = useCallback((choice) => {
     if (!intelligentProfile) return
@@ -1421,15 +1521,37 @@ export default function LiveMap() {
   }, [intelligentProfile, activePetId, handleLikeFromMap, handlePassiveMatchingSeen, INTELLIGENT_PROFILE_CHOICE_KEY])
   
   // Afficher la modal à la connexion si le profil du jour existe et qu'aucun choix n'a été fait
+  // 🔥 FIX : Ne pas dépendre de isLoading qui peut rester true trop longtemps
+  // Utiliser plutôt la présence de mapData pour savoir si les données sont chargées
   useEffect(() => {
-    if (intelligentProfile && !intelligentProfileChoice && !isLoading && user) {
+    // 🔥 DEBUG : Logger les conditions pour diagnostiquer
+    const hasMapData = !!mapData
+    const shouldShow = intelligentProfile && !intelligentProfileChoice && hasMapData && user
+    
+    logger.debug('[LiveMap] Conditions modal profil du jour:', {
+      hasIntelligentProfile: !!intelligentProfile,
+      intelligentProfileId: intelligentProfile?.pet_id,
+      intelligentProfileChoice,
+      hasMapData,
+      hasUser: !!user,
+      shouldShow
+    })
+    
+    if (shouldShow) {
       // Attendre un court délai pour que l'app soit chargée
       const timer = setTimeout(() => {
+        logger.debug('[LiveMap] Ouverture modal profil du jour')
         setShowIntelligentProfileModal(true)
       }, 1000)
       return () => clearTimeout(timer)
+    } else {
+      // 🔥 FIX : S'assurer que le modal est fermé si les conditions ne sont pas remplies
+      if (showIntelligentProfileModal) {
+        logger.debug('[LiveMap] Fermeture modal profil du jour (conditions non remplies)')
+        setShowIntelligentProfileModal(false)
+      }
     }
-  }, [intelligentProfile, intelligentProfileChoice, isLoading, user])
+  }, [intelligentProfile, intelligentProfileChoice, mapData, user, showIntelligentProfileModal])
 
   // 🔥 FIX : Protection pour fermer automatiquement les modals bloquants après un délai
   // Évite que les modals restent ouverts et bloquent les interactions
@@ -1499,18 +1621,28 @@ export default function LiveMap() {
   // 🎯 LISTE A (DIFFÉRÉE) : Accessible SANS balade - "Chiens autour de moi" - PANneau GAUCHE
   // 🎯 LISTE B (TEMPS RÉEL) : Accessible UNIQUEMENT en balade - "Chiens en balade près de moi" - PANneau DROITE
   // 🎯 LOGIQUE AFFICHAGE : Liste A visible selon le choix du profil du jour et l'état de balade
+  // 🔥 FIX : Toujours afficher la liste A si on a des données (profil du jour ou profils actifs)
   const hasDataForLeftDrawer = useMemo(() => {
-    // Si l'utilisateur a déjà fait un choix pour le profil du jour → cacher la liste A complètement
-    if (intelligentProfileChoice) {
-      return false
-    }
-    // Si l'utilisateur est en balade ET n'a pas fait de choix → cacher la liste A (mais le profil reste visible dans la liste)
-    if (isWalking && !intelligentProfileChoice) {
-      return false
-    }
-    // Sinon, afficher la liste A normalement
-    return true
-  }, [intelligentProfileChoice, isWalking])
+    // 🔥 FIX : Afficher la liste A si on a des données à afficher (profil du jour OU profils actifs)
+    const hasIntelligentProfile = !!intelligentProfile && !intelligentProfileChoice
+    const hasPassiveProfiles = passiveMatchingProfiles.length > 0
+    const hasPlanned = visibleZonesForMap.planned.length > 0
+    
+    // Afficher si on a au moins une de ces données ET qu'on n'est pas en balade
+    const shouldShow = (hasIntelligentProfile || hasPassiveProfiles || hasPlanned) && !isWalking
+    
+    // 🔥 DEBUG : Logger pour diagnostiquer
+    logger.debug('[LiveMap] Conditions liste A:', {
+      hasIntelligentProfile,
+      hasPassiveProfiles,
+      hasPlanned,
+      isWalking,
+      intelligentProfileChoice,
+      shouldShow
+    })
+    
+    return shouldShow
+  }, [intelligentProfile, intelligentProfileChoice, passiveMatchingProfiles.length, visibleZonesForMap.planned.length, isWalking])
   
   // Vérifier s'il y a des données à afficher dans la liste A
   // 🎯 VISION PRODUIT : Utiliser visibleZonesForMap
@@ -1922,7 +2054,7 @@ export default function LiveMap() {
             // Si la carte existe toujours, essayer de la nettoyer proprement
             // MAIS seulement si elle n'est pas en train d'être utilisée
             if (existingMap && existingMap._container && existingMap._container.id !== currentContainerId) {
-              try {
+        try {
                 // Vérifier si la carte est toujours attachée au DOM
                 if (existingMap._container && document.contains(existingMap._container)) {
                   // La carte est toujours dans le DOM mais n'est plus le conteneur actuel
@@ -1939,11 +2071,11 @@ export default function LiveMap() {
                 // Ignorer les erreurs de nettoyage - la carte sera nettoyée par react-leaflet
                 logger.debug('[LiveMap] Erreur nettoyage carte existante (non-critique):', e)
               }
-            }
-          } catch {
-            // Ignorer les erreurs
           }
+        } catch {
+          // Ignorer les erreurs
         }
+      }
       })
       
       // 🔥 FIX BOUCLE : Ne pas nettoyer mapInstanceRef ici car cela peut causer des conflits
@@ -1985,9 +2117,9 @@ export default function LiveMap() {
       // 🔥 FIX BOUCLE : Ne pas appeler remove() ici car react-leaflet le fait déjà lors du démontage
       // Appeler remove() ici peut causer l'erreur "Map container is being reused by another instance"
       // On nettoie seulement la référence
-      mapInstanceRef.current = null
+          mapInstanceRef.current = null
       mapContainerRef.current = null
-    }
+        }
   }, []) // Dépendances vides intentionnelles - nettoyage au démontage uniquement
   
   // 🔥 FIX : Changer l'ID du conteneur quand le centre change significativement
@@ -2039,7 +2171,7 @@ export default function LiveMap() {
           const currentContainer = document.getElementById(mapContainerId)
           if (currentContainer && currentContainer._leaflet !== mapInstanceRef.current) {
             // La carte n'est plus attachée au conteneur actuel, on peut nettoyer la référence
-            mapInstanceRef.current = null
+          mapInstanceRef.current = null
             mapContainerRef.current = null
           }
         } catch (error) {
@@ -3082,25 +3214,20 @@ export default function LiveMap() {
       )}
 
       {/* 🎯 MODAL PROFIL DU JOUR : Afficher à la connexion pour faire un choix */}
-      {showIntelligentProfileModal && intelligentProfile && (
+      {/* 🔥 DEBUG : Logger pour diagnostiquer */}
+      {(() => {
+        const shouldShow = showIntelligentProfileModal && intelligentProfile
+        if (shouldShow) {
+          logger.debug('[LiveMap] Affichage modal profil du jour:', {
+            showIntelligentProfileModal,
+            hasIntelligentProfile: !!intelligentProfile,
+            intelligentProfileId: intelligentProfile?.pet_id
+          })
+        }
+        return shouldShow
+      })() && (
         <div 
           className="modal-overlay intelligent-profile-modal-overlay" 
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 99999, // 🔥 FIX : Z-index très élevé pour rester au-dessus de tout
-            pointerEvents: 'auto', // 🔥 FIX : S'assurer que les clics fonctionnent
-            isolation: 'isolate', // 🔥 FIX : Créer un nouveau contexte d'empilement
-            willChange: 'opacity', // 🔥 FIX : Optimisation performance
-            backfaceVisibility: 'hidden' // 🔥 FIX : Optimisation performance
-          }}
           onClick={() => {
             // 🔥 FIX : Permettre de fermer en cliquant sur l'overlay
             handleIntelligentProfileChoice('not_interested')
@@ -3108,19 +3235,6 @@ export default function LiveMap() {
         >
           <div 
             className="modal-content intelligent-profile-modal-content" 
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '16px',
-              padding: '2rem',
-              maxWidth: '500px',
-              width: '90%',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
-              position: 'relative', // 🔥 FIX : Position relative pour le z-index
-              zIndex: 100000, // 🔥 FIX : Z-index encore plus élevé pour le contenu
-              pointerEvents: 'auto' // 🔥 FIX : S'assurer que les clics fonctionnent
-            }}
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ textAlign: 'center', marginBottom: '1.5rem', position: 'relative' }}>
@@ -3261,8 +3375,8 @@ export default function LiveMap() {
           className="pet-selector-modal-overlay" 
           style={{ pointerEvents: 'auto' }} // 🔥 FIX : S'assurer que les clics fonctionnent
           onClick={() => {
-            setPetSelectorOpen(false)
-            setPendingLike(null)
+          setPetSelectorOpen(false)
+          setPendingLike(null)
           }}
         >
           <div className="pet-selector-modal" onClick={(e) => e.stopPropagation()}>

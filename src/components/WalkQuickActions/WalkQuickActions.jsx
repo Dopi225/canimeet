@@ -171,8 +171,11 @@ export default function WalkQuickActions({ onWalkStarted, pets: petsProp }) {
         
         return result
       } catch (error) {
-        // 🔥 AUDIT 2025 : Gérer les erreurs réseau en mettant en queue offline
-        if (!navigator.onLine || error.isOffline || (error.response === undefined && error.request)) {
+        // 🔥 AUDIT 2025 : Gérer les erreurs réseau en mettant en queue offline (utilise le store)
+        const { useNetworkStore } = await import('@/store/networkStore')
+        const networkStatus = useNetworkStore.getState().status
+        
+        if (networkStatus === 'offline' || error.isOffline || (error.response === undefined && error.request)) {
           const { queueOfflineAction } = await import('@/lib/offlineQueue')
           await queueOfflineAction({
             type: 'START_WALK',
@@ -482,8 +485,11 @@ export default function WalkQuickActions({ onWalkStarted, pets: petsProp }) {
       try {
         return await walkStatusApi.endWalk(activePetId)
       } catch (error) {
-        // 🔥 AUDIT 2025 : Gérer les erreurs réseau en mettant en queue offline
-        if (!navigator.onLine || error.isOffline || (error.response === undefined && error.request)) {
+        // 🔥 AUDIT 2025 : Gérer les erreurs réseau en mettant en queue offline (utilise le store)
+        const { useNetworkStore } = await import('@/store/networkStore')
+        const networkStatus = useNetworkStore.getState().status
+        
+        if (networkStatus === 'offline' || error.isOffline || (error.response === undefined && error.request)) {
           const { queueOfflineAction } = await import('@/lib/offlineQueue')
           await queueOfflineAction({
             type: 'STOP_WALK',

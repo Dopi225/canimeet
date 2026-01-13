@@ -1,4 +1,5 @@
 @import '@/styles/variables.scss';
+@import '@/styles/z-index-system.scss';
 
 // 🎯 MOBILE-FIRST : Carte vivante optimisée PWA, responsive et orientée action
 .live-map-page {
@@ -975,7 +976,7 @@
   left: 0 !important;
   right: 0 !important;
   bottom: 0 !important;
-  z-index: 1000;
+  @include z-modal-overlay; // Utiliser système centralisé
   background: rgba(0, 0, 0, 0.3);
   backdrop-filter: blur(2px);
   cursor: pointer;
@@ -992,7 +993,7 @@
 
 .map-modal {
   position: fixed !important; // 🎯 MOBILE/PWA : Forcer position fixed
-  z-index: 1001;
+  @include z-modal; // Utiliser système centralisé
   will-change: transform;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
@@ -1422,7 +1423,7 @@
   bottom: 0;
   background: rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(4px);
-  z-index: 2000 !important;
+  @include z-modal-overlay; // Utiliser système centralisé
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1430,21 +1431,21 @@
   animation: fadeIn 0.2s ease-out;
 }
 
-// 🔥 FIX : Modal profil du jour - Z-index très élevé pour rester au-dessus de tout
+// 🔥 FIX AUDIT 2025 : Modal profil du jour - Utiliser système de z-index centralisé
 .intelligent-profile-modal-overlay {
   position: fixed !important;
   top: 0 !important;
   left: 0 !important;
   right: 0 !important;
   bottom: 0 !important;
-  z-index: 99999 !important; // 🔥 FIX : Z-index très élevé
+  @include z-modal-overlay; // Utiliser système centralisé ($z-modal-overlay: 1000)
   background: rgba(0, 0, 0, 0.5) !important;
   backdrop-filter: blur(4px);
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  pointer-events: auto !important; // 🔥 FIX : Permettre les clics
-  isolation: isolate !important; // 🔥 FIX : Nouveau contexte d'empilement
+  pointer-events: auto !important;
+  isolation: isolate !important;
   will-change: opacity;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
@@ -1460,8 +1461,8 @@
 
 .intelligent-profile-modal-content {
   position: relative !important;
-  z-index: 100000 !important; // 🔥 FIX : Z-index encore plus élevé pour le contenu
-  pointer-events: auto !important; // 🔥 FIX : Permettre les clics
+  @include z-modal-content; // Utiliser système centralisé ($z-modal-content: 1002)
+  pointer-events: auto !important;
   max-width: 500px;
   width: 90%;
   max-height: 90vh;

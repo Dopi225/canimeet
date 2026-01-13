@@ -7,6 +7,9 @@ require_once __DIR__ . '/../core/SecurityService.php';
 require_once __DIR__ . '/../core/ControllerHelper.php';
 require_once __DIR__ . '/../utils/Geo.php';
 require_once __DIR__ . '/BlockController.php';
+// 🔥 PHASE 2: ZoneTrackingService pour double écriture sécurisée (feature-flaggué)
+require_once __DIR__ . '/../services/ZoneTrackingService.php';
+require_once __DIR__ . '/../services/FeatureFlagsService.php';
 
 /**
  * WalkStatusController
@@ -156,15 +159,8 @@ class WalkStatusController {
 
         // Pour walking_now : enregistrer l'heure de début et la position
         if ($status === 'walking_now') {
-            // 🔥 FIX CRITIQUE : Vérifier qu'il n'y a pas déjà une balade en cours pour cet animal
-            $existingWalk = $this->db->fetchOne(
-                "SELECT id, status FROM walk_statuses WHERE user_id = ? AND pet_id = ? AND status = 'walking_now'",
-                [$userId, $petId]
-            );
-            if ($existingWalk) {
-                Response::error('Une balade est déjà en cours pour cet animal. Terminez-la d\'abord.', 409);
-            }
-            
+            // 🔥 AUDIT 2025 : La vérification de balade en cours est faite dans la transaction (ligne 442)
+            // pour éviter les race conditions. On prépare juste les données ici.
             $updateData['start_time'] = date('Y-m-d H:i:s');
             
             // 🔥 NOUVEAU : Accepter ville, adresse, ou GPS pour démarrer une balade
@@ -425,35 +421,50 @@ class WalkStatusController {
             $updateData['planned_location_name'] = null;
         }
 
-        // Vérifier si un statut existe déjà
-        $existingStatus = $this->db->fetchOne(
-            "SELECT id FROM walk_statuses WHERE user_id = ? AND pet_id = ?",
-            [$userId, $petId]
-        );
-
-        if ($existingStatus) {
-            // 🔥 NOUVEAU : Ne plus stocker location_latitude/longitude dans walk_statuses (utiliser locations à la place)
-            // Mettre à jour le statut existant
-            $this->db->query(
-                "UPDATE walk_statuses SET 
-                    status = ?,
-                    start_time = ?,
-                    planned_walk_time = ?,
-                    planned_location_name = ?,
-                    last_updated = ?
-                WHERE user_id = ? AND pet_id = ?",
-                [
-                    $updateData['status'],
-                    $updateData['start_time'],
-                    $updateData['planned_walk_time'],
-                    $updateData['planned_location_name'],
-                    $updateData['last_updated'],
-                    $userId,
-                    $petId
-                ]
+        // 🔥 AUDIT 2025 : Utiliser transaction pour éviter race conditions
+        try {
+            $this->db->beginTransaction();
+            
+            // Vérifier si un statut existe déjà (avec verrou pour éviter race condition)
+            $existingStatus = $this->db->fetchOne(
+                "SELECT id, status FROM walk_statuses WHERE user_id = ? AND pet_id = ? FOR UPDATE",
+                [$userId, $petId]
             );
-        } else {
-            // Créer un nouveau statut
+            
+            // 🔥 AUDIT 2025 : Vérification supplémentaire pour walking_now (double vérification)
+            if ($status === 'walking_now' && $existingStatus && $existingStatus['status'] === 'walking_now') {
+                $this->db->rollBack();
+                Response::error('Une balade est déjà en cours pour cet animal. Terminez-la d\'abord.', 409);
+            }
+            
+            // 🔥 PHASE 2: Détecter si la balade se termine (passage de walking_now à autre chose)
+            $wasWalking = $existingStatus && $existingStatus['status'] === 'walking_now';
+            $isEndingWalk = $wasWalking && $status !== 'walking_now';
+            $walkStatusId = $existingStatus ? $existingStatus['id'] : null;
+
+            if ($existingStatus) {
+                // 🔥 NOUVEAU : Ne plus stocker location_latitude/longitude dans walk_statuses (utiliser locations à la place)
+                // Mettre à jour le statut existant
+                $this->db->query(
+                    "UPDATE walk_statuses SET 
+                        status = ?,
+                        start_time = ?,
+                        planned_walk_time = ?,
+                        planned_location_name = ?,
+                        last_updated = ?
+                    WHERE user_id = ? AND pet_id = ?",
+                    [
+                        $updateData['status'],
+                        $updateData['start_time'],
+                        $updateData['planned_walk_time'],
+                        $updateData['planned_location_name'],
+                        $updateData['last_updated'],
+                        $userId,
+                        $petId
+                    ]
+                );
+            } else {
+                // Créer un nouveau statut
             // 🔥 NOUVEAU : Ne plus stocker location_latitude/longitude dans walk_statuses (utiliser locations à la place)
             $this->db->query(
                 "INSERT INTO walk_statuses (
@@ -470,6 +481,59 @@ class WalkStatusController {
                     $updateData['last_updated']
                 ]
             );
+                // Récupérer l'ID créé
+                $walkStatusId = $this->db->lastInsertId();
+            }
+            
+            // 🔥 AUDIT 2025 : Commit la transaction
+            $this->db->commit();
+        } catch (Exception $e) {
+            // 🔥 AUDIT 2025 : Rollback en cas d'erreur
+            try {
+                $this->db->rollBack();
+            } catch (Exception $rollbackError) {
+                // Ignorer erreur rollback si pas de transaction active
+                if (class_exists('Logger')) {
+                    Logger::error('WalkStatusController::updateStatus - Rollback failed', [
+                        'rollback_error' => $rollbackError->getMessage()
+                    ]);
+                }
+            }
+            if (class_exists('Logger')) {
+                Logger::error('WalkStatusController::updateStatus - Transaction failed', [
+                    'user_id' => $userId,
+                    'pet_id' => $petId,
+                    'error' => $e->getMessage()
+                ]);
+            }
+            Response::error('Erreur lors de la mise à jour du statut', 500);
+        }
+        
+        // 🔥 PHASE 2: Si la balade se termine, fermer toutes les entrées actives dans zone_activity
+        // Feature-flaggué : Ne s'exécute que si zone_tracking_double_write est activé
+        // Ne bloque JAMAIS le flux principal
+        if ($isEndingWalk && $walkStatusId) {
+            try {
+                $featureFlags = new FeatureFlagsService();
+                if ($featureFlags->isEnabled('zone_tracking_double_write', $userId)) {
+                    $zoneTracking = new ZoneTrackingService();
+                    $zoneTracking->closeAllActiveEntries($userId, $petId, $walkStatusId, time());
+                    
+                    // 🔥 PHASE 3: Calculer les habitudes de balade après fermeture
+                    require_once __DIR__ . '/../services/ZoneHabitsService.php';
+                    $zoneHabits = new ZoneHabitsService();
+                    $zoneHabits->calculateHabitsForWalk($userId, $petId, $walkStatusId);
+                }
+            } catch (Exception $zoneError) { 
+                // 🔥 CRITIQUE: Ne jamais bloquer le flux principal
+                if (class_exists('Logger')) {
+                    Logger::warning('WalkStatusController::updateStatus - Zone tracking close failed (non bloquant)', [
+                        'error' => $zoneError->getMessage(),
+                        'user_id' => $userId,
+                        'pet_id' => $petId
+                    ]);
+                }
+            }
         }
         
         // 🔥 CORRECTION CRITIQUE : Convertir automatiquement les likes différés en temps réel
@@ -958,6 +1022,7 @@ class WalkStatusController {
              WHERE ws.status = 'walking_now'
                AND u.is_active = 1
                " . ($userId ? "AND ws.user_id != ?" : "") . " -- Exclure l'utilisateur actuel
+               AND ws.last_updated >= DATE_SUB(NOW(), INTERVAL 5 MINUTE) -- 🔥 AUDIT 2025 : Filtrer directement les balades inactives (> 5 min)
                AND (
                    ws.location_latitude IS NOT NULL 
                    OR l.latitude IS NOT NULL
@@ -970,13 +1035,6 @@ class WalkStatusController {
              LIMIT 100",
             $userId ? [$userId] : []
         );
-        
-        // 🔥 CORRECTION CRITIQUE : Filtrer les balades inactives (last_updated > 5 minutes)
-        // Les zones expirées ne doivent plus apparaître sur la carte
-        $cutoffTime = date('Y-m-d H:i:s', strtotime('-5 minutes'));
-        $walkingNow = array_filter($walkingNow, function($status) use ($cutoffTime) {
-            return isset($status['last_updated']) && $status['last_updated'] >= $cutoffTime;
-        });
 
         // 🔥 FIX : Logger seulement en mode debug (éviter pollution logs production)
         if (defined('DEBUG_MODE') && DEBUG_MODE) {
@@ -1099,11 +1157,111 @@ class WalkStatusController {
             }
         }
         
+        // 🔥 PHASE 4: Récupérer les zones depuis le nouveau système si activé
+        $featureFlags = new FeatureFlagsService();
+        $useNewZoneSystem = $featureFlags->isEnabled('zone_tracking_display', $userId);
+        
         // 🗺️ ZONES D'ACTIVITÉ : Agrégation en zones pour walking_now (pas de markers individuels)
         // Grille de 200m x 200m (0.0018°) pour flou intelligent basé sur l'activité réelle
         // 🔥 CORRECTION CRITIQUE : Filtrer les zones inactives (last_updated > 5 minutes)
         $cutoffTime = date('Y-m-d H:i:s', strtotime('-5 minutes'));
-        if (!empty($walkingNowPositions)) {
+        
+        if ($useNewZoneSystem) {
+            // 🔥 PHASE 4: Utiliser les zones depuis zone_activity (nouveau système)
+            try {
+                require_once __DIR__ . '/../services/ZoneTrackingService.php';
+                $zoneTracking = new ZoneTrackingService();
+                
+                // Récupérer les zones actives depuis zone_activity avec les utilisateurs
+                $activeZones = $this->db->fetchAll(
+                    "SELECT 
+                        z.zone_id,
+                        z.center_lat as lat,
+                        z.center_lon as lon,
+                        z.cell_size_meters,
+                        za.user_id,
+                        za.pet_id,
+                        p.name as pet_name,
+                        p.profile_picture_url as pet_picture,
+                        u.first_name,
+                        u.last_name,
+                        ws.start_time
+                     FROM zones z
+                     JOIN zone_activity za ON z.zone_id = za.zone_id
+                     JOIN pets p ON za.pet_id = p.id
+                     JOIN users u ON za.user_id = u.id
+                     LEFT JOIN walk_statuses ws ON ws.user_id = za.user_id AND ws.pet_id = za.pet_id AND ws.status = 'walking_now'
+                     WHERE za.is_active = 1
+                       AND za.entry_time >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+                       " . ($userId ? "AND za.user_id != ?" : "") . "
+                     ORDER BY za.entry_time DESC
+                     LIMIT 500",
+                    $userId ? [$userId] : []
+                );
+                
+                // Grouper par zone et construire les utilisateurs
+                $zonesGrouped = [];
+                foreach ($activeZones as $row) {
+                    $zoneKey = $row['zone_id'];
+                    
+                    if (!isset($zonesGrouped[$zoneKey])) {
+                        $zonesGrouped[$zoneKey] = [
+                            'zone_id' => $zoneKey,
+                            'lat' => (float)$row['lat'],
+                            'lon' => (float)$row['lon'],
+                            'cell_size_meters' => (int)$row['cell_size_meters'],
+                            'users' => []
+                        ];
+                    }
+                    
+                    // Ajouter l'utilisateur (éviter doublons)
+                    $userKey = $row['user_id'] . '_' . $row['pet_id'];
+                    if (!isset($zonesGrouped[$zoneKey]['users'][$userKey])) {
+                        $zonesGrouped[$zoneKey]['users'][$userKey] = [
+                            'user_id' => (int)$row['user_id'],
+                            'pet_id' => (int)$row['pet_id'],
+                            'pet_name' => $row['pet_name'],
+                            'pet_picture' => $row['pet_picture'],
+                            'owner_name' => trim(($row['first_name'] ?? '') . ' ' . ($row['last_name'] ?? '')),
+                            'first_name' => $row['first_name'],
+                            'last_name' => $row['last_name'],
+                            'start_time' => $row['start_time'],
+                            'status' => 'walking_now'
+                        ];
+                    }
+                }
+                
+                // Construire les zones pour l'API
+                foreach ($zonesGrouped as $zone) {
+                    $zoneItem = [
+                        'lat' => $zone['lat'],
+                        'lon' => $zone['lon'],
+                        'count' => count($zone['users']),
+                        'cell_size' => (float)($zone['cell_size_meters'] / 111000.0), // Convertir en degrés
+                        'type' => 'density_zone',
+                        'privacy_level' => 'fuzzy',
+                        'status' => 'walking_now',
+                        'source' => 'new_system', // Indiquer que c'est du nouveau système
+                        'users' => array_values($zone['users']) // 🔥 FIX FRONTEND: Inclure les utilisateurs pour la liste
+                    ];
+                    
+                    if ($userLat !== null && $userLon !== null) {
+                        $zoneItem['distance_km'] = round(haversineDistanceKm($userLat, $userLon, $zone['lat'], $zone['lon']), 1);
+                    }
+                    
+                    $result['walking_now'][] = $zoneItem;
+                }
+            } catch (Exception $e) {
+                // En cas d'erreur, fallback sur l'ancien système
+                Logger::warning('WalkStatusController::getMapData - Erreur nouveau système zones, fallback ancien', [
+                    'error' => $e->getMessage()
+                ]);
+                $useNewZoneSystem = false; // Forcer fallback
+            }
+        }
+        
+        // Fallback sur l'ancien système si nouveau système désactivé ou erreur
+        if (!$useNewZoneSystem && !empty($walkingNowPositions)) {
             // Filtrer les positions inactives avant agrégation
             $activePositions = [];
             foreach ($walkingNowPositions as $pos) {
@@ -1321,9 +1479,30 @@ class WalkStatusController {
         // Sécurisées : floutées, pas de position exacte, pas de pistage possible
         $frequentWalkingZones = [];
         
-        // Récupérer toutes les positions depuis l'historique (30 derniers jours)
-        // On doit décrypter avant de grouper car les coordonnées sont cryptées
-        $allHistoryWalks = $this->db->fetchAll(
+        // 🔥 PHASE 4: Utiliser les zones d'habitude depuis zone_habits si activé
+        if ($useNewZoneSystem) {
+            try {
+                require_once __DIR__ . '/../services/ZoneHabitsService.php';
+                $zoneHabits = new ZoneHabitsService();
+                $frequentWalkingZones = $zoneHabits->getHabitZonesForMap($north, $south, $east, $west, 50);
+                
+                // Ajouter source pour tracking
+                foreach ($frequentWalkingZones as &$zone) {
+                    $zone['source'] = 'new_system';
+                }
+            } catch (Exception $e) {
+                Logger::warning('WalkStatusController::getMapData - Erreur zones habitude nouveau système, fallback ancien', [
+                    'error' => $e->getMessage()
+                ]);
+                // Fallback sur ancien système
+            }
+        }
+        
+        // Fallback sur l'ancien système si nouveau système désactivé ou erreur
+        if (empty($frequentWalkingZones)) {
+            // Récupérer toutes les positions depuis l'historique (30 derniers jours)
+            // On doit décrypter avant de grouper car les coordonnées sont cryptées
+            $allHistoryWalks = $this->db->fetchAll(
             "SELECT 
                 wh.location_latitude,
                 wh.location_longitude,
@@ -1444,7 +1623,12 @@ class WalkStatusController {
                 $zoneItem['distance_km'] = round(haversineDistanceKm($userLat, $userLon, $zone['lat'], $zone['lon']), 1);
             }
             
-            $result['frequent_walking_zones'][] = $zoneItem;
+            $zoneItem['source'] = 'old_system'; // Indiquer que c'est de l'ancien système
+            $frequentWalkingZones[] = $zoneItem;
+        }
+        
+        // Utiliser les zones calculées (nouveau ou ancien système)
+        $result['frequent_walking_zones'] = $frequentWalkingZones;
         }
 
         // 🔥 FIX CRITIQUE : Récupérer les statuts "planned" avec géocodage du lieu

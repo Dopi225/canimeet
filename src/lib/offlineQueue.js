@@ -231,9 +231,12 @@ export async function clearQueue() {
 
 /**
  * Vérifie si on est hors ligne
+ * 🔥 AUDIT 2025 : Utilise navigator.onLine (le store réseau est utilisé directement dans les composants)
  */
 export function isOffline() {
-  return !navigator.onLine
+  // Utiliser navigator.onLine directement pour éviter les imports dynamiques
+  // Les composants utilisent directement useNetworkStore pour un meilleur contrôle
+  return typeof navigator !== 'undefined' ? !navigator.onLine : false
 }
 
 /**

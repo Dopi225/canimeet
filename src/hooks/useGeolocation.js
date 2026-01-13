@@ -1,5 +1,6 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import logger from '@/lib/logger'
+import { useGpsStore } from '@/store/gpsStore'
 
 /**
  * Hook réutilisable pour gérer la géolocalisation GPS
@@ -19,9 +20,25 @@ export function useGeolocation(options = {}) {
     onSuccess = null,
   } = options
 
+  // 🔥 AUDIT 2025 : Utiliser le store GPS centralisé 
+  const { 
+    permissionStatus, 
+    checkPermission: checkPermissionStore, 
+    setPermissionStatus, 
+    setLastPosition, 
+    setError: setErrorStore 
+  } = useGpsStore()
+
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState(null)
   const [position, setPosition] = useState(null)
+
+  // 🔥 AUDIT 2025 : Vérifier les permissions au montage si nécessaire
+  useEffect(() => {
+    if (permissionStatus === 'unknown') {
+      checkPermissionStore()
+    }
+  }, [permissionStatus, checkPermissionStore])
 
   /**
    * Valide les coordonnées GPS
@@ -51,23 +68,15 @@ export function useGeolocation(options = {}) {
 
   /**
    * 🔥 AUDIT 2025 : Vérifie les permissions GPS avant de demander la position
+   * Utilise le store centralisé
    */
   const checkPermission = useCallback(async () => {
-    if (!navigator.geolocation || !navigator.permissions) {
-      return { status: 'unsupported' }
+    const status = await checkPermissionStore()
+    return {
+      status,
+      canAsk: status === 'prompt' || status === 'unknown'
     }
-
-    try {
-      const result = await navigator.permissions.query({ name: 'geolocation' })
-      return {
-        status: result.state, // 'granted', 'denied', 'prompt'
-        canAsk: result.state === 'prompt'
-      }
-    } catch {
-      // Fallback si permissions API non supportée
-      return { status: 'prompt', canAsk: true }
-    }
-  }, [])
+  }, [checkPermissionStore])
 
   /**
    * Récupère la position GPS actuelle
@@ -81,11 +90,12 @@ export function useGeolocation(options = {}) {
       return null
     }
 
-    // 🔥 AUDIT 2025 : Vérifier les permissions avant de demander
+    // 🔥 AUDIT 2025 : Vérifier les permissions avant de demander (utilise le store)
     const permission = await checkPermission()
     if (permission.status === 'denied') {
       const errorMsg = 'Permission de géolocalisation refusée définitivement. Activez-la dans les paramètres de votre navigateur (icône cadenas dans la barre d\'adresse) ou utilisez votre ville manuellement.'
       setError(errorMsg)
+      setErrorStore(errorMsg)
       if (onError) onError(new Error(errorMsg))
       return null
     }
@@ -133,6 +143,12 @@ export function useGeolocation(options = {}) {
         timestamp: position.timestamp || Date.now(),
       }
 
+      // 🔥 AUDIT 2025 : Mettre à jour le store GPS
+      setLastPosition(coords)
+      setPermissionStatus('available')
+      setError(null)
+      setErrorStore(null)
+      
       setPosition(coords)
       if (onSuccess) onSuccess(coords)
       return coords
@@ -160,6 +176,12 @@ export function useGeolocation(options = {}) {
       enrichedError.canRetry = err.code !== 1 // Ne pas retry si permission refusée
       enrichedError.suggestedAction = err.code === 1 ? 'open_settings' : err.code === 3 ? 'retry' : 'use_city'
 
+      // 🔥 AUDIT 2025 : Mettre à jour le store GPS avec l'erreur
+      if (err.code === 1) {
+        setPermissionStatus('denied')
+      }
+      setErrorStore(errorMessage)
+      
       logger.warn('[useGeolocation] Erreur GPS:', err)
       setError(errorMessage)
       if (onError) onError(enrichedError || new Error(errorMessage))
@@ -167,7 +189,7 @@ export function useGeolocation(options = {}) {
     } finally {
       setIsLoading(false)
     }
-  }, [timeout, enableHighAccuracy, maximumAge, validateCoordinates, onError, onSuccess, checkPermission])
+  }, [timeout, enableHighAccuracy, maximumAge, validateCoordinates, onError, onSuccess, checkPermission, setErrorStore, setLastPosition, setPermissionStatus])
 
   /**
    * Réinitialise l'état

@@ -1,4 +1,5 @@
 @import '@/styles/variables.scss';
+@import '@/styles/z-index-system.scss';
 
 .walk-feedback-overlay {
   position: fixed;
@@ -10,7 +11,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  @include z-modal-overlay; // Utiliser système centralisé
   padding: $spacing-lg;
 }
 
@@ -198,7 +199,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 10000;
+  @include z-modal-overlay; // Utiliser système centralisé
   animation: fadeInCelebration 0.4s ease-in;
   backdrop-filter: blur(8px);
 }

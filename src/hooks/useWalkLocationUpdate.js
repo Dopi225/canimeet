@@ -42,8 +42,11 @@ export function useWalkLocationUpdate(isWalking, activeWalks = [], interval = 45
         return
       }
       
-      // 🔥 FIX AUDIT: Vérifier que le réseau est disponible avant de tenter la mise à jour
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      // 🔥 AUDIT 2025 : Utiliser le store réseau centralisé
+      const { useNetworkStore } = await import('@/store/networkStore')
+      const networkStatus = useNetworkStore.getState().status
+      
+      if (networkStatus === 'offline') {
         logger.debug('[useWalkLocationUpdate] Réseau indisponible, mise à jour GPS reportée')
         return
       }

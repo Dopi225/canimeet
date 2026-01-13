@@ -10,6 +10,7 @@ import { useRealtime } from '@/hooks/useRealtime'
 import { useSyncStoreWithQuery } from '@/hooks/useSyncStoreWithQuery'
 import { useInitializeActivePet } from '@/hooks/useInitializeActivePet'
 import { useActivePetStore } from '@/store/activePetStore'
+import { useNetworkStore } from '@/store/networkStore'
 import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import FeedbackModal from '@/components/FeedbackModal/FeedbackModal'
 import NotificationItem from '@/components/NotificationItem/NotificationItem'
@@ -29,8 +30,12 @@ export default function Layout() {
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false)
   const [authErrorsCount, setAuthErrorsCount] = useState(0)
-  const [isOffline, setIsOffline] = useState(!navigator.onLine)
   const authErrorsRef = useRef(0)
+  
+  // 🔥 AUDIT 2025 : Utiliser le store réseau centralisé
+  const networkStatus = useNetworkStore((state) => state.status)
+  const checkNetworkStatus = useNetworkStore((state) => state.checkStatus)
+  const isOffline = networkStatus === 'offline' || networkStatus === 'unknown'
 
   // Vérifier que le token existe vraiment (vérifier aussi sessionStorage pour être sûr)
   const hasToken = !!(token || sessionStorage.getItem('token'))
@@ -617,18 +622,12 @@ export default function Layout() {
   }, [location.pathname])
 
   // Détecter l'état offline/online
+  // 🔥 AUDIT 2025 : Vérifier l'état réseau au montage (le store écoute déjà les événements)
   useEffect(() => {
-    const handleOnline = () => setIsOffline(false)
-    const handleOffline = () => setIsOffline(true)
-    
-    window.addEventListener('online', handleOnline)
-    window.addEventListener('offline', handleOffline)
-    
-    return () => {
-      window.removeEventListener('online', handleOnline)
-      window.removeEventListener('offline', handleOffline)
+    if (checkNetworkStatus) {
+      checkNetworkStatus()
     }
-  }, [])
+  }, [checkNetworkStatus])
 
   // Rediriger vers login si non authentifié
   useEffect(() => {
@@ -636,6 +635,29 @@ export default function Layout() {
       navigate('/login', { replace: true })
     }
   }, [isAuthenticated, navigate, location.pathname])
+
+  // 🔥 AUDIT 2025 : Rediriger vers onboarding si non complété
+  useEffect(() => {
+    if (!isAuthenticated || !user) return
+    
+    // Ne pas rediriger si déjà sur la page onboarding ou sur login
+    if (location.pathname === '/onboarding' || location.pathname === '/login') return
+    
+    // Vérifier si l'onboarding est complété
+    try {
+      const onboardingCompleted = localStorage.getItem('onboardingCompleted')
+      if (onboardingCompleted !== 'true') {
+        // 🔥 FIX : Utiliser setTimeout pour éviter les boucles de redirection
+        const timer = setTimeout(() => {
+          navigate('/onboarding', { replace: true })
+        }, 100)
+        return () => clearTimeout(timer)
+      }
+    } catch {
+      // Ignorer les erreurs de localStorage (mode privé, etc.)
+      // L'utilisateur pourra toujours accéder à l'app
+    }
+  }, [isAuthenticated, user, location.pathname, navigate])
 
   // ✅ UX POLISH: État de chargement plus rassurant
   if (!isAuthenticated) {

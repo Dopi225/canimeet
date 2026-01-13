@@ -1,3 +1,6 @@
+@import '@/styles/variables.scss';
+@import '@/styles/z-index-system.scss';
+
 // 🔥 FIX : Styles pour garantir la visibilité du modal
 .modal {
   position: fixed !important;
@@ -9,7 +12,7 @@
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  z-index: 10000 !important; // Z-index élevé pour être au-dessus de tout
+  @include z-modal-overlay; // Utiliser système centralisé
   // HOTFIX 2025-12-11: Animation désactivée sur mobile/tablette
   @media (min-width: $breakpoint-lg) {
     animation: fadeIn 0.1s ease-in-out;
@@ -36,7 +39,7 @@
   @media (max-width: $breakpoint-lg) {
     animation: none !important;
   }
-  z-index: 10001 !important;
+  @include z-modal-content; // Utiliser système centralisé
 
   h2 {
     font-size: 1.5rem;
