@@ -637,6 +637,7 @@ export default function Layout() {
   }, [isAuthenticated, navigate, location.pathname])
 
   // 🔥 AUDIT 2025 : Rediriger vers onboarding si non complété
+  // Vérifie aussi que l'utilisateur a au moins un pet (requis pour utiliser l'app)
   useEffect(() => {
     if (!isAuthenticated || !user) return
     
@@ -653,11 +654,28 @@ export default function Layout() {
         }, 100)
         return () => clearTimeout(timer)
       }
+      
+      // 🔥 AMÉLIORATION AUDIT : Vérifier que l'utilisateur a au moins un pet
+      // Si pas de pets, rediriger vers onboarding même si marqué comme complété
+      // (cas où l'utilisateur a supprimé tous ses pets)
+      const petsData = queryClient.getQueryData(['pets', { user_id: user?.id }])
+      const pets = petsData?.data || []
+      if (pets.length === 0) {
+        // Vérifier si les pets sont en cours de chargement
+        const isPetsLoading = queryClient.getQueryState(['pets', { user_id: user?.id }])?.status === 'pending'
+        if (!isPetsLoading) {
+          // Pas de pets et pas en chargement → rediriger vers onboarding
+          const timer = setTimeout(() => {
+            navigate('/onboarding', { replace: true })
+          }, 100)
+          return () => clearTimeout(timer)
+        }
+      }
     } catch {
       // Ignorer les erreurs de localStorage (mode privé, etc.)
       // L'utilisateur pourra toujours accéder à l'app
     }
-  }, [isAuthenticated, user, location.pathname, navigate])
+  }, [isAuthenticated, user, location.pathname, navigate, queryClient])
 
   // ✅ UX POLISH: État de chargement plus rassurant
   if (!isAuthenticated) {

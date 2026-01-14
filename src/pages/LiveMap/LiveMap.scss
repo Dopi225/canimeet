@@ -1431,47 +1431,7 @@
   animation: fadeIn 0.2s ease-out;
 }
 
-// 🔥 FIX AUDIT 2025 : Modal profil du jour - Utiliser système de z-index centralisé
-.intelligent-profile-modal-overlay {
-  position: fixed !important;
-  top: 0 !important;
-  left: 0 !important;
-  right: 0 !important;
-  bottom: 0 !important;
-  @include z-modal-overlay; // Utiliser système centralisé ($z-modal-overlay: 1000)
-  background: rgba(0, 0, 0, 0.5) !important;
-  backdrop-filter: blur(4px);
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  pointer-events: auto !important;
-  isolation: isolate !important;
-  will-change: opacity;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  transform: translateZ(0);
-  -webkit-transform: translateZ(0);
-  
-  // 🔥 FIX : Cacher complètement quand fermé
-  &:not([style*="display: flex"]) {
-    display: none !important;
-    pointer-events: none !important;
-  }
-}
-
-.intelligent-profile-modal-content {
-  position: relative !important;
-  @include z-modal-content; // Utiliser système centralisé ($z-modal-content: 1002)
-  pointer-events: auto !important;
-  max-width: 500px;
-  width: 90%;
-  max-height: 90vh;
-  overflow-y: auto;
-  background: #ffffff !important;
-  border-radius: 16px;
-  padding: 2rem;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-}
+// ❌ SUPPRIMÉ : Styles modal profil du jour (modal supprimé)
 
 .pet-selector-modal {
   background: white;

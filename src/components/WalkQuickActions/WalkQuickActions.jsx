@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { walkStatusApi, locationApi } from '@/services/api'
 import { useActivePetStore } from '@/store/activePetStore'
@@ -22,6 +23,7 @@ export default function WalkQuickActions({ onWalkStarted, pets: petsProp }) {
   const { user } = useAuthStore()
   const { activePetId } = useActivePetStore()
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [planModalOpen, setPlanModalOpen] = useState(false)
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false)
   const [lastEndedWalk, setLastEndedWalk] = useState(null)
@@ -83,6 +85,33 @@ export default function WalkQuickActions({ onWalkStarted, pets: petsProp }) {
 
       if (!activePetId && pets.length > 1) {
         throw new Error('Sélectionnez un animal')
+      }
+      
+      // 🔥 OBLIGATOIRE : Vérifier que la localisation est validée AVANT de démarrer
+      const hasValidLocation = (() => {
+        if (userLocation?.address_validated === true) return true
+        
+        // Vérifier coordonnées GPS valides (pas 0,0)
+        if (userLocation?.latitude != null && userLocation?.longitude != null) {
+          const lat = Number(userLocation.latitude)
+          const lon = Number(userLocation.longitude)
+          if (!isNaN(lat) && !isNaN(lon) && 
+              lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 &&
+              !(lat === 0 && lon === 0)) {
+            return true
+          }
+        }
+        
+        // Vérifier ville configurée
+        if (userLocation?.city && userLocation.city.trim() !== '') {
+          return true
+        }
+        
+        return false
+      })()
+      
+      if (!hasValidLocation) {
+        throw new Error('LOCATION_REQUIRED')
       }
 
       // 🔥 FIX CRITIQUE : Vérifier que l'animal actif existe toujours dans la liste
@@ -251,6 +280,16 @@ export default function WalkQuickActions({ onWalkStarted, pets: petsProp }) {
       }
       
       logger.error('[WalkQuickActions] Erreur démarrage balade:', error)
+      
+      // 🔥 OBLIGATOIRE : Gérer l'erreur de localisation requise
+      if (error?.message === 'LOCATION_REQUIRED') {
+        toast.error('Configurez votre localisation avant de démarrer une balade', {
+          icon: '📍',
+          duration: 4000,
+        })
+        navigate('/location', { replace: false })
+        return
+      }
       
       // 🔥 PHASE 3.2 : Messages d'erreur améliorés avec retry automatique
       const errorMessage = getErrorMessage(error, 'Erreur lors du démarrage de la balade')
@@ -600,6 +639,38 @@ export default function WalkQuickActions({ onWalkStarted, pets: petsProp }) {
   })
 
   const handleStartNow = () => {
+    // 🔥 OBLIGATOIRE : Vérifier que la localisation est validée avant de démarrer une balade
+    const hasValidLocation = (() => {
+      if (userLocation?.address_validated === true) return true
+      
+      // Vérifier coordonnées GPS valides (pas 0,0)
+      if (userLocation?.latitude != null && userLocation?.longitude != null) {
+        const lat = Number(userLocation.latitude)
+        const lon = Number(userLocation.longitude)
+        if (!isNaN(lat) && !isNaN(lon) && 
+            lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 &&
+            !(lat === 0 && lon === 0)) {
+          return true
+        }
+      }
+      
+      // Vérifier ville configurée
+      if (userLocation?.city && userLocation.city.trim() !== '') {
+        return true
+      }
+      
+      return false
+    })()
+    
+    if (!hasValidLocation) {
+      toast.error('Configurez votre localisation avant de démarrer une balade', {
+        icon: '📍',
+        duration: 4000,
+      })
+      navigate('/location', { replace: false })
+      return
+    }
+    
     startWalkMutation.mutate()
   }
 

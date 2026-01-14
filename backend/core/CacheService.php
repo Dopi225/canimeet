@@ -77,6 +77,9 @@ class CacheService {
         'user_settings' => 5,          // 5 secondes - invalidation immédiate lors des modifications
         'activity_details' => 5,       // 5 secondes - invalidation immédiate lors des modifications
         'activity_list' => 4,          // 4 secondes - invalidation immédiate lors des changements
+        
+        // 🔥 OPTIMISATION INSTANTANÉITÉ : Cache géocodage (24h - villes ne changent pas)
+        'geocoding' => 86400,          // 24 heures - géocodage de villes (rarement change)
     ];
     
     /**

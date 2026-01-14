@@ -437,9 +437,9 @@ export default function LiveMap() {
     return myActiveWalks.length > 0
   }, [myActiveWalks.length])
   
-  // 🔥 CORRECTION CRITIQUE : Mise à jour continue de la position GPS pendant la balade
-  // Met à jour la position toutes les 45 secondes pour maintenir la précision
-  useWalkLocationUpdate(isWalking, myActiveWalks, 45000)
+  // 🔥 CARTE VIVANTE : Mise à jour continue de la position GPS pendant la balade
+  // Met à jour la position toutes les 30 secondes pour voir les déplacements en temps réel
+  useWalkLocationUpdate(isWalking, myActiveWalks, 30000)
   
   // 🔥 INSTANTANÉ PWA : Précharger les données critiques de la carte au montage
   // Cela garantit que les données sont disponibles immédiatement quand on arrive sur la carte
@@ -940,9 +940,12 @@ export default function LiveMap() {
     setPendingLike(null)
   }, [pendingLike, likeFromMapMutation, triggerHaptic])
   
-  // 🔥 NOUVEAU : Handler pour liker depuis la balade (source: 'walk')
+  // 🔥 FIX CRITIQUE : Handler pour liker depuis la balade - FORCER likeType='realtime'
+  // Quand on est en balade, on doit pouvoir liker les profils en balade avec likeType='realtime'
   const handleLikeFromWalk = useCallback((petId) => {
-    handleLikeFromMap(petId, 'walk')
+    // 🔥 FIX : Forcer likeType='realtime' car on est en balade
+    // source='walk' indique que le like vient de la liste des profils en balade
+    handleLikeFromMap(petId, 'walk', 'realtime')
   }, [handleLikeFromMap])
 
   // 🎨 UX POLISH : Le démarrage/arrêt de balade se fait uniquement via la quick action du Layout (QuickWalkButton)
@@ -1052,12 +1055,12 @@ export default function LiveMap() {
       })
     },
     enabled: !!user && mapVisible, // Ne plus dépendre de bounds !== null
-    staleTime: isWalking ? 2000 : 10000, // 🔥 INSTANTANÉ PWA : Cache plus court (10s au lieu de 30s) pour données fraîches, 2s si en balade
-    // 🔥 FIX CRITIQUE : Polling continu même après 30+ minutes de balade
+    staleTime: isWalking ? 1000 : 5000, // 🔥 CARTE VIVANTE : Cache très court pour données ultra-fraîches (1s en balade, 5s sinon)
+    // 🔥 CARTE VIVANTE : Polling optimisé pour voir les déplacements en temps réel
     // Si SSE est connecté, pas de polling (SSE gère tout)
-    // Si SSE n'est pas connecté ET qu'on est en balade, polling agressif (2s) pour voir nouveaux utilisateurs
+    // Si SSE n'est pas connecté ET qu'on est en balade, polling très agressif (1.5s) pour voir déplacements
     // Le polling continue indéfiniment tant que la query est active (pas de timeout)
-    refetchInterval: isRealtimeConnected ? false : (isWalking ? 2000 : refreshInterval),
+    refetchInterval: isRealtimeConnected ? false : (isWalking ? 1500 : refreshInterval),
     refetchOnWindowFocus: true, // 🔥 INSTANTANÉ PWA : Refetch au focus pour données fraîches quand on revient
     refetchOnReconnect: true,
     refetchOnMount: true, // 🔥 FIX : Utiliser true au lieu de 'always' pour éviter les refetches excessifs
@@ -1081,32 +1084,40 @@ export default function LiveMap() {
     },
   })
 
-  // 🔥 FIX : Écouter les événements walk-status-changed SANS créer de boucle infinie
-  // 🔥 FIX CRITIQUE : Ce handler fonctionne même après 30+ minutes de balade
+  // 🔥 CARTE VIVANTE : Écouter les événements walk-status-changed pour synchronisation temps réel
+  // Ce handler fonctionne même après 30+ minutes de balade
   // L'event listener reste actif tant que le composant est monté (pas de timeout)
-  // 🔥 FIX BOUCLE INFINIE : Utiliser le système de protection global
+  // 🔥 FIX BOUCLE : Utiliser le système de protection global
   useEffect(() => {
     const handleWalkStatusChanged = (event) => {
-      logger.debug('[LiveMap] Invalidation walk-status-changed', { 
+      logger.debug('[LiveMap] Événement walk-status-changed reçu', { 
         source: event?.detail?.source,
-        eventId: event?.detail?.eventId 
+        eventId: event?.detail?.eventId,
+        user_id: event?.detail?.user_id,
+        pet_id: event?.detail?.pet_id,
+        status: event?.detail?.status
       })
         
-        // 🔥 FIX BOUCLE : Invalider seulement les queries actives (pas de refetch manuel)
-        // React Query refetch automatiquement si la query est active
+      // 🔥 CARTE VIVANTE : Invalider immédiatement pour voir les déplacements en temps réel
+      // React Query refetch automatiquement si la query est active
       // Le système de protection garantit qu'on ne traite pas le même événement deux fois
-        queryClient.invalidateQueries({ 
-          queryKey: ['walk-status', 'map-data'], 
-          exact: false,
-          refetchType: 'active' // 🔥 FIX BOUCLE : Utiliser 'active' uniquement
-        })
-        
-        // Ne PAS faire de refetchQueries manuel - l'invalidation suffit
-        // Cela évite les boucles infinies
+      queryClient.invalidateQueries({ 
+        queryKey: ['walk-status', 'map-data'], 
+        exact: false,
+        refetchType: 'active' // 🔥 FIX BOUCLE : Utiliser 'active' uniquement
+      })
+      
+      // Invalider aussi les autres queries liées pour cohérence totale
+      queryClient.invalidateQueries({ 
+        queryKey: ['walk-status'], 
+        exact: false,
+        refetchType: 'active'
+      })
     }
     
     // 🔥 FIX BOUCLE : Utiliser safeAddEventListener pour protection automatique contre les boucles
-    const cleanup = safeAddEventListener('walk-status-changed', handleWalkStatusChanged, 2000)
+    // Throttle réduit à 1s pour réactivité maximale de la carte vivante
+    const cleanup = safeAddEventListener('walk-status-changed', handleWalkStatusChanged, 1000)
     
     return cleanup
   }, [queryClient])
@@ -1303,27 +1314,8 @@ export default function LiveMap() {
   
   // 🎯 SYSTÈME INTELLIGENT : 1 profil actif par jour (période d'un mois)
   // Sélection intelligente parmi les profils actifs dans le dernier mois
+  // ❌ SUPPRIMÉ : Modal profil du jour - le profil est maintenant affiché dans la liste A uniquement
   const INTELLIGENT_PROFILE_STORAGE_KEY = `intelligent_profile_${user?.id || 'global'}_${new Date().toDateString()}`
-  const INTELLIGENT_PROFILE_CHOICE_KEY = `intelligent_profile_choice_${user?.id || 'global'}_${new Date().toDateString()}`
-  
-  // 🎯 MODAL PROFIL DU JOUR : État pour afficher la modal à la connexion
-  const [showIntelligentProfileModal, setShowIntelligentProfileModal] = useState(false)
-  
-  // Vérifier si l'utilisateur a déjà fait un choix pour le profil du jour
-  const intelligentProfileChoice = useMemo(() => {
-    try {
-      const stored = localStorage.getItem(INTELLIGENT_PROFILE_CHOICE_KEY)
-      if (stored) {
-        const data = JSON.parse(stored)
-        if (data.date === new Date().toDateString()) {
-          return data.choice // 'interested' | 'not_interested' | null
-        }
-      }
-      return null
-    } catch {
-      return null
-    }
-  }, [INTELLIGENT_PROFILE_CHOICE_KEY])
   
   // Fonction de scoring intelligente pour sélectionner le meilleur profil
   const calculateProfileScore = useCallback((profile) => {
@@ -1454,145 +1446,21 @@ export default function LiveMap() {
   }, [availableTodayUsers, user, passiveMatchingSeenToday, likedPetIdsFromMatching, calculateProfileScore, INTELLIGENT_PROFILE_STORAGE_KEY])
   
   // Filtrer les profils disponibles pour le matching passif (max 3/jour)
-  // 🔥 FIX : Exclure le profil du jour des profils actifs récemment
-  // Déplacé ICI après intelligentProfile pour éviter l'erreur de référence
+  // ❌ SUPPRIMÉ : Exclusion du profil du jour (plus de modal, profil affiché dans liste A)
   const passiveMatchingProfiles = useMemo(() => {
-    // Filtrer les profils déjà vus aujourd'hui ET exclure le profil du jour
+    // Filtrer les profils déjà vus aujourd'hui
     const unseenProfiles = availableTodayUsers.filter(user => {
       if (!user.pet_id) return false
       if (passiveMatchingSeenToday.has(String(user.pet_id))) return false
-      // 🔥 FIX : Exclure le profil du jour des profils actifs récemment
-      if (intelligentProfile && user.pet_id === intelligentProfile.pet_id && user.user_id === intelligentProfile.user_id) {
-        return false
-      }
       return true
     })
     // Limiter à 3 profils/jour
     const limited = unseenProfiles.slice(0, PASSIVE_MATCHING_LIMIT)
     
-    // 🔥 DEBUG : Logger pour diagnostiquer
-    logger.debug('[LiveMap] Profils actifs récemment:', {
-      totalAvailable: availableTodayUsers.length,
-      unseenCount: unseenProfiles.length,
-      limitedCount: limited.length,
-      intelligentProfileId: intelligentProfile?.pet_id
-    })
-    
     return limited
-  }, [availableTodayUsers, passiveMatchingSeenToday, intelligentProfile])
+  }, [availableTodayUsers, passiveMatchingSeenToday])
   
-  // Handler pour enregistrer le choix de l'utilisateur
-  const handleIntelligentProfileChoice = useCallback((choice) => {
-    if (!intelligentProfile) return
-    
-    try {
-      logger.debug('[LiveMap] Choix profil du jour:', choice)
-      
-      localStorage.setItem(INTELLIGENT_PROFILE_CHOICE_KEY, JSON.stringify({
-        date: new Date().toDateString(),
-        choice: choice, // 'interested' | 'not_interested'
-        pet_id: intelligentProfile.pet_id,
-        user_id: intelligentProfile.user_id
-      }))
-      
-      // Si intéressé, liker automatiquement
-      if (choice === 'interested' && activePetId && intelligentProfile.pet_id) {
-        handleLikeFromMap(intelligentProfile.pet_id, 'map', 'deferred')
-        handlePassiveMatchingSeen(intelligentProfile.pet_id)
-      }
-      
-      // 🔥 FIX : Fermer le modal immédiatement
-      setShowIntelligentProfileModal(false)
-      
-      // 🔥 FIX : Nettoyer les overlays qui pourraient traîner après un court délai
-      setTimeout(() => {
-        const overlays = document.querySelectorAll('.intelligent-profile-modal-overlay')
-        overlays.forEach(overlay => {
-          if (overlay && overlay.parentNode) {
-            overlay.remove()
-          }
-        })
-      }, 100)
-    } catch (error) {
-      logger.warn('[LiveMap] Erreur lors de la sauvegarde du choix:', error)
-      // 🔥 FIX : Fermer le modal même en cas d'erreur
-      setShowIntelligentProfileModal(false)
-    }
-  }, [intelligentProfile, activePetId, handleLikeFromMap, handlePassiveMatchingSeen, INTELLIGENT_PROFILE_CHOICE_KEY])
-  
-  // Afficher la modal à la connexion si le profil du jour existe et qu'aucun choix n'a été fait
-  // 🔥 FIX : Ne pas dépendre de isLoading qui peut rester true trop longtemps
-  // Utiliser plutôt la présence de mapData pour savoir si les données sont chargées
-  useEffect(() => {
-    // 🔥 DEBUG : Logger les conditions pour diagnostiquer
-    const hasMapData = !!mapData
-    const shouldShow = intelligentProfile && !intelligentProfileChoice && hasMapData && user
-    
-    logger.debug('[LiveMap] Conditions modal profil du jour:', {
-      hasIntelligentProfile: !!intelligentProfile,
-      intelligentProfileId: intelligentProfile?.pet_id,
-      intelligentProfileChoice,
-      hasMapData,
-      hasUser: !!user,
-      shouldShow
-    })
-    
-    if (shouldShow) {
-      // Attendre un court délai pour que l'app soit chargée
-      const timer = setTimeout(() => {
-        logger.debug('[LiveMap] Ouverture modal profil du jour')
-        setShowIntelligentProfileModal(true)
-      }, 1000)
-      return () => clearTimeout(timer)
-    } else {
-      // 🔥 FIX : S'assurer que le modal est fermé si les conditions ne sont pas remplies
-      if (showIntelligentProfileModal) {
-        logger.debug('[LiveMap] Fermeture modal profil du jour (conditions non remplies)')
-        setShowIntelligentProfileModal(false)
-      }
-    }
-  }, [intelligentProfile, intelligentProfileChoice, mapData, user, showIntelligentProfileModal])
-
-  // 🔥 FIX : Protection pour fermer automatiquement les modals bloquants après un délai
-  // Évite que les modals restent ouverts et bloquent les interactions
-  useEffect(() => {
-    if (showIntelligentProfileModal) {
-      // Fermer automatiquement après 30 secondes si l'utilisateur n'a pas fait de choix
-      const autoCloseTimer = setTimeout(() => {
-        if (showIntelligentProfileModal && intelligentProfile) {
-          logger.debug('[LiveMap] Fermeture automatique du modal profil du jour après 30s')
-          handleIntelligentProfileChoice('not_interested')
-        }
-      }, 30000)
-      return () => clearTimeout(autoCloseTimer)
-    }
-  }, [showIntelligentProfileModal, intelligentProfile, handleIntelligentProfileChoice])
-
-  // 🔥 FIX : S'assurer que le modal se ferme correctement et ne bloque pas les interactions
-  // Vérifier périodiquement que le modal est bien fermé si showIntelligentProfileModal est false
-  useEffect(() => {
-    if (!showIntelligentProfileModal) {
-      // Si le modal est censé être fermé, s'assurer qu'il n'y a pas d'overlay qui traîne
-      // Utiliser requestAnimationFrame pour s'assurer que le DOM est à jour
-      requestAnimationFrame(() => {
-        const overlays = document.querySelectorAll('.intelligent-profile-modal-overlay')
-        overlays.forEach(overlay => {
-          if (overlay && overlay.parentNode) {
-            // 🔥 FIX : Forcer la suppression avec display: none avant de retirer du DOM
-            overlay.style.display = 'none'
-            overlay.style.pointerEvents = 'none'
-            overlay.remove()
-          }
-        })
-        
-        // 🔥 FIX : S'assurer aussi que la carte peut recevoir les clics
-        const mapContainer = document.getElementById(mapContainerId)
-        if (mapContainer) {
-          mapContainer.style.pointerEvents = 'auto'
-        }
-      })
-    }
-  }, [showIntelligentProfileModal, mapContainerId])
+  // ❌ SUPPRIMÉ : Modal profil du jour - le profil est maintenant affiché dans la liste A uniquement
 
   // 🔥 FIX : Protection pour fermer automatiquement le pet selector après un délai
   useEffect(() => {
@@ -1620,29 +1488,19 @@ export default function LiveMap() {
   
   // 🎯 LISTE A (DIFFÉRÉE) : Accessible SANS balade - "Chiens autour de moi" - PANneau GAUCHE
   // 🎯 LISTE B (TEMPS RÉEL) : Accessible UNIQUEMENT en balade - "Chiens en balade près de moi" - PANneau DROITE
-  // 🎯 LOGIQUE AFFICHAGE : Liste A visible selon le choix du profil du jour et l'état de balade
-  // 🔥 FIX : Toujours afficher la liste A si on a des données (profil du jour ou profils actifs)
+  // 🎯 LOGIQUE AFFICHAGE : Liste A visible selon l'état de balade
+  // ❌ SUPPRIMÉ : Référence au modal profil du jour
   const hasDataForLeftDrawer = useMemo(() => {
-    // 🔥 FIX : Afficher la liste A si on a des données à afficher (profil du jour OU profils actifs)
-    const hasIntelligentProfile = !!intelligentProfile && !intelligentProfileChoice
+    // Afficher la liste A si on a des données à afficher ET qu'on n'est pas en balade
+    const hasIntelligentProfile = !!intelligentProfile
     const hasPassiveProfiles = passiveMatchingProfiles.length > 0
     const hasPlanned = visibleZonesForMap.planned.length > 0
     
     // Afficher si on a au moins une de ces données ET qu'on n'est pas en balade
     const shouldShow = (hasIntelligentProfile || hasPassiveProfiles || hasPlanned) && !isWalking
     
-    // 🔥 DEBUG : Logger pour diagnostiquer
-    logger.debug('[LiveMap] Conditions liste A:', {
-      hasIntelligentProfile,
-      hasPassiveProfiles,
-      hasPlanned,
-      isWalking,
-      intelligentProfileChoice,
-      shouldShow
-    })
-    
     return shouldShow
-  }, [intelligentProfile, intelligentProfileChoice, passiveMatchingProfiles.length, visibleZonesForMap.planned.length, isWalking])
+  }, [intelligentProfile, passiveMatchingProfiles.length, visibleZonesForMap.planned.length, isWalking])
   
   // Vérifier s'il y a des données à afficher dans la liste A
   // 🎯 VISION PRODUIT : Utiliser visibleZonesForMap
@@ -1931,36 +1789,48 @@ export default function LiveMap() {
   // 🗺️ CENTRAGE CARTE : État pour savoir si on attend le géocodage
   const [isGeocodingCity, setIsGeocodingCity] = useState(false)
 
-  // 🗺️ CENTRAGE CARTE : Récupérer et géocoder la ville de l'utilisateur pour centrage immédiat
+  // 🗺️ CENTRAGE CARTE : Utiliser directement les données de localisation en base de données
+  // Priorité : GPS > Ville > Adresse > Poitiers (avec message)
   useEffect(() => {
     let cancelled = false
 
-    const fetchCityCoordinates = async () => {
-      // Priorité 1 : Utiliser les coordonnées GPS si disponibles (plus rapide)
-      if (userLocation?.latitude && userLocation?.longitude) {
+    const setLocationFromDatabase = async () => {
+      // Priorité 1 : Coordonnées GPS directement en base (déjà décryptées par l'API)
+      // 🔥 FIX : Utiliser même si address_validated = 0 (non validée par l'utilisateur)
+      // Mais exclure (0, 0) qui est une position invalide (Golfe de Guinée)
+      if (userLocation?.latitude != null && userLocation?.longitude != null) {
         const lat = Number(userLocation.latitude)
         const lon = Number(userLocation.longitude)
-        if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+        // Vérifier que ce n'est pas (0, 0) et que c'est dans les limites valides
+        if (!isNaN(lat) && !isNaN(lon) && 
+            lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 &&
+            !(lat === 0 && lon === 0)) { // Exclure (0, 0) qui est invalide
           if (!cancelled) {
             setCityCoordinates({ latitude: lat, longitude: lon })
             setUserGPSLocation({ lat, lon })
-            logger.info('[LiveMap] Carte centrée sur coordonnées GPS:', { lat, lon })
+            logger.info('[LiveMap] Carte centrée sur coordonnées GPS en base (même non validées):', { 
+              lat, 
+              lon,
+              address_validated: userLocation?.address_validated || false
+            })
           }
           return
         }
       }
 
-      // Priorité 2 : Géocoder la ville si disponible (OBLIGATOIRE - pas de fallback)
-      if (userLocation?.city && !userLocation?.latitude && !userLocation?.longitude) {
+      // Priorité 2 : Ville en base de données - géocoder seulement si pas de coordonnées valides
+      // 🔥 FIX : Utiliser même si address_validated = 0
+      if (userLocation?.city && (!userLocation?.latitude || !userLocation?.longitude || 
+          (Number(userLocation.latitude) === 0 && Number(userLocation.longitude) === 0))) {
         setIsGeocodingCity(true)
         try {
-          logger.info('[LiveMap] Géocodage de la ville:', userLocation.city)
+          logger.info('[LiveMap] Géocodage de la ville en base:', userLocation.city)
           const coords = await geocodeCity(userLocation.city, userLocation.country || 'FR')
           if (!cancelled && coords) {
             setCityCoordinates({ latitude: coords.latitude, longitude: coords.longitude })
             setUserGPSLocation({ lat: coords.latitude, lon: coords.longitude })
             setIsGeocodingCity(false)
-            logger.info('[LiveMap] Carte centrée sur ville géocodée:', { 
+            logger.info('[LiveMap] Carte centrée sur ville en base:', { 
               city: userLocation.city, 
               lat: coords.latitude, 
               lon: coords.longitude 
@@ -1969,49 +1839,81 @@ export default function LiveMap() {
             setIsGeocodingCity(false)
           }
         } catch (error) {
-          logger.warn('[LiveMap] Impossible de géocoder la ville:', error)
+          logger.warn('[LiveMap] Impossible de géocoder la ville en base:', error)
           setIsGeocodingCity(false)
-          // 🗺️ CENTRAGE CARTE : En cas d'erreur, utiliser Poitiers par défaut (carte toujours visible)
-          if (!cancelled) {
-            // Ne pas définir de coordonnées, le fallback Poitiers sera utilisé
-            logger.info('[LiveMap] Utilisation du fallback Poitiers après erreur de géocodage')
-          }
+          // Pas de coordonnées - Poitiers sera utilisé avec message
         }
-      } else if (!cancelled) {
-        // Pas de ville ni de GPS : utiliser Poitiers par défaut (carte toujours visible)
+      } 
+      // Priorité 3 : Adresse en base de données - géocoder si disponible
+      // 🔥 FIX : Utiliser même si address_validated = 0
+      else if (userLocation?.address && (!userLocation?.latitude || !userLocation?.longitude || 
+               (Number(userLocation.latitude) === 0 && Number(userLocation.longitude) === 0)) && !userLocation?.city) {
+        setIsGeocodingCity(true)
+        try {
+          logger.info('[LiveMap] Géocodage de l\'adresse en base:', userLocation.address)
+          const coords = await geocodeCity(userLocation.address, userLocation.country || 'FR')
+          if (!cancelled && coords) {
+            setCityCoordinates({ latitude: coords.latitude, longitude: coords.longitude })
+            setUserGPSLocation({ lat: coords.latitude, lon: coords.longitude })
+            setIsGeocodingCity(false)
+            logger.info('[LiveMap] Carte centrée sur adresse en base:', { 
+              address: userLocation.address, 
+              lat: coords.latitude, 
+              lon: coords.longitude 
+            })
+          } else {
+            setIsGeocodingCity(false)
+          }
+        } catch (error) {
+          logger.warn('[LiveMap] Impossible de géocoder l\'adresse en base:', error)
+          setIsGeocodingCity(false)
+          // Pas de coordonnées - Poitiers sera utilisé avec message
+        }
+      } 
+      // Aucune localisation en base - Poitiers avec message
+      else if (!cancelled) {
         setIsGeocodingCity(false)
-        logger.info('[LiveMap] Aucune localisation disponible, utilisation du fallback Poitiers')
+        logger.warn('[LiveMap] Aucune localisation en base (ville/adresse/GPS) - utilisation Poitiers avec message')
+        // Ne pas définir cityCoordinates - le fallback Poitiers sera utilisé dans center
       }
     }
 
     // 🗺️ CENTRAGE CARTE : Exécuter immédiatement au chargement
-    fetchCityCoordinates()
+    setLocationFromDatabase()
 
     return () => {
       cancelled = true
     }
   }, [userLocation])
 
-  // 🗺️ CENTRAGE CARTE : Centrer la carte sur la ville de l'utilisateur avec fallback Poitiers
+  // 🗺️ CENTRAGE CARTE : Centrer la carte sur la localisation en base de données
+  // Priorité : Coordonnées GPS > Ville géocodée > Adresse géocodée > Poitiers (avec message)
+  // 🔥 FIX : Utiliser même si address_validated = 0 (non validée par l'utilisateur)
   const center = useMemo(() => {
-    // Priorité 1 : Coordonnées GPS de l'utilisateur (si disponibles)
-    if (cityCoordinates?.latitude && cityCoordinates?.longitude) {
+    // Priorité 1 : Coordonnées GPS depuis cityCoordinates (déjà traitées)
+    if (cityCoordinates?.latitude != null && cityCoordinates?.longitude != null) {
       const lat = Number(cityCoordinates.latitude)
       const lon = Number(cityCoordinates.longitude)
-      if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+      // Exclure (0, 0) qui est invalide
+      if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 &&
+          !(lat === 0 && lon === 0)) {
         return [lat, lon]
       }
     }
-    // Priorité 2 : Coordonnées depuis userLocation (si disponibles directement)
-    if (userLocation?.latitude && userLocation?.longitude) {
+    // Priorité 2 : Coordonnées GPS directement depuis userLocation (si pas encore dans cityCoordinates)
+    // 🔥 FIX : Utiliser même si address_validated = 0
+    if (userLocation?.latitude != null && userLocation?.longitude != null) {
       const lat = Number(userLocation.latitude)
       const lon = Number(userLocation.longitude)
-      if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+      // Exclure (0, 0) qui est invalide
+      if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 &&
+          !(lat === 0 && lon === 0)) {
         return [lat, lon]
       }
     }
-    // 🗺️ FALLBACK : Poitiers par défaut pour garantir l'affichage de la carte
-    // La carte s'affiche toujours, même si l'utilisateur n'a pas de localisation
+    // Dernier recours : Poitiers avec message pour configurer la localisation
+    // Utilisé seulement si aucune ville/adresse/GPS en base de données
+    logger.warn('[LiveMap] Aucune localisation en base - utilisation Poitiers avec message de configuration')
     return DEFAULT_CENTER_POITIERS
   }, [cityCoordinates, userLocation])
   
@@ -2599,7 +2501,7 @@ export default function LiveMap() {
           </div>
         )}
         
-        {/* 🗺️ CARTE VIVANTE : Afficher un indicateur si on utilise Poitiers par défaut */}
+        {/* 🗺️ CARTE VIVANTE : Afficher un message si aucune localisation en base de données */}
         {isUsingDefaultCenter && !isGeocodingCity && (
           <div style={{
             position: 'absolute',
@@ -2608,15 +2510,16 @@ export default function LiveMap() {
             transform: 'translateX(-50%)',
             zIndex: 2000,
             background: 'rgba(255, 107, 53, 0.95)',
-            padding: '0.5rem 1rem',
+            padding: '0.75rem 1.25rem',
             borderRadius: '8px',
             boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
             textAlign: 'center',
             fontSize: '0.875rem',
             color: 'white',
-            fontWeight: 500
+            fontWeight: 500,
+            maxWidth: '90%'
           }}>
-            📍 Carte centrée sur Poitiers (configurez votre ville pour votre localisation)
+            📍 Aucune localisation configurée en base de données. Configurez votre ville, adresse ou position GPS pour voir les utilisateurs près de chez vous.
           </div>
         )}
         
@@ -2630,7 +2533,7 @@ export default function LiveMap() {
               width: '100%',
               position: 'relative',
               zIndex: 100, // 🔥 FIX : Z-index pour que la carte soit cliquable
-              pointerEvents: (showIntelligentProfileModal || petSelectorOpen) ? 'none' : 'auto' // 🔥 FIX : Désactiver les clics si un modal est ouvert
+              pointerEvents: petSelectorOpen ? 'none' : 'auto' // 🔥 FIX : Désactiver les clics si le sélecteur de chien est ouvert
             }}
           >
             {/* 🗺️ ZONES D'ACTIVITÉ : Zoom max fixé à 14 (jamais de position exacte) */}
@@ -2797,10 +2700,11 @@ export default function LiveMap() {
             // Intensité basée sur le nombre total de balades
             const intensity = Math.min(1, (item.total_walks || item.count) / 20) // Normaliser sur 20 balades max
             
-            // Opacité plus faible pour zones d'habitude (discrètes)
-            const opacity = Math.min(0.2, 0.05 + (intensity * 0.15))
+            // 🔥 FIX : Opacité augmentée pour zones d'habitude (visibles mais discrètes)
+            // Minimum 0.15 pour être visibles, maximum 0.35 pour rester discrètes
+            const opacity = Math.min(0.45, 0.25 + (intensity * 0.20))
             
-            const strokeWidth = Math.min(1.5, 0.3 + intensity * 1.2)
+            const strokeWidth = Math.min(1.5, 0.5 + intensity * 1.0)
             
             return (
               <LazyCircle
@@ -2957,7 +2861,7 @@ export default function LiveMap() {
 
                   {/* 🎯 SYSTÈME INTELLIGENT : 1 profil actif par jour (période d'un mois) */}
                   {/* Afficher seulement si l'utilisateur n'a pas encore fait de choix */}
-                  {intelligentProfile && !intelligentProfileChoice && (
+                  {intelligentProfile && (
                     <div className="users-section" style={{ marginBottom: '1.5rem' }}>
                       <h4 className="section-title section-available" style={{ 
                         display: 'flex', 
@@ -3213,161 +3117,7 @@ export default function LiveMap() {
         </>
       )}
 
-      {/* 🎯 MODAL PROFIL DU JOUR : Afficher à la connexion pour faire un choix */}
-      {/* 🔥 DEBUG : Logger pour diagnostiquer */}
-      {(() => {
-        const shouldShow = showIntelligentProfileModal && intelligentProfile
-        if (shouldShow) {
-          logger.debug('[LiveMap] Affichage modal profil du jour:', {
-            showIntelligentProfileModal,
-            hasIntelligentProfile: !!intelligentProfile,
-            intelligentProfileId: intelligentProfile?.pet_id
-          })
-        }
-        return shouldShow
-      })() && (
-        <div 
-          className="modal-overlay intelligent-profile-modal-overlay" 
-          onClick={() => {
-            // 🔥 FIX : Permettre de fermer en cliquant sur l'overlay
-            handleIntelligentProfileChoice('not_interested')
-          }}
-        >
-          <div 
-            className="modal-content intelligent-profile-modal-content" 
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{ textAlign: 'center', marginBottom: '1.5rem', position: 'relative' }}>
-              {/* 🔥 FIX : Bouton de fermeture visible */}
-              <button
-                onClick={() => handleIntelligentProfileChoice('not_interested')}
-                style={{
-                  position: 'absolute',
-                  top: '-0.5rem',
-                  right: '-0.5rem',
-                  background: 'rgba(0, 0, 0, 0.1)',
-                  border: 'none',
-                  borderRadius: '50%',
-                  width: '32px',
-                  height: '32px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  fontSize: '1.5rem',
-                  lineHeight: 1,
-                  color: '#6B7280',
-                  transition: 'all 0.2s',
-                  zIndex: 10
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = 'rgba(0, 0, 0, 0.15)'
-                  e.currentTarget.style.color = '#1F2937'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = 'rgba(0, 0, 0, 0.1)'
-                  e.currentTarget.style.color = '#6B7280'
-                }}
-                aria-label="Fermer"
-              >
-                ×
-              </button>
-              <h2 style={{ 
-                fontSize: '1.5rem', 
-                fontWeight: 700, 
-                color: '#1F2937',
-                marginBottom: '0.5rem',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.5rem'
-              }}>
-                <span aria-hidden="true">✨</span>
-                Profil du jour
-              </h2>
-              <p style={{ fontSize: '0.875rem', color: '#6B7280' }}>
-                Un chien actif récemment te correspond peut-être !
-              </p>
-            </div>
-            
-            {/* Affichage du profil */}
-            {intelligentProfile && (
-              <div style={{
-                marginBottom: '2rem',
-                padding: '1.5rem',
-                backgroundColor: '#F9FAFB',
-                borderRadius: '12px',
-                border: '1px solid #E5E7EB'
-              }}>
-                <MapUserListItem
-                  item={intelligentProfile}
-                  type="available"
-                  onLike={null} // Pas de like direct dans la modal
-                  isLiked={false}
-                  isDisabled={true}
-                  isPending={false}
-                  formatDuration={formatDuration}
-                  likeType="deferred"
-                />
-              </div>
-            )}
-            
-            {/* Actions */}
-            <div style={{
-              display: 'flex',
-              gap: '1rem',
-              justifyContent: 'center'
-            }}>
-              <button
-                className="btn btn-secondary"
-                onClick={() => handleIntelligentProfileChoice('not_interested')}
-                style={{
-                  padding: '0.875rem 2rem',
-                  fontSize: '1rem',
-                  fontWeight: 600,
-                  borderRadius: '8px',
-                  border: '2px solid #E5E7EB',
-                  backgroundColor: '#FFFFFF',
-                  color: '#374151',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = '#F3F4F6'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = '#FFFFFF'
-                }}
-              >
-                Pas intéressé
-              </button>
-              <button
-                className="btn btn-primary"
-                onClick={() => handleIntelligentProfileChoice('interested')}
-                style={{
-                  padding: '0.875rem 2rem',
-                  fontSize: '1rem',
-                  fontWeight: 600,
-                  borderRadius: '8px',
-                  border: 'none',
-                  backgroundColor: '#10B981',
-                  color: '#FFFFFF',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = '#059669'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = '#10B981'
-                }}
-              >
-                Intéressé
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* ❌ SUPPRIMÉ : Modal profil du jour - le profil est maintenant affiché dans la liste A uniquement */}
 
       {/* 🔥 NOUVEAU : Modal de sélection du chien pour liker (si plusieurs chiens disponibles) */}
       {petSelectorOpen && availablePetsForLike.length > 0 && (

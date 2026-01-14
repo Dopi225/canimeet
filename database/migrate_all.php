@@ -7,6 +7,9 @@
  * Usage: php database/migrate_all.php
  */
 
+// 🔥 FIX DEV/PROD : Charger les variables d'environnement explicitement
+require_once __DIR__ . '/../backend/config/load_env.php';
+
 require_once __DIR__ . '/../backend/core/Database.php';
 require_once __DIR__ . '/../backend/core/Logger.php';
 
@@ -35,6 +38,9 @@ try {
         '006_add_walk_badges.sql',
         '007_add_like_type.sql', // 🔥 NOUVEAU : Support likes différés vs temps réel
         '008_add_zone_tracking_tables.sql', // 🔥 PHASE 1: Système de tracking zones (sans impact)
+        '009_add_walk_events_and_habit_zones.sql', // 🔥 NOUVEAU : Système intelligent de balades avec zones d'habitude
+        '010_add_city_walk_zones.sql', // 🔥 OPTIMISATION : Zones candidates par ville (zones collectives)
+        '011_add_social_signals_and_walk_experience.sql', // 🔥 NOUVEAU : Signaux sociaux et expérience de balade
     ];
     
     $migrationsDir = __DIR__ . '/migrations';

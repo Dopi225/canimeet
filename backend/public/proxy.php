@@ -83,6 +83,7 @@ require_once __DIR__ . '/../routes/admin.php';
 require_once __DIR__ . '/../routes/notifications.php';
 require_once __DIR__ . '/../routes/walk_status.php';
 require_once __DIR__ . '/../routes/walk_history.php';
+require_once __DIR__ . '/../routes/walk_experience.php';
 require_once __DIR__ . '/../routes/push.php';
 
 // Dispatch

@@ -22,8 +22,12 @@ class Response {
     }
     
     public static function success($data = null, $message = null, $statusCode = 200) {
-        http_response_code($statusCode);
-        header('Content-Type: application/json; charset=utf-8');
+        // 🔥 FIX CLI : Ne pas envoyer de headers en mode CLI
+        $isCli = php_sapi_name() === 'cli';
+        if (!$isCli) {
+            http_response_code($statusCode);
+            header('Content-Type: application/json; charset=utf-8');
+        }
         
         // Headers de cache pour PWA (stratégie Network First)
         // Les réponses GET peuvent être mises en cache, mais pas les POST/PUT/DELETE
@@ -139,8 +143,12 @@ class Response {
     }
 
     public static function error($message, $statusCode = 400, $errors = null, $errorCode = null) {
-        http_response_code($statusCode);
-        header('Content-Type: application/json; charset=utf-8');
+        // 🔥 FIX CLI : Ne pas envoyer de headers en mode CLI
+        $isCli = php_sapi_name() === 'cli';
+        if (!$isCli) {
+            http_response_code($statusCode);
+            header('Content-Type: application/json; charset=utf-8');
+        }
         $response = [
             'success' => false,
             'error' => $message
@@ -250,7 +258,12 @@ class Response {
             }
         }
         
-        http_response_code($statusCode);
+        // 🔥 FIX CLI : Ne pas envoyer de headers en mode CLI
+        $isCli = php_sapi_name() === 'cli';
+        if (!$isCli) {
+            http_response_code($statusCode);
+        }
+        
         $response = [
             'success' => false,
             'error' => $isProduction ? 'Une erreur est survenue' : $e->getMessage()
@@ -281,14 +294,27 @@ class Response {
             }
         }
         
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($isCli) {
+            // En mode CLI, afficher l'erreur en texte brut
+            echo "❌ Erreur: " . $response['error'] . "\n";
+            if (!$isProduction) {
+                echo "   Fichier: " . $response['file'] . "\n";
+                echo "   Ligne: " . $response['line'] . "\n";
+            }
+        } else {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
         exit;
     }
 
     public static function paginated($data, $page, $limit, $total) {
-        http_response_code(200);
-        header('Content-Type: application/json; charset=utf-8');
+        // 🔥 FIX CLI : Ne pas envoyer de headers en mode CLI
+        $isCli = php_sapi_name() === 'cli';
+        if (!$isCli) {
+            http_response_code(200);
+            header('Content-Type: application/json; charset=utf-8');
+        }
         
         // Headers de cache pour PWA (GET uniquement)
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';

@@ -48,22 +48,56 @@ export default function StartWalk() {
 
   const userLocation = locationData?.data
   
-  // 🔥 FIX : Utiliser le hook centralisé pour GPS
+  // 🔥 OPTIMISATION INSTANTANÉITÉ : Réduire timeout GPS à 2s max pour démarrage immédiat
   const { getCurrentPosition } = useGeolocation({
-    timeout: 10000,
+    timeout: 2000, // 2s max au lieu de 10s pour instantanéité
   })
 
   const startWalkMutation = useMutation({
     mutationFn: async ({ petId }) => {
-      // 🔥 NOUVEAU : Préparer les données de localisation avec priorité
+      // 🔥 OBLIGATOIRE : Vérifier que la localisation est validée AVANT de démarrer
+      // Cette vérification est déjà faite dans useEffect, mais on la refait ici pour sécurité
+      const hasValidLocation = (() => {
+        if (userLocation?.address_validated === true) return true
+        
+        // Vérifier coordonnées GPS valides (pas 0,0)
+        if (userLocation?.latitude != null && userLocation?.longitude != null) {
+          const lat = Number(userLocation.latitude)
+          const lon = Number(userLocation.longitude)
+          if (!isNaN(lat) && !isNaN(lon) && 
+              lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 &&
+              !(lat === 0 && lon === 0)) {
+            return true
+          }
+        }
+        
+        // Vérifier ville configurée
+        if (userLocation?.city && userLocation.city.trim() !== '') {
+          return true
+        }
+        
+        return false
+      })()
+      
+      if (!hasValidLocation) {
+        throw new Error('LOCATION_REQUIRED')
+      }
+      
+      // 🔥 OPTIMISATION INSTANTANÉITÉ : Préparer les données de localisation avec priorité
+      // Stratégie : GPS avec timeout court (2s), fallback immédiat sur ville
       let locationDataToSend = {}
       
-      // 🔥 FIX AUDIT: Feedback visuel pendant récupération GPS
+      // 🔥 OPTIMISATION INSTANTANÉITÉ : Essayer GPS avec Promise.race pour timeout strict
       setIsGpsUpdating(true)
       
-      // Priorité 1 : Essayer GPS immédiatement (non bloquant)
+      // Priorité 1 : Essayer GPS avec timeout strict de 2s
       try {
-        const gpsPosition = await getCurrentPosition()
+        const gpsPromise = getCurrentPosition()
+        const timeoutPromise = new Promise((_, reject) => 
+          setTimeout(() => reject(new Error('GPS_TIMEOUT')), 2000)
+        )
+        
+        const gpsPosition = await Promise.race([gpsPromise, timeoutPromise])
         if (gpsPosition) {
           locationDataToSend = {
             latitude: gpsPosition.latitude,
@@ -75,7 +109,7 @@ export default function StartWalk() {
         }
       } catch {
         setIsGpsUpdating(false)
-        // Priorité 2 : Utiliser la ville de l'utilisateur si GPS indisponible
+        // Priorité 2 : Utiliser la ville de l'utilisateur si GPS indisponible (fallback immédiat)
         if (userLocation?.city) {
           locationDataToSend = {
             city: userLocation.city,
@@ -94,8 +128,9 @@ export default function StartWalk() {
         }
       }
 
-      // 🔥 FIX CRITIQUE : Démarrer immédiatement avec la localisation disponible
+      // 🔥 OPTIMISATION INSTANTANÉITÉ : Démarrer immédiatement avec la localisation disponible
       // Le backend géocodera automatiquement si nécessaire (ville/adresse)
+      // Pas d'attente, démarrage optimiste en parallèle
       const updatePromise = walkStatusApi.updateStatus({
         pet_id: petId,
         status: 'walking_now',
@@ -125,6 +160,41 @@ export default function StartWalk() {
 
       return await updatePromise
     },
+    // 🔥 OPTIMISATION INSTANTANÉITÉ : Mise à jour optimiste pour démarrage immédiat (< 50ms perçu)
+    onMutate: async ({ petId }) => {
+      // Annuler les requêtes en cours pour éviter les conflits
+      await queryClient.cancelQueries({ queryKey: ['walk-status', 'my', petId] })
+      await queryClient.cancelQueries({ queryKey: ['walk-status', 'map-data'] })
+      await queryClient.cancelQueries({ queryKey: ['walk-status', 'nearby'] })
+      
+      // Snapshot des valeurs précédentes pour rollback si erreur
+      const previousMyStatus = queryClient.getQueryData(['walk-status', 'my', petId])
+      const previousMapData = queryClient.getQueryData(['walk-status', 'map-data'])
+      
+      // 🔥 OPTIMISATION INSTANTANÉITÉ : Mise à jour optimiste immédiate (< 50ms)
+      queryClient.setQueryData(['walk-status', 'my', petId], (oldData) => {
+        if (!oldData) {
+          return {
+            success: true,
+            data: {
+              status: 'walking_now',
+              pet_id: petId,
+              start_time: new Date().toISOString(),
+            }
+          }
+        }
+        return {
+          ...oldData,
+          data: {
+            ...oldData.data,
+            status: 'walking_now',
+            start_time: new Date().toISOString(),
+          }
+        }
+      })
+      
+      return { previousMyStatus, previousMapData }
+    },
     onSuccess: () => {
       // 🔥 SYNCHRONISATION INSTANTANÉE : Synchroniser immédiatement toutes les queries SANS délai
       // 🔥 SYNCHRONISATION INSTANTANÉE : Synchroniser immédiatement toutes les queries SANS délai
@@ -149,8 +219,26 @@ export default function StartWalk() {
       // Rediriger vers la Home
       navigate('/', { replace: true })
     },
-    onError: (error) => {
+    onError: (error, variables, context) => {
+      // 🔥 OPTIMISATION INSTANTANÉITÉ : Rollback en cas d'erreur
+      if (context?.previousMyStatus && variables?.petId) {
+        queryClient.setQueryData(['walk-status', 'my', variables.petId], context.previousMyStatus)
+      }
+      if (context?.previousMapData) {
+        queryClient.setQueryData(['walk-status', 'map-data'], context.previousMapData)
+      }
+      
       logger.error('[StartWalk] Erreur démarrage balade:', error)
+      
+      // 🔥 OBLIGATOIRE : Gérer l'erreur de localisation requise
+      if (error?.message === 'LOCATION_REQUIRED') {
+        toast.error('Configurez votre localisation avant de démarrer une balade', {
+          icon: '📍',
+          duration: 4000,
+        })
+        navigate('/location', { replace: true })
+        return
+      }
       
       // 🔥 FIX : Messages d'erreur plus clairs
       let errorMessage = 'Erreur lors du démarrage de la balade'
@@ -190,6 +278,38 @@ export default function StartWalk() {
       navigate('/pets/new', { replace: true })
       return
     }
+    
+    // 🔥 OBLIGATOIRE : Vérifier que la localisation est validée avant de démarrer une balade
+    const hasValidLocation = (() => {
+      if (userLocation?.address_validated === true) return true
+      
+      // Vérifier coordonnées GPS valides (pas 0,0)
+      if (userLocation?.latitude != null && userLocation?.longitude != null) {
+        const lat = Number(userLocation.latitude)
+        const lon = Number(userLocation.longitude)
+        if (!isNaN(lat) && !isNaN(lon) && 
+            lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 &&
+            !(lat === 0 && lon === 0)) {
+          return true
+        }
+      }
+      
+      // Vérifier ville configurée
+      if (userLocation?.city && userLocation.city.trim() !== '') {
+        return true
+      }
+      
+      return false
+    })()
+    
+    if (!hasValidLocation) {
+      toast.error('Configurez votre localisation avant de démarrer une balade', {
+        icon: '📍',
+        duration: 4000,
+      })
+      navigate('/location', { replace: true })
+      return
+    }
 
     // Si un seul animal, démarrer directement
     if (pets.length === 1) {
@@ -217,7 +337,7 @@ export default function StartWalk() {
       duration: 3000,
     })
     navigate('/', { replace: true })
-  }, [user, pets, activePetId, isLoadingPets, navigate, startWalkMutation])
+  }, [user, pets, activePetId, isLoadingPets, navigate, startWalkMutation, userLocation])
 
   // Afficher un loader pendant le chargement des pets ou le traitement
   if (isLoadingPets || startWalkMutation.isPending) {

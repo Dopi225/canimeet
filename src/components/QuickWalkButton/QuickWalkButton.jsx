@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useMemo } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
 import { walkStatusApi, petApi, locationApi } from '@/services/api'
 import { useActivePetStore } from '@/store/activePetStore'
@@ -28,6 +29,7 @@ export default function QuickWalkButton({ onWalkStarted }) {
   const { user } = useAuthStore()
   const { activePetId } = useActivePetStore()
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   
   // 🔥 FIX CRITIQUE : Charger les pets depuis React Query (le store n'a pas de propriété pets)
   const { data: petsData } = useQuery({
@@ -452,6 +454,16 @@ export default function QuickWalkButton({ onWalkStarted }) {
       
       logger.error('[QuickWalkButton] Erreur démarrage balade:', error)
       
+      // 🔥 OBLIGATOIRE : Gérer l'erreur de localisation requise
+      if (error?.message === 'LOCATION_REQUIRED') {
+        toast.error('Configurez votre localisation avant de démarrer une balade', {
+          icon: '📍',
+          duration: 4000,
+        })
+        navigate('/location', { replace: false })
+        return
+      }
+      
       // 🔥 FIX CRITIQUE #5 : Messages d'erreur plus clairs avec animation
       let errorMessage = 'Erreur lors du démarrage de la balade'
       if (error?.response?.status === 409) {
@@ -655,6 +667,40 @@ export default function QuickWalkButton({ onWalkStarted }) {
       return
     }
     
+    // 🔥 OBLIGATOIRE : Vérifier que la localisation est validée avant de démarrer une balade
+    // Conditions : address_validated = true OU coordonnées GPS valides (pas 0,0) OU ville configurée
+    const hasValidLocation = (() => {
+      if (userLocation?.address_validated === true) return true
+      
+      // Vérifier coordonnées GPS valides (pas 0,0)
+      if (userLocation?.latitude != null && userLocation?.longitude != null) {
+        const lat = Number(userLocation.latitude)
+        const lon = Number(userLocation.longitude)
+        if (!isNaN(lat) && !isNaN(lon) && 
+            lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 &&
+            !(lat === 0 && lon === 0)) {
+          return true
+        }
+      }
+      
+      // Vérifier ville configurée
+      if (userLocation?.city && userLocation.city.trim() !== '') {
+        return true
+      }
+      
+      return false
+    })()
+    
+    if (!hasValidLocation) {
+      toast.error('Configurez votre localisation avant de démarrer une balade', {
+        icon: '📍',
+        duration: 4000,
+      })
+      // Rediriger vers la page de configuration de localisation
+      navigate('/location', { replace: false })
+      return
+    }
+    
     // 🔥 NOUVEAU : Si déjà en balade avec au moins un chien, empêcher de démarrer une nouvelle balade
     // Il faut d'abord terminer la balade en cours avant de pouvoir en démarrer une nouvelle
     if (isWalking && myActiveWalks.length > 0) {
@@ -715,7 +761,7 @@ export default function QuickWalkButton({ onWalkStarted }) {
       setPetSelectorOpen(true)
       return
     }
-  }, [user, pets, myActiveWalks, startWalkMutation, isProcessing, isPlanned, isWalking, activePetId, myWalkStatus, cancelPlannedWalkMutation, endWalkMutation])
+  }, [user, pets, myActiveWalks, startWalkMutation, isProcessing, isPlanned, isWalking, activePetId, myWalkStatus, cancelPlannedWalkMutation, endWalkMutation, userLocation, navigate])
 
   // Synchroniser walkCount avec localStorage quand il change
   useEffect(() => {

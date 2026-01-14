@@ -71,19 +71,20 @@ export async function reverseGeocode(latitude, longitude) {
  * @param {string} country - Code pays optionnel (ex: 'FR')
  * @returns {Promise<{latitude: number, longitude: number, displayName: string}>}
  */
-export async function geocodeCity(city, country = '') {
+export async function geocodeCity(city, country = 'FR') {
   try {
     if (!city || city.trim() === '') {
       throw new Error('Le nom de la ville est requis')
     }
 
-    // Construire la requête de recherche
-    const query = country ? `${city}, ${country}` : city
-    const encodedQuery = encodeURIComponent(query)
+    // 🔥 FIX GÉOCODAGE : Pays par défaut FR si non spécifié (évite ambiguïtés)
+    const countryCode = country ? country.toUpperCase() : 'FR'
+    const encodedQuery = encodeURIComponent(city)
     
-    // Utiliser OpenStreetMap Nominatim pour le géocodage direct
+    // 🔥 FIX GÉOCODAGE : Utiliser countrycodes pour restreindre la recherche au pays spécifié
+    // Utiliser limit=5 pour avoir plusieurs résultats et choisir le bon
     const response = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&q=${encodedQuery}&limit=1&addressdetails=1&accept-language=fr`,
+      `https://nominatim.openstreetmap.org/search?format=json&q=${encodedQuery}&limit=5&addressdetails=1&countrycodes=${countryCode}&accept-language=fr`,
       {
         headers: {
           'User-Agent': 'CaniMeet/1.0' // Requis par Nominatim
@@ -101,19 +102,56 @@ export async function geocodeCity(city, country = '') {
       throw new Error(`Ville "${city}" introuvable`)
     }
 
-    const result = data[0]
-    const lat = parseFloat(result.lat)
-    const lon = parseFloat(result.lon)
+    // 🔥 FIX GÉOCODAGE : Parcourir les résultats pour trouver celui dans le bon pays
+    let bestResult = null
+    for (const result of data) {
+      const resultCountry = result.address?.country_code?.toUpperCase() || ''
+      if (resultCountry === countryCode) {
+        bestResult = result
+        break // Prendre le premier résultat dans le bon pays
+      }
+    }
+    
+    // Si aucun résultat dans le bon pays, prendre le premier (fallback)
+    if (!bestResult) {
+      bestResult = data[0]
+    }
+
+    const lat = parseFloat(bestResult.lat)
+    const lon = parseFloat(bestResult.lon)
 
     // Vérifier que les coordonnées sont valides
     if (isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
       throw new Error('Coordonnées GPS invalides pour cette ville')
     }
+    
+    // 🔥 FIX GÉOCODAGE : Validation géographique pour France
+    if (countryCode === 'FR' && (lat < 40 || lat > 52 || lon < -6 || lon > 11)) {
+      // Coordonnées hors France, essayer le résultat suivant
+      if (data.length > 1) {
+        const nextResult = data[1]
+        const nextLat = parseFloat(nextResult.lat)
+        const nextLon = parseFloat(nextResult.lon)
+        if (nextLat >= 40 && nextLat <= 52 && nextLon >= -6 && nextLon <= 11) {
+          return {
+            latitude: nextLat,
+            longitude: nextLon,
+            displayName: nextResult.display_name || city,
+          }
+        }
+      }
+      logger.warn('[geocoding] Résultat géocodage hors France:', {
+        city,
+        lat,
+        lon,
+        displayName: bestResult.display_name
+      })
+    }
 
     return {
       latitude: lat,
       longitude: lon,
-      displayName: result.display_name || city,
+      displayName: bestResult.display_name || city,
     }
   } catch (error) {
     logger.error('Erreur de géocodage direct:', error)

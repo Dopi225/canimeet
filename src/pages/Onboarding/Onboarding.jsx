@@ -398,10 +398,12 @@ export default function Onboarding() {
       })
     }
     
+    // 🔥 FIX AUDIT : Unifier en une seule clé pour éviter incohérences
     try {
-      localStorage.setItem('hasSeenOnboarding', 'true')
-      localStorage.setItem('hasAcceptedSecurityRules', 'true')
       localStorage.setItem('onboardingCompleted', 'true')
+      // Nettoyer les anciennes clés pour migration
+      localStorage.removeItem('hasSeenOnboarding')
+      localStorage.removeItem('hasAcceptedSecurityRules')
     } catch {
       // Ignorer les erreurs de stockage
     }
@@ -487,10 +489,12 @@ export default function Onboarding() {
               type="button"
               className="link-button"
               onClick={() => {
+                // 🔥 FIX AUDIT : Unifier en une seule clé pour éviter incohérences
                 try {
-                  localStorage.setItem('hasSeenOnboarding', 'true')
-                  localStorage.setItem('hasAcceptedSecurityRules', 'true')
-                  localStorage.setItem('onboardingCompleted', 'true') // 🔥 FIX : Définir onboardingCompleted pour éviter la redirection
+                  localStorage.setItem('onboardingCompleted', 'true')
+                  // Nettoyer les anciennes clés pour migration
+                  localStorage.removeItem('hasSeenOnboarding')
+                  localStorage.removeItem('hasAcceptedSecurityRules')
                 } catch {
                   // ignore
                 }

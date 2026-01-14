@@ -7,6 +7,21 @@
  * Usage: php backend/scripts/init_zone_tracking_flags.php
  */
 
+// 🔥 FIX DEV/PROD : Charger les variables d'environnement explicitement
+require_once __DIR__ . '/../config/load_env.php';
+
+// 🔥 FIX PROD : Afficher l'environnement détecté pour debug
+$detectedEnv = $_ENV['APP_ENV'] ?? 'non défini';
+$isLocal = (
+    ($_ENV['APP_ENV'] ?? '') !== 'production' &&
+    (getenv('APP_ENV') ?: '') !== 'production'
+);
+echo "🔍 Environnement détecté: " . ($isLocal ? 'DEVELOPPEMENT' : 'PRODUCTION') . " (APP_ENV=$detectedEnv)\n";
+echo "📁 Recherche des fichiers .env dans:\n";
+echo "   - " . __DIR__ . '/../config/.env' . " (" . (file_exists(__DIR__ . '/../config/.env') ? '✅' : '❌') . ")\n";
+echo "   - " . __DIR__ . '/../.env' . " (" . (file_exists(__DIR__ . '/../.env') ? '✅' : '❌') . ")\n";
+echo "   - " . __DIR__ . '/../../.env' . " (" . (file_exists(__DIR__ . '/../../.env') ? '✅' : '❌') . ")\n\n";
+
 require_once __DIR__ . '/../core/Database.php';
 require_once __DIR__ . '/../core/Logger.php';
 require_once __DIR__ . '/../services/FeatureFlagsService.php';

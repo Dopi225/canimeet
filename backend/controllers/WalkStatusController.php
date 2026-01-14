@@ -10,6 +10,14 @@ require_once __DIR__ . '/BlockController.php';
 // 🔥 PHASE 2: ZoneTrackingService pour double écriture sécurisée (feature-flaggué)
 require_once __DIR__ . '/../services/ZoneTrackingService.php';
 require_once __DIR__ . '/../services/FeatureFlagsService.php';
+// 🔥 NOUVEAU : Services pour système intelligent de balades
+require_once __DIR__ . '/../services/WalkEventsService.php';
+require_once __DIR__ . '/../services/HabitZonesService.php';
+require_once __DIR__ . '/../services/CityWalkZonesService.php';
+// 🔥 NOUVEAU : Services pour éviter les pièges UX
+require_once __DIR__ . '/../services/WalkSocialSignalsService.php';
+require_once __DIR__ . '/../services/WalkExperienceService.php';
+require_once __DIR__ . '/../services/ZoneFreshnessService.php';
 
 /**
  * WalkStatusController
@@ -167,6 +175,10 @@ class WalkStatusController {
             $finalLat = null;
             $finalLon = null;
             $locationName = null;
+            $precisionLevel = 'city'; // Par défaut
+            $hasGps = false;
+            $cityForEvent = null;
+            $cityWalkZoneId = null; // 🔥 NOUVEAU : ID de la zone candidate
             
             // Priorité 1 : GPS direct (latitude/longitude)
             if (isset($data['latitude']) && isset($data['longitude'])) {
@@ -178,6 +190,88 @@ class WalkStatusController {
                 $finalLat = $validatedCoords['latitude'];
                 $finalLon = $validatedCoords['longitude'];
                 $locationName = $data['location_name'] ?? null;
+                $precisionLevel = 'gps'; // GPS précis
+                $hasGps = true;
+                
+                // 🔥 NOUVEAU : Extraire la ville depuis reverse geocoding (toujours sauvegardée)
+                // Même avec GPS, on doit sauvegarder la ville pour les statistiques
+                try {
+                    $reverseGeocoded = $this->reverseGeocode($finalLat, $finalLon);
+                    if ($reverseGeocoded && !empty($reverseGeocoded['city'])) {
+                        $cityForEvent = $reverseGeocoded['city'];
+                    } else {
+                        // Fallback : utiliser la ville de l'utilisateur
+                        $userLoc = $this->db->fetchOne(
+                            "SELECT city FROM locations WHERE user_id = ?",
+                            [$userId]
+                        );
+                        $cityForEvent = $userLoc['city'] ?? null;
+                    }
+                } catch (Exception $reverseError) {
+                    // Fallback : utiliser la ville de l'utilisateur
+                    $userLoc = $this->db->fetchOne(
+                        "SELECT city FROM locations WHERE user_id = ?",
+                        [$userId]
+                    );
+                    $cityForEvent = $userLoc['city'] ?? null;
+                    if (class_exists('Logger')) {
+                        Logger::warning('WalkStatusController::updateStatus - Reverse geocoding failed for GPS', [
+                            'error' => $reverseError->getMessage()
+                        ]);
+                    }
+                }
+                
+                // 🔥 NOUVEAU : Même avec GPS, essayer d'attacher à une zone existante si proche
+                if ($cityForEvent) {
+                    try {
+                        $cityWalkZonesService = new CityWalkZonesService();
+                        $nearestZone = $cityWalkZonesService->findNearestZone($cityForEvent, $finalLat, $finalLon, 500);
+                        if ($nearestZone) {
+                            $cityWalkZoneId = $nearestZone['id'];
+                            // On garde le GPS exact mais on note qu'on est dans une zone
+                        }
+                    } catch (Exception $zoneError) {
+                        // Non bloquant, continuer sans zone
+                        if (class_exists('Logger')) {
+                            Logger::warning('WalkStatusController::updateStatus - Zone lookup failed for GPS', [
+                                'error' => $zoneError->getMessage()
+                            ]);
+                        }
+                    }
+                }
+                
+                // 🔥 NOUVEAU : Si un walk_event existe déjà (démarrage avec ville seule), mettre à jour avec GPS
+                try {
+                    $walkEventsService = new WalkEventsService();
+                    $activeEvent = $walkEventsService->getActiveWalkEvent($userId, $petId);
+                    if ($activeEvent && !$activeEvent['has_gps']) {
+                        // Mettre à jour le walk_event pour indiquer que GPS est maintenant disponible
+                        // Mettre à jour aussi la position (plus précise maintenant)
+                        $this->db->query(
+                            "UPDATE walk_events SET 
+                                approx_lat = ?,
+                                approx_lon = ?,
+                                precision_level = 'mixed',
+                                has_gps = 1,
+                                gps_points_count = gps_points_count + 1
+                             WHERE id = ?",
+                            [$finalLat, $finalLon, $activeEvent['id']]
+                        );
+                    } elseif ($activeEvent && $activeEvent['has_gps']) {
+                        // Si GPS déjà disponible, juste incrémenter le compteur
+                        $this->db->query(
+                            "UPDATE walk_events SET gps_points_count = gps_points_count + 1 WHERE id = ?",
+                            [$activeEvent['id']]
+                        );
+                    }
+                } catch (Exception $eventUpdateError) {
+                    // Non bloquant
+                    if (class_exists('Logger')) {
+                        Logger::warning('WalkStatusController::updateStatus - Failed to update walk_event with GPS', [
+                            'error' => $eventUpdateError->getMessage()
+                        ]);
+                    }
+                }
             }
             // Priorité 2 : Adresse complète
             elseif (isset($data['address']) && !empty(trim($data['address']))) {
@@ -190,6 +284,44 @@ class WalkStatusController {
                     $finalLat = $geocoded['latitude'];
                     $finalLon = $geocoded['longitude'];
                     $locationName = $address;
+                    $precisionLevel = 'city'; // Adresse géocodée (précision ville)
+                    $hasGps = false;
+                    
+                    // 🔥 NOUVEAU : Extraire la ville depuis le géocodage (toujours sauvegardée)
+                    $cityForEvent = $geocoded['city'] ?? null;
+                    
+                    // Si pas de ville extraite, utiliser celle de l'utilisateur en fallback
+                    if (!$cityForEvent) {
+                        $userLoc = $this->db->fetchOne(
+                            "SELECT city FROM locations WHERE user_id = ?",
+                            [$userId]
+                        );
+                        $cityForEvent = $userLoc['city'] ?? null;
+                    }
+                    
+                    // 🔥 PRINCIPE FONDAMENTAL : Attacher à une zone candidate existante
+                    if ($cityForEvent) {
+                        try {
+                            $habitZonesService = new HabitZonesService();
+                            $plausiblePoint = $habitZonesService->generatePlausiblePoint(
+                                $cityForEvent,
+                                $finalLat,
+                                $finalLon,
+                                $userId
+                            );
+                            // Utiliser le point de la zone plutôt que l'adresse exacte (privacy)
+                            $finalLat = $plausiblePoint['lat'];
+                            $finalLon = $plausiblePoint['lon'];
+                            $cityWalkZoneId = $plausiblePoint['zone_id'] ?? null;
+                        } catch (Exception $zoneError) {
+                            // Non bloquant, continuer avec coordonnées géocodées
+                            if (class_exists('Logger')) {
+                                Logger::warning('WalkStatusController::updateStatus - Zone generation failed for address', [
+                                    'error' => $zoneError->getMessage()
+                                ]);
+                            }
+                        }
+                    }
                 } catch (Exception $e) {
                     // Si géocodage échoue, ne pas bloquer - utiliser fallback
                     if (class_exists('Logger')) {
@@ -205,14 +337,30 @@ class WalkStatusController {
             elseif (isset($data['city']) && !empty(trim($data['city']))) {
                 $city = trim($data['city']);
                 $country = isset($data['country']) ? trim($data['country']) : null;
+                $cityForEvent = $city;
                 try {
+                    // 🔥 NOUVEAU : Géocoder pour obtenir le centre de la ville
                     $geocoded = $this->geocodeCity($city, $country);
                     if (!$geocoded) {
                         Response::error('Impossible de géocoder la ville fournie. Vérifiez le nom de la ville ou utilisez le GPS.', 400);
                     }
-                    $finalLat = $geocoded['latitude'];
-                    $finalLon = $geocoded['longitude'];
+                    
+                    // 🔥 PRINCIPE FONDAMENTAL : Attacher à une zone candidate existante
+                    $habitZonesService = new HabitZonesService();
+                    $plausiblePoint = $habitZonesService->generatePlausiblePoint(
+                        $city,
+                        $geocoded['latitude'],
+                        $geocoded['longitude'],
+                        $userId
+                    );
+                    
+                    $finalLat = $plausiblePoint['lat'];
+                    $finalLon = $plausiblePoint['lon'];
                     $locationName = $city;
+                    $precisionLevel = 'city'; // Ville seule, pas GPS
+                    $hasGps = false;
+                    // 🔥 NOUVEAU : Stocker l'ID de la zone pour attachement
+                    $cityWalkZoneId = $plausiblePoint['zone_id'] ?? null;
                 } catch (Exception $e) {
                     if (class_exists('Logger')) {
                         Logger::warning('WalkStatusController::updateStatus - Geocoding failed for city', [
@@ -231,9 +379,57 @@ class WalkStatusController {
                     if (!$geocoded) {
                         Response::error('Impossible de géocoder le lieu fourni. Vérifiez le nom du lieu ou utilisez le GPS.', 400);
                     }
-                    $finalLat = $geocoded['latitude'];
-                    $finalLon = $geocoded['longitude'];
-                    $locationName = $locationNameInput;
+                    
+                    // 🔥 NOUVEAU : Extraire la ville depuis le géocodage (toujours sauvegardée)
+                    $cityForEvent = $geocoded['city'] ?? null;
+                    
+                    // Si pas de ville extraite, utiliser celle de l'utilisateur en fallback
+                    if (!$cityForEvent) {
+                        $userLoc = $this->db->fetchOne(
+                            "SELECT city FROM locations WHERE user_id = ?",
+                            [$userId]
+                        );
+                        $cityForEvent = $userLoc['city'] ?? null;
+                    }
+                    
+                    // 🔥 PRINCIPE FONDAMENTAL : Attacher à une zone candidate existante
+                    if ($cityForEvent) {
+                        try {
+                            $habitZonesService = new HabitZonesService();
+                            $plausiblePoint = $habitZonesService->generatePlausiblePoint(
+                                $cityForEvent,
+                                $geocoded['latitude'],
+                                $geocoded['longitude'],
+                                $userId
+                            );
+                            // Utiliser le point de la zone plutôt que le lieu exact (privacy)
+                            $finalLat = $plausiblePoint['lat'];
+                            $finalLon = $plausiblePoint['lon'];
+                            $locationName = $locationNameInput;
+                            $precisionLevel = 'city'; // Lieu géocodé (précision ville)
+                            $hasGps = false;
+                            $cityWalkZoneId = $plausiblePoint['zone_id'] ?? null;
+                        } catch (Exception $zoneError) {
+                            // Fallback : utiliser coordonnées géocodées directement
+                            $finalLat = $geocoded['latitude'];
+                            $finalLon = $geocoded['longitude'];
+                            $locationName = $locationNameInput;
+                            $precisionLevel = 'city';
+                            $hasGps = false;
+                            if (class_exists('Logger')) {
+                                Logger::warning('WalkStatusController::updateStatus - Zone generation failed for location_name', [
+                                    'error' => $zoneError->getMessage()
+                                ]);
+                            }
+                        }
+                    } else {
+                        // Pas de ville, utiliser coordonnées géocodées directement
+                        $finalLat = $geocoded['latitude'];
+                        $finalLon = $geocoded['longitude'];
+                        $locationName = $locationNameInput;
+                        $precisionLevel = 'city';
+                        $hasGps = false;
+                    }
                 } catch (Exception $e) {
                     if (class_exists('Logger')) {
                         Logger::warning('WalkStatusController::updateStatus - Geocoding failed for location_name', [
@@ -266,17 +462,95 @@ class WalkStatusController {
                             $finalLon = (float)$userLocation['longitude'];
                         }
                         
+                        // 🔥 FIX GÉOCODAGE : Validation automatique - vérifier si les coordonnées correspondent à la ville
+                        if ($finalLat && $finalLon && !empty($userLocation['city'])) {
+                            $city = trim($userLocation['city']);
+                            $country = isset($userLocation['country']) ? trim($userLocation['country']) : 'FR';
+                            
+                            // Vérifier si les coordonnées sont hors de France (pour FR)
+                            $isOutOfFrance = false;
+                            if ($country === 'FR' && ($finalLat < 40 || $finalLat > 52 || $finalLon < -6 || $finalLon > 11)) {
+                                $isOutOfFrance = true;
+                            }
+                            
+                            // Géocoder la ville pour obtenir les coordonnées attendues
+                            $expectedCoords = $this->geocodeCity($city, $country);
+                            
+                            if ($expectedCoords && isset($expectedCoords['latitude']) && isset($expectedCoords['longitude'])) {
+                                $expectedLat = (float)$expectedCoords['latitude'];
+                                $expectedLon = (float)$expectedCoords['longitude'];
+                                
+                                // Calculer la distance entre les coordonnées actuelles et attendues
+                                require_once __DIR__ . '/../utils/Geo.php';
+                                $distanceKm = haversineDistanceKm($finalLat, $finalLon, $expectedLat, $expectedLon);
+                                
+                                // Seuil de tolérance : 50km
+                                $maxDistanceKm = 50;
+                                
+                                // Mettre à jour automatiquement si distance > 50km OU hors de France
+                                if ($isOutOfFrance || $distanceKm > $maxDistanceKm) {
+                                    if (class_exists('Logger')) {
+                                        Logger::info('WalkStatusController::updateStatus - Correction automatique des coordonnées', [
+                                            'user_id' => $userId,
+                                            'city' => $city,
+                                            'old_lat' => $finalLat,
+                                            'old_lon' => $finalLon,
+                                            'new_lat' => $expectedLat,
+                                            'new_lon' => $expectedLon,
+                                            'distance_km' => round($distanceKm, 2)
+                                        ]);
+                                    }
+                                    
+                                    // Utiliser les coordonnées corrigées
+                                    $finalLat = $expectedLat;
+                                    $finalLon = $expectedLon;
+                                    
+                                    // Mettre à jour la base de données en arrière-plan (non bloquant)
+                                    try {
+                                        $encryptedLat = SecurityService::encrypt((string)$expectedLat);
+                                        $encryptedLng = SecurityService::encrypt((string)$expectedLon);
+                                        if ($encryptedLat && $encryptedLng) {
+                                            $this->db->query(
+                                                "UPDATE locations SET latitude = ?, longitude = ?, last_updated = NOW() WHERE user_id = ?",
+                                                [$encryptedLat, $encryptedLng, $userId]
+                                            );
+                                        }
+                                    } catch (Exception $updateError) {
+                                        // Logger mais ne pas bloquer le démarrage de balade
+                                        if (class_exists('Logger')) {
+                                            Logger::warning('WalkStatusController::updateStatus - Erreur mise à jour coordonnées', [
+                                                'error' => $updateError->getMessage()
+                                            ]);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        
                         // Si pas de GPS mais une ville, géocoder la ville
                         if (!$finalLat || !$finalLon) {
                             if (!empty($userLocation['city'])) {
                                 $city = trim($userLocation['city']);
+                                $cityForEvent = $city; // 🔥 AJOUTER
                                 $country = isset($userLocation['country']) ? trim($userLocation['country']) : null;
                                 try {
                                     $geocoded = $this->geocodeCity($city, $country);
                                     if ($geocoded) {
-                                        $finalLat = $geocoded['latitude'];
-                                        $finalLon = $geocoded['longitude'];
+                                        // 🔥 PRINCIPE FONDAMENTAL : Attacher à une zone candidate existante
+                                        $habitZonesService = new HabitZonesService();
+                                        $plausiblePoint = $habitZonesService->generatePlausiblePoint(
+                                            $city,
+                                            $geocoded['latitude'],
+                                            $geocoded['longitude'],
+                                            $userId
+                                        );
+                                        $finalLat = $plausiblePoint['lat'];
+                                        $finalLon = $plausiblePoint['lon'];
                                         $locationName = $city;
+                                        $precisionLevel = 'city'; // 🔥 AJOUTER
+                                        $hasGps = false; // 🔥 AJOUTER
+                                        // 🔥 NOUVEAU : Stocker l'ID de la zone pour attachement
+                                        $cityWalkZoneId = $plausiblePoint['zone_id'] ?? null;
                                     }
                                 } catch (Exception $geocodeError) {
                                     // Ignorer erreur de géocodage dans fallback
@@ -291,18 +565,34 @@ class WalkStatusController {
                         } else {
                             // Si GPS disponible, utiliser le nom de la ville pour affichage
                             $locationName = $userLocation['city'] ?? null;
+                            $cityForEvent = $userLocation['city'] ?? null; // 🔥 AJOUTER
+                            $precisionLevel = 'gps'; // 🔥 AJOUTER
+                            $hasGps = true; // 🔥 AJOUTER
                         }
                     } catch (Exception $e) {
                         // Erreur de décryptage, essayer de géocoder la ville si disponible
                         if (!empty($userLocation['city'])) {
                             $city = trim($userLocation['city']);
+                            $cityForEvent = $city; // 🔥 AJOUTER
                             $country = isset($userLocation['country']) ? trim($userLocation['country']) : null;
                             try {
                                 $geocoded = $this->geocodeCity($city, $country);
                                 if ($geocoded) {
-                                    $finalLat = $geocoded['latitude'];
-                                    $finalLon = $geocoded['longitude'];
+                                    // 🔥 PRINCIPE FONDAMENTAL : Attacher à une zone candidate existante
+                                    $habitZonesService = new HabitZonesService();
+                                    $plausiblePoint = $habitZonesService->generatePlausiblePoint(
+                                        $city,
+                                        $geocoded['latitude'],
+                                        $geocoded['longitude'],
+                                        $userId
+                                    );
+                                    $finalLat = $plausiblePoint['lat'];
+                                    $finalLon = $plausiblePoint['lon'];
                                     $locationName = $city;
+                                    $precisionLevel = 'city'; // 🔥 AJOUTER
+                                    $hasGps = false; // 🔥 AJOUTER
+                                    // 🔥 NOUVEAU : Stocker l'ID de la zone pour attachement
+                                    $cityWalkZoneId = $plausiblePoint['zone_id'] ?? null;
                                 }
                             } catch (Exception $geocodeError) {
                                 // Ignorer erreur de géocodage dans fallback
@@ -362,6 +652,70 @@ class WalkStatusController {
                 // Enregistrer le nom du lieu si fourni (dans walk_statuses pour ce chien spécifique)
                 if ($locationName) {
                     $updateData['planned_location_name'] = $locationName;
+                }
+                
+                // 🔥 OBLIGATOIRE : Créer un walk_event pour mémoire spatiale
+                // Sépare position instantanée (walk_statuses) de mémoire spatiale (walk_events)
+                // 🔥 PRINCIPE FONDAMENTAL : Toujours sauvegarder toutes les données
+                // Même si pas de ville, on sauvegarde avec 'Unknown' pour avoir les statistiques
+                if ($finalLat && $finalLon) {
+                    try {
+                        $walkEventsService = new WalkEventsService();
+                        $cityWalkZonesService = new CityWalkZonesService();
+                        
+                        // S'assurer que cityForEvent est toujours défini (même si 'Unknown')
+                        if (!$cityForEvent) {
+                            $cityForEvent = 'Unknown';
+                        }
+                        
+                        // walkStatusId sera mis à jour après création du statut
+                        // cityWalkZoneId est récupéré depuis generatePlausiblePoint ou findNearestZone
+                        $walkEventId = $walkEventsService->createWalkEvent(
+                            $userId,
+                            $petId,
+                            null, // Sera mis à jour après
+                            $cityForEvent,
+                            $finalLat,
+                            $finalLon,
+                            isset($precisionLevel) ? $precisionLevel : 'city',
+                            isset($hasGps) ? $hasGps : false,
+                            isset($cityWalkZoneId) && $cityWalkZoneId ? $cityWalkZoneId : null
+                        );
+                        
+                        // 🔥 OBLIGATOIRE : Attacher la balade à la zone et renforcer la zone
+                        // Même si la ville est 'Unknown', on essaie quand même si on a une zone
+                        if (isset($cityWalkZoneId) && $cityWalkZoneId) {
+                            $cityWalkZonesService->attachWalkToZone($cityWalkZoneId, $userId);
+                        }
+                        
+                        // Stocker l'ID de l'événement pour mise à jour après création du statut
+                        $updateData['_walk_event_id'] = $walkEventId;
+                        
+                        // 🔥 PIÈGE 7 : Premier bon souvenir - Moment de valeur rapide
+                        try {
+                            $walkExperienceService = new WalkExperienceService();
+                            $firstGoodMoment = $walkExperienceService->getFirstGoodMoment($userId, $cityForEvent);
+                            $updateData['_first_good_moment'] = $firstGoodMoment;
+                        } catch (Exception $momentError) {
+                            // Non bloquant
+                            if (class_exists('Logger')) {
+                                Logger::warning('WalkStatusController::updateStatus - First good moment failed', [
+                                    'error' => $momentError->getMessage()
+                                ]);
+                            }
+                        }
+                    } catch (Exception $eventError) {
+                        // Ne pas bloquer la création du statut si l'événement échoue
+                        if (class_exists('Logger')) {
+                            Logger::warning('WalkStatusController::updateStatus - Walk event creation failed (non bloquant)', [
+                                'error' => $eventError->getMessage(),
+                                'user_id' => $userId,
+                                'pet_id' => $petId,
+                                'city' => $cityForEvent ?? 'null',
+                                'has_zone' => isset($cityWalkZoneId) && $cityWalkZoneId ? 'yes' : 'no'
+                            ]);
+                        }
+                    }
                 }
             }
             
@@ -483,6 +837,23 @@ class WalkStatusController {
             );
                 // Récupérer l'ID créé
                 $walkStatusId = $this->db->lastInsertId();
+                
+                // 🔥 NOUVEAU : Mettre à jour le walk_event avec le walkStatusId
+                if (isset($updateData['_walk_event_id'])) {
+                    try {
+                        $this->db->query(
+                            "UPDATE walk_events SET walk_status_id = ? WHERE id = ?",
+                            [$walkStatusId, $updateData['_walk_event_id']]
+                        );
+                    } catch (Exception $e) {
+                        // Non bloquant
+                        if (class_exists('Logger')) {
+                            Logger::warning('WalkStatusController::updateStatus - Failed to update walk_event', [
+                                'error' => $e->getMessage()
+                            ]);
+                        }
+                    }
+                }
             }
             
             // 🔥 AUDIT 2025 : Commit la transaction
@@ -514,6 +885,41 @@ class WalkStatusController {
         // Ne bloque JAMAIS le flux principal
         if ($isEndingWalk && $walkStatusId) {
             try {
+                // 🔥 NOUVEAU : Finaliser le walk_event
+                try {
+                    $walkEventsService = new WalkEventsService();
+                    $activeEvent = $walkEventsService->getActiveWalkEvent($userId, $petId);
+                    if ($activeEvent) {
+                        $walkEventsService->endWalkEvent($activeEvent['id']);
+                        
+                        // 🔥 NOUVEAU : Calculer les zones d'habitude pour la ville (habit_zones)
+                        // Note: city_walk_zones est déjà renforcé automatiquement via attachWalkToZone()
+                        if (!empty($activeEvent['city'])) {
+                            try {
+                                $habitZonesService = new HabitZonesService();
+                                $habitZonesService->calculateHabitZonesForCity($activeEvent['city']);
+                            } catch (Exception $habitError) {
+                                // Non bloquant
+                                if (class_exists('Logger')) {
+                                    Logger::warning('WalkStatusController::updateStatus - calculateHabitZonesForCity failed', [
+                                        'error' => $habitError->getMessage(),
+                                        'city' => $activeEvent['city']
+                                    ]);
+                                }
+                            }
+                        }
+                    }
+                } catch (Exception $eventError) {
+                    // Non bloquant
+                    if (class_exists('Logger')) {
+                        Logger::warning('WalkStatusController::updateStatus - Walk event finalization failed (non bloquant)', [
+                            'error' => $eventError->getMessage(),
+                            'user_id' => $userId,
+                            'pet_id' => $petId
+                        ]);
+                    }
+                }
+                
                 $featureFlags = new FeatureFlagsService();
                 if ($featureFlags->isEnabled('zone_tracking_double_write', $userId)) {
                     $zoneTracking = new ZoneTrackingService();
@@ -621,7 +1027,29 @@ class WalkStatusController {
             }
         }
 
-            Response::success(['message' => 'Status updated successfully']);
+        // 🔥 PIÈGE 7 : Retourner le premier bon souvenir si disponible
+        $responseData = ['message' => 'Status updated successfully'];
+        if (isset($updateData['_first_good_moment'])) {
+            $responseData['first_good_moment'] = $updateData['_first_good_moment'];
+        }
+
+        // 🔥 PIÈGE 1 : Créer le signal social par défaut lors du démarrage d'une balade
+        if ($status === 'walking_now' && $walkStatusId) {
+            try {
+                $socialSignalsService = new WalkSocialSignalsService();
+                // Créer un signal social par défaut (tranquille, pas ouvert à chat par défaut)
+                $socialSignalsService->updateSocialSignal($userId, $petId, $walkStatusId, false, 'tranquille');
+            } catch (Exception $socialError) {
+                // Non bloquant
+                if (class_exists('Logger')) {
+                    Logger::warning('WalkStatusController::updateStatus - Social signal creation failed', [
+                        'error' => $socialError->getMessage()
+                    ]);
+                }
+            }
+        }
+
+        Response::success($responseData);
         } catch (PDOException $e) {
             // Erreur de base de données
             if (class_exists('Logger')) {
@@ -831,11 +1259,29 @@ class WalkStatusController {
             $queryParams
         );
 
+        // 🔥 PIÈGE 1 : Récupérer les signaux sociaux pour les utilisateurs visibles
+        $userIds = array_unique(array_column($statuses, 'user_id'));
+        $socialSignals = [];
+        if (!empty($userIds)) {
+            try {
+                $socialSignalsService = new WalkSocialSignalsService();
+                $socialSignals = $socialSignalsService->getSocialSignalsForUsers($userIds);
+            } catch (Exception $socialError) {
+                // Non bloquant
+                if (class_exists('Logger')) {
+                    Logger::warning('WalkStatusController::getNearby - Social signals failed', [
+                        'error' => $socialError->getMessage()
+                    ]);
+                }
+            }
+        }
+        
         // Traiter les résultats
         $result = [];
         foreach ($statuses as $status) {
+            $itemKey = $status['user_id'] . '_' . $status['pet_id'];
             $item = [
-                'id' => $status['user_id'] . '_' . $status['pet_id'],
+                'id' => $itemKey,
                 'user_id' => $status['user_id'],
                 'pet_id' => (int)$status['pet_id'], // S'assurer que c'est un entier
                 'pet_name' => $status['pet_name'],
@@ -846,6 +1292,11 @@ class WalkStatusController {
                 'planned_walk_time' => $status['planned_walk_time'],
                 'planned_location_name' => $status['planned_location_name'],
             ];
+            
+            // 🔥 PIÈGE 1 : Ajouter le signal social si disponible
+            if (isset($socialSignals[$itemKey])) {
+                $item['social_signal'] = $socialSignals[$itemKey];
+            }
 
             // Décrypter et traiter les coordonnées selon le statut
             if ($status['status'] === 'walking_now' && $status['location_latitude'] && $status['location_longitude']) {
@@ -1193,6 +1644,7 @@ class WalkStatusController {
                      LEFT JOIN walk_statuses ws ON ws.user_id = za.user_id AND ws.pet_id = za.pet_id AND ws.status = 'walking_now'
                      WHERE za.is_active = 1
                        AND za.entry_time >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+                       AND za.entry_time >= DATE_SUB(NOW(), INTERVAL 24 HOUR) -- 🔥 OPTIMISATION : Zones max 24h
                        " . ($userId ? "AND za.user_id != ?" : "") . "
                      ORDER BY za.entry_time DESC
                      LIMIT 500",
@@ -1479,16 +1931,97 @@ class WalkStatusController {
         // Sécurisées : floutées, pas de position exacte, pas de pistage possible
         $frequentWalkingZones = [];
         
-        // 🔥 PHASE 4: Utiliser les zones d'habitude depuis zone_habits si activé
-        if ($useNewZoneSystem) {
+        // 🔥 PRINCIPE FONDAMENTAL : Utiliser city_walk_zones (zones candidates)
+        // Priorité 1 : Nouveau système city_walk_zones (zones candidates par ville)
+        // 🔥 PIÈGE 4 : Utiliser uniquement les zones fraîches (évite faux positifs)
+        try {
+            $zoneFreshnessService = new ZoneFreshnessService();
+            // Mettre à jour la fraîcheur avant de récupérer
+            $zoneFreshnessService->updateAllZonesFreshness();
+            
+            $cityWalkZonesService = new CityWalkZonesService();
+            // Utiliser uniquement les zones fraîches (freshness_score >= 0.2)
+            $cityWalkZones = $zoneFreshnessService->getFreshZonesForMap($north, $south, $east, $west, 0.2, 50);
+            
+            if (!empty($cityWalkZones)) {
+                // Convertir au format attendu par le frontend
+                foreach ($cityWalkZones as $zone) {
+                    // Convertir le radius en cell_size pour compatibilité frontend
+                    // radius est en mètres, cell_size doit être en degrés
+                    $radiusMeters = (int)$zone['radius'];
+                    $cellSizeDegrees = ($radiusMeters / 111000.0) * 2; // Convertir en degrés
+                    
+                    // 🔥 PIÈGE 4 : Ajouter freshness_score pour dégradation visuelle
+                    $freshnessScore = (float)($zone['freshness_score'] ?? 1.0);
+                    $daysSinceActivity = (int)($zone['days_since_last_activity'] ?? 0);
+                    
+                    $frequentWalkingZones[] = [
+                        'lat' => (float)$zone['lat'],
+                        'lon' => (float)$zone['lon'],
+                        'count' => (int)$zone['unique_users'],
+                        'unique_users' => (int)$zone['unique_users'],
+                        'total_walks' => (int)$zone['total_walks'],
+                        'cell_size' => $cellSizeDegrees, // Basé sur le radius réel de la zone
+                        'type' => 'frequent_walking_zone',
+                        'privacy_level' => 'fuzzy',
+                        'status' => 'frequent',
+                        'source' => 'city_walk_zones', // Nouveau système zones candidates
+                        'confidence_score' => (int)$zone['confidence_score'],
+                        'freshness_score' => $freshnessScore, // Score de fraîcheur (1.0 = frais, 0.0 = inactif)
+                        'days_since_last_activity' => $daysSinceActivity, // Jours depuis dernière activité
+                        'radius_meters' => $radiusMeters, // Radius réel en mètres
+                        'city' => $zone['city'] // Ville de la zone
+                    ];
+                }
+            }
+        } catch (Exception $e) {
+            Logger::warning('WalkStatusController::getMapData - Erreur zones candidates, fallback habit_zones', [
+                'error' => $e->getMessage()
+            ]);
+        }
+        
+        // 🔥 FALLBACK : Utiliser habit_zones si city_walk_zones vide (compatibilité)
+        if (empty($frequentWalkingZones)) {
+            try {
+                $habitZonesService = new HabitZonesService();
+                $habitZones = $habitZonesService->getHabitZonesForMap($north, $south, $east, $west, 50);
+                
+                if (!empty($habitZones)) {
+                    // Convertir au format attendu par le frontend
+                    foreach ($habitZones as $zone) {
+                        $frequentWalkingZones[] = [
+                            'lat' => (float)$zone['lat'],
+                            'lon' => (float)$zone['lon'],
+                            'count' => (int)$zone['unique_users'],
+                            'unique_users' => (int)$zone['unique_users'],
+                            'total_walks' => (int)$zone['total_walks'],
+                            'cell_size' => 0.0018, // 200m (compatible avec zones de densité)
+                            'type' => 'frequent_walking_zone',
+                            'privacy_level' => 'fuzzy',
+                            'status' => 'frequent',
+                            'source' => 'habit_zones', // Ancien système (fallback)
+                            'activity_score' => (float)$zone['activity_score']
+                        ];
+                    }
+                }
+            } catch (Exception $e) {
+                Logger::warning('WalkStatusController::getMapData - Erreur zones habitude (fallback), continuer sans zones', [
+                    'error' => $e->getMessage()
+                ]);
+            }
+        }
+        
+        // 🔥 PHASE 4: Fallback sur zones d'habitude depuis zone_habits si activé (ancien système)
+        if (empty($frequentWalkingZones) && $useNewZoneSystem) {
             try {
                 require_once __DIR__ . '/../services/ZoneHabitsService.php';
                 $zoneHabits = new ZoneHabitsService();
-                $frequentWalkingZones = $zoneHabits->getHabitZonesForMap($north, $south, $east, $west, 50);
+                $zoneHabitsZones = $zoneHabits->getHabitZonesForMap($north, $south, $east, $west, 50);
                 
                 // Ajouter source pour tracking
-                foreach ($frequentWalkingZones as &$zone) {
-                    $zone['source'] = 'new_system';
+                foreach ($zoneHabitsZones as &$zone) {
+                    $zone['source'] = 'zone_habits_system';
+                    $frequentWalkingZones[] = $zone;
                 }
             } catch (Exception $e) {
                 Logger::warning('WalkStatusController::getMapData - Erreur zones habitude nouveau système, fallback ancien', [
@@ -1861,6 +2394,45 @@ class WalkStatusController {
             Response::error('Erreur lors de la fin de balade', 500);
         }
 
+        // Initialiser la réponse
+        $responseData = ['message' => 'Walk ended successfully'];
+        $activeEvent = null;
+
+        // 🔥 NOUVEAU : Finaliser le walk_event
+        try {
+            $walkEventsService = new WalkEventsService();
+            $activeEvent = $walkEventsService->getActiveWalkEvent($userId, $petId);
+            if ($activeEvent) {
+                $walkEventsService->endWalkEvent($activeEvent['id']);
+                
+                // 🔥 NOUVEAU : Calculer les zones d'habitude pour la ville (habit_zones)
+                // Note: city_walk_zones est déjà renforcé automatiquement via attachWalkToZone()
+                if (!empty($activeEvent['city'])) {
+                    try {
+                        $habitZonesService = new HabitZonesService();
+                        $habitZonesService->calculateHabitZonesForCity($activeEvent['city']);
+                    } catch (Exception $habitError) {
+                        // Non bloquant
+                        if (class_exists('Logger')) {
+                            Logger::warning('WalkStatusController::endWalk - calculateHabitZonesForCity failed', [
+                                'error' => $habitError->getMessage(),
+                                'city' => $activeEvent['city']
+                            ]);
+                        }
+                    }
+                }
+            }
+        } catch (Exception $eventError) {
+            // Non bloquant
+            if (class_exists('Logger')) {
+                Logger::warning('WalkStatusController::endWalk - Walk event finalization failed (non bloquant)', [
+                    'error' => $eventError->getMessage(),
+                    'user_id' => $userId,
+                    'pet_id' => $petId
+                ]);
+            }
+        }
+        
         // Invalider le cache
         CacheService::deleteByPattern(CacheKeyBuilder::pattern(CacheKeyBuilder::PREFIX_WALK_STATUS, '*'));
         
@@ -1888,23 +2460,86 @@ class WalkStatusController {
             'timestamp' => date('Y-m-d H:i:s')
         ], 5.0); // Rayon de 5km
 
-        Response::success(['message' => 'Walk ended successfully', 'walk_history_id' => $walkHistoryId]);
+        // 🔥 PIÈGE 2 : Demander le feedback après la balade (boucle de consolidation)
+        try {
+            $walkExperienceService = new WalkExperienceService();
+            $walkEventId = $activeEvent ? $activeEvent['id'] : null;
+            $walkStatusId = $status['id'] ?? null;
+            
+            // Vérifier si un feedback existe déjà pour éviter de demander plusieurs fois
+            if ($walkEventId) {
+                $existingFeedback = $this->db->fetchOne(
+                    "SELECT id FROM walk_experience_feedback 
+                     WHERE user_id = ? AND pet_id = ? AND walk_event_id = ?",
+                    [$userId, $petId, $walkEventId]
+                );
+                if (!$existingFeedback) {
+                    // Indiquer au frontend qu'il doit demander le feedback
+                    $responseData['should_ask_feedback'] = true;
+                    $responseData['walk_event_id'] = $walkEventId;
+                    $responseData['walk_status_id'] = $walkStatusId;
+                }
+            }
+        } catch (Exception $feedbackError) {
+            // Non bloquant
+            if (class_exists('Logger')) {
+                Logger::warning('WalkStatusController::endWalk - Feedback check failed', [
+                    'error' => $feedbackError->getMessage()
+                ]);
+            }
+        }
+
+        Response::success($responseData);
     }
 
     /**
      * Géocodage (ville/lieu -> coords) : précision approximative
      * Utilise Nominatim OpenStreetMap (gratuit, sans clé API)
      */
+    /**
+     * Géocodage (ville/lieu -> coords) : précision approximative
+     * Utilise Nominatim OpenStreetMap (gratuit, sans clé API)
+     * 
+     * 🔥 NOUVEAU : Retourne aussi la ville extraite pour sauvegarde
+     * 
+     * @param string $locationName
+     * @param string|null $country
+     * @return array|null ['latitude' => float, 'longitude' => float, 'city' => string, 'display_name' => string]
+     */
     private function geocodeCity($locationName, $country = null) {
         $locationName = trim((string)$locationName);
         if ($locationName === '') {
             return null;
         }
-        $country = $country ? trim((string)$country) : null;
+        
+        // 🔥 FIX GÉOCODAGE : Pays par défaut FR si non spécifié (évite ambiguïtés comme Poitiers en Afrique)
+        if (!$country) {
+            // Essayer de récupérer le pays de l'utilisateur depuis locations
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if ($userId) {
+                $userLocation = $this->db->fetchOne(
+                    "SELECT country FROM locations WHERE user_id = ?",
+                    [$userId]
+                );
+                $country = $userLocation['country'] ?? 'FR'; // FR par défaut
+            } else {
+                $country = 'FR'; // FR par défaut si pas d'utilisateur
+            }
+        }
+        $country = trim((string)$country);
 
-        $q = $country ? ($locationName . ', ' . $country) : $locationName;
-        $q = urlencode($q);
-        $url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&q={$q}";
+        // 🔥 OPTIMISATION INSTANTANÉITÉ : Cache des géocodages de villes (TTL 24h)
+        $cacheKey = 'geocode_city:' . md5($locationName . '|' . $country);
+        $cached = CacheService::get($cacheKey, 'geocoding');
+        if ($cached !== null) {
+            return $cached;
+        }
+
+        // 🔥 FIX GÉOCODAGE : Utiliser countrycodes pour restreindre la recherche au pays spécifié
+        $countryCode = strtoupper($country); // FR, BE, CH, etc.
+        $q = urlencode($locationName);
+        // Utiliser countrycodes pour éviter les ambiguïtés (ex: Poitiers en Afrique au lieu de Poitiers en France)
+        $url = "https://nominatim.openstreetmap.org/search?format=json&limit=5&q={$q}&addressdetails=1&countrycodes={$countryCode}&accept-language=fr";
 
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, $url);
@@ -1919,14 +2554,135 @@ class WalkStatusController {
 
         if ($httpCode === 200 && $response) {
             $data = json_decode($response, true);
-            if (is_array($data) && !empty($data[0]['lat']) && !empty($data[0]['lon'])) {
-                return [
-                    'latitude' => (float)$data[0]['lat'],
-                    'longitude' => (float)$data[0]['lon'],
-                ];
+            if (is_array($data) && !empty($data)) {
+                // 🔥 FIX GÉOCODAGE : Parcourir les résultats pour trouver celui dans le bon pays
+                $bestResult = null;
+                foreach ($data as $result) {
+                    $address = $result['address'] ?? [];
+                    $resultCountry = strtoupper($address['country_code'] ?? '');
+                    
+                    // Vérifier que le résultat est dans le bon pays
+                    if ($resultCountry === $countryCode || 
+                        ($countryCode === 'FR' && $resultCountry === 'FR')) {
+                        $bestResult = $result;
+                        break; // Prendre le premier résultat dans le bon pays
+                    }
+                }
+                
+                // Si aucun résultat dans le bon pays, prendre le premier (fallback)
+                if (!$bestResult && !empty($data[0])) {
+                    $bestResult = $data[0];
+                    // Logger un avertissement
+                    if (class_exists('Logger')) {
+                        Logger::warning('WalkStatusController::geocodeCity - Résultat hors pays attendu', [
+                            'city' => $locationName,
+                            'expected_country' => $countryCode,
+                            'result_country' => $data[0]['address']['country_code'] ?? 'unknown',
+                            'result_display_name' => $data[0]['display_name'] ?? 'unknown'
+                        ]);
+                    }
+                }
+                
+                if ($bestResult && !empty($bestResult['lat']) && !empty($bestResult['lon'])) {
+                    $address = $bestResult['address'] ?? [];
+                    
+                    // 🔥 FIX GÉOCODAGE : Vérifier que les coordonnées sont en France/Europe (validation)
+                    $lat = (float)$bestResult['lat'];
+                    $lon = (float)$bestResult['lon'];
+                    
+                    // Validation géographique : France métropolitaine approximative
+                    // Latitude France : ~42°N à ~51°N, Longitude : ~-5°E à ~10°E
+                    if ($countryCode === 'FR' && ($lat < 40 || $lat > 52 || $lon < -6 || $lon > 11)) {
+                        // Coordonnées hors France, logger et essayer le résultat suivant
+                        if (class_exists('Logger')) {
+                            Logger::warning('WalkStatusController::geocodeCity - Coordonnées hors France', [
+                                'city' => $locationName,
+                                'lat' => $lat,
+                                'lon' => $lon,
+                                'display_name' => $bestResult['display_name'] ?? 'unknown'
+                            ]);
+                        }
+                        // Essayer le résultat suivant si disponible
+                        if (count($data) > 1) {
+                            $bestResult = $data[1];
+                            $lat = (float)$bestResult['lat'];
+                            $lon = (float)$bestResult['lon'];
+                        }
+                    }
+                    
+                    // Extraire la ville depuis l'adresse
+                    $city = $address['city'] ?? $address['town'] ?? $address['village'] ?? 
+                            $address['municipality'] ?? $address['county'] ?? null;
+                    
+                    // Si pas de ville trouvée, essayer d'extraire depuis display_name
+                    if (!$city && isset($bestResult['display_name'])) {
+                        $parts = explode(',', $bestResult['display_name']);
+                        if (count($parts) >= 2) {
+                            $city = trim($parts[count($parts) - 3] ?? $parts[count($parts) - 2] ?? '');
+                        }
+                    }
+                    
+                    // Fallback : utiliser le nom de la recherche si c'est une ville
+                    if (!$city) {
+                        $city = $locationName;
+                    }
+                    
+                    $geocodedResult = [
+                        'latitude' => $lat,
+                        'longitude' => $lon,
+                        'city' => trim($city),
+                        'display_name' => $bestResult['display_name'] ?? $locationName,
+                        'country' => $address['country'] ?? $countryCode,
+                    ];
+                    
+                    // 🔥 OPTIMISATION INSTANTANÉITÉ : Mettre en cache le résultat (TTL 24h)
+                    CacheService::set($cacheKey, $geocodedResult, 'geocoding', 86400); // 24h
+                    
+                    return $geocodedResult;
+                }
             }
         }
 
+        return null;
+    }
+    
+    /**
+     * Reverse géocodage (coords -> ville/adresse)
+     * Utilise Nominatim OpenStreetMap
+     * 
+     * @param float $lat
+     * @param float $lon
+     * @return array|null ['city' => string, 'address' => string, 'display_name' => string]
+     */
+    private function reverseGeocode($lat, $lon) {
+        $url = "https://nominatim.openstreetmap.org/reverse?format=json&lat={$lat}&lon={$lon}&addressdetails=1";
+        
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_USERAGENT, 'CaniMeet/1.0');
+        curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        
+        if ($httpCode === 200 && $response) {
+            $data = json_decode($response, true);
+            if (is_array($data) && isset($data['address'])) {
+                $address = $data['address'];
+                $city = $address['city'] ?? $address['town'] ?? $address['village'] ?? 
+                        $address['municipality'] ?? $address['county'] ?? 'Unknown';
+                
+                return [
+                    'city' => trim($city),
+                    'address' => $data['display_name'] ?? '',
+                    'display_name' => $data['display_name'] ?? '',
+                ];
+            }
+        }
+        
         return null;
     }
     

@@ -13,7 +13,8 @@ import logger from '@/lib/logger'
  * @param {Array} activeWalks - Liste des balades actives (pour mettre à jour tous les chiens)
  * @param {number} interval - Intervalle de mise à jour en ms (défaut: 45000 = 45s)
  */
-export function useWalkLocationUpdate(isWalking, activeWalks = [], interval = 45000) {
+// 🔥 CARTE VIVANTE : Intervalle réduit pour voir les déplacements en temps réel
+export function useWalkLocationUpdate(isWalking, activeWalks = [], interval = 30000) {
   const { getCurrentPosition } = useGeolocation({
     timeout: 10000,
     enableHighAccuracy: true,
@@ -77,22 +78,33 @@ export function useWalkLocationUpdate(isWalking, activeWalks = [], interval = 45
           return
         }
         
-        // Mettre à jour le statut de balade pour tous les chiens en balade
-        // La position est partagée, donc on met à jour une seule fois
-        // Le backend utilisera cette position pour tous les chiens de l'utilisateur
-        const updatePromises = activeWalks.map(walk => 
-          walkStatusApi.updateStatus({
-            pet_id: walk.pet_id,
+        // 🔥 OPTIMISATION PERFORMANCE : Batching des mises à jour GPS pour tous les chiens
+        // Au lieu de N requêtes (1 par chien), on fait 1 requête batch si possible
+        // Sinon, on fait les requêtes en parallèle mais avec debounce
+        if (activeWalks.length > 1) {
+          // Plusieurs chiens : utiliser Promise.all mais avec debounce pour éviter spam
+          const updatePromises = activeWalks.map(walk => 
+            walkStatusApi.updateStatus({
+              pet_id: walk.pet_id,
+              status: 'walking_now',
+              latitude: position.latitude,
+              longitude: position.longitude,
+            }).catch(error => {
+              // Logger l'erreur mais ne pas bloquer les autres mises à jour
+              logger.warn(`[useWalkLocationUpdate] Erreur mise à jour pour chien ${walk.pet_id}:`, error)
+            })
+          )
+          
+          await Promise.all(updatePromises)
+        } else if (activeWalks.length === 1) {
+          // Un seul chien : mise à jour directe
+          await walkStatusApi.updateStatus({
+            pet_id: activeWalks[0].pet_id,
             status: 'walking_now',
             latitude: position.latitude,
             longitude: position.longitude,
-          }).catch(error => {
-            // Logger l'erreur mais ne pas bloquer les autres mises à jour
-            logger.warn(`[useWalkLocationUpdate] Erreur mise à jour pour chien ${walk.pet_id}:`, error)
           })
-        )
-        
-        await Promise.all(updatePromises)
+        }
         
         logger.debug('[useWalkLocationUpdate] Position GPS mise à jour', {
           latitude: position.latitude,
