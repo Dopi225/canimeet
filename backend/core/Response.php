@@ -5,17 +5,29 @@ require_once __DIR__ . '/SecurityService.php';
 class Response {
     private static function isProduction() {
         try {
+            // 🔥 FIX PROD : Vérifier d'abord $_ENV pour éviter de charger config.php si possible
+            if (isset($_ENV['APP_ENV'])) {
+                return $_ENV['APP_ENV'] === 'production';
+            }
+            
             $config = require __DIR__ . '/../config/config.php';
             return ($config['environment'] ?? 'production') === 'production';
         } catch (Exception $e) {
             // Si config.php échoue, supposer production par sécurité
             return ($_ENV['APP_ENV'] ?? 'production') === 'production';
+        } catch (Error $e) {
+            // Gérer aussi les Error
+            return ($_ENV['APP_ENV'] ?? 'production') === 'production';
         }
     }
     
     public static function success($data = null, $message = null, $statusCode = 200) {
-        http_response_code($statusCode);
-        header('Content-Type: application/json; charset=utf-8');
+        // 🔥 FIX CLI : Ne pas envoyer de headers en mode CLI
+        $isCli = php_sapi_name() === 'cli';
+        if (!$isCli) {
+            http_response_code($statusCode);
+            header('Content-Type: application/json; charset=utf-8');
+        }
         
         // Headers de cache pour PWA (stratégie Network First)
         // Les réponses GET peuvent être mises en cache, mais pas les POST/PUT/DELETE
@@ -71,12 +83,16 @@ class Response {
                     }
                 } catch (Exception $e) {
                     // Si Brotli échoue, continuer avec GZIP
-                    Logger::warning('Response::success - Brotli compression failed', [
-                        'error' => $e->getMessage()
-                    ]);
+                    if (class_exists('Logger')) {
+                        Logger::warning('Response::success - Brotli compression failed', [
+                            'error' => $e->getMessage()
+                        ]);
+                    }
                 } catch (Error $e) {
                     // Si fonction n'existe pas, continuer avec GZIP
-                    Logger::warning('Response::success - Brotli function not available');
+                    if (class_exists('Logger')) {
+                        Logger::warning('Response::success - Brotli function not available');
+                    }
                 }
             }
             
@@ -88,9 +104,13 @@ class Response {
                     $compressed = true;
                 } catch (Exception $e) {
                     // Si GZIP échoue, pas de compression
-                    Logger::warning('Response::success - GZIP compression failed', [
-                        'error' => $e->getMessage()
-                    ]);
+                    if (class_exists('Logger')) {
+                        Logger::warning('Response::success - GZIP compression failed', [
+                            'error' => $e->getMessage()
+                        ]);
+                    }
+                } catch (Error $e) {
+                    // Ignorer les erreurs de compression
                 }
             }
         }
@@ -123,8 +143,12 @@ class Response {
     }
 
     public static function error($message, $statusCode = 400, $errors = null, $errorCode = null) {
-        http_response_code($statusCode);
-        header('Content-Type: application/json; charset=utf-8');
+        // 🔥 FIX CLI : Ne pas envoyer de headers en mode CLI
+        $isCli = php_sapi_name() === 'cli';
+        if (!$isCli) {
+            http_response_code($statusCode);
+            header('Content-Type: application/json; charset=utf-8');
+        }
         $response = [
             'success' => false,
             'error' => $message
@@ -163,11 +187,15 @@ class Response {
                         $compressed = true;
                     }
                 } catch (Exception $e) {
-                    Logger::warning('Response::error - Brotli compression failed', [
-                        'error' => $e->getMessage()
-                    ]);
+                    if (class_exists('Logger')) {
+                        Logger::warning('Response::error - Brotli compression failed', [
+                            'error' => $e->getMessage()
+                        ]);
+                    }
                 } catch (Error $e) {
-                    Logger::warning('Response::error - Brotli function not available');
+                    if (class_exists('Logger')) {
+                        Logger::warning('Response::error - Brotli function not available');
+                    }
                 }
             }
             
@@ -177,9 +205,13 @@ class Response {
                     ob_start('ob_gzhandler');
                     header('Content-Encoding: gzip');
                 } catch (Exception $e) {
-                    Logger::warning('Response::error - GZIP compression failed', [
-                        'error' => $e->getMessage()
-                    ]);
+                    if (class_exists('Logger')) {
+                        Logger::warning('Response::error - GZIP compression failed', [
+                            'error' => $e->getMessage()
+                        ]);
+                    }
+                } catch (Error $e) {
+                    // Ignorer les erreurs de compression
                 }
             }
         }
@@ -190,8 +222,14 @@ class Response {
     
     /**
      * Gère les exceptions avec masquage des stack traces en production
+     * 🔥 FIX PROD : Gère aussi les Error (PHP 7+)
      */
-    public static function exception(Exception $e, $statusCode = 500) {
+    public static function exception($e, $statusCode = 500) {
+        // 🔥 FIX PROD : Accepter Exception et Error
+        if (!($e instanceof Exception) && !($e instanceof Error)) {
+            // Si ce n'est ni Exception ni Error, créer une exception générique
+            $e = new Exception('Unknown error: ' . (is_string($e) ? $e : gettype($e)));
+        }
         $isProduction = self::isProduction();
         
         // Récupérer l'endpoint actuel
@@ -200,20 +238,32 @@ class Response {
         // Enregistrer l'erreur dans le monitor (si 5xx)
         if ($statusCode >= 500 && $statusCode < 600) {
             if (class_exists('ErrorMonitor')) {
-                ErrorMonitor::recordError(
-                    $statusCode,
-                    $endpoint,
-                    $e->getMessage(),
-                    [
-                        'file' => $e->getFile(),
-                        'line' => $e->getLine(),
-                        'trace' => $e->getTraceAsString()
-                    ]
-                );
+                try {
+                    $trace = method_exists($e, 'getTraceAsString') ? $e->getTraceAsString() : '';
+                    ErrorMonitor::recordError(
+                        $statusCode,
+                        $endpoint,
+                        $e->getMessage(),
+                        [
+                            'file' => $e->getFile(),
+                            'line' => $e->getLine(),
+                            'trace' => $trace
+                        ]
+                    );
+                } catch (Exception $monitorError) {
+                    // Ignorer si ErrorMonitor échoue
+                } catch (Error $monitorError) {
+                    // Ignorer si ErrorMonitor échoue
+                }
             }
         }
         
-        http_response_code($statusCode);
+        // 🔥 FIX CLI : Ne pas envoyer de headers en mode CLI
+        $isCli = php_sapi_name() === 'cli';
+        if (!$isCli) {
+            http_response_code($statusCode);
+        }
+        
         $response = [
             'success' => false,
             'error' => $isProduction ? 'Une erreur est survenue' : $e->getMessage()
@@ -223,26 +273,48 @@ class Response {
         if (!$isProduction) {
             $response['file'] = $e->getFile();
             $response['line'] = $e->getLine();
-            $response['trace'] = $e->getTraceAsString();
+            $response['trace'] = method_exists($e, 'getTraceAsString') ? $e->getTraceAsString() : '';
         }
         
-        // Logger l'erreur complète côté serveur
-        Logger::error('Exception: ' . $e->getMessage(), [
-            'file' => $e->getFile(),
-            'line' => $e->getLine(),
-            'trace' => $e->getTraceAsString(),
-            'endpoint' => $endpoint,
-            'status_code' => $statusCode
-        ]);
+        // Logger l'erreur complète côté serveur (seulement si Logger est disponible)
+        if (class_exists('Logger')) {
+            try {
+                $trace = method_exists($e, 'getTraceAsString') ? $e->getTraceAsString() : '';
+                Logger::error('Exception: ' . $e->getMessage(), [
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
+                    'trace' => $trace,
+                    'endpoint' => $endpoint,
+                    'status_code' => $statusCode
+                ]);
+            } catch (Exception $logError) {
+                // Ignorer si le logger échoue
+            } catch (Error $logError) {
+                // Ignorer si le logger échoue
+            }
+        }
         
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($isCli) {
+            // En mode CLI, afficher l'erreur en texte brut
+            echo "❌ Erreur: " . $response['error'] . "\n";
+            if (!$isProduction) {
+                echo "   Fichier: " . $response['file'] . "\n";
+                echo "   Ligne: " . $response['line'] . "\n";
+            }
+        } else {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
         exit;
     }
 
     public static function paginated($data, $page, $limit, $total) {
-        http_response_code(200);
-        header('Content-Type: application/json; charset=utf-8');
+        // 🔥 FIX CLI : Ne pas envoyer de headers en mode CLI
+        $isCli = php_sapi_name() === 'cli';
+        if (!$isCli) {
+            http_response_code(200);
+            header('Content-Type: application/json; charset=utf-8');
+        }
         
         // Headers de cache pour PWA (GET uniquement)
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -294,11 +366,15 @@ class Response {
                         $compressed = true;
                     }
                 } catch (Exception $e) {
-                    Logger::warning('Response::paginated - Brotli compression failed', [
-                        'error' => $e->getMessage()
-                    ]);
+                    if (class_exists('Logger')) {
+                        Logger::warning('Response::paginated - Brotli compression failed', [
+                            'error' => $e->getMessage()
+                        ]);
+                    }
                 } catch (Error $e) {
-                    Logger::warning('Response::paginated - Brotli function not available');
+                    if (class_exists('Logger')) {
+                        Logger::warning('Response::paginated - Brotli function not available');
+                    }
                 }
             }
             
@@ -308,9 +384,13 @@ class Response {
                     ob_start('ob_gzhandler');
                     header('Content-Encoding: gzip');
                 } catch (Exception $e) {
-                    Logger::warning('Response::paginated - GZIP compression failed', [
-                        'error' => $e->getMessage()
-                    ]);
+                    if (class_exists('Logger')) {
+                        Logger::warning('Response::paginated - GZIP compression failed', [
+                            'error' => $e->getMessage()
+                        ]);
+                    }
+                } catch (Error $e) {
+                    // Ignorer les erreurs de compression
                 }
             }
         }

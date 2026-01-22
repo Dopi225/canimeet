@@ -1,3 +1,5 @@
+@import '@/styles/z-index-system.scss';
+
 .feedback-modal-overlay {
   position: fixed;
   top: 0;
@@ -8,7 +10,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 10000;
+  @include z-modal-overlay; // Utiliser système centralisé
   animation: fadeIn 0.2s ease-in-out;
 }
 

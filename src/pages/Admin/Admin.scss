@@ -701,10 +701,10 @@
 @media (min-width: 768px) and (max-width: 1024px) {
   .admin-container {
     padding: $spacing-lg;
-    padding-top: calc($spacing-lg + env(safe-area-inset-top));
-    padding-bottom: calc($spacing-lg + env(safe-area-inset-bottom));
-    padding-left: calc($spacing-lg + env(safe-area-inset-left));
-    padding-right: calc($spacing-lg + env(safe-area-inset-right));
+    padding-top: calc($spacing-lg + env(safe-area-inset-top, 0));
+    padding-bottom: calc($spacing-lg + env(safe-area-inset-bottom, 0));
+    padding-left: calc($spacing-lg + env(safe-area-inset-left, 0));
+    padding-right: calc($spacing-lg + env(safe-area-inset-right, 0));
 
     .admin-header {
       padding: 1.5rem;
@@ -758,11 +758,11 @@
 @media (max-width: 768px) {
   .admin-container {
     padding: 1rem;
-    padding-top: calc(1rem + env(safe-area-inset-top));
-    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
-    padding-left: calc(1rem + env(safe-area-inset-left));
-    padding-right: calc(1rem + env(safe-area-inset-right));
-    min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding-top: calc(1rem + env(safe-area-inset-top, 0));
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0));
+    padding-left: calc(1rem + env(safe-area-inset-left, 0));
+    padding-right: calc(1rem + env(safe-area-inset-right, 0));
+    min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
 
     .admin-header {
       padding: 1.5rem 1rem;

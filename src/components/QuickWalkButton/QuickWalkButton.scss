@@ -1,0 +1,566 @@
+@import '@/styles/variables.scss';
+
+// 🔥 NOUVEAU : Modal de sélection des chiens pour la balade
+.pet-walk-selector-modal-overlay {
+  position: fixed !important;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+  z-index: 2000 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.pet-walk-selector-modal {
+  background: white;
+  border-radius: 24px;
+  max-width: 400px;
+  width: 100%;
+  max-height: 80vh;
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  animation: slideUp 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  display: flex;
+  flex-direction: column;
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+
+  .pet-walk-selector-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.5rem 1.5rem 1rem;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+
+    h3 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #1F2937;
+      letter-spacing: -0.02em;
+    }
+
+    .pet-walk-selector-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.05);
+      border: none;
+      font-size: 1.5rem;
+      color: #6B7280;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+      -webkit-tap-highlight-color: transparent;
+
+      &:hover {
+        background: rgba(0, 0, 0, 0.1);
+        color: #1F2937;
+      }
+    }
+  }
+
+  .pet-walk-selector-content {
+    padding: 1rem 1.5rem 1.5rem;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pet-walk-selector-subtitle {
+    margin: 0 0 1rem 0;
+    font-size: 0.875rem;
+    color: #6B7280;
+    text-align: center;
+  }
+}
+
+.pet-walk-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+
+  .pet-walk-selector-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    max-height: 400px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pet-walk-selector-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem;
+    background: rgba(255, 107, 53, 0.05);
+    border: 2px solid rgba(255, 107, 53, 0.15);
+    border-radius: 16px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    -webkit-tap-highlight-color: transparent;
+
+    &:hover {
+      background: rgba(255, 107, 53, 0.1);
+      border-color: rgba(255, 107, 53, 0.3);
+    }
+
+    &.selected {
+      background: rgba(255, 107, 53, 0.15);
+      border-color: #FF6B35;
+      box-shadow: 0 0 0 3px rgba(255, 107, 53, 0.1);
+    }
+
+    .pet-walk-selector-checkbox {
+      width: 24px;
+      height: 24px;
+      cursor: pointer;
+      accent-color: #FF6B35;
+      flex-shrink: 0;
+    }
+
+    .pet-walk-selector-avatar {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: rgba(255, 107, 53, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      .pet-walk-selector-image {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .pet-walk-selector-placeholder {
+        font-size: 2rem;
+        line-height: 1;
+      }
+    }
+
+    .pet-walk-selector-info {
+      flex: 1;
+      min-width: 0;
+
+      .pet-walk-selector-name {
+        font-size: 1rem;
+        font-weight: 600;
+        color: #1F2937;
+      }
+    }
+  }
+
+  .pet-walk-selector-actions {
+    display: flex;
+    gap: 0.75rem;
+    padding-top: 1rem;
+    border-top: 1px solid rgba(0, 0, 0, 0.06);
+
+    button {
+      flex: 1;
+      padding: 0.875rem 1.5rem;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      -webkit-tap-highlight-color: transparent;
+
+      &.pet-walk-selector-cancel {
+        background: rgba(0, 0, 0, 0.05);
+        color: #6B7280;
+        border: none;
+
+        &:hover {
+          background: rgba(0, 0, 0, 0.1);
+        }
+      }
+
+      &.pet-walk-selector-confirm {
+        background: $gradient-primary;
+        color: white;
+        border: none;
+        box-shadow: $shadow-colored;
+
+        &:hover:not(:disabled) {
+          transform: translateY(-2px);
+          box-shadow: 0 8px 24px rgba(255, 107, 53, 0.4);
+        }
+
+        &:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+      }
+    }
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px) translateZ(0);
+    -webkit-transform: translateY(20px) translateZ(0);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) translateZ(0);
+    -webkit-transform: translateY(0) translateZ(0);
+  }
+}
+
+// 📱 RESPONSIVE : Ajustements pour mobile
+@media (max-width: 768px) {
+  .pet-walk-selector-modal {
+    padding: 0.75rem;
+    max-width: calc(100% - 2rem);
+
+    .pet-walk-selector-header {
+      padding: 1.25rem 1.25rem 0.875rem;
+
+      h3 {
+        font-size: 1.125rem;
+      }
+    }
+
+    .pet-walk-selector-content {
+      padding: 0.875rem 1.25rem 1.25rem;
+    }
+
+    .pet-walk-selector-item {
+      padding: 0.875rem;
+
+      .pet-walk-selector-avatar {
+        width: 48px;
+        height: 48px;
+      }
+    }
+  }
+}
+
+.quick-walk-button {
+  position: fixed !important;
+  bottom: 24px;
+  right: 24px;
+  z-index: 1000;
+  
+  // Ajustement pour éviter chevauchement avec bottom-nav sur mobile
+  @media (max-width: 768px) {
+    bottom: calc(80px + env(safe-area-inset-bottom, 0));
+  }
+  
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 28px;
+  
+  background: $gradient-primary;
+  color: white;
+  border: none;
+  border-radius: 50px;
+  box-shadow: $shadow-colored;
+  
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  // 🔥 FEEDBACK INSTANTANÉ : Transition ultra-rapide pour réaction immédiate
+  transition: transform 0.1s cubic-bezier(0.4, 0, 0.2, 1),
+              opacity 0.1s cubic-bezier(0.4, 0, 0.2, 1),
+              background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1),
+              box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: visible;
+  position: relative;
+
+  // Effet de brillance animé
+  &::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.3) 0%, transparent 70%);
+    opacity: 0;
+    transition: opacity $transition-base;
+    pointer-events: none;
+  }
+  
+  &:hover:not(:disabled) {
+    transform: translateY(-4px) scale(1.02);
+    box-shadow: $shadow-colored-hover;
+
+    &::before {
+      opacity: 1;
+    }
+  }
+  
+  // 🔥 FEEDBACK INSTANTANÉ : Compression visuelle immédiate au clic
+  &:active:not(:disabled) {
+    transform: translateY(-1px) scale(0.96);
+    box-shadow: $shadow-colored-active;
+    transition-duration: 0.05s; // Encore plus rapide au clic
+  }
+  
+  &:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+  }
+  
+  .button-icon {
+    font-size: 24px;
+    line-height: 1;
+    transition: transform $transition-spring;
+    position: relative;
+    z-index: 1;
+  }
+
+  &:hover:not(:disabled) .button-icon {
+    transform: scale(1.1) rotate(5deg);
+  }
+  
+  .button-text {
+    font-size: 16px;
+    white-space: nowrap;
+    position: relative;
+    z-index: 1;
+  }
+  
+  // 🔥 FEEDBACK INSTANTANÉ : État "En traitement" visible immédiatement
+  &.processing {
+    background: linear-gradient(135deg, #9CA3AF 0%, #6B7280 100%);
+    animation: pulse-processing 1.5s ease-in-out infinite;
+    cursor: wait;
+    opacity: 0.85;
+    
+    // Spinner visible immédiatement
+    &::after {
+      content: '';
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+    }
+  }
+  
+  // État "En balade"
+  &.walking {
+    background: $gradient-success;
+    box-shadow: $shadow-success;
+    animation: pulse-walking-button 2s ease-in-out infinite;
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      border-radius: 50px;
+      background: radial-gradient(circle, rgba(16, 185, 129, 0.3) 0%, transparent 70%);
+      transform: translate(-50%, -50%);
+      animation: ripple-walking 2s ease-out infinite;
+    }
+  }
+
+  // Animation pulse subtile si pas en balade (attire l'œil)
+  &:not(.walking):not(.processing) {
+    animation: pulse-subtle-button 3s ease-in-out infinite;
+  }
+
+  // Badge contextuel (personnes proches)
+  .button-badge {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    background: linear-gradient(135deg, #EF4444, #DC2626);
+    color: white;
+    border-radius: 50%;
+    min-width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    border: 3px solid white;
+    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4);
+    animation: pulse-badge-button 2s ease-in-out infinite;
+    z-index: 10;
+  }
+}
+
+// Animations pour le bouton
+@keyframes pulse-subtle-button {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: $shadow-colored;
+  }
+  50% {
+    transform: scale(1.02);
+    box-shadow: $shadow-colored-hover;
+  }
+}
+
+@keyframes pulse-badge-button {
+  0%, 100% { 
+    transform: scale(1);
+    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4);
+  }
+  50% { 
+    transform: scale(1.15);
+    box-shadow: 0 6px 16px rgba(239, 68, 68, 0.6);
+  }
+}
+
+@keyframes pulse-processing {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes pulse-walking-button {
+  0%, 100% {
+    box-shadow: $shadow-success;
+  }
+  50% {
+    box-shadow: $shadow-success-hover;
+  }
+}
+
+@keyframes ripple-walking {
+  0% {
+    width: 100%;
+    height: 100%;
+    opacity: 0.5;
+  }
+  100% {
+    width: 150%;
+    height: 150%;
+    opacity: 0;
+  }
+}
+
+// 🔥 FEEDBACK INSTANTANÉ : Animation de spin pour spinner
+@keyframes spin {
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+// Responsive mobile
+@media (max-width: 768px) {
+  .quick-walk-button {
+    bottom: 20px;
+    right: 20px;
+    padding: 14px 20px;
+    font-size: 16px;
+    
+    .button-icon {
+      font-size: 20px;
+    }
+    
+    .button-text {
+      font-size: 14px;
+    }
+  }
+}
+
+// Masquer sur très petits écrans si nécessaire
+@media (max-width: 360px) {
+  .quick-walk-button {
+    .button-text {
+      display: none; // Afficher seulement l'icône
+    }
+    padding: 16px;
+    border-radius: 50%;
+    width: 56px;
+    height: 56px;
+    justify-content: center;
+  }
+}
+
+// 🔥 FIX AUDIT: Indicateur GPS en arrière-plan
+.gps-update-indicator {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  background: rgba(16, 185, 129, 0.95);
+  color: white;
+  padding: 0.75rem 1.25rem;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.3);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  z-index: 9999;
+  animation: slideInUp 0.3s ease-out;
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+
+  .gps-icon {
+    font-size: 1.25rem;
+    animation: pulse-gps 1.5s ease-in-out infinite;
+  }
+
+  .gps-text {
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+}
+
+@keyframes slideInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse-gps {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.2);
+    opacity: 0.8;
+  }
+}
+

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { subscriptionApi } from '@/services/api'
+import logger from '@/lib/logger'
 import './UpgradeModal.scss'
 
 // ⚠️ Pour le moment, les paiements sont désactivés en production.
@@ -21,7 +22,7 @@ export default function UpgradeModal({ isOpen, onClose, error }) {
       window.location.href = data.data.checkout_url
     },
     onError: (error) => {
-      console.error('Erreur lors de la création de la session:', error)
+      logger.error('Erreur lors de la création de la session:', error)
       setIsCreatingSession(false)
     },
   })
@@ -83,15 +84,15 @@ export default function UpgradeModal({ isOpen, onClose, error }) {
           <div className="premium-benefits">
             <h3>Avantages Premium :</h3>
             <ul>
-              <li>✅ Swipes illimités</li>
-              <li>✅ Voir qui vous a liké</li>
+              <li>✅ Explorations illimitées</li>
+              <li>✅ Voir qui t'a marqué son intérêt</li>
               <li>✅ Filtres avancés</li>
               <li>✅ Plus de contrôle et de pertinence</li>
               <li>✅ Jusqu'à 10 photos par animal</li>
               <li>✅ Jusqu'à 4 animaux</li>
-              <li>✅ Statistiques détaillées de votre profil</li>
+              <li>✅ Statistiques détaillées de ton profil</li>
               <li>✅ Mise en avant régulière</li>
-              <li>✅ Matching prioritaire sur les profils actifs</li>
+              <li>✅ Priorité sur les profils actifs</li>
             </ul>
           </div>
           

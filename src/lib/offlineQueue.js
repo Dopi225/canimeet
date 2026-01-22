@@ -26,7 +26,7 @@ async function openDB() {
     return null
   }
   
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION)
     
     request.onerror = () => {
@@ -231,9 +231,12 @@ export async function clearQueue() {
 
 /**
  * Vérifie si on est hors ligne
+ * 🔥 AUDIT 2025 : Utilise navigator.onLine (le store réseau est utilisé directement dans les composants)
  */
 export function isOffline() {
-  return !navigator.onLine
+  // Utiliser navigator.onLine directement pour éviter les imports dynamiques
+  // Les composants utilisent directement useNetworkStore pour un meilleur contrôle
+  return typeof navigator !== 'undefined' ? !navigator.onLine : false
 }
 
 /**
@@ -269,6 +272,21 @@ export async function syncOfflineQueue() {
       } else if (action.type === 'LIKE') {
         const { likeApi } = await import('@/services/api')
         result = await likeApi.like(action.data)
+      } else if (action.type === 'START_WALK') {
+        // 🔥 AUDIT 2025 : Support démarrage de balade offline
+        const { walkStatusApi } = await import('@/services/api')
+        result = await walkStatusApi.updateStatus({
+          pet_id: action.petId,
+          status: 'walking_now',
+          ...action.locationData
+        })
+      } else if (action.type === 'STOP_WALK') {
+        // 🔥 AUDIT 2025 : Support arrêt de balade offline
+        const { walkStatusApi } = await import('@/services/api')
+        result = await walkStatusApi.updateStatus({
+          pet_id: action.petId,
+          status: 'offline'
+        })
       } else if (action.type === 'MARK_NOTIFICATION_READ') {
         // HOTFIX 2025-12-11: Synchroniser les notifications marquées comme lues
         const { notificationApi } = await import('@/services/api')
@@ -338,7 +356,7 @@ export function setupOfflineSync() {
     try {
       const toastModule = await import('react-hot-toast')
       toast = toastModule.default
-    } catch (e) {
+    } catch {
       // Toast non disponible, continuer sans
     }
     

@@ -31,8 +31,17 @@ export default function ReportModal({
 
   const reportMutation = useMutation({
     mutationFn: (data) => reportApi.create(data),
-    onSuccess: (response) => {
-      toast.success('Signalement envoyé avec succès');
+    onMutate: async () => {
+      // 🔥 FEEDBACK INSTANTANÉ : Optimistic update pour feedback immédiat
+      // Le modal reste ouvert mais on peut montrer un état "envoi en cours"
+    },
+    onSuccess: () => {
+      // 🔥 FEEDBACK INSTANTANÉ : Toast avec animation de succès
+      toast.success('Signalement envoyé avec succès', {
+        duration: 1000,
+        icon: '✅',
+        className: 'success-feedback', 
+      });
       const reportData = {
         type: type,
         description: description.trim()
@@ -41,7 +50,13 @@ export default function ReportModal({
       setType('spam');
       onClose();
       queryClient.invalidateQueries({ queryKey: ['reports'] });
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
+      queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      queryClient.invalidateQueries({ queryKey: ['matches'] })
+      queryClient.invalidateQueries({ queryKey: ['messages'], exact: false })
+      
+      queryClient.refetchQueries({ queryKey: ['conversations'] }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['matches'] }).catch(() => {})
       queryClient.invalidateQueries({ queryKey: ['matches'] });
       queryClient.invalidateQueries({ queryKey: ['blocks'] });
       queryClient.refetchQueries({ queryKey: ['conversations'] });
@@ -49,9 +64,24 @@ export default function ReportModal({
       if (onReportSuccess) {
         onReportSuccess(reportData);
       }
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback
+      if ('vibrate' in navigator) {
+        navigator.vibrate([50, 30, 50]);
+      }
     },
     onError: (error) => {
-      toast.error(error.response?.data?.error || 'Erreur lors du signalement');
+      // 🔥 FEEDBACK INSTANTANÉ : Toast d'erreur avec animation
+      toast.error(error.response?.data?.error || 'Erreur lors du signalement', {
+        duration: 4000,
+        icon: '❌',
+        className: 'error-feedback',
+      });
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback d'erreur
+      if ('vibrate' in navigator) {
+        navigator.vibrate([100, 50, 100]);
+      }
     },
   });
 
@@ -118,8 +148,23 @@ export default function ReportModal({
             <button type="button" onClick={onClose} className="btn btn-secondary">
               Annuler
             </button>
-            <button type="submit" className="btn btn-primary" disabled={reportMutation.isPending}>
-              {reportMutation.isPending ? 'Envoi...' : 'Envoyer'}
+            <button 
+              type="submit" 
+              className={`btn btn-primary ${reportMutation.isPending ? 'processing' : ''}`}
+              disabled={reportMutation.isPending}
+              aria-busy={reportMutation.isPending}
+            >
+              {reportMutation.isPending ? (
+                <>
+                  <span className="spinner-instant"></span>
+                  <span>Envoi en cours...</span>
+                </>
+              ) : (
+                <>
+                  <span>📤</span>
+                  <span>Envoyer</span>
+                </>
+              )}
             </button>
           </div>
         </form>

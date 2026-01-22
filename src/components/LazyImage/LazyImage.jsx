@@ -229,10 +229,13 @@ export default function LazyImage({
   // CRITIQUE : Utiliser safeImage pour normaliser src et éviter les problèmes avec null/undefined
   const normalizedSrc = safeImage(src)
   
+  // 🔥 P2 FIX : Fallback image par défaut si aucune image et pas de placeholder personnalisé
+  const defaultPlaceholder = placeholder || '🐾'
+  
   if (!normalizedSrc) {
     return (
-      <div className={`lazy-image-placeholder ${className}`} ref={imgRef}>
-        <span>{placeholder}</span>
+      <div className={`lazy-image-placeholder ${className}`} ref={imgRef} style={style}>
+        <span>{defaultPlaceholder}</span>
       </div>
     )
   }
@@ -279,7 +282,7 @@ export default function LazyImage({
           onLoad={handleLoad}
           loading={isPWA ? 'eager' : 'lazy'} // CRITIQUE PWA : Charger immédiatement en PWA
           decoding="async"
-          fetchpriority={isPWA ? 'high' : 'auto'} // CRITIQUE PWA : Priorité haute en PWA
+          fetchPriority={isPWA ? 'high' : 'auto'} // CRITIQUE PWA : Priorité haute en PWA
           style={{
             ...style,
             aspectRatio: aspectRatio || (width && height ? `${width} / ${height}` : undefined),

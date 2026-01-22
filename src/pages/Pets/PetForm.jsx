@@ -5,6 +5,7 @@ import { petApi } from '@/services/api'
 import { moderationReminders } from '@/services/moderationReminders'
 import { validateUploadedFiles, compressImageFile } from '@/lib/utils.js'
 import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
+import { useActivePetStore } from '@/store/activePetStore'
 import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import logger from '@/lib/logger.js'
 import LegalDisclaimer from '@/components/LegalDisclaimer/LegalDisclaimer'
@@ -17,6 +18,7 @@ export default function PetForm() {
   const queryClient = useQueryClient()
   const isEdit = !!id
   const { upgradeModal, setUpgradeModal } = useSubscriptionLimits()
+  const { setActivePet, activePetId } = useActivePetStore()
 
   const [selectedImages, setSelectedImages] = useState([])
   const [isUploadingImages, setIsUploadingImages] = useState(false)
@@ -120,13 +122,38 @@ export default function PetForm() {
 
       return { ...response, petId }
     },
-    onSuccess: () => {
+    onSuccess: (response) => {
       setIsSubmitting(false)
-      toast.success('Animal, photos et préférences créés avec succès')
+      
+      const petId = response.petId || response.data?.id
+      const petData = response.data
+      
+      // 🔥 FIX INSCRIPTION : Si c'est le premier animal ou si aucun animal n'est actif, l'activer automatiquement
+      if (petId && petData) {
+        // Vérifier si l'animal créé est actif (is_matching_active = true)
+        // ou si aucun animal n'est actuellement actif
+        const shouldActivate = petData.is_matching_active === true || !activePetId
+        
+        if (shouldActivate) {
+          logger.debug('[PetForm] Activation automatique du nouvel animal:', petId)
+          setActivePet(petId, petData)
+          toast.success('Animal créé et activé ! 🐾', {
+            duration: 3000,
+          })
+        } else {
+          toast.success('Animal créé avec succès ! 🐾', {
+            duration: 3000,
+          })
+        }
+      } else {
+        toast.success('Animal, photos et préférences créés avec succès')
+      }
+      
       // Invalider toutes les queries liées aux pets pour forcer le rechargement
       queryClient.invalidateQueries({ queryKey: ['pets'] })
       queryClient.invalidateQueries({ queryKey: ['matching'] })
       queryClient.invalidateQueries({ refetchType: 'active' })
+      
       // Attendre un peu pour s'assurer que la navigation se fait après l'invalidation
       setTimeout(() => {
         navigate('/pets')
@@ -150,11 +177,22 @@ export default function PetForm() {
         }
       }
       
-      // Restaurer la valeur précédente en cas d'erreur
+      // 🔥 FEEDBACK INSTANTANÉ : Rollback visuel immédiat
       if (context?.previousPets) {
         queryClient.setQueryData(['pets'], context.previousPets)
       }
-      toast.error(error.response?.data?.error || error.message || 'Erreur lors de la création')
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Toast d'erreur avec animation
+      toast.error(error.response?.data?.error || error.message || 'Erreur lors de la création', {
+        duration: 4000,
+        icon: '❌',
+        className: 'error-feedback',
+      })
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback d'erreur
+      if ('vibrate' in navigator) {
+        navigator.vibrate([100, 50, 100])
+      }
     },
   })
 
@@ -193,12 +231,23 @@ export default function PetForm() {
     onSuccess: (response) => {
       setIsSubmitting(false)
       if (response.success) {
-        toast.success('Animal mis à jour')
+        // 🔥 FEEDBACK INSTANTANÉ : Toast avec animation de succès
+        toast.success('Animal mis à jour', {
+          duration: 3000,
+          icon: '✅',
+          className: 'success-feedback',
+        })
         // Invalider pour synchronisation complète
         queryClient.invalidateQueries({ queryKey: ['pet', id] })
         queryClient.invalidateQueries({ queryKey: ['pets'] })
         queryClient.invalidateQueries({ queryKey: ['matching'] })
       queryClient.invalidateQueries({ refetchType: 'active' })
+        
+        // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback
+        if ('vibrate' in navigator) {
+          navigator.vibrate([50, 30, 50])
+        }
+        
         // Attendre un peu pour s'assurer que la navigation se fait après l'invalidation
         setTimeout(() => {
           navigate(`/pets/${id}`)
@@ -214,7 +263,18 @@ export default function PetForm() {
       if (context?.previousPets) {
         queryClient.setQueryData(['pets'], context.previousPets)
       }
-      toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour')
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Toast d'erreur avec animation
+      toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour', {
+        duration: 4000,
+        icon: '❌',
+        className: 'error-feedback',
+      })
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback d'erreur
+      if ('vibrate' in navigator) {
+        navigator.vibrate([100, 50, 100])
+      }
     },
   })
 
@@ -316,10 +376,49 @@ export default function PetForm() {
     }
   }
 
+  // UX AMÉLIORÉ : Calculer la complétude du profil pour feedback visuel
+  const calculateProfileCompleteness = () => {
+    if (isEdit) return null // Pas de calcul en édition
+    
+    let filled = 0
+    let total = 0
+    
+    // Champs obligatoires
+    total += 2
+    if (formData.name) filled++
+    if (formData.type) filled++
+    
+    // Champs optionnels mais importants
+    total += 6
+    if (formData.gender) filled++
+    if (formData.breed) filled++
+    if (formData.age) filled++
+    if (formData.description) filled++
+    if (selectedImages.length > 0) filled++
+    if (formData.is_sterilized !== undefined || formData.has_vaccines !== undefined) filled++
+    
+    return Math.round((filled / total) * 100)
+  }
+  
+  const profileCompleteness = calculateProfileCompleteness()
+  const isProfileComplete = profileCompleteness !== null && profileCompleteness >= 70
+
   return (
     <div className="pet-form-page">
       <div className="container">
-        <h1>{isEdit ? 'Modifier l\'animal' : 'Nouvel animal'}</h1>
+        <div className="page-header">
+          <h1>{isEdit ? 'Modifier l\'animal' : 'Créer le profil de votre animal'}</h1>
+          {!isEdit && (
+            <p className="page-subtitle">
+              Un profil complet augmente vos chances de trouver des matches pertinents. 
+              {profileCompleteness !== null && (
+                <span style={{ display: 'block', marginTop: '0.5rem', fontWeight: 600, color: isProfileComplete ? '#10b981' : '#f59e0b' }}>
+                  Profil complété à {profileCompleteness}%
+                </span>
+              )}
+            </p>
+          )}
+        </div>
 
         {!formData.is_sterilized && formData.gender === 'female' && (
           <LegalDisclaimer type="breeding" />
@@ -327,20 +426,39 @@ export default function PetForm() {
 
         <div className="card">
           <form onSubmit={handleSubmit} className="pet-form">
+            {/* UX AMÉLIORÉ : Section informations de base avec guidance */}
+            <div className="form-section">
+              <h3 className="form-section-title">
+                <span className="section-number">1</span>
+                Informations de base
+              </h3>
+              <p className="form-section-hint">
+                Les informations marquées d'un * sont obligatoires pour créer le profil.
+              </p>
+              
             <div className="form-row">
               <div className="form-group">
-                <label>Nom *</label>
+                  <label htmlFor="pet-name">
+                    Nom de l'animal *
+                    <span className="field-hint">Comment vous l'appelez au quotidien</span>
+                  </label>
                 <input
+                    id="pet-name"
                   type="text"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   required
+                    placeholder="ex: Max, Luna, Charlie..."
                 />
               </div>
 
               <div className="form-group">
-                <label>Type *</label>
+                  <label htmlFor="pet-type">
+                    Type d'animal *
+                    <span className="field-hint">Chien, chat ou autre</span>
+                  </label>
                 <select
+                    id="pet-type"
                   value={formData.type}
                   onChange={(e) => setFormData({ ...formData, type: e.target.value })}
                   required
@@ -352,8 +470,12 @@ export default function PetForm() {
               </div>
 
               <div className="form-group">
-                <label>Sexe</label>
+                  <label htmlFor="pet-gender">
+                    Sexe
+                    <span className="field-hint">Important pour le matching et la reproduction</span>
+                  </label>
                 <select
+                    id="pet-gender"
                   value={formData.gender}
                   onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
                 >
@@ -363,20 +485,40 @@ export default function PetForm() {
                 </select>
               </div>
             </div>
+            </div>
+
+            {/* UX AMÉLIORÉ : Section détails avec guidance */}
+            <div className="form-section">
+              <h3 className="form-section-title">
+                <span className="section-number">2</span>
+                Détails physiques
+              </h3>
+              <p className="form-section-hint">
+                Plus vous renseignez de détails, plus le matching sera précis.
+              </p>
 
             <div className="form-row">
               <div className="form-group">
-                <label>Race</label>
+                  <label htmlFor="pet-breed">
+                    Race
+                    <span className="field-hint">ex: Labrador, Persan, Berger Allemand...</span>
+                  </label>
                 <input
+                    id="pet-breed"
                   type="text"
                   value={formData.breed}
                   onChange={(e) => setFormData({ ...formData, breed: e.target.value })}
+                    placeholder="ex: Labrador"
                 />
               </div>
 
               <div className="form-group">
-                <label>Âge</label>
+                  <label htmlFor="pet-age">
+                    Âge
+                    <span className="field-hint">ex: 3 ans, 18 mois, 5 ans...</span>
+                  </label>
                 <input
+                    id="pet-age"
                   type="text"
                   value={formData.age}
                   onChange={(e) => setFormData({ ...formData, age: e.target.value })}
@@ -387,43 +529,87 @@ export default function PetForm() {
 
             <div className="form-row">
               <div className="form-group">
-                <label>Poids (kg)</label>
+                  <label htmlFor="pet-weight">
+                    Poids (kg)
+                    <span className="field-hint">Utile pour le matching de taille</span>
+                  </label>
                 <input
+                    id="pet-weight"
                   type="number"
                   step="0.1"
                   value={formData.weight}
                   onChange={(e) => setFormData({ ...formData, weight: e.target.value })}
+                    placeholder="ex: 25.5"
                 />
               </div>
 
               <div className="form-group">
-                <label>Taille (cm)</label>
+                  <label htmlFor="pet-height">
+                    Taille (cm)
+                    <span className="field-hint">Hauteur au garrot</span>
+                  </label>
                 <input
+                    id="pet-height"
                   type="number"
                   step="0.1"
                   value={formData.height}
                   onChange={(e) => setFormData({ ...formData, height: e.target.value })}
+                    placeholder="ex: 55"
                 />
               </div>
             </div>
 
             <div className="form-group">
-              <label>Couleur</label>
+                <label htmlFor="pet-color">
+                  Couleur
+                  <span className="field-hint">ex: Noir et blanc, Roux, Tricolore...</span>
+                </label>
               <input
+                  id="pet-color"
                 type="text"
                 value={formData.color}
                 onChange={(e) => setFormData({ ...formData, color: e.target.value })}
+                  placeholder="ex: Noir et blanc"
               />
             </div>
 
             <div className="form-group">
-              <label>Description</label>
+                <label htmlFor="pet-description">
+                  Description
+                  <span className="field-hint">
+                    Décrivez le caractère, les habitudes, ce qui rend votre animal unique. 
+                    {formData.description && formData.description.length > 0 && (
+                      <span style={{ color: formData.description.length > 100 ? '#10b981' : '#f59e0b' }}>
+                        {' '}({formData.description.length} caractères)
+                      </span>
+                    )}
+                  </span>
+                </label>
               <textarea
+                  id="pet-description"
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 rows={4}
-              />
+                  placeholder="Décrivez votre animal : caractère, habitudes, ce qui le rend unique..."
+                  maxLength={5000}
+                />
+                {formData.description && (
+                  <small style={{ display: 'block', marginTop: '0.25rem', opacity: 0.7 }}>
+                    {formData.description.length} / 5000 caractères
+                  </small>
+                )}
+              </div>
             </div>
+
+            {/* UX AMÉLIORÉ : Section santé et statut avec explications */}
+            <div className="form-section">
+              <h3 className="form-section-title">
+                <span className="section-number">3</span>
+                Santé et statut
+              </h3>
+              <p className="form-section-hint">
+                Ces informations aident les autres propriétaires à mieux connaître votre animal.
+              </p>
 
             <div className="form-checkboxes">
               <label className="checkbox-label">
@@ -432,7 +618,10 @@ export default function PetForm() {
                   checked={formData.is_sterilized}
                   onChange={(e) => setFormData({ ...formData, is_sterilized: e.target.checked })}
                 />
+                  <div>
                 <span>Stérilisé</span>
+                    <small className="checkbox-hint">Important pour la reproduction et le matching</small>
+                  </div>
               </label>
 
               <label className="checkbox-label">
@@ -441,7 +630,10 @@ export default function PetForm() {
                   checked={formData.has_vaccines}
                   onChange={(e) => setFormData({ ...formData, has_vaccines: e.target.checked })}
                 />
-                <span>Vacciné</span>
+                  <div>
+                    <span>Vacciné à jour</span>
+                    <small className="checkbox-hint">Requis pour participer à des activités</small>
+                  </div>
               </label>
 
               <label className="checkbox-label">
@@ -450,7 +642,10 @@ export default function PetForm() {
                   checked={formData.is_dominant}
                   onChange={(e) => setFormData({ ...formData, is_dominant: e.target.checked })}
                 />
-                <span>Dominant</span>
+                  <div>
+                    <span>Caractère dominant</span>
+                    <small className="checkbox-hint">Aide à trouver des compagnons compatibles</small>
+                  </div>
               </label>
 
               <label className="checkbox-label">
@@ -459,33 +654,86 @@ export default function PetForm() {
                   checked={formData.is_pedigree}
                   onChange={(e) => setFormData({ ...formData, is_pedigree: e.target.checked })}
                 />
+                  <div>
                 <span>🏆 Pedigree / LOF</span>
+                    <small className="checkbox-hint">Certification officielle de race</small>
+                  </div>
               </label>
+              </div>
             </div>
 
             {!isEdit && (
               <>
+                {/* UX AMÉLIORÉ : Section photos avec guidance claire */}
+                <div className="form-section">
+                  <h3 className="form-section-title">
+                    <span className="section-number">4</span>
+                    Photos de votre animal
+                  </h3>
+                  <p className="form-section-hint">
+                    <strong>Obligatoire :</strong> Au moins une photo est nécessaire pour que votre animal apparaisse dans les suggestions.
+                    <br />
+                    <span style={{ fontSize: '0.875rem', opacity: 0.8 }}>
+                      💡 Astuce : Ajoutez plusieurs photos sous différents angles pour un meilleur matching.
+                    </span>
+                  </p>
+                  
                 <div className="form-group">
-                  <label>Photos de votre animal *</label>
+                    <label htmlFor="pet-images">
+                      Photos *
+                      <span className="field-hint">
+                        Formats acceptés : JPG, PNG, WebP (max 15 Mo par photo)
+                      </span>
+                    </label>
                   <input
+                      id="pet-images"
                     type="file"
-                    accept="image/*"
+                      accept="image/jpeg,image/jpg,image/png,image/webp,image/gif"
                     multiple
                     onChange={handleImagesChange}
                   />
-                  <small>Ajoutez au moins une photo claire pour améliorer le matching.</small>
-                  {selectedImages.length > 0 && (
-                    <p className="selected-images-hint">
-                      {selectedImages.length} image{selectedImages.length > 1 ? 's' : ''} sélectionnée
-                      {selectedImages.length > 1 ? 's' : ''}.
+                    {selectedImages.length > 0 ? (
+                      <div style={{ 
+                        marginTop: '0.75rem', 
+                        padding: '0.75rem', 
+                        backgroundColor: '#f0fdf4', 
+                        borderRadius: '8px',
+                        border: '1px solid #86efac'
+                      }}>
+                        <p style={{ margin: 0, fontWeight: 600, color: '#16a34a' }}>
+                          ✓ {selectedImages.length} photo{selectedImages.length > 1 ? 's' : ''} sélectionnée{selectedImages.length > 1 ? 's' : ''}
+                        </p>
+                        <small style={{ display: 'block', marginTop: '0.25rem', opacity: 0.8 }}>
+                          {selectedImages.length === 1 
+                            ? 'Ajoutez plus de photos pour améliorer votre profil'
+                            : 'Parfait ! Votre profil sera plus attractif.'}
+                        </small>
+                      </div>
+                    ) : (
+                      <div style={{ 
+                        marginTop: '0.75rem', 
+                        padding: '0.75rem', 
+                        backgroundColor: '#fef3c7', 
+                        borderRadius: '8px',
+                        border: '1px solid #fde047'
+                      }}>
+                        <p style={{ margin: 0, color: '#d97706' }}>
+                          ⚠️ Aucune photo sélectionnée. Ajoutez au moins une photo pour continuer.
                     </p>
+                      </div>
                   )}
+                  </div>
                 </div>
 
-                <div className="preferences-section">
-                  <h3>Préférences de matching</h3>
-                  <p className="section-description">
-                    Configurez les préférences pour trouver les meilleurs matches pour votre animal.
+                {/* UX AMÉLIORÉ : Section préférences avec guidance */}
+                <div className="form-section preferences-section">
+                  <h3 className="form-section-title">
+                    <span className="section-number">5</span>
+                    Préférences de matching
+                  </h3>
+                  <p className="form-section-hint">
+                    Configurez les critères pour trouver les meilleurs matches. 
+                    <strong> Vous pourrez toujours les modifier plus tard</strong> depuis la fiche de votre animal.
                   </p>
 
                   <div className="form-row">
@@ -575,11 +823,13 @@ export default function PetForm() {
               </>
             )}
 
+            {/* UX AMÉLIORÉ : Actions avec feedback visuel */}
             <div className="form-actions">
               <button
                 type="button"
                 onClick={() => navigate(-1)}
                 className="btn btn-ghost"
+                disabled={isSubmitting || createMutation.isPending || updateMutation.isPending || isUploadingImages}
               >
                 Annuler
               </button>
@@ -588,13 +838,49 @@ export default function PetForm() {
                 className="btn btn-primary"
                 disabled={isSubmitting || createMutation.isPending || updateMutation.isPending || isUploadingImages}
               >
-                {createMutation.isPending || updateMutation.isPending
-                  ? 'Enregistrement...'
-                  : isEdit
-                  ? 'Mettre à jour'
-                  : 'Créer'}
+                {isUploadingImages ? (
+                  <>
+                    <span className="spinner-small"></span>
+                    <span>Upload des photos...</span>
+                  </>
+                ) : createMutation.isPending || updateMutation.isPending ? (
+                  <>
+                    <span className="spinner-small"></span>
+                    <span>Enregistrement...</span>
+                  </>
+                ) : isEdit ? (
+                  '✓ Mettre à jour'
+                ) : (
+                  <>
+                    {!selectedImages.length && '⚠️ '}
+                    Créer le profil
+                    {profileCompleteness !== null && profileCompleteness < 50 && (
+                      <span style={{ fontSize: '0.875rem', opacity: 0.8, marginLeft: '0.5rem' }}>
+                        (profil incomplet)
+                      </span>
+                    )}
+                  </>
+                )}
               </button>
             </div>
+            
+            {/* UX AMÉLIORÉ : Aide contextuelle pour nouveaux profils */}
+            {!isEdit && profileCompleteness !== null && profileCompleteness < 70 && (
+              <div style={{ 
+                marginTop: '1rem', 
+                padding: '1rem', 
+                backgroundColor: '#fef3c7', 
+                borderRadius: '8px',
+                border: '1px solid #fde047'
+              }}>
+                <p style={{ margin: 0, fontSize: '0.875rem', color: '#d97706' }}>
+                  <strong>💡 Pour un meilleur matching :</strong>
+                  <br />
+                  Complétez votre profil en ajoutant une description, plusieurs photos et les informations de santé. 
+                  Les profils complets reçoivent plus de likes !
+                </p>
+              </div>
+            )}
           </form>
         </div>
       </div>

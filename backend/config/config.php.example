@@ -40,7 +40,7 @@ return [
     ],
     'upload' => [
         'path' => __DIR__ . '/../public/uploads/', // Chemin relatif vers le dossier uploads
-        'max_size' => 5242880, // 5MB maximum par fichier
+        'max_size' => 15728640, // 15MB maximum par fichier
         'allowed_types' => ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
     ],
     'email' => [

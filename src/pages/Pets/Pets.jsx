@@ -11,6 +11,10 @@ import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
+import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
+import ContextualHelp from '@/components/ContextualHelp/ContextualHelp'
+import LightLoader from '@/components/LightLoader/LightLoader'
+import Tooltip from '@/components/Tooltip/Tooltip'
 import logger from '@/lib/logger.js'
 import './Pets.scss'
 
@@ -29,7 +33,7 @@ export default function Pets() {
   // État local pour empêcher les clics multiples
   const [processingPetId, setProcessingPetId] = useState(null)
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['pets', { user_id: user?.id }],
     queryFn: async () => {
       if (!user?.id) {
@@ -183,17 +187,22 @@ export default function Pets() {
     return petsData
   }, [data?.data, activePetId])
 
+  // 🔥 FEEDBACK INSTANTANÉ : État de chargement avec skeleton
   if (isLoading) {
     return (
       <div className="pets-page">
         <div className="container">
-          <div className="loading-state">Chargement...</div>
+          <div className="loading-state" style={{ textAlign: 'center', padding: '3rem 0' }}>
+            <div className="spinner-large" style={{ margin: '0 auto' }}></div>
+            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Chargement de vos animaux...</p>
+            <small style={{ opacity: 0.7, color: '#6B7280' }}>Cela ne prend que quelques instants</small>
+          </div>
         </div>
       </div>
     )
   }
 
-  // Gérer l'erreur sans déclencher l'ErrorBoundary
+  // 🔥 FEEDBACK INSTANTANÉ : Gestion d'erreur avec retry
   if (error && !data?.data) {
     logger.error('Erreur lors du chargement des animaux:', error)
     return (
@@ -202,12 +211,32 @@ export default function Pets() {
           <div className="empty-state">
             <div className="empty-icon">⚠️</div>
             <h2>Erreur lors du chargement</h2>
-            <p>{error.response?.data?.error || error.message || 'Impossible de charger vos animaux'}</p>
+            <p style={{ marginBottom: '1rem', color: '#6B7280' }}>
+              {error.response?.data?.error || error.message || 'Impossible de charger vos animaux'}
+            </p>
+            <div style={{ 
+              marginBottom: '1.5rem', 
+              padding: '0.75rem', 
+              backgroundColor: '#f0f9ff', 
+              borderRadius: '8px',
+              border: '1px solid #bae6fd'
+            }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1', lineHeight: '1.5' }}>
+                💡 <strong>Pas de panique !</strong> Vérifiez votre connexion internet et réessayez.
+              </p>
+            </div>
             <button 
-              onClick={() => window.location.reload()} 
+              onClick={() => {
+                // 🔥 FEEDBACK INSTANTANÉ : Retry avec feedback visuel
+                if ('vibrate' in navigator) {
+                  navigator.vibrate(30)
+                }
+                refetch()
+              }}
               className="btn btn-primary"
+              aria-label="Réessayer de charger les animaux"
             >
-              Recharger la page
+              🔄 Réessayer
             </button>
           </div>
         </div>
@@ -239,6 +268,31 @@ export default function Pets() {
             Gérez les profils de vos animaux et choisissez celui qui sera actif pour le matching.
             Un seul animal peut être actif à la fois pour des rencontres plus claires.
           </p>
+          
+          {/* 🎨 UX POLISH : Afficher le chien actif en haut de la page */}
+          {activePetId && pets.length > 0 && (
+            <div className="pets-active-pet-display">
+              <ActivePetBadge 
+                variant="banner" 
+                showLabel={true}
+                showGender={true}
+                showAge={true}
+                showActiveBadge={true}
+              />
+            </div>
+          )}
+          
+          {/* 🎨 UX POLISH : Encadré d'aide contextuel pour guider l'utilisateur */}
+          {pets.length > 0 && !activePetId && (
+            <ContextualHelp
+              title="Chien actif requis"
+              content="Pour utiliser le matching et la carte, vous devez d'abord activer un chien. Cliquez sur 'Activer' sous le chien de votre choix."
+              icon="💡"
+              variant="info"
+              dismissible={true}
+            />
+          )}
+          
           {hasMaxPets ? (
             <div
               className="pets-limit-message"
@@ -341,21 +395,28 @@ export default function Pets() {
 
                       <div className="pet-actions">
                         <div className="pet-actions-row">
-                          <button
-                            className={`btn btn-sm ${pet.is_matching_active ? 'btn-primary' : 'btn-outline'}`}
-                            onClick={() => handleSetActive(pet.id, !pet.is_matching_active)}
-                            disabled={setActiveMutation.isPending || processingPetId === pet.id}
-                            title={pet.is_matching_active ? 'Désactiver pour le matching' : 'Activer pour le matching'}
+                          <Tooltip 
+                            content={pet.is_matching_active 
+                              ? 'Ce chien est actif pour le matching. Désactivez-le pour activer un autre chien.' 
+                              : 'Activer ce chien pour le matching. Un seul chien peut être actif à la fois.'}
+                            position="top"
                           >
-                            {(setActiveMutation.isPending && processingPetId === pet.id) ? (
-                              <>
-                                <span className="spinner-small"></span>
-                                <span>Chargement...</span>
-                              </>
-                            ) : (
-                              pet.is_matching_active ? '⭐ Actif' : 'Activer'
-                            )}
-                          </button>
+                            <button
+                              className={`btn btn-sm ${pet.is_matching_active ? 'btn-primary' : 'btn-outline'} ${processingPetId === pet.id ? 'active-pet-change' : ''}`}
+                              onClick={() => handleSetActive(pet.id, !pet.is_matching_active)}
+                              disabled={setActiveMutation.isPending || processingPetId === pet.id}
+                              title={pet.is_matching_active ? 'Désactiver pour le matching' : 'Activer pour le matching'}
+                            >
+                              {(setActiveMutation.isPending && processingPetId === pet.id) ? (
+                                <>
+                                  <LightLoader size="small" variant="inline" />
+                                  <span>Chargement...</span>
+                                </>
+                              ) : (
+                                pet.is_matching_active ? '⭐ Actif' : 'Activer'
+                              )}
+                            </button>
+                          </Tooltip>
 
                           {!readiness.hasPhoto && (
                             <Link to={`/pets/${pet.id}`} className="btn btn-sm btn-ghost" title="Ajouter une photo">

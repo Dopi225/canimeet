@@ -8,11 +8,11 @@ export default function ScrollToTop() {
   const { pathname } = useLocation()
 
   useEffect(() => {
-    // Scroll immédiat en haut de la page lors du changement de route
+    // 🔥 FIX P2 : Scroll smooth pour transition plus fluide entre pages
     window.scrollTo({
       top: 0,
       left: 0,
-      behavior: 'instant' // Comportement instantané pour une meilleure UX
+      behavior: 'smooth' // Transition douce pour meilleure UX
     })
   }, [pathname])
 

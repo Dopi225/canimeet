@@ -1,4 +1,5 @@
 import { memo, useMemo } from 'react'
+import Tooltip from '@/components/Tooltip/Tooltip'
 import { useActivePetStore } from '@/store/activePetStore'
 import { useQuery } from '@tanstack/react-query'
 import { petApi } from '@/services/api'
@@ -77,8 +78,23 @@ const ActivePetBadge = memo(function ActivePetBadge({
   
   const avatarSize = variant === 'compact' ? 32 : variant === 'header' ? 40 : variant === 'banner' ? 48 : 40
   
+  // 🎨 UX POLISH : Construire le texte informatif complet
+  const infoText = useMemo(() => {
+    const parts = [safeName]
+    if (showGender && activePet.gender) {
+      parts.push(activePet.gender === 'male' ? 'Mâle' : 'Femelle')
+    }
+    if (showAge && activePet.age) {
+      parts.push(`${activePet.age} ans`)
+    }
+    return parts.join(' · ')
+  }, [safeName, showGender, activePet.gender, showAge, activePet.age])
+
   return (
-    <div className={`active-pet-badge active-pet-badge--${variant} ${className}`}>
+    <div 
+      className={`active-pet-badge active-pet-badge--${variant} ${className}`}
+      title={`Chien actif : ${infoText}`}
+    >
       <div className="active-pet-avatar" style={{ width: `${avatarSize}px`, height: `${avatarSize}px` }}>
         {safeImageUrl ? (
           <LazyImage 
@@ -90,7 +106,7 @@ const ActivePetBadge = memo(function ActivePetBadge({
           <span className="pet-avatar-placeholder">🐾</span>
         )}
         {showActiveBadge && (
-          <span className="active-badge" title="Chien actif pour le matching">
+          <span className="active-badge" title="Chien actif pour le matching" aria-label="Chien actif">
             ⭐
           </span>
         )}
@@ -98,19 +114,29 @@ const ActivePetBadge = memo(function ActivePetBadge({
       
       <div className="active-pet-info">
         {showLabel && (
-          <span className="active-pet-label">Chien actif</span>
+          <span className="active-pet-label" aria-label="Chien actif">
+            Chien actif
+          </span>
         )}
         <span className="active-pet-name" title={safeName}>
           {safeName}
         </span>
         {showGender && activePet.gender && (
-          <span className="active-pet-gender" title={`Sexe : ${activePet.gender === 'male' ? 'Mâle' : 'Femelle'}`}>
+          <span 
+            className="active-pet-gender" 
+            title={`Sexe : ${activePet.gender === 'male' ? 'Mâle' : 'Femelle'}`}
+            aria-label={`Sexe : ${activePet.gender === 'male' ? 'Mâle' : 'Femelle'}`}
+          >
             {activePet.gender === 'male' ? '♂' : '♀'}
           </span>
         )}
         {showAge && activePet.age && (
-          <span className="active-pet-age" title={`Âge : ${activePet.age}`}>
-            {activePet.age}
+          <span 
+            className="active-pet-age" 
+            title={`Âge : ${activePet.age} ans`}
+            aria-label={`Âge : ${activePet.age} ans`}
+          >
+            {activePet.age} ans
           </span>
         )}
       </div>

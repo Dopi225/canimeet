@@ -1,0 +1,358 @@
+// 🔥 FEEDBACK INSTANTANÉ - Styles pour rendre chaque action immédiatement visible
+// Principe : Toute action doit avoir une réaction visuelle dans < 100ms
+
+// ============================================
+// 1. TRANSITIONS INSTANTANÉES (≤ 200ms)
+// ============================================
+
+// Transitions ultra-rapides pour feedback immédiat
+$transition-instant: 0.1s cubic-bezier(0.4, 0, 0.2, 1);
+$transition-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+$transition-base: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+
+// ============================================
+// 2. FEEDBACK AU CLIC (Active State)
+// ============================================
+
+// Tous les boutons doivent réagir immédiatement au clic
+button,
+.btn,
+.clickable {
+  // Feedback visuel instantané au clic
+  transition: transform $transition-instant,
+              opacity $transition-instant,
+              background-color $transition-fast,
+              box-shadow $transition-fast,
+              border-color $transition-fast;
+  
+  // État actif : compression visuelle immédiate
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+    transition-duration: 0.05s; // Encore plus rapide au clic
+  }
+  
+  // État pending : feedback visuel clair
+  &.processing,
+  &.pending,
+  &[aria-busy="true"] {
+    position: relative;
+    opacity: 0.8;
+    cursor: wait;
+    
+    // Spinner visible immédiatement
+    &::before {
+      content: '';
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      border: 2px solid currentColor;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      margin-right: 8px;
+    }
+  }
+}
+
+// ============================================
+// 3. FEEDBACK SUCCESS (Immédiat)
+// ============================================
+
+@keyframes success-pulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+  }
+  50% {
+    transform: scale(1.05);
+    box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+.btn-success,
+.success-feedback {
+  animation: success-pulse 0.4s ease-out;
+}
+
+// ============================================
+// 4. FEEDBACK ERROR (Immédiat)
+// ============================================
+
+@keyframes error-shake {
+  0%, 100% { transform: translateX(0); }
+  10%, 30%, 50%, 70%, 90% { transform: translateX(-4px); }
+  20%, 40%, 60%, 80% { transform: translateX(4px); }
+}
+
+.btn-error,
+.error-feedback {
+  animation: error-shake 0.3s ease-out;
+  border-color: #ef4444 !important;
+  background-color: rgba(239, 68, 68, 0.1) !important;
+}
+
+// ============================================
+// 5. ÉTATS OPTIMISTIC (Immédiat)
+// ============================================
+
+.optimistic-update {
+  opacity: 0.7;
+  position: relative;
+  
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #3b82f6, transparent);
+    animation: progress-sweep 1s ease-in-out infinite;
+  }
+}
+
+@keyframes progress-sweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+// ============================================
+// 6. LOADING STATES (Skeleton/Spinner)
+// ============================================
+
+.loading-state {
+  position: relative;
+  overflow: hidden;
+  
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(255, 255, 255, 0.3),
+      transparent
+    );
+    animation: shimmer 1.5s infinite;
+  }
+}
+
+@keyframes shimmer {
+  0% { left: -100%; }
+  100% { left: 100%; }
+}
+
+// Spinner instantané
+.spinner-instant {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+// ============================================
+// 7. FEEDBACK HOVER (Desktop uniquement)
+// ============================================
+
+@media (min-width: 768px) and (hover: hover) {
+  button,
+  .btn,
+  .clickable {
+    &:hover:not(:disabled):not(.processing) {
+      transform: translateY(-2px);
+      transition: transform $transition-instant;
+    }
+  }
+}
+
+// ============================================
+// 8. FEEDBACK DISABLED (Clair)
+// ============================================
+
+button:disabled,
+.btn:disabled,
+.clickable:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none !important;
+  
+  &::before,
+  &::after {
+    display: none;
+  }
+}
+
+// ============================================
+// 9. FEEDBACK LIKE (Immédiat)
+// ============================================
+
+@keyframes like-heart {
+  0% {
+    transform: scale(1);
+  }
+  25% {
+    transform: scale(1.3);
+  }
+  50% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.btn-like {
+  &.liked,
+  &.success {
+    animation: like-heart 0.4s ease-out;
+    
+    .like-icon {
+      color: #ef4444;
+    }
+  }
+  
+  &.pending {
+    opacity: 0.7;
+    cursor: wait;
+  }
+}
+
+// ============================================
+// 10. FEEDBACK WALK ACTIONS (Immédiat)
+// ============================================
+
+.walk-action {
+  transition: all $transition-instant;
+  
+  &.starting {
+    animation: pulse-walk-start 0.5s ease-out;
+  }
+  
+  &.ending {
+    animation: pulse-walk-end 0.5s ease-out;
+  }
+}
+
+@keyframes pulse-walk-start {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+  }
+  50% {
+    transform: scale(1.05);
+    box-shadow: 0 0 0 12px rgba(16, 185, 129, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+@keyframes pulse-walk-end {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+  }
+  50% {
+    transform: scale(1.05);
+    box-shadow: 0 0 0 12px rgba(239, 68, 68, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
+}
+
+// ============================================
+// 11. FEEDBACK MESSAGE SENT (Immédiat)
+// ============================================
+
+.message-sent {
+  animation: message-slide-in 0.2s ease-out;
+}
+
+@keyframes message-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+// ============================================
+// 12. FEEDBACK MATCH (Immédiat)
+// ============================================
+
+@keyframes match-celebration {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  25% {
+    transform: scale(1.2) rotate(-5deg);
+  }
+  50% {
+    transform: scale(1.3) rotate(5deg);
+  }
+  75% {
+    transform: scale(1.1) rotate(-3deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.match-notification {
+  animation: match-celebration 0.6s ease-out;
+}
+
+// ============================================
+// 13. RESPECT PREFERENCES UTILISATEUR
+// ============================================
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.1s !important;
+  }
+}
+
+// ============================================
+// 14. OPTIMISATION MOBILE
+// ============================================
+
+@media (max-width: 767px) {
+  // Transitions encore plus rapides sur mobile
+  button,
+  .btn,
+  .clickable {
+    transition: transform 0.08s ease-out,
+                opacity 0.08s ease-out;
+    
+    &:active:not(:disabled) {
+      transform: scale(0.95);
+      transition-duration: 0.03s;
+    }
+  }
+}
+

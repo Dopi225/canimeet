@@ -1,0 +1,491 @@
+// 🎨 UX POLISH : Améliorations UX/UI globales
+// Objectif : Rendre l'app ultra fluide, intuitive et agréable
+
+@import '@/styles/variables';
+
+// ============================================
+// 1. TOUCH TARGETS (Mobile-first)
+// ============================================
+// Tous les éléments interactifs doivent avoir une taille minimale de 44px
+
+button,
+.btn,
+a,
+input[type="button"],
+input[type="submit"],
+.clickable,
+[role="button"] {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  
+  // Sur desktop, peut être plus petit
+  @media (min-width: $breakpoint-md) {
+    min-height: auto;
+    min-width: auto;
+  }
+}
+
+// ============================================
+// 2. PLACEHOLDERS ET HINTS CONTEXTUELS
+// ============================================
+
+input,
+textarea,
+select {
+  &::placeholder {
+    color: $text-light;
+    opacity: 0.7;
+    font-style: italic;
+  }
+  
+  // Hint visuel pour les champs requis
+  &:required {
+    &::after {
+      content: ' *';
+      color: $error-color;
+    }
+  }
+}
+
+// Labels explicites partout
+label {
+  display: block;
+  font-weight: 500;
+  color: $text-primary;
+  margin-bottom: $spacing-xs;
+  font-size: $font-size-sm;
+  
+  // Indicateur pour champs requis
+  &.required::after {
+    content: ' *';
+    color: $error-color;
+    margin-left: 2px;
+  }
+}
+
+// Hints contextuels sous les inputs
+.form-hint {
+  font-size: $font-size-xs;
+  color: $text-secondary;
+  margin-top: $spacing-xs;
+  display: block;
+  line-height: 1.4;
+  
+  &.error {
+    color: $error-color;
+  }
+  
+  &.success {
+    color: $success-color;
+  }
+}
+
+// ============================================
+// 3. FEEDBACK VISUEL INSTANTANÉ
+// ============================================
+
+// Tous les boutons doivent avoir un feedback immédiat
+button,
+.btn {
+  position: relative;
+  transition: transform $duration-instant ease-out,
+              opacity $duration-instant ease-out,
+              background-color $duration-fast ease-out,
+              box-shadow $duration-fast ease-out;
+  
+  // État actif (clic)
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  
+  // État pending (chargement)
+  &.pending,
+  &[aria-busy="true"] {
+    opacity: 0.7;
+    cursor: wait;
+    pointer-events: none;
+  }
+  
+  // État disabled (clair)
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none !important;
+  }
+}
+
+// Feedback hover (desktop uniquement)
+@media (min-width: $breakpoint-md) and (hover: hover) {
+  button:not(:disabled):not(.processing):hover,
+  .btn:not(:disabled):not(.processing):hover {
+    transform: translateY(-2px);
+    box-shadow: $shadow-md;
+  }
+}
+
+// ============================================
+// 4. ANIMATIONS LÉGÈRES (Performance)
+// ============================================
+// Utiliser uniquement transform et opacity
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+// Classes utilitaires pour animations
+.animate-fade-in {
+  animation: fade-in $duration-fast ease-out;
+}
+
+.animate-slide-up {
+  animation: slide-up $duration-fast ease-out;
+}
+
+.animate-slide-down {
+  animation: slide-down $duration-fast ease-out;
+}
+
+.animate-scale-in {
+  animation: scale-in $duration-fast ease-out;
+}
+
+// ============================================
+// 5. CONFIRMATIONS VISUELLES
+// ============================================
+
+// Like avec animation
+.like-action {
+  transition: transform $duration-instant ease-out;
+  
+  &.liked {
+    animation: like-pulse 0.4s ease-out;
+    
+    .like-icon {
+      color: $error-color;
+      transform: scale(1.2);
+    }
+  }
+}
+
+@keyframes like-pulse {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+// Pass avec transition fluide
+.pass-action {
+  transition: transform $duration-fast ease-out,
+              opacity $duration-fast ease-out;
+  
+  &.passed {
+    opacity: 0.5;
+    transform: translateX(-100%);
+  }
+}
+
+// Participation activité
+.activity-participation {
+  transition: all $duration-fast ease-out;
+  
+  &.participating {
+    background: $gradient-success-soft;
+    border-color: $success-color;
+    animation: participation-confirm 0.4s ease-out;
+  }
+}
+
+@keyframes participation-confirm {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.02);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+// Changement de chien actif
+.active-pet-change {
+  animation: pet-change-badge 0.5s ease-out;
+}
+
+@keyframes pet-change-badge {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+// ============================================
+// 6. RESPONSIVE PREMIUM
+// ============================================
+
+// Aucun élément ne doit déborder
+* {
+  box-sizing: border-box;
+}
+
+// Images responsives
+img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+// Listes scrollables
+.scrollable-list {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba($text-light, 0.5) transparent;
+  
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  
+  &::-webkit-scrollbar-thumb {
+    background: rgba($text-light, 0.5);
+    border-radius: 3px;
+    
+    &:hover {
+      background: rgba($text-light, 0.7);
+    }
+  }
+}
+
+// Marges cohérentes sur toutes les pages
+.page-container {
+  padding: $spacing-md;
+  
+  @media (max-width: $breakpoint-md) {
+    padding: $spacing-sm;
+  }
+}
+
+// ============================================
+// 7. ZÉRO CLIGNOTEMENT
+// ============================================
+
+// Éviter les doubles renders
+.component-wrapper {
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+// Transitions fluides entre états
+.state-transition {
+  transition: opacity $duration-fast ease-out,
+              transform $duration-fast ease-out;
+}
+
+// Garder les données pendant le chargement
+.loading-placeholder {
+  min-height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.6;
+}
+
+// ============================================
+// 8. MESSAGES DE FEEDBACK CONTEXTUALISÉS
+// ============================================
+
+.feedback-message {
+  padding: $spacing-sm $spacing-md;
+  border-radius: $border-radius;
+  font-size: $font-size-sm;
+  line-height: 1.5;
+  margin-bottom: $spacing-sm;
+  animation: slide-up $duration-fast ease-out;
+  
+  &.success {
+    background: $gradient-success-soft;
+    border: 1px solid rgba($success-color, 0.2);
+    color: $text-primary;
+  }
+  
+  &.error {
+    background: rgba($error-color, 0.1);
+    border: 1px solid rgba($error-color, 0.2);
+    color: $error-color;
+  }
+  
+  &.info {
+    background: rgba($info-color, 0.1);
+    border: 1px solid rgba($info-color, 0.2);
+    color: $info-color;
+  }
+  
+  &.warning {
+    background: rgba($warning-color, 0.1);
+    border: 1px solid rgba($warning-color, 0.2);
+    color: $warning-color;
+  }
+}
+
+// ============================================
+// 9. AFFORDANCE (Les éléments ressemblent à ce qu'ils sont)
+// ============================================
+
+// Boutons doivent ressembler à des boutons
+button,
+.btn {
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  
+  // Style par défaut si pas de classe
+  &:not([class*="btn-"]) {
+    background: $primary-color;
+    color: white;
+    border: none;
+    border-radius: $border-radius;
+    padding: $spacing-sm $spacing-md;
+    font-weight: 500;
+    font-size: $font-size-base;
+    
+    &:hover:not(:disabled) {
+      background: $primary-dark;
+    }
+  }
+}
+
+// Cartes doivent ressembler à des cartes
+.card {
+  background: $bg-primary;
+  border: 1px solid $border-color;
+  border-radius: $border-radius;
+  box-shadow: $shadow-sm;
+  padding: $spacing-md;
+  transition: box-shadow $duration-fast ease-out,
+              transform $duration-fast ease-out;
+  
+  &:hover {
+    box-shadow: $shadow-md;
+  }
+}
+
+// Inputs doivent être clairs
+input,
+textarea,
+select {
+  border: 1px solid $border-color;
+  border-radius: $border-radius-sm;
+  padding: $spacing-sm $spacing-md;
+  font-size: $font-size-base;
+  transition: border-color $duration-fast ease-out,
+              box-shadow $duration-fast ease-out;
+  
+  &:focus {
+    outline: none;
+    border-color: $primary-color;
+    box-shadow: 0 0 0 3px rgba($primary-color, 0.1);
+  }
+  
+  &:invalid {
+    border-color: $error-color;
+  }
+}
+
+// ============================================
+// 10. RESPECT DES PRÉFÉRENCES UTILISATEUR
+// ============================================
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.1s !important;
+  }
+}
+
+// ============================================
+// 11. OPTIMISATIONS MOBILE
+// ============================================
+
+@media (max-width: $breakpoint-md) {
+  // Transitions encore plus rapides sur mobile
+  button,
+  .btn,
+  .clickable {
+    transition: transform 0.08s ease-out,
+                opacity 0.08s ease-out;
+    
+    &:active:not(:disabled) {
+      transform: scale(0.95);
+      transition-duration: 0.03s;
+    }
+  }
+  
+  // Pas de hover sur mobile
+  *:hover {
+    // Reset hover styles on mobile
+  }
+}
+

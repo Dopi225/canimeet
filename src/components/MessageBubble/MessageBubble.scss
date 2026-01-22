@@ -49,8 +49,28 @@
     }
   }
 
+  // 🔥 FEEDBACK INSTANTANÉ : Message temporaire avec animation visible
   &.temp {
-    opacity: 0.7;
+    opacity: 0.75;
+    animation: message-slide-in 0.2s ease-out;
+    position: relative;
+    
+    // Indicateur de progression en haut du message
+    &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, rgba(59, 130, 246, 0.6), transparent);
+      animation: progress-sweep 1.5s ease-in-out infinite;
+      border-radius: $border-radius-lg $border-radius-lg 0 0;
+    }
+    
+    .message-content {
+      position: relative;
+    }
   }
 
   .message-avatar {
@@ -168,7 +188,49 @@
       font-size: $font-size-xs;
       font-style: italic;
       margin-top: $spacing-xs;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      
+      // 🔥 FEEDBACK INSTANTANÉ : Spinner pour message en cours d'envoi
+      &::before {
+        content: '';
+        width: 12px;
+        height: 12px;
+        border: 2px solid currentColor;
+        border-top-color: transparent;
+        border-radius: 50%;
+        animation: spin 0.6s linear infinite;
+        opacity: 0.7;
+      }
     }
+  }
+}
+
+// 🔥 FEEDBACK INSTANTANÉ : Animations pour messages
+@keyframes message-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+  }
+  to {
+    opacity: 0.75;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes progress-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 

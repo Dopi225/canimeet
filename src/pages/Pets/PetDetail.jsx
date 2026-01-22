@@ -299,8 +299,16 @@ export default function PetDetail() {
       
       return { previousPet, imageToDelete }
     },
-    onSuccess: (response) => {
+    onSuccess: (response, imageId, context) => {
+      // 🔥 FIX UX : Feedback amélioré si image principale supprimée
+      const wasPrimary = context?.imageToDelete?.is_primary
+      if (wasPrimary && response.data?.pet?.images?.length > 0) {
+        toast.success('Image principale supprimée. Une nouvelle image principale a été sélectionnée.', {
+          duration: 4000,
+        })
+      } else {
       toast.success('Image supprimée')
+      }
       
       // Utiliser les données complètes du pet retournées par le backend pour synchronisation instantanée
       if (response.success && response.data?.pet) {
@@ -437,19 +445,35 @@ export default function PetDetail() {
       const previousPet = queryClient.getQueryData(['pet', id])
       const previousPets = queryClient.getQueryData(['pets'])
 
-      // Mise à jour optimiste : retirer immédiatement l’animal de la liste
+      // Mise à jour optimiste : retirer immédiatement l'animal de la liste
       queryClient.setQueryData(['pets'], (oldData) => {
         if (!oldData?.data) return oldData
+        const filtered = oldData.data.filter((p) => p.id !== Number(id))
+        
+        // 🔥 FIX : Si l'animal supprimé était actif, activer automatiquement le premier disponible
+        const wasActive = previousPet?.data?.is_matching_active
+        if (wasActive && filtered.length > 0) {
+          // Activer le premier animal disponible
         return {
           ...oldData,
-          data: oldData.data.filter((p) => p.id !== Number(id)),
+            data: filtered.map((p, index) => 
+              index === 0 ? { ...p, is_matching_active: true } : { ...p, is_matching_active: false }
+            )
+          }
+        }
+        
+        return {
+          ...oldData,
+          data: filtered,
         }
       })
 
       return { previousPet, previousPets }
     },
     onSuccess: () => {
-      toast.success('Animal supprimé')
+      toast.success('Animal supprimé', {
+        duration: 3000,
+      })
       // Invalider pour une synchronisation douce
       queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active' })
       setTimeout(() => {
@@ -528,8 +552,14 @@ export default function PetDetail() {
 
   const handleDeletePet = () => {
     if (!isOwner || isDeletingPet) return
+    // 🔥 FIX UX : Confirmation améliorée avec nom de l'animal
+    const petName = pet?.name || 'cet animal'
+    const isActive = pet?.is_matching_active
     const confirmed = window.confirm(
-      "Êtes-vous sûr de vouloir supprimer définitivement cet animal ?\n\n" +
+      `Êtes-vous sûr de vouloir supprimer définitivement ${petName} ?\n\n` +
+      (isActive 
+        ? "⚠️ Cet animal est actuellement actif pour le matching. Un autre animal sera automatiquement activé.\n\n"
+        : "") +
       "Cette action supprimera également ses photos, préférences et données de matching associées."
     )
     if (!confirmed) return

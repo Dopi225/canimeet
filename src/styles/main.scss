@@ -2,6 +2,10 @@
 @import './mobile-optimizations.scss';
 @import './pwa-mobile-optimizations.scss';
 @import './performance-optimizations.scss';
+@import './responsive-fixes.scss';
+@import './instant-feedback.scss';
+@import './ux-polish.scss';
+@import './anti-flicker.scss';
 
 * {
   margin: 0;
@@ -26,20 +30,21 @@ body {
   font-family: 'Nunito', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   line-height: 1.6;
   color: $text-primary;
-  background: linear-gradient(135deg, #E0F7FA 0%, #f0f9ff 50%, #fef3c7 100%);
-  // ❌ PERFORMANCE: background-attachment: fixed désactivé (très coûteux)
-  // background-attachment: fixed;
+  // 🎨 Background moderne avec gradient doux et cohérent
+  background: linear-gradient(135deg, #F9FAFB 0%, #FFF7ED 50%, #FEF3C7 100%);
+  background-attachment: fixed; // Fixe pour effet parallaxe subtil
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   
   // Safe area pour PWA (notch, barre d'état, etc.)
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
+  // Fallback à 0 si env() n'est pas supporté
+  padding-top: env(safe-area-inset-top, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding-left: env(safe-area-inset-left, 0);
+  padding-right: env(safe-area-inset-right, 0);
 
-  // ❌ PERFORMANCE: Animation désactivée pour améliorer le chargement
-  // animation: fadeIn 0.5s ease-in;
+  // Animation d'entrée douce
+  animation: fadeInBody 0.6s ease-out;
 }
 
 @keyframes fadeIn {
@@ -48,6 +53,17 @@ body {
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes fadeInBody {
+  from {
+    opacity: 0;
+    background-position: 0% 50%;
+  }
+  to {
+    opacity: 1;
+    background-position: 100% 50%;
   }
 }
 
@@ -61,20 +77,31 @@ h1, h2, h3, h4, h5, h6,
 
 #root {
   min-height: 100vh;
-  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
+  min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  padding-top: env(safe-area-inset-top, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding-left: env(safe-area-inset-left, 0);
+  padding-right: env(safe-area-inset-right, 0);
 }
 
 a {
   color: $primary-color;
   text-decoration: none;
-  transition: color 0.2s;
+  // ✅ UX POLISH: Transition harmonisée
+  transition: color $duration-fast $transition-fast,
+              text-decoration $duration-fast $transition-fast;
+  cursor: pointer;
 
   &:hover {
     color: $primary-dark;
+    text-decoration: underline;
+  }
+  
+  // ✅ UX POLISH: Focus state pour navigation clavier
+  &:focus-visible {
+    outline: 2px solid rgba($primary-color, 0.5);
+    outline-offset: 2px;
+    border-radius: 2px;
   }
 }
 
@@ -83,7 +110,20 @@ button {
   cursor: pointer;
   border: none;
   outline: none;
-  transition: all 0.2s;
+  // ✅ UX POLISH: Transition harmonisée
+  transition: all $duration-fast $transition-fast;
+  
+  // ✅ UX POLISH: Focus state par défaut pour tous les boutons
+  &:focus-visible {
+    outline: 3px solid rgba($primary-color, 0.5);
+    outline-offset: 2px;
+    border-radius: $border-radius;
+  }
+  
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
 }
 
 // HOTFIX 2025-12-11: Style global pour tous les boutons retour
@@ -162,11 +202,24 @@ input, textarea, select {
   // ✅ MOBILE UX: Optimisations tactiles
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
+  // ✅ UX POLISH: Transition harmonisée
+  transition: border-color $duration-fast $transition-fast,
+              box-shadow $duration-fast $transition-fast,
+              background-color $duration-fast $transition-fast;
   
   // ✅ MOBILE UX: Améliorer l'autocomplete
   &:-webkit-autofill {
     -webkit-box-shadow: 0 0 0 30px white inset !important;
     -webkit-text-fill-color: $text-primary !important;
+  }
+  
+  // ✅ UX POLISH: Focus state visible et cohérent
+  &:focus,
+  &:focus-visible {
+    outline: none;
+    border-color: $primary-color;
+    box-shadow: 0 0 0 3px rgba($primary-color, 0.1), $shadow-sm;
+    background-color: rgba(255, 255, 255, 0.98);
   }
   
   // ✅ MOBILE UX: Améliorer le focus sur mobile
@@ -194,27 +247,27 @@ input, textarea, select {
   max-width: 1200px;
   margin: 0 auto;
   padding: 0 $spacing-md;
-  padding-left: calc($spacing-md + env(safe-area-inset-left));
-  padding-right: calc($spacing-md + env(safe-area-inset-right));
+  padding-left: calc($spacing-md + env(safe-area-inset-left, 0));
+  padding-right: calc($spacing-md + env(safe-area-inset-right, 0));
 
   // Tablette (768px - 1024px)
   @media (min-width: 768px) and (max-width: 1024px) {
     max-width: 900px;
     padding: 0 $spacing-lg;
-    padding-left: calc($spacing-lg + env(safe-area-inset-left));
-    padding-right: calc($spacing-lg + env(safe-area-inset-right));
+    padding-left: calc($spacing-lg + env(safe-area-inset-left, 0));
+    padding-right: calc($spacing-lg + env(safe-area-inset-right, 0));
   }
 
   @media (min-width: $breakpoint-md) {
     padding: 0 $spacing-lg;
-    padding-left: calc($spacing-lg + env(safe-area-inset-left));
-    padding-right: calc($spacing-lg + env(safe-area-inset-right));
+    padding-left: calc($spacing-lg + env(safe-area-inset-left, 0));
+    padding-right: calc($spacing-lg + env(safe-area-inset-right, 0));
   }
 
   // PWA: Optimisations pour mode standalone
   @media (display-mode: standalone) {
-    padding-left: calc($spacing-md + env(safe-area-inset-left) + 4px);
-    padding-right: calc($spacing-md + env(safe-area-inset-right) + 4px);
+    padding-left: calc($spacing-md + env(safe-area-inset-left, 0) + 4px);
+    padding-right: calc($spacing-md + env(safe-area-inset-right, 0) + 4px);
   }
 }
 
@@ -226,11 +279,15 @@ input, textarea, select {
   font-size: $font-size-base;
   font-weight: 500;
   border-radius: $border-radius;
-  // HOTFIX 2025-12-11: Transition ultra-rapide pour fluidité mobile/tablette
-  transition: transform 0.1s ease, opacity 0.1s ease, background-color 0.1s ease;
+  // ✅ UX POLISH: Transitions harmonisées avec variables
+  transition: transform $duration-fast $transition-fast, 
+              opacity $duration-fast $transition-fast, 
+              background-color $duration-fast $transition-fast,
+              box-shadow $duration-fast $transition-fast,
+              border-color $duration-fast $transition-fast;
   
   @media (max-width: $breakpoint-lg) {
-    transition: opacity 0.05s ease !important;
+    transition: opacity $duration-instant ease !important;
   }
   cursor: pointer;
   border: none;
@@ -245,6 +302,13 @@ input, textarea, select {
   // ✅ PERFORMANCE: Accélération GPU
   transform: translateZ(0);
   will-change: transform;
+  
+  // ✅ UX POLISH: Focus state visible et cohérent (accessibilité clavier)
+  &:focus-visible {
+    outline: 3px solid rgba($primary-color, 0.5);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 1px rgba($primary-color, 0.2), $shadow-md;
+  }
 
   // CTA agrandis pour tablette
   @media (min-width: 768px) and (max-width: 1024px) {
@@ -258,6 +322,7 @@ input, textarea, select {
     min-height: 48px;
     padding: $spacing-md $spacing-lg;
     font-size: $font-size-base;
+    margin-bottom: $spacing-sm;
   }
 
   &:disabled {
@@ -288,47 +353,72 @@ input, textarea, select {
   &-primary {
     background: $gradient-primary;
     color: white;
-    border-radius: $border-radius;
-    font-weight: 600;
-    transition: all $transition-base;
+    border-radius: $border-radius-lg;
+    font-weight: 700;
+    // ✅ UX POLISH: Transition harmonisée
+    transition: all $duration-base $transition-smooth;
     box-shadow: $shadow-colored;
     position: relative;
     overflow: hidden;
 
+    // Effet de brillance au hover
     &::after {
       content: '';
       position: absolute;
-      top: 50%;
-      left: 50%;
-      width: 0;
-      height: 0;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.3);
-      transform: translate(-50%, -50%);
-      transition: width $transition-base, height $transition-base;
+      top: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.3) 0%, transparent 70%);
+      opacity: 0;
+      transition: opacity $duration-base $transition-base;
+      pointer-events: none;
     }
 
-    &:hover:not(:disabled) {
-      transform: translateY(-4px) scale(1.02);
-      box-shadow: $shadow-colored-hover;
-      
-      &::after {
-        width: 300px;
-        height: 300px;
+    @media (min-width: $breakpoint-lg) and (hover: hover) {
+      &:hover:not(:disabled) {
+        transform: translateY(-4px) scale(1.02);
+        box-shadow: $shadow-colored-hover;
+        background: $gradient-primary-hover;
+        
+        &::after {
+          opacity: 1;
+        }
       }
+    }
+    
+    // ✅ UX POLISH: Focus state harmonisé
+    &:focus-visible {
+      outline: 3px solid rgba(255, 255, 255, 0.8);
+      outline-offset: 3px;
+      box-shadow: $shadow-colored-hover, 0 0 0 4px rgba($primary-color, 0.3);
     }
 
     &:active:not(:disabled) {
-      transform: translateY(-2px) scale(1);
+      transform: translateY(-2px) scale(0.98);
+      box-shadow: $shadow-colored-active;
     }
   }
 
   &-secondary {
     background-color: $secondary-color;
     color: white;
+    // ✅ UX POLISH: Transition harmonisée
+    transition: background-color $duration-fast $transition-fast,
+                transform $duration-fast $transition-fast,
+                box-shadow $duration-fast $transition-fast;
 
     &:hover:not(:disabled) {
       background-color: $secondary-dark;
+      transform: translateY(-2px);
+      box-shadow: $shadow-md;
+    }
+    
+    // ✅ UX POLISH: Focus state
+    &:focus-visible {
+      outline: 3px solid rgba($secondary-color, 0.5);
+      outline-offset: 2px;
+      box-shadow: $shadow-md, 0 0 0 2px rgba($secondary-color, 0.2);
     }
   }
 
@@ -338,22 +428,41 @@ input, textarea, select {
     color: $secondary-color;
     border-radius: $border-radius;
     font-weight: 500;
+    // ✅ UX POLISH: Transition harmonisée
+    transition: all $duration-fast $transition-fast;
 
     &:hover:not(:disabled) {
       background-color: $secondary-color;
       color: white;
-      // ❌ PERFORMANCE: Transform simplifié
-      transform: translate3d(0, -1px, 0);
-      box-shadow: $shadow-sm;
+      transform: translateY(-2px);
+      box-shadow: $shadow-md;
+    }
+    
+    // ✅ UX POLISH: Focus state
+    &:focus-visible {
+      outline: 3px solid rgba($secondary-color, 0.5);
+      outline-offset: 2px;
+      box-shadow: $shadow-md, 0 0 0 2px rgba($secondary-color, 0.2);
     }
   }
 
   &-ghost {
     background-color: transparent;
     color: $text-primary;
+    // ✅ UX POLISH: Transition harmonisée
+    transition: background-color $duration-fast $transition-fast,
+                color $duration-fast $transition-fast;
 
     &:hover:not(:disabled) {
       background-color: $bg-secondary;
+      color: $primary-color;
+    }
+    
+    // ✅ UX POLISH: Focus state
+    &:focus-visible {
+      outline: 2px solid rgba($primary-color, 0.4);
+      outline-offset: 2px;
+      background-color: rgba($primary-color, 0.05);
     }
   }
 

@@ -4,6 +4,46 @@ require_once __DIR__ . '/SecurityService.php';
 require_once __DIR__ . '/BehaviorDetectionService.php';
 
 class Middleware {
+    /**
+     * Détection HTTPS robuste (Hostinger/LiteSpeed, reverse proxy, Cloudflare).
+     * - $_SERVER['HTTPS'] peut être vide derrière certains proxies.
+     * - X-Forwarded-Proto / CF-Visitor peuvent indiquer le schéma réel.
+     */
+    private static function isHttpsRequest(): bool {
+        // Standard Apache/PHP
+        if (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') {
+            return true;
+        }
+
+        // Port
+        if (!empty($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443) {
+            return true;
+        }
+
+        // Reverse proxy
+        $xfp = $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? $_SERVER['X_FORWARDED_PROTO'] ?? null;
+        if (!empty($xfp) && strtolower((string)$xfp) === 'https') {
+            return true;
+        }
+
+        // Cloudflare
+        $cfVisitor = $_SERVER['HTTP_CF_VISITOR'] ?? null;
+        if (!empty($cfVisitor) && is_string($cfVisitor)) {
+            $decoded = json_decode($cfVisitor, true);
+            if (is_array($decoded) && ($decoded['scheme'] ?? null) === 'https') {
+                return true;
+            }
+        }
+
+        // REQUEST_SCHEME (selon serveur)
+        $scheme = $_SERVER['REQUEST_SCHEME'] ?? null;
+        if (!empty($scheme) && strtolower((string)$scheme) === 'https') {
+            return true;
+        }
+
+        return false;
+    }
+
     public static function cors() {
         try {
             $config = require __DIR__ . '/../config/config.php';
@@ -257,10 +297,19 @@ class Middleware {
             }
         } catch (Exception $e) {
             Logger::error('Middleware::auth - Failed to verify user', [
-                'user_id' => $payload['user_id'],
+                'user_id' => $payload['user_id'] ?? null,
                 'error' => $e->getMessage()
             ]);
-            // En cas d'erreur DB, on continue quand même (ne pas bloquer)
+            // CRITIQUE : En cas d'erreur DB critique, refuser l'accès pour sécurité
+            // Ne pas continuer si on ne peut pas vérifier l'utilisateur
+            http_response_code(503);
+            header('Content-Type: application/json');
+            echo json_encode([
+                'success' => false,
+                'error' => 'Service temporairement indisponible',
+                'error_code' => 'SERVICE_UNAVAILABLE'
+            ]);
+            exit;
         }
 
         // Stocker l'utilisateur dans une variable globale accessible
@@ -334,7 +383,7 @@ class Middleware {
                 'enabled' => true,
                 'authenticated' => ['max_requests' => 2000, 'window' => 3600, 'burst' => 100],
                 'unauthenticated' => ['max_requests' => 100, 'window' => 3600, 'burst' => 10],
-                'excluded_paths' => ['/uploads/', '/realtime/events']
+                'excluded_paths' => ['/uploads/', '/realtime/events', '/realtime/setup']
             ];
         }
         
@@ -353,6 +402,12 @@ class Middleware {
             // HOTFIX 2025-12-11: Exclure explicitement les endpoints GET critiques (trop de refetch parallèles)
             $pathLower = strtolower($path);
             $methodUpper = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+            
+            // 🔥 FIX : Exclure /realtime/setup du rate limiting (endpoint critique pour SSE, nécessite auth)
+            if (strpos($pathLower, '/realtime/setup') !== false) {
+                return true; // Exempt de rate limiting - endpoint critique pour connexion SSE
+            }
+            
             if ($methodUpper === 'GET' && (
                 strpos($pathLower, '/matches/potential') !== false ||
                 strpos($pathLower, '/conversations') !== false ||
@@ -652,7 +707,7 @@ class Middleware {
         }
         
         // HSTS (Strict-Transport-Security) - seulement en HTTPS
-        if (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') {
+        if (self::isHttpsRequest()) {
             header('Strict-Transport-Security: max-age=31536000; includeSubDomains; preload');
         }
         

@@ -25,9 +25,11 @@ export default function MatchingCard({
   
   // Récupérer toutes les images disponibles
   const images = useMemo(() => {
+    if (!pet || !getImageUrl) return []
     const imgList = []
     if (pet?.profile_picture_url) {
-      imgList.push(getImageUrl(pet.profile_picture_url))
+      const url = getImageUrl(pet.profile_picture_url)
+      if (url) imgList.push(url)
     }
     if (pet?.images && Array.isArray(pet.images)) {
       pet.images.forEach(img => {
@@ -75,6 +77,11 @@ export default function MatchingCard({
       'reserve': 'Réservé'
     }
     tags.push(tempMap[pet.temperament] || pet.temperament)
+  }
+
+  // Protection : ne pas rendre si pet est null
+  if (!pet) {
+    return null
   }
 
   return (
@@ -135,8 +142,7 @@ export default function MatchingCard({
             {/* Badge compatibilité */}
             {pet?.compatibility_score && (!PHASE_1 || isPremium) && (
               <div className="compatibility-badge">
-                <span className="compatibility-score">{pet.compatibility_score}%</span>
-                <span className="compatibility-label">compatibilité</span>
+                <span className="compatibility-label">Chiens compatibles</span>
               </div>
             )}
           </div>
@@ -268,15 +274,15 @@ export default function MatchingCard({
           onClick={onLike}
           className={`btn btn-like btn-lg ${isPending ? 'processing' : ''}`}
           disabled={isPending}
-          aria-label="Like ce profil"
+          aria-label="Marquer ton intérêt pour ce profil"
         >
           {isPending ? (
             <>
               <span className="spinner-small"></span>
-              <span>Like...</span>
+              <span>Envoi...</span>
             </>
           ) : (
-            <>❤️ Like</>
+            <>💝 Intéressé</>
           )}
         </button>
       </div>

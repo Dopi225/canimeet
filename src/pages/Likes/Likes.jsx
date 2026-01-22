@@ -150,31 +150,64 @@ export default function Likes() {
     return (
       <div className="likes-page">
         <div className="container">
-          <div className="loading-state">Chargement...</div>
+          <div className="loading-state" style={{ textAlign: 'center', padding: '3rem 0' }}>
+            <div className="spinner-large" style={{ margin: '0 auto' }}></div>
+            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Chargement de vos animaux...</p>
+            <small style={{ opacity: 0.7, color: '#6B7280' }}>Cela ne prend que quelques instants</small>
+          </div>
         </div>
       </div>
     )
   }
 
+  // 🔥 FEEDBACK INSTANTANÉ : État de chargement avec skeleton
   if (isLoading) {
     return (
       <div className="likes-page">
         <div className="container">
-          <div className="loading-state">Chargement...</div>
+          <div className="loading-state" style={{ textAlign: 'center', padding: '3rem 0' }}>
+            <div className="spinner-large" style={{ margin: '0 auto' }}></div>
+            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Chargement...</p>
+            <small style={{ opacity: 0.7, color: '#6B7280' }}>Cela ne prend que quelques instants</small>
+          </div>
         </div>
       </div>
     )
   }
   
+  // 🔥 FEEDBACK INSTANTANÉ : Gestion d'erreur avec retry
   if (error && !isErrorFromActivePetChange) {
     return (
       <div className="likes-page">
         <div className="container">
           <div className="empty-state">
             <div className="empty-icon">⚠️</div>
-            <h2>Erreur lors du chargement</h2>
-            <p>{error.response?.data?.error || error.message || 'Impossible de charger vos likes'}</p>
-            <button onClick={() => refetch()} className="btn btn-primary">
+            <h2>Problème de chargement</h2>
+            <p style={{ marginBottom: '1rem', color: '#6B7280' }}>
+              {error.response?.data?.error || error.message || 'Impossible de charger tes intérêts'}
+            </p>
+            <div style={{ 
+              marginBottom: '1.5rem', 
+              padding: '0.75rem', 
+              backgroundColor: '#f0f9ff', 
+              borderRadius: '8px',
+              border: '1px solid #bae6fd'
+            }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1', lineHeight: '1.5' }}>
+                💡 <strong>Pas de panique !</strong> Vérifie ta connexion internet et réessaye.
+              </p>
+            </div>
+            <button 
+              onClick={() => {
+                // 🔥 FEEDBACK INSTANTANÉ : Retry avec feedback visuel
+                if ('vibrate' in navigator) {
+                  navigator.vibrate(30)
+                }
+                refetch()
+              }}
+              className="btn btn-primary"
+              aria-label="Réessayer de charger les intérêts"
+            >
               Réessayer
             </button>
           </div>
@@ -189,7 +222,11 @@ export default function Likes() {
     return (
       <div className="likes-page">
         <div className="container">
-          <div className="loading-state">Chargement...</div>
+          <div className="loading-state" style={{ textAlign: 'center', padding: '3rem 0' }}>
+            <div className="spinner-large" style={{ margin: '0 auto' }}></div>
+            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Mise à jour...</p>
+            <small style={{ opacity: 0.7, color: '#6B7280' }}>Changement d'animal actif</small>
+          </div>
         </div>
       </div>
     )
@@ -198,19 +235,48 @@ export default function Likes() {
   return (
     <div className="likes-page">
       <div className="container">
-        <h1>Mes Likes</h1>
+        <h1>Mes intérêts</h1>
         <ActivePetBadge variant="banner" className="likes-active-pet-badge" />
         <p className="page-subtitle">
-          Les chiens que vous avez likés pour votre chien actif
+          Les chiens qui t'intéressent
         </p>
+        
+        {/* 🔥 NOUVEAU : Explication de la conversion intérêt → match */}
+        <div style={{
+          marginBottom: '1.5rem',
+          padding: '1rem',
+          backgroundColor: 'rgba(255, 107, 53, 0.08)',
+          borderRadius: '12px',
+          border: '1px solid rgba(255, 107, 53, 0.15)',
+          fontSize: '0.875rem',
+          lineHeight: '1.6'
+        }}>
+          <div style={{ fontWeight: 600, color: '#1F2937', marginBottom: '0.5rem' }}>
+            💡 Comment ça fonctionne ?
+          </div>
+          <div style={{ color: '#4B5563' }}>
+            <p style={{ margin: '0 0 0.5rem 0' }}>
+              <strong>💝 Intérêt enregistré</strong> : Tu seras notifié si c'est réciproque.
+            </p>
+            <p style={{ margin: '0 0 0.5rem 0' }}>
+              <strong>❤️ Intérêt en balade</strong> : Si c'est réciproque, vous pourrez échanger tout de suite.
+            </p>
+            <p style={{ margin: '0 0 0.5rem 0', fontWeight: 600, color: '#FF6B35' }}>
+              🚶 Quand tu sors en balade, tes intérêts deviennent actifs automatiquement.
+            </p>
+            <p style={{ margin: 0, fontSize: '0.8125rem', color: '#6B7280', fontStyle: 'italic', paddingTop: '0.5rem', borderTop: '1px solid rgba(255, 107, 53, 0.1)' }}>
+              🌍 <strong>Note importante</strong> : Même si vous êtes de villes différentes, l'intérêt mutuel sera créé ! La distance affecte seulement la compatibilité.
+            </p>
+          </div>
+        </div>
 
         {!Array.isArray(likes) || likes.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">❤️</div>
-            <h2>Votre liste de likes est vide</h2>
-            <p>Explorez quelques profils : vos likes apparaîtront ici pour les retrouver facilement.</p>
+            <h2>Pas encore d'intérêt marqué</h2>
+            <p>Explore les profils du quartier.</p>
             <Link to="/matching" className="btn btn-primary">
-              Découvrir des profils
+              Explorer les profils
             </Link>
           </div>
         ) : (
@@ -230,17 +296,67 @@ export default function Likes() {
                       ) : (
                         <div className="like-placeholder">🐾</div>
                       )}
-                      <div className="like-badge">❤️</div>
+                      {/* 🔥 NOUVEAU : Badge selon le type de like */}
+                      <div className={`like-badge ${like.like_type === 'deferred' ? 'like-badge-deferred' : 'like-badge-realtime'}`}>
+                        {like.like_type === 'deferred' ? '💝' : '❤️'}
+                      </div>
                     </div>
                     <div className="like-info">
-                      <h3>{like.pet_name || 'Sans nom'}</h3>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+                        <h3 style={{ margin: 0 }}>{like.pet_name || 'Sans nom'}</h3>
+                        {/* 🔥 NOUVEAU : Badge pour clarifier le type */}
+                        {like.like_type === 'deferred' ? (
+                          <span style={{
+                            fontSize: '0.75rem',
+                            padding: '2px 6px',
+                            borderRadius: '8px',
+                            backgroundColor: '#FEF3C7',
+                            color: '#92400E',
+                            fontWeight: 600
+                          }} title="Intérêt enregistré - Se transformera en intérêt mutuel si l'autre personne a aussi marqué son intérêt et que tu démarres une balade">
+                            💝 Intérêt
+                          </span>
+                        ) : (
+                          <span style={{
+                            fontSize: '0.75rem',
+                            padding: '2px 6px',
+                            borderRadius: '8px',
+                            backgroundColor: '#D1FAE5',
+                            color: '#065F46',
+                            fontWeight: 600
+                          }} title="Intérêt en balade - Intérêt mutuel instantané si réciproque">
+                            ❤️ En balade
+                          </span>
+                        )}
+                      </div>
                       <p className="like-type">
                         {like.type && like.type.charAt(0).toUpperCase() + like.type.slice(1)}
                         {like.breed && ` - ${like.breed}`}
                       </p>
                       {like.age && <p className="like-age">{like.age}</p>}
                       {like.owner_city && (
-                        <p className="like-location">📍 {like.owner_city}</p>
+                        <p className="like-location">
+                          📍 {like.owner_city}
+                          {/* 🔥 NOUVEAU : Indicateur si ville différente */}
+                          {(() => {
+                            // Vérifier si l'utilisateur actuel a une ville enregistrée
+                            const userCity = user?.city || null
+                            if (userCity && like.owner_city && 
+                                userCity.toLowerCase().trim() !== like.owner_city.toLowerCase().trim()) {
+                              return (
+                                <span style={{
+                                  marginLeft: '0.5rem',
+                                  fontSize: '0.75rem',
+                                  color: '#6B7280',
+                                  fontStyle: 'italic'
+                                }} title="Ville différente - L'intérêt mutuel sera créé quand même, mais la compatibilité sera ajustée selon la distance">
+                                  (Ville différente)
+                                </span>
+                              )
+                            }
+                            return null
+                          })()}
+                        </p>
                       )}
                       {(like.first_name || like.last_name) && (
                         <p className="like-owner">
@@ -249,11 +365,35 @@ export default function Likes() {
                       )}
                       {like.created_at && (
                         <p className="like-date">
-                          Liké le {new Date(like.created_at).toLocaleDateString('fr-FR', {
+                          {like.like_type === 'deferred' ? 'Intérêt enregistré' : 'Intérêt marqué'} le {new Date(like.created_at).toLocaleDateString('fr-FR', {
                             day: 'numeric',
                             month: 'long',
                             year: 'numeric'
                           })}
+                        </p>
+                      )}
+                      {/* 🔥 NOUVEAU : Message explicatif pour les intérêts */}
+                      {like.like_type === 'deferred' && (
+                        <p style={{
+                          fontSize: '0.8125rem',
+                          color: '#92400E',
+                          marginTop: '0.5rem',
+                          fontStyle: 'italic'
+                        }}>
+                          💡 Démarre une balade pour transformer cet intérêt en intérêt mutuel si c'est réciproque !
+                          {(() => {
+                            // Afficher un message spécial si ville différente
+                            const userCity = user?.city || null
+                            if (userCity && like.owner_city && 
+                                userCity.toLowerCase().trim() !== like.owner_city.toLowerCase().trim()) {
+                              return (
+                                <span style={{ display: 'block', marginTop: '0.25rem' }}>
+                                  🌍 Même si vous êtes de villes différentes, l'intérêt mutuel sera créé ! La distance affecte seulement la compatibilité.
+                                </span>
+                              )
+                            }
+                            return null
+                          })()}
                         </p>
                       )}
                     </div>

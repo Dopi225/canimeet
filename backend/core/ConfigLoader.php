@@ -77,7 +77,7 @@ class ConfigLoader {
                 ],
                 'upload' => [
                     'path' => __DIR__ . '/../public/uploads/',
-                    'max_size' => 5242880,
+                    'max_size' => 15728640,
                     'allowed_types' => ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
                 ],
                 'rate_limit' => [

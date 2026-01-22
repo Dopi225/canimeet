@@ -1,12 +1,12 @@
 .offline-banner {
   position: fixed;
-  top: env(safe-area-inset-top);
-  left: env(safe-area-inset-left);
-  right: env(safe-area-inset-right);
+  top: env(safe-area-inset-top, 0);
+  left: env(safe-area-inset-left, 0);
+  right: env(safe-area-inset-right, 0);
   background: linear-gradient(135deg, rgba($warning-color, 0.95), rgba($error-color, 0.95));
   color: white;
   padding: $spacing-sm $spacing-md;
-  padding-top: calc($spacing-sm + env(safe-area-inset-top));
+  padding-top: calc($spacing-sm + env(safe-area-inset-top, 0));
   z-index: 10000;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
   animation: slideDown 0.3s ease-out;
@@ -46,18 +46,18 @@
 .layout {
   display: flex;
   min-height: 100vh;
-  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   background-color: $bg-secondary;
   
   // Safe area pour PWA
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
+  padding-top: env(safe-area-inset-top, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding-left: env(safe-area-inset-left, 0);
+  padding-right: env(safe-area-inset-right, 0);
   
   // Ajuster le padding-top si bannière offline visible
   &.has-offline-banner {
-    padding-top: calc(40px + env(safe-area-inset-top));
+    padding-top: calc(40px + env(safe-area-inset-top, 0));
   }
 }
 
@@ -69,40 +69,46 @@
   min-height: 100vh;
   gap: $spacing-md;
   color: $text-secondary;
+  padding: $spacing-2xl;
 
   .spinner {
-    width: 32px;
-    height: 32px;
+    width: 48px;
+    height: 48px;
     border-radius: 50%;
-    border: 3px solid rgba(0,0,0,0.1);
+    border: 4px solid rgba($primary-color, 0.1);
     border-top-color: $primary-color;
-    animation: spin 0.8s linear infinite;
+    // ✅ UX POLISH: Animation harmonisée
+    animation: spin 0.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+  
+  p {
+    margin: 0;
+    font-size: $font-size-base;
+    color: $text-secondary;
   }
 }
 
 .sidebar {
   width: 80px;
   background: rgba(255, 255, 255, 0.98);
-  // ❌ PERFORMANCE: backdrop-filter réduit
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  border-right: 1px solid rgba(255, 215, 0, 0.2);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-right: 1px solid rgba(255, 107, 53, 0.15);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   padding: $spacing-md 0;
-  padding-top: calc($spacing-md + env(safe-area-inset-top));
-  padding-bottom: calc($spacing-md + env(safe-area-inset-bottom));
+  padding-top: calc($spacing-md + env(safe-area-inset-top, 0));
+  padding-bottom: calc($spacing-md + env(safe-area-inset-bottom, 0));
   position: sticky;
   top: 0;
   height: 100vh;
-  height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.03);
-  // ❌ PERFORMANCE: Transition supprimée
-  transition: none;
+  height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  box-shadow: 2px 0 12px rgba(0, 0, 0, 0.05);
+  transition: box-shadow $transition-base;
   z-index: 50;
-  // ✅ PERFORMANCE: Accélération GPU
   transform: translateZ(0);
+  will-change: box-shadow;
 
   // Tablette: sidebar plus large
   @media (min-width: 768px) and (max-width: 1024px) {
@@ -117,8 +123,8 @@
 
   // PWA optimizations
   @media (display-mode: standalone) {
-    padding-top: calc($spacing-md + env(safe-area-inset-top) + 4px);
-    padding-bottom: calc($spacing-md + env(safe-area-inset-bottom) + 4px);
+    padding-top: calc($spacing-md + env(safe-area-inset-top, 0) + 4px);
+    padding-bottom: calc($spacing-md + env(safe-area-inset-bottom, 0) + 4px);
   }
 
   &-top,
@@ -152,11 +158,21 @@
   color: $text-secondary;
   text-decoration: none;
   font-size: $font-size-xs;
-  transition: all $transition-base;
-  border-radius: 999px;
+  // ✅ UX POLISH: Transition harmonisée
+  transition: all $duration-base $transition-smooth;
+  border-radius: $border-radius-lg;
   position: relative;
   overflow: hidden;
+  margin: 0 $spacing-xs;
+  cursor: pointer;
+  
+  // ✅ UX POLISH: Focus state pour navigation clavier
+  &:focus-visible {
+    outline: 2px solid rgba($primary-color, 0.6);
+    outline-offset: 2px;
+  }
 
+  // Barre indicateur active animée
   &::before {
     content: '';
     position: absolute;
@@ -167,75 +183,117 @@
     height: 0;
     background: $gradient-primary;
     border-radius: 0 4px 4px 0;
-    transition: height $transition-base;
+    transition: height $transition-smooth;
+    box-shadow: 0 0 8px rgba(255, 107, 53, 0.4);
+  }
+
+  // Effet de brillance au hover
+  &::after {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.3) 0%, transparent 70%);
+    opacity: 0;
+    transition: opacity $transition-base;
+    pointer-events: none;
   }
 
   .icon {
     font-size: $font-size-lg;
-    transition: transform $transition-bounce;
+    transition: transform $transition-spring;
+    position: relative;
+    z-index: 1;
   }
 
   .label {
     font-size: $font-size-xs;
     font-weight: 500;
-    transition: color $transition-base;
+    transition: color $transition-base, font-weight $transition-fast;
+    position: relative;
+    z-index: 1;
   }
 
-  &:hover {
-    background: $gradient-primary-soft;
-    color: $primary-color;
-    transform: translateX(4px);
+  // ✅ UX POLISH: Hover harmonisé avec transition douce
+  @media (min-width: $breakpoint-lg) and (hover: hover) {
+    &:hover:not(.active) {
+      background: $gradient-primary-soft;
+      color: $primary-color;
+      transform: translateX(4px) scale(1.02);
+      box-shadow: $shadow-sm;
 
-    .icon {
-      transform: scale(1.2) rotate(5deg);
+      &::after {
+        opacity: 1;
+      }
+
+      .icon {
+        transform: scale(1.15) rotate(5deg);
+        filter: drop-shadow(0 2px 6px rgba(255, 107, 53, 0.3));
+      }
+
+      .label {
+        font-weight: 600;
+      }
     }
   }
 
+  // Active : État actif avec gradient et animation
   &.active {
-    background: $gradient-primary-soft;
-    color: $primary-color;
-    font-weight: 600;
+    background: $gradient-primary;
+    color: $text-inverse;
+    font-weight: 700;
+    box-shadow: $shadow-colored;
 
     &::before {
-      height: 60%;
+      height: 70%;
+      box-shadow: 0 0 12px rgba(255, 107, 53, 0.6);
     }
 
     .icon {
-      transform: scale(1.15);
-      filter: drop-shadow(0 2px 4px rgba(255, 215, 0, 0.3));
+      transform: scale(1.2);
+      filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.2));
+    }
+
+    .label {
+      font-weight: 700;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
     }
   }
 
+  // Badge de notification non lue
   .unread-indicator {
     position: absolute;
-    top: 0;
+    top: 4px;
     right: 8px;
-    background-color: $primary-color;
+    background: linear-gradient(135deg, #EF4444, #DC2626);
     color: white;
     border-radius: 50%;
-    min-width: 18px;
-    height: 18px;
+    min-width: 20px;
+    height: 20px;
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 10px;
-    font-weight: 600;
-    padding: 0 4px;
+    font-weight: 700;
+    padding: 0 5px;
     border: 2px solid $bg-primary;
+    box-shadow: 0 2px 6px rgba(239, 68, 68, 0.4);
+    animation: pulse-badge 2s ease-in-out infinite;
+    z-index: 2;
   }
+}
 
-  &:hover {
-    background-color: rgba($primary-color, 0.1);
-    color: $primary-color;
-    transform: scale(1.05);
+// Animation pour badge de notification
+@keyframes pulse-badge {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 2px 6px rgba(239, 68, 68, 0.4);
   }
-
-  &.active {
-    background: linear-gradient(135deg, $primary-color, $secondary-color);
-    color: $text-primary;
-    font-weight: 600;
-    box-shadow: $shadow-sm;
-    transform: scale(1.05);
+  50% {
+    transform: scale(1.1);
+    box-shadow: 0 2px 10px rgba(239, 68, 68, 0.6);
   }
 }
 
@@ -364,7 +422,7 @@
   }
 
   @media (max-width: $breakpoint-sm) {
-    padding: $spacing-xs $spacing-sm;
+    padding: 0.9rem;
     .premium-label {
       display: none; // garder seulement l’icône sur très petit écran
     }
@@ -376,45 +434,43 @@
   display: flex;
   flex-direction: column;
   min-height: 100vh;
-  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
+  min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  padding-top: env(safe-area-inset-top, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding-left: env(safe-area-inset-left, 0);
+  padding-right: env(safe-area-inset-right, 0);
   overflow-x: hidden; // Empêcher le scroll horizontal
 
   @media (max-width: $breakpoint-md) {
-    padding-top: calc(56px + env(safe-area-inset-top)); // Espace pour topbar fixe
+    padding-top: calc(56px + env(safe-area-inset-top, 0)); // Espace pour topbar fixe
   }
 
   // PWA: Optimisations pour mode standalone
   @media (display-mode: standalone) {
-    padding-top: calc(env(safe-area-inset-top) + 8px);
-    padding-bottom: calc(env(safe-area-inset-bottom) + 8px);
+    padding-top: calc(env(safe-area-inset-top, 0) + 8px);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0) + 8px);
   }
 }
 
 .topbar {
   background: rgba(255, 255, 255, 0.98);
-  // ❌ PERFORMANCE: backdrop-filter réduit (très coûteux)
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border-bottom: 1px solid rgba(255, 215, 0, 0.2);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 107, 53, 0.15);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
   position: sticky;
-  top: env(safe-area-inset-top);
+  top: env(safe-area-inset-top, 0);
   z-index: 100;
-  transition: opacity $transition-fast;
-  padding-top: env(safe-area-inset-top);
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
-  // ✅ PERFORMANCE: Accélération GPU
+  transition: box-shadow $transition-base, border-color $transition-base;
+  padding-top: env(safe-area-inset-top, 0);
+  padding-left: env(safe-area-inset-left, 0);
+  padding-right: env(safe-area-inset-right, 0);
   transform: translateZ(0);
-  will-change: opacity;
+  will-change: box-shadow, border-color;
 
   @media (max-width: $breakpoint-md) {
     position: fixed;
-    top: env(safe-area-inset-top);
+    top: env(safe-area-inset-top, 0);
     left: 0;
     right: 0;
     width: 100%;
@@ -423,7 +479,7 @@
 
   // PWA optimizations
   @media (display-mode: standalone) {
-    padding-top: calc(env(safe-area-inset-top) + 4px);
+    padding-top: calc(env(safe-area-inset-top, 0) + 4px);
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
   }
 
@@ -431,8 +487,8 @@
     max-width: 1200px;
     margin: 0 auto;
     padding: $spacing-sm $spacing-md;
-    padding-left: calc($spacing-md + env(safe-area-inset-left));
-    padding-right: calc($spacing-md + env(safe-area-inset-right));
+    padding-left: calc($spacing-md + env(safe-area-inset-left, 0));
+    padding-right: calc($spacing-md + env(safe-area-inset-right, 0));
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -553,7 +609,8 @@
   cursor: pointer;
   padding: $spacing-xs;
   border-radius: 12px;
-  transition: all $transition-base;
+  // ✅ UX POLISH: Transition harmonisée
+  transition: all $duration-base $transition-smooth;
   width: 48px;
   height: 48px;
   min-width: 48px;
@@ -562,13 +619,21 @@
   justify-content: center;
   flex-shrink: 0;
   box-shadow: $shadow-sm;
+  
+  // ✅ UX POLISH: Focus state
+  &:focus-visible {
+    outline: 3px solid rgba($primary-color, 0.6);
+    outline-offset: 2px;
+  }
 
-  &:hover {
-    background: $gradient-primary;
-    color: white;
-    transform: scale(1.1) rotate(5deg);
-    box-shadow: $shadow-colored;
-    border-color: rgba(255, 215, 0, 0.4);
+  @media (min-width: $breakpoint-lg) and (hover: hover) {
+    &:hover {
+      background: $gradient-primary;
+      color: white;
+      transform: scale(1.1) rotate(5deg);
+      box-shadow: $shadow-colored;
+      border-color: rgba(255, 215, 0, 0.4);
+    }
   }
 
   &:active {
@@ -627,33 +692,39 @@
   background: $gradient-primary-soft;
   color: $primary-color;
   text-decoration: none;
-  transition: all $transition-base;
+  transition: all $transition-spring;
   flex-shrink: 0;
-  border: 2px solid rgba(255, 215, 0, 0.2);
+  border: 2px solid rgba(255, 107, 53, 0.2);
   box-shadow: $shadow-sm;
   font-size: 1.2rem;
+  overflow: visible;
 
   &:hover {
     background: $gradient-primary;
     color: white;
-    transform: scale(1.15) rotate(5deg);
-    box-shadow: $shadow-colored;
-    border-color: rgba(255, 215, 0, 0.4);
+    transform: scale(1.1) rotate(5deg);
+    box-shadow: $shadow-colored-hover;
+    border-color: rgba(255, 107, 53, 0.5);
   }
 
   &:active {
-    transform: scale(1.05);
+    transform: scale(0.95) rotate(0deg);
   }
 
   .icon {
     font-size: $font-size-lg;
+    transition: transform $transition-fast;
+  }
+
+  &:hover .icon {
+    transform: scale(1.1);
   }
 
   .unread-badge {
     position: absolute;
-    top: -2px;
-    right: -2px;
-    background: linear-gradient(135deg, #ef4444, #dc2626);
+    top: -4px;
+    right: -4px;
+    background: linear-gradient(135deg, #EF4444, #DC2626);
     color: white;
     border-radius: 12px;
     min-width: 22px;
@@ -665,8 +736,9 @@
     font-weight: 700;
     padding: 0 6px;
     border: 2px solid $bg-primary;
-    box-shadow: 0 2px 4px rgba(239, 68, 68, 0.3);
-    animation: pulse 2s infinite;
+    box-shadow: 0 2px 8px rgba(239, 68, 68, 0.4);
+    animation: pulse-badge 2s ease-in-out infinite;
+    z-index: 10;
   }
 }
 
@@ -783,10 +855,10 @@
   z-index: 1000;
   animation: fadeIn 0.2s ease-out;
   backdrop-filter: blur(4px);
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
+  padding-top: env(safe-area-inset-top, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding-left: env(safe-area-inset-left, 0);
+  padding-right: env(safe-area-inset-right, 0);
 }
 
 @keyframes fadeIn {
@@ -800,11 +872,11 @@
 
 .mobile-menu {
   position: fixed;
-  top: env(safe-area-inset-top);
-  left: env(safe-area-inset-left);
+  top: env(safe-area-inset-top, 0);
+  left: env(safe-area-inset-left, 0);
   width: 300px;
-  max-width: calc(85vw - env(safe-area-inset-left) - env(safe-area-inset-right));
-  height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-width: calc(85vw - env(safe-area-inset-left, 0) - env(safe-area-inset-right, 0));
+  height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   background: rgba(255, 255, 255, 0.98);
   // ❌ PERFORMANCE: backdrop-filter réduit
   backdrop-filter: blur(8px);
@@ -812,8 +884,8 @@
   box-shadow: 4px 0 16px rgba(0, 0, 0, 0.1);
   z-index: 1001;
   display: flex;
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-top: env(safe-area-inset-top, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
   flex-direction: column;
   animation: slideIn 0.2s ease-out;
   overflow-y: auto;
@@ -837,9 +909,9 @@
   align-items: center;
   justify-content: space-between;
   padding: $spacing-lg;
-  padding-top: calc($spacing-lg + env(safe-area-inset-top));
-  padding-left: calc($spacing-lg + env(safe-area-inset-left));
-  padding-right: calc($spacing-lg + env(safe-area-inset-right));
+  padding-top: calc($spacing-lg + env(safe-area-inset-top, 0));
+  padding-left: calc($spacing-lg + env(safe-area-inset-left, 0));
+  padding-right: calc($spacing-lg + env(safe-area-inset-right, 0));
   border-bottom: 2px solid rgba(255, 215, 0, 0.2);
   background: $gradient-primary;
   color: white;
@@ -996,32 +1068,32 @@
 .main {
   flex: 1;
   padding: $spacing-xl $spacing-md;
-  padding-left: calc($spacing-md + env(safe-area-inset-left));
-  padding-right: calc($spacing-md + env(safe-area-inset-right));
-  padding-bottom: calc($spacing-xl + env(safe-area-inset-bottom));
-  padding-top: calc($spacing-xl + env(safe-area-inset-top));
+  padding-left: calc($spacing-md + env(safe-area-inset-left, 0));
+  padding-right: calc($spacing-md + env(safe-area-inset-right, 0));
+  padding-bottom: calc($spacing-xl + env(safe-area-inset-bottom, 0));
+  padding-top: calc($spacing-xl + env(safe-area-inset-top, 0));
   overflow-x: hidden;
 
   @media (max-width: $breakpoint-md) {
     padding: $spacing-lg $spacing-md;
-    padding-top: calc($spacing-lg + 56px + env(safe-area-inset-top)); // Espace pour topbar fixe
-    padding-bottom: calc($spacing-lg + 80px + env(safe-area-inset-bottom)); // Espace pour bottom-nav
-    padding-left: calc($spacing-md + env(safe-area-inset-left));
-    padding-right: calc($spacing-md + env(safe-area-inset-right));
+    padding-top: calc($spacing-lg + 56px + env(safe-area-inset-top, 0)); // Espace pour topbar fixe
+    padding-bottom: calc($spacing-lg + 80px + env(safe-area-inset-bottom, 0)); // Espace pour bottom-nav
+    padding-left: calc($spacing-md + env(safe-area-inset-left, 0));
+    padding-right: calc($spacing-md + env(safe-area-inset-right, 0));
   }
 
   // PWA optimizations
   @media (display-mode: standalone) {
-    padding-top: calc($spacing-xl + env(safe-area-inset-top) + 4px);
-    padding-bottom: calc($spacing-xl + env(safe-area-inset-bottom) + 4px);
+    padding-top: calc($spacing-xl + env(safe-area-inset-top, 0) + 4px);
+    padding-bottom: calc($spacing-xl + env(safe-area-inset-bottom, 0) + 4px);
   }
 }
 
 .footer {
   padding: $spacing-lg $spacing-md;
-  padding-left: calc($spacing-md + env(safe-area-inset-left));
-  padding-right: calc($spacing-md + env(safe-area-inset-right));
-  padding-bottom: calc($spacing-lg + env(safe-area-inset-bottom));
+  padding-left: calc($spacing-md + env(safe-area-inset-left, 0));
+  padding-right: calc($spacing-md + env(safe-area-inset-right, 0));
+  padding-bottom: calc($spacing-lg + env(safe-area-inset-bottom, 0));
   background-color: $bg-primary;
   border-top: 1px solid $border-color;
   margin-top: auto;
@@ -1084,19 +1156,19 @@
   z-index: 1000;
   animation: fadeIn 0.2s ease-out;
   backdrop-filter: blur(4px);
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
+  padding-top: env(safe-area-inset-top, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding-left: env(safe-area-inset-left, 0);
+  padding-right: env(safe-area-inset-right, 0);
 }
 
 .notifications-panel {
   position: fixed;
-  top: env(safe-area-inset-top);
-  right: env(safe-area-inset-right);
+  top: env(safe-area-inset-top, 0);
+  right: env(safe-area-inset-right, 0);
   width: 100%;
   max-width: 400px;
-  height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   background-color: $bg-primary;
   box-shadow: -2px 0 16px rgba(0, 0, 0, 0.15);
   z-index: 1001;
@@ -1104,8 +1176,8 @@
   flex-direction: column;
   animation: slideInRight 0.3s ease-out;
   overflow: hidden;
-  padding-top: calc(56px + env(safe-area-inset-top)); // Espace pour topbar
-  padding-bottom: calc(80px + env(safe-area-inset-bottom)); // Espace pour bottom-nav
+  padding-top: calc(56px + env(safe-area-inset-top, 0)); // Espace pour topbar
+  padding-bottom: calc(80px + env(safe-area-inset-bottom, 0)); // Espace pour bottom-nav
 }
 
 @keyframes slideInRight {
@@ -1424,14 +1496,14 @@
 
   .main {
     padding: $spacing-md $spacing-sm;
-    padding-bottom: calc($spacing-md + 80px + env(safe-area-inset-bottom)); // Espace pour bottom-nav
+    padding-bottom: calc($spacing-md + 80px + env(safe-area-inset-bottom, 0)); // Espace pour bottom-nav
   }
 
   .topbar {
     &-inner {
       padding: $spacing-sm $spacing-md;
-      padding-left: calc($spacing-md + env(safe-area-inset-left));
-      padding-right: calc($spacing-md + env(safe-area-inset-right));
+      padding-left: calc($spacing-md + env(safe-area-inset-left, 0));
+      padding-right: calc($spacing-md + env(safe-area-inset-right, 0));
       min-height: 56px;
     }
   }
@@ -1460,14 +1532,14 @@
 
   .main {
     padding: $spacing-md $spacing-sm;
-    padding-bottom: calc($spacing-md + 80px + env(safe-area-inset-bottom)); // Espace pour bottom-nav
+    padding-bottom: calc($spacing-md + 80px + env(safe-area-inset-bottom, 0)); // Espace pour bottom-nav
   }
 
   .topbar {
     &-inner {
       padding: $spacing-sm $spacing-md;
-      padding-left: calc($spacing-md + env(safe-area-inset-left));
-      padding-right: calc($spacing-md + env(safe-area-inset-right));
+      padding-left: calc($spacing-md + env(safe-area-inset-left, 0));
+      padding-right: calc($spacing-md + env(safe-area-inset-right, 0));
       min-height: 56px;
     }
   }
@@ -1508,7 +1580,7 @@
   }
 }
 
-// 🔥 MOBILE UX : Barre de navigation en bas optimisée
+// 🔥 MOBILE UX : Barre de navigation en bas optimisée - Phase 3
 .bottom-nav {
   display: none;
   position: fixed;
@@ -1516,31 +1588,37 @@
   left: 0;
   right: 0;
   background: rgba(255, 255, 255, 0.98);
-  // ❌ PERFORMANCE: backdrop-filter réduit
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border-top: 1px solid rgba(255, 215, 0, 0.2);
-  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 2px solid rgba(255, 215, 0, 0.3);
+  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.1);
   z-index: 100;
   padding: $spacing-xs 0;
-  padding-bottom: calc($spacing-xs + env(safe-area-inset-bottom));
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
+  padding-bottom: calc($spacing-xs + env(safe-area-inset-bottom, 0));
+  padding-left: env(safe-area-inset-left, 0);
+  padding-right: env(safe-area-inset-right, 0);
   // ✅ PERFORMANCE: Accélération GPU
   transform: translateZ(0);
   will-change: transform;
+  transition: transform 0.3s ease, opacity 0.3s ease;
 
   @media (max-width: $breakpoint-md) {
     display: flex;
     justify-content: space-around;
     align-items: center;
-    min-height: calc(64px + env(safe-area-inset-bottom));
+    min-height: calc(64px + env(safe-area-inset-bottom, 0));
   }
 
   // PWA optimizations
   @media (display-mode: standalone) {
-    padding-bottom: calc($spacing-sm + env(safe-area-inset-bottom));
-    box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.1);
+    padding-bottom: calc($spacing-sm + env(safe-area-inset-bottom, 0));
+    box-shadow: 0 -2px 16px rgba(0, 0, 0, 0.12);
+    background: rgba(255, 255, 255, 0.99);
+  }
+
+  // Masquer si QuickWalkButton est visible (éviter chevauchement)
+  @media (max-width: $breakpoint-md) {
+    padding-bottom: calc(50px + env(safe-area-inset-bottom, 0));
   }
 }
 
@@ -1549,33 +1627,55 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 4px;
   flex: 1;
   padding: $spacing-xs $spacing-sm;
   color: $text-secondary;
   text-decoration: none;
-  // ❌ PERFORMANCE: Transition simplifiée
-  transition: color $transition-fast, background-color $transition-fast;
+  // ✅ UX POLISH: Transition harmonisée
+  transition: all $duration-base $transition-smooth;
   position: relative;
   min-height: 64px;
   min-width: 64px;
   border-radius: $border-radius-lg;
-  // ✅ PERFORMANCE: Accélération GPU
   transform: translateZ(0);
-  will-change: transform;
-  -webkit-tap-highlight-color: transparent; // Supprimer le highlight natif
-  touch-action: manipulation; // Optimiser les interactions tactiles
+  will-change: transform, color, background-color;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  cursor: pointer;
+  
+  // ✅ UX POLISH: Focus state pour navigation clavier
+  &:focus-visible {
+    outline: 3px solid rgba($primary-color, 0.6);
+    outline-offset: 2px;
+  }
+
+  // Effet de brillance au hover
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 107, 53, 0.2) 0%, transparent 70%);
+    transform: translate(-50%, -50%);
+    transition: width $transition-base, height $transition-base;
+    pointer-events: none;
+  }
 
   .bottom-nav-icon {
     font-size: 1.5rem;
     line-height: 1;
-    transition: transform $transition-fast;
-    // ✅ MOBILE UX: Taille optimale pour le touch
+    transition: transform $transition-spring;
     min-width: 28px;
     min-height: 28px;
     display: flex;
     align-items: center;
     justify-content: center;
+    position: relative;
+    z-index: 1;
   }
 
   .bottom-nav-label {
@@ -1583,14 +1683,16 @@
     font-weight: 600;
     white-space: nowrap;
     letter-spacing: 0.3px;
-    transition: font-weight $transition-fast;
+    transition: all $transition-fast;
+    position: relative;
+    z-index: 1;
   }
 
   .bottom-nav-badge {
     position: absolute;
     top: 4px;
     right: calc(50% - 24px);
-    background: linear-gradient(135deg, #ef4444, #dc2626);
+    background: linear-gradient(135deg, #EF4444, #DC2626);
     color: white;
     border-radius: 12px;
     min-width: 20px;
@@ -1602,47 +1704,50 @@
     font-weight: 700;
     padding: 0 5px;
     border: 2px solid $bg-primary;
-    box-shadow: 0 2px 6px rgba(239, 68, 68, 0.4);
-    // HOTFIX 2025-12-11: Animation désactivée sur mobile/tablette
-    @media (min-width: $breakpoint-lg) {
-      animation: pulse 2s infinite;
-    }
-    @media (max-width: $breakpoint-lg) {
-      animation: none !important;
-    }
-    z-index: 1;
+    box-shadow: 0 2px 8px rgba(239, 68, 68, 0.4);
+    animation: pulse-badge 2s ease-in-out infinite;
+    z-index: 2;
   }
 
-  // ✅ MOBILE UX: Feedback tactile amélioré
+  // Feedback tactile amélioré
   &:active {
-    transform: scale3d(0.92, 0.92, 1);
-    background-color: rgba($primary-color, 0.15);
+    transform: scale3d(0.95, 0.95, 1);
+    background-color: rgba(255, 107, 53, 0.15);
     
     .bottom-nav-icon {
       transform: scale3d(0.9, 0.9, 1);
     }
+
+    &::after {
+      width: 100px;
+      height: 100px;
+    }
   }
 
+  // État actif avec animation
   &.active {
     color: $primary-color;
     background: $gradient-primary-soft;
     position: relative;
     
+    // Barre indicateur animée en haut
     &::before {
       content: '';
       position: absolute;
       top: 0;
       left: 50%;
       transform: translateX(-50%);
-      width: 40px;
+      width: 50px;
       height: 3px;
       background: $gradient-primary;
       border-radius: 0 0 4px 4px;
+      box-shadow: 0 2px 8px rgba(255, 107, 53, 0.4);
+      animation: slideInIndicator 0.3s ease-out;
     }
     
     .bottom-nav-icon {
-      transform: scale3d(1.1, 1.1, 1);
-      filter: drop-shadow(0 2px 4px rgba(255, 215, 0, 0.3));
+      transform: scale3d(1.15, 1.15, 1);
+      filter: drop-shadow(0 2px 8px rgba(255, 107, 53, 0.4));
     }
     
     .bottom-nav-label {
@@ -1651,16 +1756,33 @@
     }
   }
 
-  // ✅ MOBILE UX: Hover seulement sur desktop/tablette
+  // ✅ UX POLISH: Hover harmonisé sur desktop/tablette
   @media (min-width: $breakpoint-lg) and (hover: hover) {
     &:hover:not(.active) {
       color: $primary-color;
-      background-color: rgba($primary-color, 0.05);
+      background-color: rgba(255, 107, 53, 0.08);
       
       .bottom-nav-icon {
-        transform: scale3d(1.05, 1.05, 1);
+        transform: scale3d(1.08, 1.08, 1);
+      }
+
+      &::after {
+        width: 80px;
+        height: 80px;
       }
     }
+  }
+}
+
+// Animation pour l'indicateur actif
+@keyframes slideInIndicator {
+  from {
+    width: 0;
+    opacity: 0;
+  }
+  to {
+    width: 50px;
+    opacity: 1;
   }
 }
 

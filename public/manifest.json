@@ -5,9 +5,11 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "fullscreen"],
   "background_color": "#E0F7FA",
   "theme_color": "#FFD700",
   "orientation": "any",
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/icon-192.png",
@@ -30,6 +32,13 @@
   ],
   "categories": ["social", "lifestyle", "dating"],
   "shortcuts": [
+    {
+      "name": "Je sors",
+      "short_name": "Je sors",
+      "description": "Démarrer une balade en 1 clic",
+      "url": "/start-walk",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
     {
       "name": "Découvrir",
       "short_name": "Matching",

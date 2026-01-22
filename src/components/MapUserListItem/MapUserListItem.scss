@@ -1,0 +1,203 @@
+@import '@/styles/variables.scss';
+
+.map-user-list-item {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+  padding: $spacing-md;
+  border-radius: $border-radius-lg;
+  transition: all 0.2s ease;
+  cursor: pointer;
+
+  &:hover {
+    transform: translateX(4px);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  }
+
+  .item-avatar-link {
+    flex-shrink: 0;
+    text-decoration: none;
+    color: inherit;
+    
+    &:hover {
+      opacity: 0.8;
+    }
+  }
+
+  .item-avatar {
+    flex-shrink: 0;
+    width: 56px;
+    height: 56px;
+
+    .avatar-image {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid white;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    .avatar-placeholder {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: $gradient-primary;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      border: 2px solid white;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+  }
+
+  .item-info {
+    flex: 1;
+    min-width: 0;
+
+    .item-name-link {
+      text-decoration: none;
+      color: inherit;
+      
+      &:hover {
+        opacity: 0.8;
+      }
+    }
+
+    .item-name {
+      font-weight: 700;
+      font-size: $font-size-base;
+      color: $text-primary;
+      margin-bottom: 2px;
+    }
+
+    .item-owner {
+      font-size: $font-size-sm;
+      color: $text-secondary;
+      margin-bottom: $spacing-xs;
+    }
+
+    .item-details {
+      display: flex;
+      gap: $spacing-sm;
+      flex-wrap: wrap;
+
+      .detail-item {
+        font-size: $font-size-xs;
+        color: $primary-color;
+        font-weight: 600;
+        padding: 2px $spacing-xs;
+        background: $gradient-primary-soft;
+        border-radius: $border-radius;
+      }
+    }
+  }
+
+  .btn-like-item {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: none;
+    background: $gradient-primary;
+    color: white;
+    cursor: pointer;
+    transition: all $transition-base;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: $shadow-colored;
+
+    &:hover:not(:disabled) {
+      transform: scale(1.1);
+      box-shadow: $shadow-colored-hover;
+      background: $gradient-primary-hover;
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    &.liked {
+      background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+      box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
+    }
+
+    &.pending {
+      opacity: 0.7;
+      cursor: wait;
+    }
+
+    .like-icon {
+      font-size: 1.2rem;
+      line-height: 1;
+    }
+
+    // 🎨 UX POLISH : Animation de like
+    &.like-action {
+      animation: like-pulse 0.4s ease-out;
+    }
+  }
+}
+
+// 🎨 UX POLISH : Animation de like
+@keyframes like-pulse {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+// 🔥 PHASE 2.4 : Badges pour clarifier deferred/realtime - Améliorés
+.like-badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  margin-right: 6px;
+  cursor: help;
+  transition: all 0.2s ease;
+  
+  &:hover {
+    transform: scale(1.05);
+  }
+  
+  &.badge-deferred {
+    background: linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%);
+    color: #92400E;
+    border: 1px solid rgba(146, 64, 14, 0.2);
+    box-shadow: 0 1px 3px rgba(146, 64, 14, 0.1);
+  }
+  
+  &.badge-realtime {
+    background: linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 100%);
+    color: #065F46;
+    border: 1px solid rgba(6, 95, 70, 0.2);
+    box-shadow: 0 1px 3px rgba(6, 95, 70, 0.1);
+  }
+}
+
+.item-action {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+

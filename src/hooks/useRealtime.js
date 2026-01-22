@@ -1,9 +1,12 @@
 import { useEffect, useRef, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/authStore'
+// 🔥 FIX BOUCLE : Ne plus importer syncAllWalkQueries pour éviter les boucles infinies
+// L'invalidation directe suffit pour synchroniser les queries actives
 import logger from '@/lib/logger.js'
 import { debounce } from '@/lib/utils.js'
 import { PHASE_1 } from '@/config/phase1'
+import { safeDispatchEvent } from '@/utils/eventLoopProtection'
 
 /**
  * Hook pour écouter les événements en temps réel via Server-Sent Events (SSE)
@@ -55,6 +58,9 @@ export function useRealtime() {
       return
     }
 
+    // 🔥 OPTIMISATION PERFORMANCE : Délayer la connexion SSE pour ne pas bloquer le chargement initial
+    // Attendre que l'app soit chargée avant de se connecter
+    let connectTimeout
     const connect = async () => {
       // Fermer la connexion existante si elle existe
       if (eventSourceRef.current) {
@@ -64,15 +70,45 @@ export function useRealtime() {
       try {
         // Construire l'URL avec le dernier ID d'événement uniquement
         // Le token sera envoyé automatiquement via cookie HTTP-only (sécurisé)
+        // En développement, utiliser /api pour passer par le proxy Vite (comme axios)
         // En production, utiliser l'URL relative pour éviter les problèmes CORS
-        const baseUrl = import.meta.env.VITE_API_URL || '/backend/public'
+        // 🔥 FIX : Détection robuste du mode développement
+        // Vérifier directement l'URL actuelle pour être sûr
+        const isLocalhost = window.location.hostname === 'localhost' || 
+                           window.location.hostname === '127.0.0.1' ||
+                           window.location.port === '5173'
+        const isDevelopment = import.meta.env.DEV || 
+                              import.meta.env.MODE === 'development' || 
+                              isLocalhost
+        
+        // 🔥 FIX : Toujours utiliser /api en développement (comme axios), sauf si VITE_API_URL est explicitement défini
+        // Forcer /api si on est sur localhost:5173 (serveur Vite)
+        let baseUrl = import.meta.env.VITE_API_URL
+        if (!baseUrl) {
+          if (isLocalhost || isDevelopment) {
+            baseUrl = '/api' // 🔥 FORCER /api en développement pour utiliser le proxy Vite
+          } else {
+            baseUrl = '/backend/public'
+          }
+        }
         
         // S'assurer que l'URL est relative en production pour les cookies
         const isProduction = import.meta.env.PROD || window.location.protocol === 'https:'
         const finalBaseUrl = isProduction && baseUrl.startsWith('http') 
           ? baseUrl.replace(/^https?:\/\/[^/]+/, '') 
           : baseUrl
-        let url = `${finalBaseUrl}/api/realtime/events`
+        
+        // 🔥 DEBUG : Logger l'URL pour diagnostiquer les problèmes
+        logger.debug('[Realtime] Configuration URL:', {
+          isDevelopment,
+          VITE_API_URL: import.meta.env.VITE_API_URL,
+          baseUrl,
+          finalBaseUrl,
+          hostname: window.location.hostname,
+          port: window.location.port
+        })
+        
+        let url = `${finalBaseUrl}/realtime/events`
         
         // Ajouter le dernier ID d'événement si disponible
         if (lastEventIdRef.current) {
@@ -83,7 +119,9 @@ export function useRealtime() {
         // Ce cookie sera utilisé pour SSE au lieu de passer le token dans l'URL
         // IMPORTANT : Attendre que le cookie soit configuré avant de créer EventSource
         try {
-          const setupResponse = await fetch(`${finalBaseUrl}/api/realtime/setup`, {
+          const setupUrl = `${finalBaseUrl}/realtime/setup`
+          logger.debug('[Realtime] Tentative de connexion SSE setup:', setupUrl)
+          const setupResponse = await fetch(setupUrl, {
             method: 'POST',
             credentials: 'include', // Important pour envoyer/recevoir les cookies
             headers: {
@@ -490,6 +528,9 @@ export function useRealtime() {
           case 'like_sent':
             handleLikeSent(data)
             break
+          case 'walk_status_changed':
+            handleWalkStatusChanged(data)
+            break
         }
       }
     }
@@ -574,14 +615,46 @@ export function useRealtime() {
     }
 
     const handleMessageSent = (data) => {
-      // CORRECTION : Mettre à jour les messages instantanément pour toutes les conversations
+      // 🔥 SYNCHRONISATION INSTANTANÉE : Mettre à jour les messages immédiatement pour les deux utilisateurs
       if (data.conversation_id && data.message) {
         const conversationId = data.conversation_id
         const newMessage = data.message
         
-        // CORRECTION : Mettre à jour pour les deux types de conversations (match et activity)
+        // 🔥 FIX CRITIQUE : Logger pour debugging
+        logger.debug('[Realtime] 📨 Message reçu via SSE:', {
+          conversationId,
+          messageId: newMessage.id,
+          senderId: newMessage.sender_user_id,
+          hasText: !!newMessage.message_text,
+          messagePreview: newMessage.message_text?.substring(0, 50),
+          messageStructure: Object.keys(newMessage)
+        })
+        
+        // 🔥 FIX CRITIQUE : Normaliser le message pour garantir la compatibilité
+        // S'assurer que tous les champs nécessaires sont présents
+        if (!newMessage.sender_user_id && newMessage.sender_id) {
+          newMessage.sender_user_id = newMessage.sender_id
+        }
+        if (!newMessage.conversation_id) {
+          newMessage.conversation_id = conversationId
+        }
+        if (typeof newMessage.is_read === 'undefined') {
+          newMessage.is_read = false
+        }
+        if (!newMessage.image_url && newMessage.media_url) {
+          newMessage.image_url = newMessage.media_url
+        }
+        if (!newMessage.created_at && newMessage.timestamp) {
+          newMessage.created_at = newMessage.timestamp
+        }
+        if (!newMessage.created_at) {
+          newMessage.created_at = new Date().toISOString()
+        }
+        
+        // 🔥 SYNCHRONISATION INSTANTANÉE : Mettre à jour pour les deux types de conversations (match et activity)
         // La queryKey dans ChatConversation est ['messages', conversationId, conversationType]
         const conversationTypes = ['match', 'activity']
+        let messageAddedToCache = false
         
         conversationTypes.forEach((conversationType) => {
           const queryKey = ['messages', conversationId, conversationType]
@@ -593,9 +666,18 @@ export function useRealtime() {
             
             // Vérifier si le message existe déjà
             const exists = currentMessages.some(msg => msg.id === newMessage.id)
-            if (exists) return
+            if (exists) {
+              logger.debug('[Realtime] Message déjà présent dans le cache, ignoré:', newMessage.id)
+              return
+            }
             
-            // Ajouter le nouveau message
+            // 🔥 SYNCHRONISATION INSTANTANÉE : Ajouter le nouveau message au cache IMMÉDIATEMENT
+            logger.debug('[Realtime] Ajout du message au cache:', {
+              queryKey,
+              messageId: newMessage.id,
+              currentMessagesCount: currentMessages.length
+            })
+            
             queryClient.setQueryData(queryKey, {
               ...oldData,
               data: {
@@ -603,26 +685,58 @@ export function useRealtime() {
                 data: [...currentMessages, newMessage]
               }
             })
+            
+            messageAddedToCache = true
+          } else {
+            logger.debug('[Realtime] Pas de cache existant pour cette conversation:', queryKey)
           }
         })
         
-        // CORRECTION : Toujours forcer un refetch pour garantir que les messages apparaissent
+        // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement IMMÉDIATEMENT après la mise à jour du cache
+        // Cela permet à ChatConversation de savoir qu'un nouveau message est arrivé et de scroller automatiquement
+        // On le fait AVANT le refetch pour que l'UI se mette à jour instantanément
+        window.dispatchEvent(new CustomEvent('new-message', {
+          detail: { 
+            conversationId, 
+            messageId: newMessage.id,
+            message: newMessage,
+            addedToCache: messageAddedToCache
+          }
+        }))
+        
+        // 🔥 FIX CRITIQUE : Toujours forcer un refetch immédiat pour garantir la synchronisation complète
         // Même si le cache a été mis à jour, on invalide ET on refetch pour synchronisation complète
         // Cela garantit que les messages apparaissent même si la conversation n'est pas encore chargée
         queryClient.invalidateQueries({ 
           queryKey: ['messages', conversationId], 
-          refetchType: 'active',
+          refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
           exact: false 
         })
         
-        // CORRECTION : Toujours forcer un refetch immédiat pour garantir l'affichage instantané
-        // Même si le cache a été mis à jour, on refetch pour s'assurer que tout est synchronisé
+        // 🔥 SYNCHRONISATION INSTANTANÉE : Forcer un refetch immédiat pour toutes les conversations, même si query inactive
+        // Utiliser Promise.all pour refetch toutes les variantes en parallèle
+        Promise.all(
+          conversationTypes.map((conversationType) => {
+            const queryKey = ['messages', conversationId, conversationType]
+            return queryClient.refetchQueries({ 
+              queryKey,
+              refetchType: 'all' // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+            }).catch(() => {})
+          })
+        ).catch(() => {})
+        
+        // Invalider aussi la liste des conversations pour mettre à jour le badge de non-lus
+        queryClient.invalidateQueries({ 
+          queryKey: ['conversations'], 
+          refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+          exact: false 
+        })
+        
+        // 🔥 FIX CRITIQUE : Refetch immédiat des conversations pour mettre à jour les badges, même si query inactive
         queryClient.refetchQueries({ 
-          queryKey: ['messages', conversationId], 
-          exact: false 
-        })
-        
-        queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+          queryKey: ['conversations'],
+          refetchType: 'all' // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+        }).catch(() => {})
       }
     }
 
@@ -1284,6 +1398,33 @@ export function useRealtime() {
       }
     }
 
+    // 🔥 SYNCHRONISATION GLOBALE : Handler pour changements de statut de balade via SSE
+    // 🔥 FIX CRITIQUE : Ce handler fonctionne même après 30+ minutes de balade
+    // La connexion SSE reste active indéfiniment (reconnexion automatique si déconnexion)
+    // 🔥 FIX BOUCLE INFINIE : Utiliser seulement 'active' et système de protection
+    const handleWalkStatusChanged = (data) => {
+      logger.debug('[Realtime] 🚶 Changement statut balade:', data)
+      
+      // 🔥 FIX BOUCLE : Invalider seulement (refetch automatique si query active)
+      // Ne pas utiliser refetchType: 'all' pour éviter les boucles infinies
+      queryClient.invalidateQueries({ queryKey: ['walk-status', 'map-data'], exact: false, refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['walk-status'], exact: false, refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['walk-status', 'nearby'], refetchType: 'active' })
+      
+      // 🔥 FIX BOUCLE : Utiliser safeDispatchEvent pour éviter les boucles infinies
+      // Le système de protection empêche les dispatches multiples et les boucles
+      safeDispatchEvent('walk-status-changed', { 
+        source: 'sse', 
+        data 
+      }, 1000) // Throttle de 1 seconde minimum entre dispatches
+      
+      // 🔥 FIX BOUCLE : NE PAS appeler syncAllWalkQueries ici car :
+      // 1. Il invalide déjà les mêmes queries (double invalidation)
+      // 2. Il dispatch un autre événement walk-status-changed (boucle)
+      // 3. Il utilise refetchType: 'all' qui peut déclencher des effets de bord
+      // L'invalidation ci-dessus suffit pour synchroniser les queries actives
+    }
+
     const handleLikeSent = (data) => {
       // CRITIQUE : Mettre à jour optimistement les matches potentiels
       // Le profil liké/passé ne devrait plus apparaître dans les suggestions
@@ -1394,13 +1535,29 @@ export function useRealtime() {
       queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
     }
 
-    // Connecter au démarrage
-    connect().catch(err => {
-      logger.error('[Realtime] Erreur lors de la connexion initiale:', err)
-    })
+    // 🔥 INSTANTANÉ PWA : Connexion SSE immédiate pour synchronisation temps réel instantanée
+    // Délai minimal (100ms) pour laisser le navigateur terminer le rendu initial
+    // En PWA, la connexion SSE est critique pour la carte vivante et la balade
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(() => {
+        connect().catch(err => {
+          logger.error('[Realtime] Erreur lors de la connexion initiale:', err)
+        })
+      }, { timeout: 100 }) // 🔥 INSTANTANÉ : 100ms au lieu de 2000ms
+    } else {
+      connectTimeout = setTimeout(() => {
+        connect().catch(err => {
+          logger.error('[Realtime] Erreur lors de la connexion initiale:', err)
+        })
+      }, 100) // 🔥 INSTANTANÉ : 100ms au lieu de 1500ms
+    }
 
     // Nettoyage complet pour éviter les memory leaks
     return () => {
+      // Nettoyer le timeout de connexion si le composant est démonté avant la connexion
+      if (connectTimeout) {
+        clearTimeout(connectTimeout)
+      }
       // Marquer comme déconnecté
       isConnectedRef.current = false
       window.__realtimeConnected = false
