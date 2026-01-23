@@ -12,7 +12,7 @@ const Login = lazy(() => import('./pages/Auth/Login'))
 const Register = lazy(() => import('./pages/Auth/Register'))
 const ForgotPassword = lazy(() => import('./pages/Auth/ForgotPassword'))
 const ResetPassword = lazy(() => import('./pages/Auth/ResetPassword'))
-const Home = lazy(() => import('./pages/Home/Home'))
+// const Home = lazy(() => import('./pages/Home/Home'))
 const Landing = lazy(() => import('./pages/Landing/Landing'))
 const Profile = lazy(() => import('./pages/Profile/Profile'))
 const Pets = lazy(() => import('./pages/Pets/Pets'))
@@ -92,11 +92,11 @@ function App() {
       <ScrollToTop />
       <Suspense fallback={<LoadingFallback />}>
         <Routes>
-        <Route path="/" element={!isAuthenticated ? <Landing /> : <Navigate to="/home" replace />} />
-        <Route path="/login" element={!isAuthenticated ? <Login /> : <Navigate to="/home" replace />} />
-        <Route path="/register" element={!isAuthenticated ? <Register /> : <Navigate to="/home" replace />} />
-        <Route path="/forgot-password" element={!isAuthenticated ? <ForgotPassword /> : <Navigate to="/home" replace />} />
-        <Route path="/reset-password" element={!isAuthenticated ? <ResetPassword /> : <Navigate to="/home" replace />} />
+        <Route path="/" element={!isAuthenticated ? <Landing /> : <Navigate to="/matching" replace />} />
+        <Route path="/login" element={!isAuthenticated ? <Login /> : <Navigate to="/matching" replace />} />
+        <Route path="/register" element={!isAuthenticated ? <Register /> : <Navigate to="/matching" replace />} />
+        <Route path="/forgot-password" element={!isAuthenticated ? <ForgotPassword /> : <Navigate to="/matching" replace />} />
+        <Route path="/reset-password" element={!isAuthenticated ? <ResetPassword /> : <Navigate to="/matching" replace />} />
         <Route path="/onboarding" element={isAuthenticated ? <Onboarding /> : <Navigate to="/login" replace />} />
         
         {/* Pages publiques - accessibles sans authentification */}
@@ -114,7 +114,7 @@ function App() {
         <Route path="/legal/animal-rules" element={<AnimalRules />} />
 
         <Route element={isAuthenticated ? <Layout /> : <Navigate to="/" replace />}>
-          <Route path="/home" element={<Home />} />
+          {/* <Route path="/home" element={<Home />} /> */}
           <Route path="/profile" element={<Profile />} />
           <Route path="/pets" element={<Pets />} />
           <Route path="/pets/new" element={<PetForm />} />

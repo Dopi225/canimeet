@@ -14,61 +14,6 @@ let isInitialized = false
 export async function initMonitoring() { 
   if (typeof window === 'undefined') return
 
-  // Initialiser Sentry si DSN configuré
-  const sentryDsn = import.meta.env.VITE_SENTRY_DSN
-  
-  if (sentryDsn && import.meta.env.PROD) {
-    try {
-      Sentry = await import('@sentry/react')
-      
-      Sentry.init({
-        dsn: sentryDsn,
-        environment: import.meta.env.MODE || 'production',
-        tracesSampleRate: parseFloat(import.meta.env.VITE_SENTRY_TRACES_SAMPLE_RATE || '0.1'), // 10% par défaut
-        replaysSessionSampleRate: parseFloat(import.meta.env.VITE_SENTRY_REPLAY_SESSION_SAMPLE_RATE || '0.1'),
-        replaysOnErrorSampleRate: 1.0, // Toujours enregistrer les sessions avec erreurs
-        integrations: [
-          Sentry.browserTracingIntegration(),
-          Sentry.replayIntegration({
-            maskAllText: true, // Masquer le texte pour la confidentialité
-            blockAllMedia: true, // Bloquer les médias pour la confidentialité
-          }),
-        ],
-        beforeSend(event) {
-          // Filtrer les erreurs sensibles
-          if (event.request?.url?.includes('/auth/')) {
-            return null // Ne pas logger les erreurs d'auth
-          }
-          
-          // Filtrer les erreurs 404 d'images
-          if (event.exception?.values?.[0]?.value?.includes('404') && 
-              event.request?.url?.match(/\.(jpg|jpeg|png|gif|webp)/i)) {
-            return null
-          }
-          
-          return event
-        },
-        ignoreErrors: [
-          // Erreurs réseau communes (non critiques)
-          'NetworkError',
-          'Failed to fetch',
-          'Network request failed',
-          // Erreurs de navigateur communes
-          'ResizeObserver loop limit exceeded',
-          'Non-Error promise rejection captured',
-          // Erreurs d'images 404
-          /404.*\.(jpg|jpeg|png|gif|webp)/i,
-        ],
-      })
-      
-      isInitialized = true
-      logger.debug('[Monitoring] Sentry initialisé (mode production)')
-    } catch (error) {
-      logger.warn('[Monitoring] Erreur lors de l\'initialisation de Sentry:', error)
-    }
-  } else {
-    logger.debug('[Monitoring] Monitoring initialisé (mode développement ou Sentry non configuré)')
-  }
 }
 
 /**

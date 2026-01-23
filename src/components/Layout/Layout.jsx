@@ -10,13 +10,11 @@ import { useRealtime } from '@/hooks/useRealtime'
 import { useSyncStoreWithQuery } from '@/hooks/useSyncStoreWithQuery'
 import { useInitializeActivePet } from '@/hooks/useInitializeActivePet'
 import { useActivePetStore } from '@/store/activePetStore'
-import { useNetworkStore } from '@/store/networkStore'
 import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import FeedbackModal from '@/components/FeedbackModal/FeedbackModal'
 import NotificationItem from '@/components/NotificationItem/NotificationItem'
 import Phase1LaunchBanner from '@/components/Phase1LaunchBanner/Phase1LaunchBanner'
 import Phase1Modals from '@/components/Phase1Modals/Phase1Modals'
-import FloatingActions from '@/components/FloatingActions/FloatingActions'
 import { PHASE_1 } from '@/config/phase1'
 import { trackingApi } from '@/services/api'
 import './Layout.scss'
@@ -30,12 +28,8 @@ export default function Layout() {
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false)
   const [authErrorsCount, setAuthErrorsCount] = useState(0)
+  const [isOffline, setIsOffline] = useState(!navigator.onLine)
   const authErrorsRef = useRef(0)
-  
-  // 🔥 AUDIT 2025 : Utiliser le store réseau centralisé
-  const networkStatus = useNetworkStore((state) => state.status)
-  const checkNetworkStatus = useNetworkStore((state) => state.checkStatus)
-  const isOffline = networkStatus === 'offline' || networkStatus === 'unknown'
 
   // Vérifier que le token existe vraiment (vérifier aussi sessionStorage pour être sûr)
   const hasToken = !!(token || sessionStorage.getItem('token'))
@@ -73,21 +67,6 @@ export default function Layout() {
     }
   }
   
-  // 🔥 FIX CRITIQUE : Charger les pets de manière proactive au login (même sans activePetId)
-  // Cela garantit que les pets sont disponibles même sur un nouvel appareil sans cache
-  // Note: Les données sont lues par useInitializeActivePet depuis le cache, pas directement ici
-  useQuery({
-    queryKey: ['pets', { user_id: user?.id }],
-    queryFn: () => petApi.getAll({ user_id: user?.id }),
-    enabled: !!user?.id, // Charger dès qu'on a un user, même sans activePetId
-    staleTime: 0, // Toujours considérer comme stale pour forcer le fetch
-    refetchOnWindowFocus: true,
-    refetchOnReconnect: true,
-    refetchOnMount: 'always', // Toujours refetch au mount
-    retry: 2, // Retry 2 fois en cas d'erreur
-    gcTime: 2 * 60 * 1000,
-  })
-
   // Query pour récupérer les données complètes du chien actif (seulement si le store n'a pas toutes les données)
   // Le store est mis à jour instantanément dans useSetActiveDog, donc on l'utilise en priorité
   // Optimisé : staleTime augmenté et refetchOnMount désactivé pour éviter les requêtes inutiles
@@ -108,9 +87,6 @@ export default function Layout() {
   // 🔥 CRITIQUE : Priorité absolue au store pour mise à jour INSTANTANÉE
   // Le store est mis à jour AVANT l'appel API, donc l'UI se met à jour instantanément
   // getActivePetSafe() garantit que les données sont normalisées et sûres
-  // 🔥 FIX CRITIQUE : Garder l'ancien chien pendant le chargement pour éviter flicker
-  const [previousActivePet, setPreviousActivePet] = useState(null)
-  
   const activePet = useMemo(() => {
     if (!activePetId) return null
     
@@ -128,100 +104,50 @@ export default function Layout() {
     return storeActivePet
   }, [activePetId, storeActivePet, activePetData])
   
-  // 🔥 FIX CRITIQUE : Sauvegarder l'ancien chien pour éviter flicker
-  // Comparer l'ID plutôt que l'objet entier pour éviter les boucles infinies
-  const currentPetId = activePet?.id
-  const previousPetId = previousActivePet?.id
+  // Prefetching stratégique des pages probables
   useEffect(() => {
-    if (activePet && currentPetId !== previousPetId) {
-      setPreviousActivePet(activePet)
-    }
-  }, [activePet, currentPetId, previousPetId])
-  
-  // Utiliser le chien actif ou l'ancien pendant le chargement
-  const displayPet = activePet || previousActivePet
-  
-  // 🔥 OPTIMISATION PERFORMANCE : Prefetching stratégique DÉLAYÉ (après le premier rendu)
-  // Ne pas bloquer le chargement initial avec des requêtes non essentielles
-  useEffect(() => {
-    if (!isAuthenticated || !user) return
-    
-    // 🔥 OPTIMISATION : Attendre que l'app soit chargée avant de prefetch
-    // Utiliser requestIdleCallback pour ne pas bloquer le rendu initial
-    const prefetchData = () => {
+    if (isAuthenticated && user) {
+      // Prefetch des données probables en arrière-plan
       const prefetchPromises = []
       
-      // Prefetch matching seulement si on n'est pas déjà sur cette page ET qu'un chien actif est défini
+      // Prefetch matching si on n'est pas déjà sur cette page ET qu'un chien actif est défini
+      // Utiliser activePetId dans le queryKey pour ne pas polluer le cache d'un autre chien
       if (!location.pathname.includes('/matching') && activePetId) {
-        const cachedMatchingData = queryClient.getQueryData(['matching', activePetId, null, 1, false])
-        if (!cachedMatchingData) {
-          prefetchPromises.push(
-            queryClient.prefetchQuery({
-              queryKey: ['matching', activePetId, null, 1, false],
-              queryFn: () => import('@/services/api').then(m => m.matchApi.getPotentialMatches({ limit: 20, page: 1 })),
-              staleTime: 5 * 60 * 1000, // 🔥 OPTIMISATION : Cache de 5min pour éviter refetch inutiles
-            }).catch(() => {})
-          )
-        }
+        prefetchPromises.push(
+          queryClient.prefetchQuery({
+            queryKey: ['matching', activePetId, null, 1, false],
+            queryFn: () => import('@/services/api').then(m => m.matchApi.getPotentialMatches({ limit: 20, page: 1 })),
+            staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+          }).catch(() => {}) // Ignorer les erreurs de prefetch
+        )
       }
       
-      // Prefetch chat seulement si on n'est pas déjà sur cette page
+      // Prefetch chat si on n'est pas déjà sur cette page
       if (!location.pathname.includes('/chat')) {
-        const cachedConversationsData = queryClient.getQueryData(['conversations'])
-        if (!cachedConversationsData) {
-          prefetchPromises.push(
-            queryClient.prefetchQuery({
-              queryKey: ['conversations'],
-              queryFn: () => import('@/services/api').then(m => m.chatApi.getConversations()),
-              staleTime: 5 * 60 * 1000, // 🔥 OPTIMISATION : Cache de 5min
-            }).catch(() => {})
-          )
-        }
+        prefetchPromises.push(
+          queryClient.prefetchQuery({
+            queryKey: ['conversations'],
+            queryFn: () => import('@/services/api').then(m => m.chatApi.getConversations()),
+            staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+          }).catch(() => {})
+        )
       }
       
-      // Prefetch matches seulement si on n'est pas déjà sur cette page
+      // Prefetch matches si on n'est pas déjà sur cette page
       if (!location.pathname.includes('/matches')) {
-        const cachedMatchesData = queryClient.getQueryData(['matches'])
-        if (!cachedMatchesData) {
-          prefetchPromises.push(
-            queryClient.prefetchQuery({
-              queryKey: ['matches'],
-              queryFn: () => import('@/services/api').then(m => m.matchApi.getMatches()),
-              staleTime: 5 * 60 * 1000, // 🔥 OPTIMISATION : Cache de 5min
-            }).catch(() => {})
-          )
-        }
-      }
-      
-      // 🔥 NOUVEAU : Précharger les données de la carte (zones d'habitudes et d'activités)
-      // Critique pour la réactivité de la carte vivante
-      if (!location.pathname.includes('/live-map')) {
-        const cachedMapData = queryClient.getQueryData(['walk-status', 'map-data'])
-        if (!cachedMapData) {
-          prefetchPromises.push(
-            queryClient.prefetchQuery({
-              queryKey: ['walk-status', 'map-data'],
-              queryFn: () => import('@/services/api').then(m => m.walkStatusApi.getMapData()),
-              staleTime: 2 * 60 * 1000, // 🔥 Cache de 2min (données dynamiques mais importantes)
-            }).catch(() => {})
-          )
-        }
+        prefetchPromises.push(
+          queryClient.prefetchQuery({
+            queryKey: ['matches'],
+            queryFn: () => import('@/services/api').then(m => m.matchApi.getMatches()),
+            staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+          }).catch(() => {})
+        )
       }
       
       // Exécuter tous les prefetchs en parallèle (non bloquant)
-      if (prefetchPromises.length > 0) {
-        Promise.all(prefetchPromises).catch(() => {})
-      }
+      Promise.all(prefetchPromises).catch(() => {})
     }
-    
-    // 🔥 OPTIMISATION : Délayer le prefetch pour ne pas bloquer le chargement initial
-    // Utiliser requestIdleCallback si disponible, sinon setTimeout avec délai plus long
-    if ('requestIdleCallback' in window) {
-      window.requestIdleCallback(prefetchData, { timeout: 3000 }) // Attendre 3s max
-    } else {
-      setTimeout(prefetchData, 2000) // Attendre 2s après le montage
-    }
-  }, [isAuthenticated, user, location.pathname, queryClient, activePetId])
+  }, [isAuthenticated, user, location.pathname, queryClient])
   
   // Synchroniser le token du store avec sessionStorage si nécessaire
   useEffect(() => {
@@ -256,12 +182,10 @@ export default function Layout() {
   const notificationsIntervalHook = useAdaptivePolling(isActive, 12000)
   const unreadCountIntervalHook = useAdaptivePolling(isActive, 8000)
   
-  // 🔥 FIX P2 : Désactiver complètement le polling si SSE connecté
   const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
-  // Si SSE est connecté, désactiver complètement le polling (false au lieu de l'intervalle)
-  const conversationsInterval = isRealtimeConnected ? false : conversationsIntervalHook
-  const notificationsInterval = isRealtimeConnected ? false : notificationsIntervalHook
-  const unreadCountInterval = isRealtimeConnected ? false : unreadCountIntervalHook
+  const conversationsInterval = !isRealtimeConnected ? conversationsIntervalHook : false
+  const notificationsInterval = !isRealtimeConnected ? notificationsIntervalHook : false
+  const unreadCountInterval = !isRealtimeConnected ? unreadCountIntervalHook : false
 
   // Vérifier les messages non lus
   const { data: conversationsData } = useQuery({
@@ -386,9 +310,7 @@ export default function Layout() {
                typeof n.is_read === 'boolean' &&
                n.created_at
       } catch (error) {
-        import('@/lib/logger').then(({ default: logger }) => {
-          logger.error('Error validating notification:', error, n)
-        }).catch(() => {})
+        console.error('Error validating notification:', error, n)
         return false
       }
     })
@@ -403,7 +325,7 @@ export default function Layout() {
         const readIds = JSON.parse(stored)
         return new Set(readIds)
       }
-    } catch {
+    } catch (e) {
       // Ignorer les erreurs de localStorage
     }
     return new Set()
@@ -479,13 +401,13 @@ export default function Layout() {
           localReadNotifications.push(id)
           localStorage.setItem('notifications_read', JSON.stringify(localReadNotifications))
         }
-      } catch {
+      } catch (e) {
         // Ignorer les erreurs de localStorage
       }
       
       return { previousNotifications, previousUnreadCount }
     },
-    onSuccess: (response) => {
+    onSuccess: (response, id) => {
       // HOTFIX: Si en queue, ne pas invalider (déjà mis à jour localement)
       if (response?.queued) {
         // La sync se fera automatiquement quand online
@@ -558,7 +480,7 @@ export default function Layout() {
           }
         })
         localStorage.setItem('notifications_read', JSON.stringify(localReadNotifications))
-      } catch {
+      } catch (e) {
         // Ignorer les erreurs de localStorage
       }
       
@@ -622,12 +544,18 @@ export default function Layout() {
   }, [location.pathname])
 
   // Détecter l'état offline/online
-  // 🔥 AUDIT 2025 : Vérifier l'état réseau au montage (le store écoute déjà les événements)
   useEffect(() => {
-    if (checkNetworkStatus) {
-      checkNetworkStatus()
+    const handleOnline = () => setIsOffline(false)
+    const handleOffline = () => setIsOffline(true)
+    
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
     }
-  }, [checkNetworkStatus])
+  }, [])
 
   // Rediriger vers login si non authentifié
   useEffect(() => {
@@ -636,54 +564,13 @@ export default function Layout() {
     }
   }, [isAuthenticated, navigate, location.pathname])
 
-  // 🔥 AUDIT 2025 : Rediriger vers onboarding si non complété
-  // Vérifie aussi que l'utilisateur a au moins un pet (requis pour utiliser l'app)
-  useEffect(() => {
-    if (!isAuthenticated || !user) return
-    
-    // Ne pas rediriger si déjà sur la page onboarding ou sur login
-    if (location.pathname === '/onboarding' || location.pathname === '/login') return
-    
-    // Vérifier si l'onboarding est complété
-    try {
-      const onboardingCompleted = localStorage.getItem('onboardingCompleted')
-      if (onboardingCompleted !== 'true') {
-        // 🔥 FIX : Utiliser setTimeout pour éviter les boucles de redirection
-        const timer = setTimeout(() => {
-          navigate('/onboarding', { replace: true })
-        }, 100)
-        return () => clearTimeout(timer)
-      }
-      
-      // 🔥 AMÉLIORATION AUDIT : Vérifier que l'utilisateur a au moins un pet
-      // Si pas de pets, rediriger vers onboarding même si marqué comme complété
-      // (cas où l'utilisateur a supprimé tous ses pets)
-      const petsData = queryClient.getQueryData(['pets', { user_id: user?.id }])
-      const pets = petsData?.data || []
-      if (pets.length === 0) {
-        // Vérifier si les pets sont en cours de chargement
-        const isPetsLoading = queryClient.getQueryState(['pets', { user_id: user?.id }])?.status === 'pending'
-        if (!isPetsLoading) {
-          // Pas de pets et pas en chargement → rediriger vers onboarding
-          const timer = setTimeout(() => {
-            navigate('/onboarding', { replace: true })
-          }, 100)
-          return () => clearTimeout(timer)
-        }
-      }
-    } catch {
-      // Ignorer les erreurs de localStorage (mode privé, etc.)
-      // L'utilisateur pourra toujours accéder à l'app
-    }
-  }, [isAuthenticated, user, location.pathname, navigate, queryClient])
-
-  // ✅ UX POLISH: État de chargement plus rassurant
+  // Afficher un loader pendant la vérification ou si non authentifié
   if (!isAuthenticated) {
     return (
       <div className="layout">
         <div className="layout-loading">
           <div className="spinner" />
-          <p style={{ marginTop: '1rem', color: '#6B7280', fontSize: '0.9375rem' }}>Chargement...</p>
+          <p>Chargement...</p>
         </div>
       </div>
     )
@@ -715,18 +602,17 @@ export default function Layout() {
             🐾
           </NavLink>
           <nav className="sidebar-nav">
-            <NavLink to="/live-map" className="sidebar-link" title="Carte vivante">
-              <span className="icon">🗺️</span>
-              <span className="label">Carte vivante</span>
+            <NavLink to="/" className="sidebar-link" title="Accueil">
+              <span className="icon">🏠</span>
+              <span className="label">Accueil</span>
             </NavLink>
-            {/* ❌ MATCHING : Caché - le matching se fait depuis la carte uniquement */}
+            <NavLink to="/matching" className="sidebar-link" title="Découvrir">
+              <span className="icon">💕</span>
+              <span className="label">Matching</span>
+            </NavLink>
             <NavLink to="/activities" className="sidebar-link" title="Activités">
               <span className="icon">📍</span>
               <span className="label">Activités</span>
-            </NavLink>
-            <NavLink to="/walk-history" className="sidebar-link" title="Mes balades">
-              <span className="icon">📊</span>
-              <span className="label">Mes balades</span>
             </NavLink>
             <NavLink to="/chat" className="sidebar-link" title="Messages">
               <span className="icon">💬</span>
@@ -741,7 +627,10 @@ export default function Layout() {
               <span className="icon">❤️</span>
               <span className="label">Matches</span>
             </NavLink>
-            {/* ❌ LIKES : Supprimé - les likes se font depuis la carte */}
+            <NavLink to="/likes" className="sidebar-link" title="Mes likes">
+              <span className="icon">💖</span>
+              <span className="label">Mes likes</span>
+            </NavLink>
             <NavLink
               to="/premium/likes"
               className={`sidebar-link ${!isPremium ? 'sidebar-link-premium' : ''}`}
@@ -871,13 +760,13 @@ export default function Layout() {
               )}
               
               {/* 🔥 AFFICHAGE CHIEN ACTIF : Badge dans le header */}
-              {displayPet && displayPet.id && (
-                <div className="topbar-active-pet" title={`Chien actif : ${displayPet.name || `Chien ${displayPet.id}`}`}>
+              {activePet && activePet.id && (
+                <div className="topbar-active-pet" title={`Chien actif : ${activePet.name || `Chien ${activePet.id}`}`}>
                   <div className="active-pet-avatar">
-                    {displayPet.profile_picture_url ? (
+                    {activePet.profile_picture_url ? (
                       <LazyImage 
-                        src={getImageUrl(displayPet.profile_picture_url)} 
-                        alt={displayPet.name || `Chien ${displayPet.id}`}
+                        src={getImageUrl(activePet.profile_picture_url)} 
+                        alt={activePet.name || `Chien ${activePet.id}`}
                         placeholder="🐾"
                       />
                     ) : (
@@ -886,9 +775,9 @@ export default function Layout() {
                     <span className="active-pet-badge">⭐</span>
                   </div>
                   <div className="active-pet-info">
-                    <span className="active-pet-name">{displayPet.name || `Chien ${displayPet.id}`}</span>
-                    {displayPet.age && (
-                      <span className="active-pet-details">{displayPet.age}</span>
+                    <span className="active-pet-name">{activePet.name || `Chien ${activePet.id}`}</span>
+                    {activePet.age && (
+                      <span className="active-pet-details">{activePet.age}</span>
                     )}
                   </div>
                 </div>
@@ -998,9 +887,7 @@ export default function Layout() {
                       )
                     } catch (error) {
                       // 🔥 BUG 2 FIX : Si erreur, logger et ne pas afficher cette notification
-                      import('@/lib/logger').then(({ default: logger }) => {
-                        logger.error('Error rendering notification item:', error, notification)
-                      }).catch(() => {})
+                      console.error('Error rendering notification item:', error, notification)
                       return null
                     }
                   })
@@ -1026,10 +913,17 @@ export default function Layout() {
               </div>
               
               <div className="mobile-menu-content">
-                {/* 🎯 VISION PRODUIT : Navigation simplifiée mobile - Carte toujours en premier */}
-                <NavLink to="/live-map" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">🗺️</span>
-                  <span className="label">Carte vivante</span> 
+                <NavLink to="/home" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">🏠</span>
+                  <span className="label">Accueil</span>
+                </NavLink>
+                <NavLink to="/matching" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">💕</span>
+                  <span className="label">Matching</span>
+                </NavLink>
+                <NavLink to="/activities" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">📍</span>
+                  <span className="label">Activités</span>
                 </NavLink>
                 <NavLink to="/chat" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
                   <span className="icon">💬</span>
@@ -1044,45 +938,52 @@ export default function Layout() {
                   <span className="icon">❤️</span>
                   <span className="label">Matches</span>
                 </NavLink>
+                <NavLink to="/likes" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">💖</span>
+                  <span className="label">Mes likes</span>
+                </NavLink>
+                <NavLink
+                  to="/premium/likes"
+                  className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                  title="Qui m'a liké (Premium)"
+                >
+                  <span className="icon">👀</span>
+                  <span className="label">Qui m'a liké</span>
+                  {!isPremium && <span className="mobile-premium-badge">Premium</span>}
+                </NavLink>
+                <NavLink
+                  to="/premium/filters"
+                  className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                  title="Filtres avancés (Premium)"
+                >
+                  <span className="icon">🔍</span>
+                  <span className="label">Filtres avancés</span>
+                  {!isPremium && <span className="mobile-premium-badge">Premium</span>}
+                </NavLink>
+                <NavLink
+                  to="/premium/stats"
+                  className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                  title="Statistiques (Premium)"
+                >
+                  <span className="icon">📊</span>
+                  <span className="label">Stats</span>
+                  {!isPremium && <span className="mobile-premium-badge">Premium</span>}
+                </NavLink>
+                <NavLink
+                  to="/premium/rewind"
+                  className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                  title="Rewind (Premium)"
+                >
+                  <span className="icon">⏪</span>
+                  <span className="label">Rewind</span>
+                  {!isPremium && <span className="mobile-premium-badge">Premium</span>}
+                </NavLink>
 
-                {/* 🎯 VISION PRODUIT : Éléments secondaires cachés dans "Plus" */}
                 <div className="mobile-menu-divider"></div>
-                <details className="mobile-menu-more">
-                  <summary className="mobile-menu-link" style={{ cursor: 'pointer' }}>
-                    <span className="icon">⋯</span>
-                    <span className="label">Plus</span>
-                  </summary>
-                  <div className="mobile-menu-submenu">
-                    <NavLink to="/activities" className="mobile-menu-link mobile-menu-link-sub" onClick={() => setMobileMenuOpen(false)}>
-                      <span className="icon">📍</span>
-                      <span className="label">Activités</span>
-                    </NavLink>
-                    <NavLink to="/walk-history" className="mobile-menu-link mobile-menu-link-sub" onClick={() => setMobileMenuOpen(false)}>
-                      <span className="icon">📊</span>
-                      <span className="label">Mes balades</span>
-                    </NavLink>
-                    {isPremium && (
-                      <>
-                        <NavLink to="/premium/likes" className="mobile-menu-link mobile-menu-link-sub" onClick={() => setMobileMenuOpen(false)}>
-                          <span className="icon">👀</span>
-                          <span className="label">Qui m'a liké</span>
-                        </NavLink>
-                        <NavLink to="/premium/filters" className="mobile-menu-link mobile-menu-link-sub" onClick={() => setMobileMenuOpen(false)}>
-                          <span className="icon">🔍</span>
-                          <span className="label">Filtres avancés</span>
-                        </NavLink>
-                        <NavLink to="/premium/stats" className="mobile-menu-link mobile-menu-link-sub" onClick={() => setMobileMenuOpen(false)}>
-                          <span className="icon">📊</span>
-                          <span className="label">Stats</span>
-                        </NavLink>
-                        <NavLink to="/premium/rewind" className="mobile-menu-link mobile-menu-link-sub" onClick={() => setMobileMenuOpen(false)}>
-                          <span className="icon">⏪</span>
-                          <span className="label">Rewind</span>
-                        </NavLink>
-                      </>
-                    )}
-                  </div>
-                </details>
 
                 <NavLink
                   to="/subscription"
@@ -1134,17 +1035,22 @@ export default function Layout() {
         <Phase1LaunchBanner />
         <Phase1Modals />
         <Outlet />
-        {/* Boutons d'actions flottants (localisation, balade) */}
-        <FloatingActions />
       </main>
 
-      {/* Barre de navigation en bas pour mobile/PWA - Phase 3 optimisée */}
+      {/* Barre de navigation en bas pour mobile/PWA */}
       <nav className="bottom-nav">
-        <NavLink to="/live-map" className="bottom-nav-item" title="Carte vivante" end>
-          <span className="bottom-nav-icon">🗺️</span>
-          <span className="bottom-nav-label">Carte</span>
+        <NavLink to="/home" className="bottom-nav-item" title="Accueil">
+          <span className="bottom-nav-icon">🏠</span>
+          <span className="bottom-nav-label">Accueil</span>
         </NavLink>
-        {/* ❌ MATCHING : Caché - le matching se fait depuis la carte uniquement */}
+        <NavLink to="/matching" className="bottom-nav-item" title="Découvrir">
+          <span className="bottom-nav-icon">💕</span>
+          <span className="bottom-nav-label">Matching</span>
+        </NavLink>
+        <NavLink to="/activities" className="bottom-nav-item" title="Activités">
+          <span className="bottom-nav-icon">📍</span>
+          <span className="bottom-nav-label">Activités</span>
+        </NavLink>
         <NavLink to="/chat" className="bottom-nav-item" title="Messages">
           <span className="bottom-nav-icon">💬</span>
           <span className="bottom-nav-label">Messages</span>
@@ -1154,7 +1060,12 @@ export default function Layout() {
         </NavLink>
         <NavLink to="/pets" className="bottom-nav-item" title="Mes animaux">
           <span className="bottom-nav-icon">🐶</span>
-          <span className="bottom-nav-label">Animaux</span>
+          <span className="bottom-nav-label">Mes animaux</span>
+        </NavLink>
+        {/* ✅ UX: accès direct à “Qui m’a liké ?” sans surcharger la barre (on remplace l’onglet Abonnement) */}
+        <NavLink to="/premium/likes" className="bottom-nav-item" title="Qui m’a liké ? (Premium)">
+          <span className="bottom-nav-icon">👀</span>
+          <span className="bottom-nav-label">Qui m’a liké ?</span>
         </NavLink>
       </nav>
 
