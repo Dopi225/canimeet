@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../core/Cache.php';
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
+require_once __DIR__ . '/../core/ControllerHelper.php';
 
 class PetController {
     private $db;
@@ -89,11 +90,7 @@ class PetController {
     }
 
     public function getOne($params = []) {
-        $petId = $params['id'] ?? null;
-        
-        if (!$petId) {
-            Response::error('Pet ID is required', 400);
-        }
+        $petId = ControllerHelper::validateId($params['id'] ?? null, 'pet_id');
         
         $userId = $GLOBALS['current_user_id'] ?? null;
 
@@ -208,6 +205,14 @@ class PetController {
         $weight = isset($data['weight']) && is_numeric($data['weight']) ? (float)$data['weight'] : null;
         $height = isset($data['height']) && is_numeric($data['height']) ? (float)$data['height'] : null;
         
+        // 🔥 FIX : Validation poids/taille > 0
+        if ($weight !== null && $weight <= 0) {
+            Response::error('Le poids doit être supérieur à 0', 400);
+        }
+        if ($height !== null && $height <= 0) {
+            Response::error('La taille doit être supérieure à 0', 400);
+        }
+        
         // Validation des booléens
         $isSterilized = isset($data['is_sterilized']) ? (bool)$data['is_sterilized'] : false;
         $hasVaccines = isset($data['has_vaccines']) ? (bool)$data['has_vaccines'] : false;
@@ -274,6 +279,35 @@ class PetController {
                     [$existingPet['id'], 'any']
                 );
             }
+            
+            // 🔥 FIX INSCRIPTION : Vérifier si c'est le premier animal et l'activer si nécessaire
+            $petCount = $this->db->fetchOne(
+                "SELECT COUNT(*) as count FROM pets WHERE user_id = ?",
+                [$userId]
+            );
+            $isFirstPet = ($petCount['count'] ?? 0) <= 1;
+            
+            // Si c'est le premier animal et qu'il n'est pas actif, l'activer
+            if ($isFirstPet) {
+                $currentActive = $this->db->fetchOne(
+                    "SELECT is_matching_active FROM pets WHERE id = ?",
+                    [$existingPet['id']]
+                );
+                
+                if (!($currentActive['is_matching_active'] ?? false)) {
+                    // Désactiver tous les autres animaux
+                    $this->db->query(
+                        "UPDATE pets SET is_matching_active = 0 WHERE user_id = ? AND id != ?",
+                        [$userId, $existingPet['id']]
+                    );
+                    
+                    // Activer cet animal
+                    $this->db->query(
+                        "UPDATE pets SET is_matching_active = 1 WHERE id = ?",
+                        [$existingPet['id']]
+                    );
+                }
+            }
 
             // Recharger l'animal avec le même format que pour une création normale
             $pet = $this->db->fetchOne(
@@ -291,6 +325,7 @@ class PetController {
                 $pet['is_dominant'] = (bool)$pet['is_dominant'];
                 $pet['is_active'] = (bool)$pet['is_active'];
                 $pet['is_pedigree'] = isset($pet['is_pedigree']) ? (bool)$pet['is_pedigree'] : false;
+                $pet['is_matching_active'] = (bool)($pet['is_matching_active'] ?? false);
 
                 // Images & préférences pour rester cohérent avec le flux normal
                 $pet['images'] = [];
@@ -347,6 +382,31 @@ class PetController {
 
         $petId = $this->db->lastInsertId();
 
+        // 🔥 FIX INSCRIPTION : Vérifier si c'est le premier animal de l'utilisateur
+        $petCount = $this->db->fetchOne(
+            "SELECT COUNT(*) as count FROM pets WHERE user_id = ?",
+            [$userId]
+        );
+        $isFirstPet = ($petCount['count'] ?? 0) <= 1;
+
+        // 🔥 FIX INSCRIPTION : Si c'est le premier animal, l'activer automatiquement
+        // Sinon, respecter la valeur passée dans $data['is_matching_active'] si elle existe
+        $shouldActivate = $isFirstPet || (isset($data['is_matching_active']) && $data['is_matching_active'] === true);
+        
+        if ($shouldActivate) {
+            // Désactiver tous les autres animaux de l'utilisateur
+            $this->db->query(
+                "UPDATE pets SET is_matching_active = 0 WHERE user_id = ? AND id != ?",
+                [$userId, $petId]
+            );
+            
+            // Activer ce nouvel animal
+            $this->db->query(
+                "UPDATE pets SET is_matching_active = 1 WHERE id = ?",
+                [$petId]
+            );
+        }
+
         // Créer les préférences par défaut
         $this->db->query(
             "INSERT INTO pet_preferences (pet_id, preferred_gender) VALUES (?, ?)",
@@ -368,6 +428,7 @@ class PetController {
         $pet['is_dominant'] = (bool)$pet['is_dominant'];
         $pet['is_active'] = (bool)$pet['is_active'];
         $pet['is_pedigree'] = isset($pet['is_pedigree']) ? (bool)$pet['is_pedigree'] : false;
+        $pet['is_matching_active'] = (bool)($pet['is_matching_active'] ?? false);
         
         // Ajouter les images et préférences (vides pour un nouvel animal)
         $pet['images'] = [];
@@ -405,12 +466,9 @@ class PetController {
     }
 
     public function update($params) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
+        $userId = ControllerHelper::requireAuth();
 
-        $petId = $params['id'];
+        $petId = ControllerHelper::validateId($params['id'] ?? null, 'pet_id');
         
         // Vérifier que l'utilisateur est propriétaire
         if (!$this->permissionChecker->checkPetOwnership($userId, $petId)) {
@@ -477,6 +535,14 @@ class PetController {
 
         foreach ($allowedFields as $field) {
             if (isset($data[$field])) {
+                // 🔥 FIX : Validation poids/taille > 0
+                if ($field === 'weight' && is_numeric($data[$field]) && (float)$data[$field] <= 0) {
+                    Response::error('Le poids doit être supérieur à 0', 400);
+                }
+                if ($field === 'height' && is_numeric($data[$field]) && (float)$data[$field] <= 0) {
+                    Response::error('La taille doit être supérieure à 0', 400);
+                }
+                
                 $updateFields[] = "$field = ?";
                 // Conversion appropriée selon le type
                 if (in_array($field, ['weight', 'height']) && is_numeric($data[$field])) {
@@ -635,39 +701,84 @@ class PetController {
     }
 
     public function delete($params) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
+        $userId = ControllerHelper::requireAuth();
 
-        $petId = $params['id'];
+        $petId = ControllerHelper::validateId($params['id'] ?? null, 'pet_id');
         
         // Vérifier que l'utilisateur est propriétaire
         if (!$this->permissionChecker->checkPetOwnership($userId, $petId)) {
+            Logger::warning('PetController::delete - Unauthorized access attempt', [
+                'user_id' => $userId,
+                'pet_id' => $petId
+            ]);
             Response::error('Forbidden: You are not the owner of this pet', 403);
         }
         
         // Vérifier le statut utilisateur
         $userStatus = $this->permissionChecker->checkUserStatus($userId);
         if (!$userStatus['allowed']) {
+            Logger::warning('PetController::delete - User status check failed', [
+                'user_id' => $userId,
+                'pet_id' => $petId,
+                'reason' => $userStatus['reason'] ?? 'unknown'
+            ]);
             Response::error($userStatus['reason'], 403);
         }
-
+        
+        Logger::info('PetController::delete - Pet deletion initiated', [
+            'user_id' => $userId,
+            'pet_id' => $petId
+        ]);
+        
         // Récupérer l'utilisateur propriétaire avant suppression
         $pet = $this->db->fetchOne("SELECT user_id, is_matching_active FROM pets WHERE id = ?", [$petId]);
 
+        $wasActive = $pet && isset($pet['is_matching_active']) && $pet['is_matching_active'];
+        $petUserId = $pet ? $pet['user_id'] : null;
+
         $this->db->query("UPDATE pets SET is_active = 0 WHERE id = ?", [$petId]);
+        
+        // 🔥 FIX CRITIQUE : Si l'animal supprimé était actif, activer automatiquement un autre animal
+        if ($wasActive && $petUserId) {
+            // Trouver le premier animal actif disponible (non supprimé)
+            $nextActivePet = $this->db->fetchOne(
+                "SELECT id FROM pets WHERE user_id = ? AND is_active = 1 AND id != ? ORDER BY created_at ASC LIMIT 1",
+                [$petUserId, $petId]
+            );
+            
+            if ($nextActivePet) {
+                // Activer automatiquement le prochain animal
+                $this->db->query(
+                    "UPDATE pets SET is_matching_active = 1 WHERE id = ?",
+                    [$nextActivePet['id']]
+                );
+                
+                Logger::info('PetController::delete - Auto-activated next pet', [
+                    'deleted_pet_id' => $petId,
+                    'new_active_pet_id' => $nextActivePet['id'],
+                    'user_id' => $petUserId
+                ]);
+            } else {
+                // Aucun autre animal disponible, désactiver tous les animaux actifs (sécurité)
+                $this->db->query(
+                    "UPDATE pets SET is_matching_active = 0 WHERE user_id = ?",
+                    [$petUserId]
+                );
+                
+                Logger::info('PetController::delete - No other pets available, all deactivated', [
+                    'deleted_pet_id' => $petId,
+                    'user_id' => $petUserId
+                ]);
+            }
+        }
         
         // Invalider le cache de l'animal et de l'utilisateur
         if ($pet) {
-            $petUserId = $pet['user_id'];
             CacheService::invalidatePet($petId, $petUserId);
             CacheService::invalidateUser($petUserId);
             
-            // Si l'animal supprimé était actif, invalider le cache de l'animal actif
-            if (isset($pet['is_matching_active']) && $pet['is_matching_active']) {
-                CacheService::invalidateActivePet($petUserId);
-            }
+            // Toujours invalider le cache de l'animal actif (car il peut avoir changé)
+            CacheService::invalidateActivePet($petUserId);
         }
         
         // Émettre un événement en temps réel
@@ -770,12 +881,9 @@ class PetController {
     }
 
     public function deleteImage($params) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
+        $userId = ControllerHelper::requireAuth();
 
-        $imageId = $params['imageId'];
+        $imageId = ControllerHelper::validateId($params['imageId'] ?? null, 'image_id');
         
         // Vérifier que l'utilisateur est propriétaire
         $image = $this->db->fetchOne(
@@ -792,10 +900,36 @@ class PetController {
         $fileUpload = new FileUpload();
         $fileUpload->delete($image['image_url']);
 
+        $petId = $image['pet_id'];
+        $wasPrimary = (bool)$image['is_primary'];
+        
         $this->db->query("DELETE FROM pet_images WHERE id = ?", [$imageId]);
         
+        // 🔥 FIX CRITIQUE : Mettre à jour profile_picture_url si l'image supprimée était principale
+        if ($wasPrimary) {
+            // Récupérer la première image restante (ou null si aucune)
+            $remainingImage = $this->db->fetchOne(
+                "SELECT image_url FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC LIMIT 1",
+                [$petId]
+            );
+            
+            // Mettre à jour profile_picture_url avec la nouvelle principale ou null
+            $newProfilePictureUrl = $remainingImage ? $remainingImage['image_url'] : null;
+            $this->db->query(
+                "UPDATE pets SET profile_picture_url = ? WHERE id = ?",
+                [$newProfilePictureUrl, $petId]
+            );
+            
+            // Si une image reste, la marquer comme principale
+            if ($remainingImage) {
+                $this->db->query(
+                    "UPDATE pet_images SET is_primary = 1 WHERE pet_id = ? AND image_url = ? LIMIT 1",
+                    [$petId, $remainingImage['image_url']]
+                );
+            }
+        }
+        
         // Invalider le cache du pet et de l'utilisateur pour instantanéité
-        $petId = $image['pet_id'];
         CacheService::invalidatePet($petId);
         CacheService::invalidateUser($userId);
         
@@ -870,6 +1004,18 @@ class PetController {
             
             foreach ($allowedFields as $field) {
                 if (array_key_exists($field, $data)) {
+                    // 🔥 FIX : Validation préférences âge (preferred_age_min <= preferred_age_max)
+                    if ($field === 'preferred_age_min' && isset($data['preferred_age_max'])) {
+                        if ((int)$data[$field] > (int)$data['preferred_age_max']) {
+                            Response::error('L\'âge minimum ne peut pas être supérieur à l\'âge maximum', 400);
+                        }
+                    }
+                    if ($field === 'preferred_age_max' && isset($data['preferred_age_min'])) {
+                        if ((int)$data['preferred_age_min'] > (int)$data[$field]) {
+                            Response::error('L\'âge maximum ne peut pas être inférieur à l\'âge minimum', 400);
+                        }
+                    }
+                    
                     $updateFields[] = "$field = ?";
                     $updateValues[] = is_array($data[$field]) ? json_encode($data[$field]) : $data[$field];
                 }

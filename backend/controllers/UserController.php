@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../core/Cache.php';
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
+require_once __DIR__ . '/../core/ControllerHelper.php';
 
 class UserController {
     private $db;
@@ -18,8 +19,10 @@ class UserController {
             $currentUserId = $GLOBALS['current_user_id'] ?? null;
             $requestedUserId = $params['id'] ?? $currentUserId;
             
-            if (empty($requestedUserId) || !is_numeric($requestedUserId)) {
-                Response::error('Invalid user ID', 400);
+            if ($requestedUserId !== null) {
+                $requestedUserId = ControllerHelper::validateId($requestedUserId, 'user_id');
+            } else {
+                $requestedUserId = $currentUserId;
             }
             
             // Si on demande un autre utilisateur, vérifier qu'il n'est pas bloqué
@@ -147,6 +150,51 @@ class UserController {
             // Vérifier si la ville a changé (affecte les matches potentiels)
             $cityChanged = isset($data['city']);
             
+            // 🔥 FIX : Synchroniser la ville avec la table locations et géocoder les coordonnées
+            if ($cityChanged && isset($data['city']) && !empty(trim($data['city']))) {
+                $newCity = trim($data['city']);
+                require_once __DIR__ . '/LocationController.php';
+                $locationController = new LocationController();
+                
+                // Vérifier si une location existe déjà
+                $existingLocation = Database::getInstance()->fetchOne(
+                    "SELECT id FROM locations WHERE user_id = ?",
+                    [$userId]
+                );
+                
+                // Géocoder la nouvelle ville pour obtenir les coordonnées
+                $coords = $locationController->geocodeCity($newCity, 'FR');
+                
+                if ($coords && isset($coords['latitude']) && isset($coords['longitude'])) {
+                    require_once __DIR__ . '/../core/SecurityService.php';
+                    $encryptedLat = SecurityService::encrypt((string)$coords['latitude']);
+                    $encryptedLng = SecurityService::encrypt((string)$coords['longitude']);
+                    
+                    if ($encryptedLat && $encryptedLng) {
+                        if ($existingLocation) {
+                            // Mettre à jour la location existante
+                            Database::getInstance()->query(
+                                "UPDATE locations SET city = ?, latitude = ?, longitude = ?, address_validated = 0, last_updated = NOW() 
+                                 WHERE user_id = ?",
+                                [$newCity, $encryptedLat, $encryptedLng, $userId]
+                            );
+                        } else {
+                            // Créer une nouvelle location
+                            Database::getInstance()->query(
+                                "INSERT INTO locations (user_id, city, latitude, longitude, country, address_validated) 
+                                 VALUES (?, ?, ?, ?, 'FR', 0)",
+                                [$userId, $newCity, $encryptedLat, $encryptedLng]
+                            );
+                        }
+                        
+                        Logger::info('UserController::updateProfile - City synchronized with location', [
+                            'user_id' => $userId,
+                            'city' => $newCity
+                        ]);
+                    }
+                }
+            }
+            
             // Invalider le cache du profil utilisateur pour garantir l'instantanéité
             // Si la ville change, invalider aussi les matches potentiels
             CacheService::invalidateUser($userId, $cityChanged);
@@ -177,6 +225,22 @@ class UserController {
 
             if (!isset($_FILES['profile_picture'])) {
                 Response::error('No file uploaded', 400);
+            }
+
+            // 🔥 FIX CRITIQUE : Validation taille image (max 5MB)
+            $maxSize = 5 * 1024 * 1024; // 5MB
+            if ($_FILES['profile_picture']['size'] > $maxSize) {
+                Response::error('L\'image est trop grande. Taille maximale : 5MB', 400);
+            }
+            
+            // 🔥 FIX CRITIQUE : Validation type MIME
+            $allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $mimeType = finfo_file($finfo, $_FILES['profile_picture']['tmp_name']);
+            finfo_close($finfo);
+            
+            if (!in_array($mimeType, $allowedTypes)) {
+                Response::error('Type de fichier non autorisé. Formats acceptés : JPEG, PNG, GIF, WebP', 400);
             }
 
             $fileUpload = new FileUpload();
@@ -421,18 +485,117 @@ class UserController {
      * Désactivation du compte de l'utilisateur courant (suppression logique)
      * DELETE /api/users/profile
      */
-    public function deleteAccount() {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
+    /**
+     * Supprime le compte utilisateur (RGPD - Droit à l'oubli)
+     * DELETE /api/users/me
+     */
+    public function deleteAccount() { 
+        try {
+            require_once __DIR__ . '/../core/SecurityService.php';
+            $userId = SecurityService::getCurrentUserId();
+            if (!$userId) {
+                Response::error('Non authentifié', 401);
+            }
+            
+            $data = json_decode(file_get_contents('php://input'), true);
+            if (empty($data['confirm']) || $data['confirm'] !== 'DELETE_MY_ACCOUNT') {
+                Response::error('Confirmation requise. Envoyez {"confirm": "DELETE_MY_ACCOUNT"}', 400);
+            }
+            
+            Logger::info('UserController: Suppression de compte demandée', ['user_id' => $userId]);
+            
+            $this->db->beginTransaction();
+            try {
+                $pets = $this->db->fetchAll("SELECT id FROM pets WHERE user_id = ?", [$userId]);
+                foreach ($pets as $pet) {
+                    $images = $this->db->fetchAll("SELECT image_path FROM pet_images WHERE pet_id = ?", [$pet['id']]);
+                    foreach ($images as $image) {
+                        if (file_exists($image['image_path'])) {
+                            @unlink($image['image_path']);
+                        }
+                    }
+                    $this->db->query("DELETE FROM pet_images WHERE pet_id = ?", [$pet['id']]);
+                    $this->db->query("DELETE FROM pets WHERE id = ?", [$pet['id']]);
+                }
+                
+                $this->db->query("UPDATE messages SET sender_id = NULL, content = '[Message supprimé]' WHERE sender_id = ?", [$userId]);
+                $this->db->query("DELETE FROM likes WHERE user_id = ?", [$userId]);
+                $this->db->query("DELETE FROM matches WHERE pet1_id IN (SELECT id FROM pets WHERE user_id = ?) OR pet2_id IN (SELECT id FROM pets WHERE user_id = ?)", [$userId, $userId]);
+                $this->db->query("DELETE FROM conversations WHERE user1_id = ? OR user2_id = ?", [$userId, $userId]);
+                $this->db->query("DELETE FROM notifications WHERE user_id = ?", [$userId]);
+                $this->db->query("DELETE FROM walk_history WHERE user_id = ?", [$userId]);
+                $this->db->query("DELETE FROM walk_status WHERE user_id = ?", [$userId]);
+                $this->db->query("DELETE FROM walk_statuses WHERE user_id = ?", [$userId]);
+                $this->db->query("DELETE FROM user_consents WHERE user_id = ?", [$userId]);
+                $this->db->query("DELETE FROM user_settings WHERE user_id = ?", [$userId]);
+                $this->db->query("DELETE FROM locations WHERE user_id = ?", [$userId]);
+                $this->db->query("DELETE FROM users WHERE id = ?", [$userId]);
+                
+                $this->db->commit();
+                Logger::info('UserController: Compte supprimé avec succès', ['user_id' => $userId]);
+                Response::success(['message' => 'Compte supprimé avec succès']);
+            } catch (\Exception $e) {
+                $this->db->rollBack();
+                throw $e;
+            }
+        } catch (\Exception $e) {
+            Logger::error('UserController: Erreur suppression compte', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::exception($e);
         }
-
-        $this->db->query(
-            "UPDATE users SET is_active = 0 WHERE id = ?",
-            [$userId]
-        );
-
-        Response::success(null, 'Compte désactivé');
+    }
+    
+    /**
+     * Exporte les données personnelles (RGPD)
+     * GET /api/users/me/export
+     */
+    public function exportData() {
+        try {
+            require_once __DIR__ . '/../core/SecurityService.php';
+            $userId = SecurityService::getCurrentUserId();
+            if (!$userId) {
+                Response::error('Non authentifié', 401);
+            }
+            
+            $user = $this->db->fetchOne("SELECT * FROM users WHERE id = ?", [$userId]);
+            $pets = $this->db->fetchAll("SELECT * FROM pets WHERE user_id = ?", [$userId]);
+            $messages = $this->db->fetchAll("SELECT * FROM messages WHERE sender_id = ?", [$userId]);
+            $likes = $this->db->fetchAll("SELECT * FROM likes WHERE user_id = ?", [$userId]);
+            $matches = $this->db->fetchAll(
+                "SELECT * FROM matches WHERE pet1_id IN (SELECT id FROM pets WHERE user_id = ?) OR pet2_id IN (SELECT id FROM pets WHERE user_id = ?)",
+                [$userId, $userId]
+            );
+            $walks = $this->db->fetchAll("SELECT * FROM walk_history WHERE user_id = ?", [$userId]);
+            $settings = $this->db->fetchOne("SELECT * FROM user_settings WHERE user_id = ?", [$userId]);
+            
+            $export = [
+                'user' => $user,
+                'pets' => $pets,
+                'messages' => $messages,
+                'likes' => $likes,
+                'matches' => $matches,
+                'walks' => $walks,
+                'settings' => $settings,
+                'exported_at' => date('c')
+            ];
+            
+            unset($export['user']['password_hash']);
+            
+            Logger::info('UserController: Export de données demandé', ['user_id' => $userId]);
+            
+            header('Content-Type: application/json');
+            header('Content-Disposition: attachment; filename="canimeet-export-' . date('Y-m-d') . '.json"');
+            echo json_encode($export, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+            exit;
+        } catch (\Exception $e) {
+            Logger::error('UserController: Erreur export données', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId ?? null
+            ]);
+            Response::exception($e);
+        }
     }
 }
 

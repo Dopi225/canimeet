@@ -21,7 +21,7 @@ export function useSetActiveDog() {
   const { invalidateActive } = useGlobalInvalidation()
 
   // HOTFIX 2025-12-11: Single source of truth avec désactivation du bouton et rollback
-  return useMutation({
+  const mutation = useMutation({
     mutationFn: ({ petId, isActive }) => petApi.patch(petId, { is_matching_active: isActive }),
     onMutate: async ({ petId, isActive }) => {
       // HOTFIX: Annuler les requêtes en cours pour éviter les conflits
@@ -213,5 +213,19 @@ export function useSetActiveDog() {
       }
     },
   })
+
+  // 🔥 FIX CRITIQUE : Protection contre race condition - ignorer si mutation déjà en cours
+  return {
+    ...mutation,
+    mutate: (variables) => {
+      if (mutation.isPending) {
+        import('@/lib/logger').then(({ default: logger }) => {
+          logger.warn('[useSetActiveDog] Mutation déjà en cours, ignorée')
+        })
+        return
+      }
+      mutation.mutate(variables)
+    }
+  }
 }
 

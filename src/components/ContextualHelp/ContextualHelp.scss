@@ -1,0 +1,139 @@
+@import '@/styles/variables';
+
+// 🎨 UX POLISH : Encadré d'aide contextuelle
+// Objectif : Guider l'utilisateur sans être intrusif
+
+.contextual-help {
+  padding: $spacing-md;
+  border-radius: $border-radius;
+  margin-bottom: $spacing-md;
+  position: relative;
+  animation: contextual-help-fade-in 0.3s ease-out;
+  box-shadow: $shadow-sm;
+  
+  // Variantes
+  &--info {
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(59, 130, 246, 0.05));
+    border: 1px solid rgba(59, 130, 246, 0.2);
+    color: $text-primary;
+  }
+  
+  &--success {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(16, 185, 129, 0.05));
+    border: 1px solid rgba(16, 185, 129, 0.2);
+    color: $text-primary;
+  }
+  
+  &--warning {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(245, 158, 11, 0.05));
+    border: 1px solid rgba(245, 158, 11, 0.2);
+    color: $text-primary;
+  }
+  
+  &--tip {
+    background: linear-gradient(135deg, rgba(255, 107, 53, 0.1), rgba(255, 107, 53, 0.05));
+    border: 1px solid rgba(255, 107, 53, 0.2);
+    color: $text-primary;
+  }
+}
+
+.contextual-help-content {
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-sm;
+}
+
+.contextual-help-icon {
+  font-size: 1.5rem;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.contextual-help-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.contextual-help-title {
+  font-size: $font-size-base;
+  font-weight: 600;
+  color: $text-primary;
+  margin: 0 0 $spacing-xs 0;
+  line-height: 1.4;
+}
+
+.contextual-help-description {
+  font-size: $font-size-sm;
+  color: $text-secondary;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.contextual-help-close {
+  position: absolute;
+  top: $spacing-sm;
+  right: $spacing-sm;
+  background: none;
+  border: none;
+  padding: $spacing-xs;
+  cursor: pointer;
+  color: $text-secondary;
+  font-size: $font-size-lg;
+  line-height: 1;
+  opacity: 0.6;
+  transition: opacity $transition-fast, transform $transition-fast;
+  border-radius: $border-radius-sm;
+  min-width: 24px;
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  
+  &:hover {
+    opacity: 1;
+    background: rgba(0, 0, 0, 0.05);
+    transform: scale(1.1);
+  }
+  
+  &:active {
+    transform: scale(0.95);
+  }
+}
+
+@keyframes contextual-help-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+// Responsive
+@media (max-width: $breakpoint-md) {
+  .contextual-help {
+    padding: $spacing-sm;
+    
+    .contextual-help-icon {
+      font-size: 1.25rem;
+    }
+    
+    .contextual-help-title {
+      font-size: $font-size-sm;
+    }
+    
+    .contextual-help-description {
+      font-size: $font-size-xs;
+    }
+  }
+}
+
+// Respect des préférences utilisateur
+@media (prefers-reduced-motion: reduce) {
+  .contextual-help {
+    animation: none;
+  }
+}
+

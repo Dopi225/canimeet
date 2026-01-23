@@ -7,4 +7,5 @@ $router->put('/activities/{id}', 'ActivityController@update', ['Middleware::auth
 $router->delete('/activities/{id}', 'ActivityController@delete', ['Middleware::auth']);
 $router->post('/activities/{id}/join', 'ActivityController@join', ['Middleware::auth']);
 $router->post('/activities/{id}/leave', 'ActivityController@leave', ['Middleware::auth']);
+$router->post('/activities/{id}/cancel', 'ActivityController@cancel', ['Middleware::auth']);
 

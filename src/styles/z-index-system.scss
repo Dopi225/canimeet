@@ -1,0 +1,92 @@
+// 🔥 Z-INDEX SYSTEM : Hiérarchie centralisée pour éviter les conflits
+// Utiliser ces variables partout pour garantir cohérence
+
+// ============================================
+// NIVEAUX DE Z-INDEX STANDARDISÉS
+// ============================================
+
+// Niveau 1-99 : Contenu de base (carte, arrière-plan)
+$z-base: 1;
+$z-map: 1; // Carte Leaflet
+$z-map-markers: 10; // Marqueurs sur la carte
+
+// Niveau 100-499 : Éléments interactifs de la carte
+$z-map-popups: 600; // Popups Leaflet (au-dessus des marqueurs mais sous les overlays)
+$z-map-controls: 650; // Contrôles de la carte (zoom, etc.)
+
+// Niveau 500-999 : Overlays et éléments flottants
+$z-floating-buttons: 700; // Boutons flottants (ex: "Démarrer balade")
+$z-drawer: 800; // Drawer rétractable
+$z-overlay: 900; // Overlays de modals
+
+// Niveau 1000-1999 : Modals et dialogs
+$z-modal-overlay: 1000; // Overlay des modals
+$z-modal: 1001; // Modals (au-dessus de l'overlay)
+$z-modal-content: 1002; // Contenu des modals
+$z-modal-close: 1010; // Boutons de fermeture (au-dessus du contenu)
+
+// Niveau 2000-2999 : Navigation et header
+$z-header: 2000; // Header de page
+$z-navigation: 2001; // Navigation principale (topbar, sidebar)
+$z-bottom-nav: 2002; // Navigation mobile en bas
+
+// Niveau 3000-3999 : Notifications et toasts
+$z-toast: 3000; // Toasts (react-hot-toast)
+$z-notification: 3001; // Notifications système
+
+// Niveau 4000-4999 : Dropdowns et menus
+$z-dropdown: 4000; // Dropdowns
+$z-menu: 4001; // Menus contextuels
+
+// Niveau 5000+ : Urgent et debug
+$z-debug: 5000; // Éléments de debug
+$z-urgent: 9999; // Éléments urgents (indicateurs GPS, etc.)
+
+// ============================================
+// MIXINS POUR FACILITER L'UTILISATION
+// ============================================
+
+@mixin z-base {
+  z-index: $z-base;
+}
+
+@mixin z-map {
+  z-index: $z-map;
+}
+
+@mixin z-map-popups {
+  z-index: $z-map-popups;
+}
+
+@mixin z-floating-button {
+  z-index: $z-floating-buttons;
+}
+
+@mixin z-drawer {
+  z-index: $z-drawer;
+}
+
+@mixin z-modal-overlay {
+  z-index: $z-modal-overlay;
+}
+
+@mixin z-modal {
+  z-index: $z-modal;
+}
+
+@mixin z-modal-content {
+  z-index: $z-modal-content;
+}
+
+@mixin z-navigation {
+  z-index: $z-navigation;
+}
+
+@mixin z-toast {
+  z-index: $z-toast;
+}
+
+@mixin z-urgent {
+  z-index: $z-urgent;
+}
+

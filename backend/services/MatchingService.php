@@ -490,7 +490,7 @@ class MatchingService {
 
     /**
      * Trouve les animaux potentiellement compatibles pour un animal donné
-     * 
+     *
      * Algorithme de recherche amélioré avec priorité ville → distance → élargissement → fallback national :
      * 1. Récupère les préférences de l'animal
      * 2. Récupère la localisation et les paramètres de distance de l'utilisateur
@@ -499,18 +499,19 @@ class MatchingService {
      * 5. PRIORITÉ 2 : Si aucun résultat, étend au rayon défini par l'utilisateur
      * 6. PRIORITÉ 3 : Si aucun résultat, élargit progressivement (10km → 25km → 50km → 100km → 200km)
      * 7. PRIORITÉ 4 : Si même à 200km rien, affiche tous les profils disponibles (sauf likés et passés de session)
-     * 8. Filtre les animaux par :
-     *    - Type (si préférence spécifiée)
-     *    - Âge (si préférence spécifiée)
+     * 8. NOUVEAU : Pour les nouveaux utilisateurs (< 7 jours), élargissement automatique des critères
+     * 9. Filtre les animaux par :
+     *    - Type (si préférence spécifiée, mais relâché pour nouveaux utilisateurs)
+     *    - Âge (si préférence spécifiée, mais relâché pour nouveaux utilisateurs)
      *    - Distance maximale (paramètre utilisateur)
      *    - Ville (priorité sur la distance)
      *    - Exclusion des animaux déjà likés (is_liked = 1)
-     * 9. Calcule le score de compatibilité pour chaque animal
-     * 10. Trie par score décroissant
-     * 
+     * 10. Calcule le score de compatibilité pour chaque animal
+     * 11. Trie par score décroissant
+     *
      * Optimisation : Récupère 2x plus d'animaux que demandé pour compenser
      * les filtres par distance et âge qui peuvent exclure des résultats.
-     * 
+     *
      * @param int $petId ID de l'animal pour lequel chercher des matches
      * @param int $limit Nombre maximum de résultats à retourner
      * @param int $offset Offset pour la pagination
@@ -567,6 +568,23 @@ class MatchingService {
         require_once __DIR__ . '/SubscriptionService.php';
         $subscriptionService = new SubscriptionService();
         $isPremiumUser = $subscriptionService->isPremium($userId);
+
+        // NOUVEAU : Détecter si c'est un nouvel utilisateur (< 7 jours d'inscription)
+        // Pour les nouveaux utilisateurs, on élargit automatiquement les critères de matching
+        $isNewUser = false;
+        try {
+            $userCreatedAt = $this->db->fetchOne(
+                "SELECT created_at FROM users WHERE id = ?",
+                [$userId]
+            );
+            if ($userCreatedAt) {
+                $userAgeDays = (time() - strtotime($userCreatedAt['created_at'])) / (60 * 60 * 24);
+                $isNewUser = $userAgeDays < 7; // Moins de 7 jours
+            }
+        } catch (Exception $e) {
+            // En cas d'erreur, considérer comme utilisateur établi (pas de crash)
+            $isNewUser = false;
+        }
         // Optimisation : sélectionner uniquement les colonnes nécessaires
         // Gestion de la colonne optionnelle preferred_activities
         $sqlPrefsWithActivities = "SELECT id, pet_id, preferred_size, preferred_age_min, preferred_age_max, preferred_type, 
@@ -753,6 +771,43 @@ class MatchingService {
             );
         }
         
+        // PRIORITÉ 3 : FALLBACK CRITIQUE - Si toujours aucun résultat, élargir les filtres de préférences
+        // Ceci garantit que les nouveaux utilisateurs voient TOUJOURS des profils
+        if (empty($pets) && empty($additionalPool)) {
+            // Relâcher les filtres de préférences pour garantir des résultats
+            $fallbackWhere = "p.id != ? AND p.user_id != ? AND p.is_active = 1";
+            $fallbackParams = [$petId, $userId];
+            
+            // Exclure uniquement les utilisateurs bloqués et les likes positifs
+            if (!empty($blockedUserIds)) {
+                $placeholders = implode(',', array_fill(0, count($blockedUserIds), '?'));
+                $fallbackWhere .= " AND p.user_id NOT IN ($placeholders)";
+                $fallbackParams = array_merge($fallbackParams, $blockedUserIds);
+            }
+            
+            if (!empty($swipedIds)) {
+                $placeholders = implode(',', array_fill(0, count($swipedIds), '?'));
+                $fallbackWhere .= " AND p.id NOT IN ($placeholders)";
+                $fallbackParams = array_merge($fallbackParams, $swipedIds);
+            }
+            
+            // Ne plus filtrer par type/gender si aucun résultat
+            $searchStrategy = 'fallback';
+            $pets = $this->db->fetchAll(
+                "SELECT p.id, p.user_id, p.name, p.type, p.gender, p.breed, p.age, p.weight, p.height, 
+                        p.color, p.description, p.is_sterilized, p.has_vaccines, p.is_dominant, 
+                        p.is_active, p.is_pedigree, p.profile_picture_url, p.created_at, p.updated_at,
+                        COALESCE(p.is_matching_active, 0) as is_matching_active,
+                        u.id as owner_user_id 
+                 FROM pets p 
+                 JOIN users u ON p.user_id = u.id 
+                 WHERE $fallbackWhere
+                 ORDER BY p.created_at DESC 
+                 LIMIT ? OFFSET ?",
+                array_merge($fallbackParams, [$limit * 2, $offset])
+            );
+        }
+        
         // PRIORITÉ 4 : Si allowAllProfiles = true, afficher tous les profils (sauf likés)
         // Cette stratégie est utilisée après échec à 200km
         if (empty($pets) && $allowAllProfiles) {
@@ -896,9 +951,9 @@ class MatchingService {
                 $potentialPet['__geo_bucket'] = 9;
             }
             
-            // Filtrer par âge si préférence spécifiée
-            // Extrait l'âge numérique depuis la chaîne (ex: "3 ans" -> 3)
-            if ($preferences && $preferences['preferred_age_min'] !== null && $preferences['preferred_age_max'] !== null) {
+            // NOUVEAU : Pour les nouveaux utilisateurs, on relâche aussi le filtre d'âge
+            // pour garantir qu'ils voient des profils dès la première session
+            if (!$isNewUser && $preferences && $preferences['preferred_age_min'] !== null && $preferences['preferred_age_max'] !== null) {
                 $age = $this->extractAgeFromString($potentialPet['age']);
                 if ($age !== null) {
                     // Vérifie si l'âge est dans la plage préférée
@@ -957,10 +1012,13 @@ class MatchingService {
                 $potentialPet['profile_picture_url'] = null;
             }
             
-            // Ne pas ajouter si le score est trop faible (< 20) sauf si c'est le seul résultat disponible
-            // Cela évite de proposer des matches vraiment incompatibles
-            if ($compatibilityScore < 20 && count($petsWithScores) > 0) {
-                continue; // Ignorer les matches avec score très faible
+            // Ne pas ajouter si le score est trop faible (< 20) sauf si :
+            // 1. C'est le seul résultat disponible (fallback)
+            // 2. On est en mode fallback (searchStrategy = 'fallback') - pour garantir des profils aux nouveaux utilisateurs
+            // Cela évite de proposer des matches vraiment incompatibles, mais garantit toujours des résultats
+            $isFallbackMode = ($searchStrategy === 'fallback' || $searchStrategy === 'all');
+            if ($compatibilityScore < 20 && count($petsWithScores) > 0 && !$isFallbackMode) {
+                continue; // Ignorer les matches avec score très faible (sauf en fallback)
             }
             
             $petsWithScores[] = $potentialPet;
@@ -1152,6 +1210,24 @@ class MatchingService {
 
         // Fallback "anti app vide": si aucun candidat, on élargit à tous les profils (sauf likes positifs)
         if (empty($candidates)) {
+            // Relâcher les filtres de préférences pour garantir des résultats
+            $fallbackWhere = "p.id != ? AND p.user_id != ? AND p.is_active = 1";
+            $fallbackParams = [$petId, $userId];
+            
+            // Exclure uniquement les utilisateurs bloqués et les likes positifs
+            if (!empty($blockedUserIds)) {
+                $placeholders = implode(',', array_fill(0, count($blockedUserIds), '?'));
+                $fallbackWhere .= " AND p.user_id NOT IN ($placeholders)";
+                $fallbackParams = array_merge($fallbackParams, $blockedUserIds);
+            }
+            
+            if (!empty($swipedIds)) {
+                $placeholders = implode(',', array_fill(0, count($swipedIds), '?'));
+                $fallbackWhere .= " AND p.id NOT IN ($placeholders)";
+                $fallbackParams = array_merge($fallbackParams, $swipedIds);
+            }
+            
+            // Ne plus filtrer par type/gender si aucun résultat
             $candidates = $this->db->fetchAll(
                 "SELECT p.id, p.user_id, p.name, p.type, p.gender, p.breed, p.age, p.weight, p.height, 
                         p.color, p.description, p.is_sterilized, p.has_vaccines, p.is_dominant, 
@@ -1160,10 +1236,10 @@ class MatchingService {
                         u.id as owner_user_id 
                  FROM pets p 
                  JOIN users u ON p.user_id = u.id 
-                 WHERE $where
+                 WHERE $fallbackWhere
                  ORDER BY p.created_at DESC 
                  LIMIT ?",
-                array_merge($params, [$fetchLimit])
+                array_merge($fallbackParams, [$fetchLimit])
             );
         }
 

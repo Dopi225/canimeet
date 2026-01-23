@@ -73,7 +73,9 @@ export default function Login() {
       <div className="auth-container">
         <div className="auth-card">
           <h1 className="auth-title">Connexion</h1>
-          <p className="auth-subtitle">Connectez-vous à votre compte CaniMeet</p>
+          <p className="auth-subtitle">
+            Bienvenue ! Connectez-vous pour retrouver vos matches et vos conversations.
+          </p>
 
           {/* Alerte pour compte suspendu/banni */}
           {authError && (

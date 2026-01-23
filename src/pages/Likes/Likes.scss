@@ -2,11 +2,11 @@
 
 .likes-page {
   padding: $spacing-xl 0;
-  padding-top: calc($spacing-xl + env(safe-area-inset-top));
-  padding-bottom: calc($spacing-xl + env(safe-area-inset-bottom));
-  padding-left: calc($spacing-xl + env(safe-area-inset-left));
-  padding-right: calc($spacing-xl + env(safe-area-inset-right));
-  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding-top: calc($spacing-xl + env(safe-area-inset-top, 0));
+  padding-bottom: calc($spacing-xl + env(safe-area-inset-bottom, 0));
+  padding-left: calc($spacing-xl + env(safe-area-inset-left, 0));
+  padding-right: calc($spacing-xl + env(safe-area-inset-right, 0));
+  min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
 
   h1 {
     font-size: $font-size-3xl;
@@ -56,8 +56,8 @@
   // 🔥 RESPONSIVE + PWA
   @media (max-width: $breakpoint-md) {
     padding: 1rem;
-    padding-top: calc(1rem + env(safe-area-inset-top));
-    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    padding-top: calc(1rem + env(safe-area-inset-top, 0));
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0));
 
     h1 {
       font-size: $font-size-2xl;
@@ -80,8 +80,8 @@
 
   // PWA optimizations
   @media (display-mode: standalone) {
-    padding-top: calc(env(safe-area-inset-top) + 0.5rem);
-    padding-bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
+    padding-top: calc(env(safe-area-inset-top, 0) + 0.5rem);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0) + 0.5rem);
   }
 
   .like-card {
@@ -197,6 +197,19 @@
         border: 3px solid white;
         z-index: 2;
         animation: pulse 2s infinite;
+        
+        // 🔥 NOUVEAU : Styles pour les badges deferred/realtime
+        &.like-badge-deferred {
+          background: linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%);
+          color: #92400E;
+          border-color: rgba(146, 64, 14, 0.3);
+        }
+        
+        &.like-badge-realtime {
+          background: linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 100%);
+          color: #065F46;
+          border-color: rgba(6, 95, 70, 0.3);
+        }
         transition: transform $transition-bounce;
 
         &:hover {

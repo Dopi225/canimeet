@@ -51,31 +51,100 @@ if (!$isDiagnosticFile) {
     });
 
     // Gestionnaire d'exceptions non capturées
+    // 🔥 FIX PROD : Gère aussi les Error (PHP 7+)
     set_exception_handler(function($exception) use ($isProduction) {
+        // 🔥 FIX PROD : Capturer l'exception dans Sentry (seulement si configuré)
+        if (class_exists('SentryIntegration')) {
+            try {
+                // Vérifier que Sentry est initialisé avant d'appeler
+                SentryIntegration::captureException($exception);
+            } catch (Exception $e) {
+                // Ignorer si Sentry échoue
+            } catch (Error $e) {
+                // Ignorer si Sentry échoue (PHP 7+)
+            }
+        }
+        
         // Utiliser Response::exception si disponible, sinon fallback
         if (class_exists('Response')) {
             try {
-            Response::exception($exception, 500);
+                Response::exception($exception, 500);
             } catch (Exception $e) {
                 // Si Response::exception échoue, fallback simple
                 http_response_code(500);
-                header('Content-Type: application/json');
+                header('Content-Type: application/json; charset=utf-8');
                 echo json_encode([
                     'success' => false,
                     'error' => $isProduction ? 'Une erreur est survenue' : $exception->getMessage()
-                ]);
+                ], JSON_UNESCAPED_UNICODE);
+                exit;
+            } catch (Error $e) {
+                // Gérer aussi les Error
+                http_response_code(500);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode([
+                    'success' => false,
+                    'error' => $isProduction ? 'Une erreur est survenue' : $exception->getMessage()
+                ], JSON_UNESCAPED_UNICODE);
                 exit;
             }
         } else {
             http_response_code(500);
-            header('Content-Type: application/json');
+            header('Content-Type: application/json; charset=utf-8');
             // Ne pas charger config.php ici pour éviter les boucles d'erreurs
+            $message = ($exception instanceof Exception || $exception instanceof Error) 
+                ? $exception->getMessage() 
+                : 'Une erreur est survenue';
+            $file = ($exception instanceof Exception || $exception instanceof Error) 
+                ? $exception->getFile() 
+                : null;
+            $line = ($exception instanceof Exception || $exception instanceof Error) 
+                ? $exception->getLine() 
+                : null;
             echo json_encode([
                 'success' => false,
-                'error' => $isProduction ? 'Une erreur est survenue' : $exception->getMessage(),
-                'file' => $isProduction ? null : $exception->getFile(),
-                'line' => $isProduction ? null : $exception->getLine()
-            ]);
+                'error' => $isProduction ? 'Une erreur est survenue' : $message,
+                'file' => $isProduction ? null : $file,
+                'line' => $isProduction ? null : $line
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+    });
+    
+    // 🔥 FIX PROD : Gestionnaire d'erreurs fatales (Error, pas Exception)
+    set_error_handler(function($errno, $errstr, $errfile, $errline) use ($isProduction) {
+        // Ne capturer que les erreurs fatales
+        if (!in_array($errno, [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR])) {
+            return false; // Laisser PHP gérer les autres
+        }
+        
+        // Créer une Error pour la traiter comme une exception
+        $error = new Error($errstr, $errno);
+        $error->file = $errfile;
+        $error->line = $errline;
+        
+        // Utiliser le gestionnaire d'exceptions
+        if (class_exists('Response')) {
+            try {
+                Response::exception($error, 500);
+            } catch (Exception $e) {
+                http_response_code(500);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode([
+                    'success' => false,
+                    'error' => $isProduction ? 'Une erreur est survenue' : $errstr
+                ], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+        } else {
+            http_response_code(500);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode([
+                'success' => false,
+                'error' => $isProduction ? 'Une erreur est survenue' : $errstr,
+                'file' => $isProduction ? null : $errfile,
+                'line' => $isProduction ? null : $errline
+            ], JSON_UNESCAPED_UNICODE);
             exit;
         }
     });
@@ -106,6 +175,24 @@ if ($path !== '/') {
 
 // PRIORITÉ 2 : Servir les fichiers statiques (uploads) avant le routage
 if (preg_match('#^/uploads/#', $path)) {
+    // SÉCURITÉ : empêcher la traversée de répertoires via /api/uploads/../...
+    // (Le path est normalisé plus haut mais peut encore contenir ".." en entrée)
+    $decodedPath = urldecode($path);
+    if (strpos($decodedPath, '..') !== false) {
+        http_response_code(400);
+        header('Content-Type: application/json');
+        echo json_encode(['error' => 'Invalid path']);
+        exit;
+    }
+
+    $uploadsRoot = realpath(__DIR__ . '/uploads');
+    if ($uploadsRoot === false) {
+        http_response_code(500);
+        header('Content-Type: application/json');
+        echo json_encode(['error' => 'Uploads directory not available']);
+        exit;
+    }
+
     $filePath = __DIR__ . $path;
     
     // Si le fichier n'existe pas avec l'extension demandée, essayer WebP
@@ -118,11 +205,25 @@ if (preg_match('#^/uploads/#', $path)) {
         }
     }
     
-    if (file_exists($filePath) && is_file($filePath)) {
+    // SÉCURITÉ : vérifier que le fichier final est bien DANS le dossier uploads
+    // (realpath résout les symlinks et neutralise les chemins relatifs)
+    $realFilePath = (file_exists($filePath) && is_file($filePath)) ? realpath($filePath) : false;
+    if ($realFilePath !== false) {
+        $uploadsRootWithSep = rtrim($uploadsRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        $realFilePathWithSep = rtrim($realFilePath, DIRECTORY_SEPARATOR);
+        if (strpos($realFilePathWithSep, $uploadsRootWithSep) !== 0) {
+            http_response_code(403);
+            header('Content-Type: application/json');
+            echo json_encode(['error' => 'Access denied']);
+            exit;
+        }
+    }
+
+    if ($realFilePath !== false && is_file($realFilePath)) {
         // Déterminer le type MIME
-        $mimeType = mime_content_type($filePath);
+        $mimeType = mime_content_type($realFilePath);
         if (!$mimeType) {
-            $extension = pathinfo($filePath, PATHINFO_EXTENSION);
+            $extension = pathinfo($realFilePath, PATHINFO_EXTENSION);
             $mimeTypes = [
                 'jpg' => 'image/jpeg',
                 'jpeg' => 'image/jpeg',
@@ -134,12 +235,13 @@ if (preg_match('#^/uploads/#', $path)) {
         }
         
         header('Content-Type: ' . $mimeType);
-        header('Content-Length: ' . filesize($filePath));
+        header('Content-Length: ' . filesize($realFilePath));
         header('Cache-Control: public, max-age=31536000'); // Cache 1 an
-        readfile($filePath);
+        readfile($realFilePath);
         exit;
     } else {
         http_response_code(404);
+        header('Content-Type: application/json');
         echo json_encode(['error' => 'File not found']);
         exit;
     }
@@ -149,6 +251,10 @@ if (preg_match('#^/uploads/#', $path)) {
 if (file_exists(__DIR__ . '/../vendor/autoload.php')) {
     require_once __DIR__ . '/../vendor/autoload.php';
 }
+
+// Initialiser Sentry tôt pour capturer toutes les erreurs
+require_once __DIR__ . '/../core/SentryIntegration.php';
+SentryIntegration::init();
 
 // MAINTENANT charger les fichiers core (seulement si ce n'est pas un fichier PHP direct)
 require_once __DIR__ . '/../core/Database.php';
@@ -251,6 +357,17 @@ require_once __DIR__ . '/../routes/feedback.php';
 
 // Routes subscription
 require_once __DIR__ . '/../routes/subscription.php';
+require_once __DIR__ . '/../routes/walk_status.php';
+require_once __DIR__ . '/../routes/walk_history.php';
+require_once __DIR__ . '/../routes/walk_social.php';
+require_once __DIR__ . '/../routes/walk_experience.php';
+require_once __DIR__ . '/../routes/push.php';
+
+// Routes support
+require_once __DIR__ . '/../routes/support.php';
+
+// Routes analytics
+require_once __DIR__ . '/../routes/analytics.php';
 
 // Dispatch
 $router->dispatch();

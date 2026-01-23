@@ -6,7 +6,23 @@
 // Charger le fichier .env si disponible
 require_once __DIR__ . '/load_env.php';
 
-$isProduction = ($_ENV['APP_ENV'] ?? 'development') === 'production';
+// 🔥 SÉCURITÉ PROD : Détecter l'environnement de manière sécurisée
+// Vérifier HTTP_HOST pour éviter qu'un APP_ENV=development en .env.dev soit utilisé en prod
+$httpHost = $_SERVER['HTTP_HOST'] ?? '';
+$isLocalByHost = (
+    $httpHost === 'localhost' ||
+    strpos($httpHost, '127.0.0.1') !== false ||
+    strpos($httpHost, 'localhost:') !== false ||
+    strpos($httpHost, 'localhost') === 0
+);
+
+// Si HTTP_HOST indique production, forcer production même si APP_ENV dit autre chose
+if (!$isLocalByHost) {
+    $isProduction = true; // Forcer production si pas localhost
+} else {
+    // En local, respecter APP_ENV
+    $isProduction = ($_ENV['APP_ENV'] ?? 'development') === 'production';
+}
 
 /**
  * ============================================================
@@ -89,11 +105,22 @@ function validateSecret($secret, $key) {
     
     if (strpos($key, 'ENCRYPTION_KEY') !== false) {
         // Clé de chiffrement doit faire exactement 32 bytes (64 caractères en hex) ou 32 caractères
+        // En développement, on accepte aussi Base64 (44 caractères) qui sera converti
         $isHex = ctype_xdigit($secret) && strlen($secret) === 64;
         $isBinary = strlen($secret) === 32;
-        if (!$isHex && !$isBinary) {
+        $isBase64 = strlen($secret) === 44 && base64_decode($secret, true) !== false;
+        
+        // En développement, on est plus permissif (la clé sera hashée si nécessaire)
+        $isDevelopment = ($_ENV['APP_ENV'] ?? 'development') === 'development';
+        
+        if (!$isHex && !$isBinary && !$isBase64) {
+            // En développement, accepter n'importe quelle longueur (sera hashée)
+            if ($isDevelopment && strlen($secret) >= 16) {
+                return true;
+            }
+            
             if (function_exists('error_log')) {
-                error_log("Clé de chiffrement '{$key}' invalide: doit être 32 bytes (64 hex) ou 32 caractères");
+                error_log("Clé de chiffrement '{$key}' invalide: doit être 32 bytes (64 hex), 32 caractères, ou 44 caractères (Base64). En dev: minimum 16 caractères");
             }
             return false;
         }
@@ -162,7 +189,7 @@ return [
     ],
     'upload' => [
         'path' => __DIR__ . '/../public/uploads/',
-        'max_size' => 5242880, // 5MB
+        'max_size' => 15728640, // 15MB
         'allowed_types' => ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
     ],
     'rate_limit' => [
@@ -194,6 +221,9 @@ return [
             '/pets' => ['max_requests' => 200, 'window' => 3600, 'burst' => 30], // 200 requêtes/heure (augmenté pour fluidité)
             '/location' => ['max_requests' => 100, 'window' => 3600, 'burst' => 20], // 100 requêtes/heure (augmenté pour fluidité)
             '/activities' => ['max_requests' => 200, 'window' => 3600, 'burst' => 30], // 200 activités/heure (augmenté pour fluidité)
+            '/users/profile-picture' => ['max_requests' => 10, 'window' => 3600, 'burst' => 2], // 10 uploads photo profil/heure
+            '/pets/*/images' => ['max_requests' => 20, 'window' => 3600, 'burst' => 5], // 20 uploads photos animaux/heure
+            '/conversations/*/messages' => ['max_requests' => 30, 'window' => 3600, 'burst' => 5], // 30 messages avec images/heure
         ],
         // Routes exclues du rate limiting (fichiers statiques, temps réel, etc.)
         'excluded_paths' => [

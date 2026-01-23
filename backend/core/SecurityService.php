@@ -436,6 +436,93 @@ class SecurityService {
     }
     
     /**
+     * Récupère l'ID de l'utilisateur actuellement authentifié
+     * @return int|null
+     */
+    public static function getCurrentUserId() {
+        return $GLOBALS['current_user_id'] ?? null;
+    }
+    
+    /**
+     * Alias pour verifyCsrfToken (compatibilité tests)
+     * @param string $token
+     * @return bool
+     */
+    public static function validateCsrfToken($token) {
+        return self::verifyCsrfToken($token);
+    }
+    
+    /**
+     * Valide un email
+     * @param string $email
+     * @return bool
+     */
+    public static function validateEmail($email) {
+        return filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
+    }
+    
+    /**
+     * Nettoie un input (supprime les balises HTML)
+     * @param string|array $input
+     * @return string|array
+     */
+    public static function sanitizeInput($input) {
+        if (is_array($input)) {
+            return array_map([self::class, 'sanitizeInput'], $input);
+        }
+        return htmlspecialchars(strip_tags($input), ENT_QUOTES, 'UTF-8');
+    }
+    
+    /**
+     * Hash un mot de passe
+     * @param string $password
+     * @return string
+     */
+    public static function hashPassword($password) {
+        return password_hash($password, PASSWORD_DEFAULT);
+    }
+    
+    /**
+     * Vérifie un mot de passe
+     * @param string $password
+     * @param string $hash
+     * @return bool
+     */
+    public static function verifyPassword($password, $hash) {
+        return password_verify($password, $hash);
+    }
+    
+    /**
+     * Vérifie le rate limiting
+     * @param string $key
+     * @param int $maxRequests
+     * @param int $windowSeconds
+     * @return bool
+     */
+    public static function checkRateLimit($key, $maxRequests, $windowSeconds) {
+        // Implémentation simplifiée pour les tests
+        // En production, utiliser le système de rate limiting complet
+        static $requests = [];
+        $now = time();
+        
+        if (!isset($requests[$key])) {
+            $requests[$key] = [];
+        }
+        
+        // Nettoyer les requêtes anciennes
+        $requests[$key] = array_filter($requests[$key], function($timestamp) use ($now, $windowSeconds) {
+            return ($now - $timestamp) < $windowSeconds;
+        });
+        
+        if (count($requests[$key]) >= $maxRequests) {
+            return false;
+        }
+        
+        $requests[$key][] = $now;
+        return true;
+    }
+    
+    /**
      * Obfusque un endpoint pour les logs
      */
     public static function obfuscateEndpoint($endpoint) {

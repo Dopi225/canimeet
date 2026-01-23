@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { matchApi } from '@/services/api'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
@@ -60,11 +60,11 @@ const MatchCard = React.memo(({ match }) => (
       <p className="match-users">
         {match.user1_first_name} {match.user1_last_name} & {match.user2_first_name} {match.user2_last_name}
       </p>
-      {match.compatibility_score && (
-        <div className="compatibility-score">
-          {match.compatibility_score}% de compatibilité
-        </div>
-      )}
+          {match.compatibility_score && (
+            <div className="compatibility-score">
+              Chiens compatibles
+            </div>
+          )}
     </div>
   </Link>
 ), (prevProps, nextProps) => {
@@ -112,25 +112,54 @@ function Matches() {
     return Math.min(window.innerHeight - 200, 800)
   }, [])
 
-  if (isLoading) {
+  // 🔥 FEEDBACK INSTANTANÉ : État de chargement avec skeleton
+  if (isLoading) { 
     return (
       <div className="matches-page">
         <div className="container">
-          <div className="loading-state">Chargement...</div>
+          <div className="loading-state" style={{ textAlign: 'center', padding: '3rem 0' }}>
+            <div className="spinner-large" style={{ margin: '0 auto' }}></div>
+            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Chargement...</p>
+            <small style={{ opacity: 0.7, color: '#6B7280' }}>Cela ne prend que quelques instants</small>
+          </div>
         </div>
       </div>
     )
   }
 
+  // 🔥 FEEDBACK INSTANTANÉ : Gestion d'erreur avec retry
   if (error) {
     return (
       <div className="matches-page">
         <div className="container">
           <div className="empty-state">
             <div className="empty-icon">⚠️</div>
-            <h2>Erreur lors du chargement</h2>
-            <p>{error.response?.data?.error || 'Impossible de charger les matchs'}</p>
-            <button onClick={() => refetch()} className="btn btn-primary">
+            <h2>Problème de chargement</h2>
+            <p style={{ marginBottom: '1rem', color: '#6B7280' }}>
+              {error.response?.data?.error || 'Impossible de charger les intérêts mutuels'}
+            </p>
+            <div style={{ 
+              marginBottom: '1.5rem', 
+              padding: '0.75rem', 
+              backgroundColor: '#f0f9ff', 
+              borderRadius: '8px',
+              border: '1px solid #bae6fd'
+            }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1', lineHeight: '1.5' }}>
+                💡 <strong>Pas de panique !</strong> Vérifie ta connexion internet et réessaye.
+              </p>
+            </div>
+            <button 
+              onClick={() => {
+                // 🔥 FEEDBACK INSTANTANÉ : Retry avec feedback visuel
+                if ('vibrate' in navigator) {
+                  navigator.vibrate(30)
+                }
+                refetch()
+              }}
+              className="btn btn-primary"
+              aria-label="Réessayer de charger les intérêts mutuels"
+            >
               Réessayer
             </button>
           </div>
@@ -148,18 +177,15 @@ function Matches() {
   return (
     <div className="matches-page">
       <div className="container">
-        <h1>Mes Matches</h1>
+        <h1>Intérêts mutuels</h1>
 
         {matches.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">💔</div>
-            <h2>Pas encore de match</h2>
-            <p>Chaque match vient d’un like mutuel. Une bonne description et 2–3 photos aident vraiment.</p>
-            <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666', fontStyle: 'italic' }}>
-              💡 Astuce : élargissez légèrement votre distance si vous voyez toujours la même sélection.
-            </p>
+            <h2>Pas encore d'intérêt mutuel</h2>
+            <p>Complète le profil de ton chien pour augmenter tes chances.</p>
             <Link to="/matching" className="btn btn-primary">
-              Découvrir des profils
+              Explorer les profils
             </Link>
           </div>
         ) : useVirtualization ? (

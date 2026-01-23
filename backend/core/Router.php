@@ -84,9 +84,34 @@ class Router {
 
                 // Exécuter le handler avec gestion d'exceptions
                 try {
-                    if (is_callable($route['handler'])) {
+                    if (is_array($route['handler']) && count($route['handler']) === 2) {
+                        // 🔥 FIX PROD : Format array [$controllerInstance, 'method']
+                        [$controllerInstance, $method] = $route['handler'];
+                        if (is_object($controllerInstance) && method_exists($controllerInstance, $method)) {
+                            // Vérifier le nombre de paramètres de la méthode
+                            try {
+                                $reflection = new ReflectionMethod($controllerInstance, $method);
+                                $numParams = $reflection->getNumberOfParameters();
+                                
+                                if ($numParams === 0) {
+                                    // Méthode sans paramètres
+                                    call_user_func([$controllerInstance, $method]);
+                                } else {
+                                    // Méthode avec paramètres - passer $params
+                                    call_user_func_array([$controllerInstance, $method], [$params]);
+                                }
+                            } catch (ReflectionException $e) {
+                                // Si reflection échoue, essayer avec params (fallback)
+                                call_user_func_array([$controllerInstance, $method], [$params]);
+                            }
+                        } else {
+                            throw new Exception("Handler array invalid: controller or method not found");
+                        }
+                    } elseif (is_callable($route['handler'])) {
+                        // Handler callable directement (closure, etc.) - passer params par défaut
                         call_user_func($route['handler'], $params);
                     } else {
+                        // Format string 'Controller@method'
                         $this->callController($route['handler'], $params);
                     }
                     
@@ -157,8 +182,17 @@ class Router {
                 try {
                     $controllerInstance = new $controller();
                     if (method_exists($controllerInstance, $method)) {
-                        // Passer $params comme un seul argument (tableau associatif)
-                        call_user_func_array([$controllerInstance, $method], [$params]);
+                        // 🔥 FIX PROD : Vérifier le nombre de paramètres de la méthode
+                        $reflection = new ReflectionMethod($controllerInstance, $method);
+                        $numParams = $reflection->getNumberOfParameters();
+                        
+                        if ($numParams === 0) {
+                            // Méthode sans paramètres
+                            call_user_func([$controllerInstance, $method]);
+                        } else {
+                            // Méthode avec paramètres - passer $params
+                            call_user_func_array([$controllerInstance, $method], [$params]);
+                        }
                     } else {
                         Logger::error('Router::callController - Method not found', [
                             'controller' => $controller,
@@ -194,6 +228,44 @@ class Router {
                 ]);
                 http_response_code(404);
                 Response::error('Controller not found', 404);
+            }
+        } elseif (is_array($handler) && count($handler) === 2) {
+            // 🔥 FIX PROD : Gérer les handlers en format array [$controllerInstance, 'method']
+            [$controllerInstance, $method] = $handler;
+            try {
+                if (is_object($controllerInstance) && method_exists($controllerInstance, $method)) {
+                    // Vérifier le nombre de paramètres de la méthode
+                    $reflection = new ReflectionMethod($controllerInstance, $method);
+                    $numParams = $reflection->getNumberOfParameters();
+                    
+                    if ($numParams === 0) {
+                        // Méthode sans paramètres
+                        call_user_func([$controllerInstance, $method]);
+                    } else {
+                        // Méthode avec paramètres - passer $params
+                        call_user_func_array([$controllerInstance, $method], [$params]);
+                    }
+                } else {
+                    Logger::error('Router::callController - Invalid handler array', [
+                        'handler' => $handler
+                    ]);
+                    http_response_code(500);
+                    Response::error('Invalid handler', 500);
+                }
+            } catch (Exception $e) {
+                Logger::error('Router::callController - Exception in array handler', [
+                    'error' => $e->getMessage(),
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine()
+                ]);
+                throw $e;
+            } catch (Error $e) {
+                Logger::error('Router::callController - Fatal error in array handler', [
+                    'error' => $e->getMessage(),
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine()
+                ]);
+                throw $e;
             }
         }
     }

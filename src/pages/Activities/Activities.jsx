@@ -1,21 +1,26 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { activityApi, petApi, locationApi } from '@/services/api'
+import { activityApi, petApi, locationApi, walkStatusApi } from '@/services/api'
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
-import { defaultMapOptions, tileLayerOptions, osmTileUrl, createCaniMeetIcon, createUserIcon } from '@/lib/leafletConfig'
+import { defaultMapOptions, tileLayerOptions, osmTileUrl, createCaniMeetIcon, createUserIcon, createWalkingNowIcon } from '@/lib/leafletConfig'
 import { geocodeCity } from '@/lib/geocoding'
 import 'leaflet/dist/leaflet.css'
 import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
 import ActivityCard from '@/components/ActivityCard/ActivityCard'
 import { useAuthStore } from '@/store/authStore'
+import { useActivePetStore } from '@/store/activePetStore'
 import { useActivityActions } from '@/hooks/useActivityActions'
 import { useInstantSync } from '@/hooks/useInstantSync'
 import { usePageSync } from '@/hooks/usePageSync'
 import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import UpgradeModal from '@/components/Subscription/UpgradeModal'
+import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
+import ContextualHelp from '@/components/ContextualHelp/ContextualHelp'
+import LightLoader from '@/components/LightLoader/LightLoader'
+import Tooltip from '@/components/Tooltip/Tooltip'
 import { debounce } from '@/lib/utils.js'
-import toast from 'react-hot-toast'
+import toast from 'react-hot-toast' 
 import './Activities.scss'
 
 // Composant pour ajuster automatiquement les bounds de la carte
@@ -119,13 +124,14 @@ export default function Activities() {
   const [cityFilterInput, setCityFilterInput] = useState('') // État local pour l'input
   const [cityCoordinates, setCityCoordinates] = useState(null) // Coordonnées de la ville de l'utilisateur
   const [activitiesGeocodedCoords, setActivitiesGeocodedCoords] = useState(new Map()) // Cache des coordonnées géocodées pour les activités sans GPS
+  const [showWalkingNow, setShowWalkingNow] = useState(true) // Phase 2: Afficher les utilisateurs en balade
   const { joinActivity, leaveActivity, isJoining, isLeaving } = useActivityActions()
   
-  // Debounce pour la recherche de ville (500ms)
+  // 🔥 FIX P2 : Optimiser le debounce de 500ms à 300ms pour meilleure réactivité
   const debouncedSetCityFilter = useRef(
     debounce((value) => {
       setCityFilter(value)
-    }, 500)
+    }, 300)
   ).current
 
   // Handler pour l'input avec debounce
@@ -150,39 +156,51 @@ export default function Activities() {
       upcoming: 'true',
       city: cityFilter || undefined,
     }),
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
+    staleTime: 30 * 1000, // 🔥 FIX P2 : 30 secondes (activités changent modérément)
+    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre (activités peuvent changer)
     refetchOnReconnect: true,
-    refetchOnMount: 'always', // Toujours refetch au mount
+    refetchOnMount: false, // Ne pas refetch si déjà en cache (moins de 30s)
     retry: 1,
     refetchInterval: false,
-    gcTime: 2 * 60 * 1000,
+    gcTime: 5 * 60 * 1000, // Garder en cache 5 minutes
   })
 
   const { data: locationData } = useQuery({
     queryKey: ['location'],
     queryFn: () => locationApi.getLocation(),
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
-    refetchOnReconnect: true,
-    refetchOnMount: 'always', // Toujours refetch au mount
+    staleTime: 5 * 60 * 1000, // 🔥 FIX P2 : 5 minutes (localisation change rarement)
+    refetchOnWindowFocus: false, // Ne pas refetch automatiquement
+    refetchOnReconnect: false,
+    refetchOnMount: false, // Ne pas refetch si déjà en cache
     retry: 1,
     refetchInterval: false,
-    gcTime: 2 * 60 * 1000,
+    gcTime: 10 * 60 * 1000, // Garder en cache 10 minutes
   })
 
   const { data: petsData } = useQuery({
     queryKey: ['pets', { user_id: user?.id }],
     queryFn: () => petApi.getAll({ user_id: user?.id }),
     enabled: !!user,
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
-    refetchOnReconnect: true,
-    refetchOnMount: 'always', // Toujours refetch au mount
+    staleTime: 2 * 60 * 1000, // 🔥 FIX P2 : 2 minutes (pets changent rarement)
+    refetchOnWindowFocus: false, // Ne pas refetch automatiquement
+    refetchOnReconnect: false,
+    refetchOnMount: false, // Ne pas refetch si déjà en cache
     retry: 1,
     refetchInterval: false,
+    gcTime: 5 * 60 * 1000, // Garder en cache 5 minutes
+  })
+
+  // Phase 2: Récupérer les statuts "en balade maintenant" pour la carte temps réel
+  const { data: walkingNowData } = useQuery({
+    queryKey: ['walk-status', 'nearby', { status: 'walking_now', radius: radiusKm }],
+    queryFn: () => walkStatusApi.getNearby({ status: 'walking_now', radius: radiusKm, limit: 50 }),
+    enabled: !!user && viewMode === 'map' && showWalkingNow,
+    staleTime: 0,
+    refetchInterval: 30000, // Refetch toutes les 30 secondes pour temps réel
     gcTime: 2 * 60 * 1000,
   })
+
+  const walkingNowStatuses = walkingNowData?.data || []
 
   const handleJoin = (activityId) => {
     if (!selectedPetId) {
@@ -595,6 +613,23 @@ export default function Activities() {
           </p>
         </div>
 
+        {/* Phase 2: Toggle pour afficher les utilisateurs en balade */}
+        {viewMode === 'map' && (
+          <div className="walking-now-toggle">
+            <label className="toggle-label">
+              <input
+                type="checkbox"
+                checked={showWalkingNow}
+                onChange={(e) => setShowWalkingNow(e.target.checked)}
+              />
+              <span>🚶 Afficher qui est en balade maintenant</span>
+            </label>
+            {showWalkingNow && walkingNowStatuses.length > 0 && (
+              <span className="walking-count">{walkingNowStatuses.length} en balade</span>
+            )}
+          </div>
+        )}
+
         {viewMode === 'map' && (
           <div className="map-filters">
             <div className="city-filter-section">
@@ -810,6 +845,50 @@ export default function Activities() {
                 })
                 .filter(Boolean) // Filtrer les null si validation échoue
               }
+              {/* Phase 2: Marqueurs pour les utilisateurs en balade maintenant */}
+              {showWalkingNow && walkingNowStatuses.map((status) => {
+                let lat = null
+                let lon = null
+                
+                // Utiliser la position GPS du statut si disponible
+                if (status.location_latitude && status.location_longitude) {
+                  lat = Number(status.location_latitude)
+                  lon = Number(status.location_longitude)
+                }
+                
+                // Validation des coordonnées
+                if (lat === null || lon === null || isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+                  return null
+                }
+
+                return (
+                  <Marker
+                    key={`walking-${status.user_id}-${status.pet_id}`}
+                    position={[lat, lon]}
+                    icon={createWalkingNowIcon()}
+                  >
+                    <Popup>
+                      <strong>🚶 {status.pet_name}</strong>
+                      <br />
+                      <small>{status.first_name} {status.last_name}</small>
+                      {status.distance_km && (
+                        <>
+                          <br />
+                          <span>~{status.distance_km} km</span>
+                        </>
+                      )}
+                      {status.start_time && (
+                        <>
+                          <br />
+                          <small style={{ color: '#666' }}>
+                            En balade depuis {new Date(status.start_time).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                          </small>
+                        </>
+                      )}
+                    </Popup>
+                  </Marker>
+                )
+              }).filter(Boolean)}
             </MapContainer>
             {!userLocation && (
               <div className="map-hint">

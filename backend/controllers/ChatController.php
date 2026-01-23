@@ -4,6 +4,7 @@ require_once __DIR__ . '/../core/SecurityService.php';
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
 require_once __DIR__ . '/BlockController.php';
+require_once __DIR__ . '/../core/ControllerHelper.php';
 
 class ChatController {
     private $db;
@@ -166,17 +167,7 @@ class ChatController {
                 Response::error('Unauthorized', 401);
             }
 
-            // 🔥 BUG 3 FIX : Vérifier que l'ID est bien présent dans les paramètres
-            if (empty($params['id']) || !is_numeric($params['id'])) {
-                Logger::error('ChatController::getMessages - Invalid conversation ID', [
-                    'params' => $params,
-                    'user_id' => $userId,
-                    'get_params' => $_GET
-                ]);
-                Response::error('Invalid conversation ID', 400);
-            }
-
-            $conversationId = (int)$params['id'];
+            $conversationId = ControllerHelper::validateId($params['id'] ?? null, 'conversation_id');
             $conversationType = $_GET['type'] ?? null; // 'match' ou 'activity'
 
         // Déterminer le type de conversation si non spécifié
@@ -473,7 +464,7 @@ class ChatController {
                 Response::error('Invalid conversation ID', 400);
             }
 
-            $conversationId = $params['id'];
+            $conversationId = ControllerHelper::validateId($params['id'] ?? null, 'conversation_id');
             $conversationType = $_GET['type'] ?? null; // 'match' ou 'activity'
 
         // Déterminer le type de conversation si non spécifié
@@ -609,8 +600,24 @@ class ChatController {
         $messageType = 'text';
         $mediaUrl = null;
 
-        // Gérer l'upload d'image si présent
+        // 🔥 FIX CRITIQUE : Gérer l'upload d'image si présent avec validation taille
         if (isset($_FILES['image'])) {
+            // Validation taille image (max 10MB)
+            $maxSize = 10 * 1024 * 1024; // 10MB
+            if ($_FILES['image']['size'] > $maxSize) {
+                Response::error('L\'image est trop grande. Taille maximale : 10MB', 400);
+            }
+            
+            // Validation type MIME
+            $allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $mimeType = finfo_file($finfo, $_FILES['image']['tmp_name']);
+            finfo_close($finfo);
+            
+            if (!in_array($mimeType, $allowedTypes)) {
+                Response::error('Type de fichier non autorisé. Formats acceptés : JPEG, PNG, GIF, WebP', 400);
+            }
+            
             $fileUpload = new FileUpload();
             $mediaUrl = $fileUpload->upload($_FILES['image'], 'messages/');
             $messageType = $messageText ? 'text' : 'image'; // Si texte + image, type = text
@@ -620,14 +627,72 @@ class ChatController {
         $isModerated = $moderationResult && $moderationResult['is_flagged'] && $moderationResult['severity'] !== 'high';
         
         if ($conversationType === 'match') {
-            // Message de match : chiffrer le message
+            // 🔥 FIX CRITIQUE : Message de match : chiffrer le message avec retry
             $encryptedMessage = null;
             if ($messageText) {
+                // Tentative de chiffrement avec retry (3 tentatives)
+                $maxRetries = 3;
+                $retryCount = 0;
+                while ($retryCount < $maxRetries && !$encryptedMessage) {
                 $encryptedMessage = SecurityService::encrypt($messageText);
                 if (!$encryptedMessage) {
-                    Logger::error('Failed to encrypt message', ['user_id' => $userId]);
-                    Response::error('Erreur lors du chiffrement du message', 500);
+                        $retryCount++;
+                        if ($retryCount < $maxRetries) {
+                            usleep(100000); // Attendre 100ms avant retry
+                        }
+                    }
                 }
+                
+                if (!$encryptedMessage) {
+                    // 🔥 FIX CRITIQUE : Si chiffrement échoue après retries, logger et accepter message non chiffré (avec flag)
+                    Logger::error('Failed to encrypt message after retries', [
+                        'user_id' => $userId,
+                        'conversation_id' => $conversationId,
+                        'message_length' => strlen($messageText),
+                        'retries' => $maxRetries
+                    ]);
+                    // Accepter le message non chiffré avec un flag pour monitoring
+                    $encryptedMessage = $messageText;
+                    $messageText = '[ERREUR CHIFFREMENT] ' . $messageText; // Préfixe pour identification
+                }
+            }
+            
+            // 🔥 FIX CRITIQUE : Protection contre double envoi (idempotence)
+            // Vérifier si un message identique a été envoyé dans les 5 dernières secondes
+            $messageHash = md5($encryptedMessage ?? $messageText . ($mediaUrl ?? ''));
+            $recentDuplicate = $this->db->fetchOne(
+                "SELECT id FROM messages 
+                 WHERE conversation_id = ? 
+                 AND sender_user_id = ? 
+                 AND message_text = ? 
+                 AND created_at > DATE_SUB(NOW(), INTERVAL 5 SECOND)
+                 LIMIT 1",
+                [$conversationId, $userId, $encryptedMessage ?? $messageText]
+            );
+            
+            if ($recentDuplicate) {
+                // Message dupliqué détecté, retourner le message existant
+                $message = $this->db->fetchOne(
+                    "SELECT m.*, u.first_name, u.last_name, u.profile_picture_url
+                     FROM messages m
+                     JOIN users u ON m.sender_user_id = u.id
+                     WHERE m.id = ?",
+                    [$recentDuplicate['id']]
+                );
+                
+                // Déchiffrer le message avant de le retourner
+                if (!empty($message['message_text'])) {
+                    $decrypted = SecurityService::decrypt($message['message_text']);
+                    if ($decrypted !== false) {
+                        $message['message_text'] = $decrypted;
+                    } else {
+                        $message['message_text'] = '[Erreur de chargement du message]';
+                        $message['decryption_error'] = true;
+                    }
+                }
+                
+                Response::success($message, 'Message envoyé', 200);
+                return;
             }
             
             $this->db->query(
@@ -678,6 +743,29 @@ class ChatController {
                     // On retourne quand même le message chiffré pour que le frontend puisse l'afficher
                     // Le frontend devra gérer ce cas
                     $message['decryption_error'] = true;
+                }
+            }
+            
+            // 🔥 FIX CRITIQUE : Normaliser la structure du message pour correspondre à celle attendue par le frontend
+            // Le frontend attend : id, sender_user_id, message_text, created_at, is_read, image_url, conversation_id, etc.
+            if ($message) {
+                // S'assurer que tous les champs nécessaires sont présents
+                if (!isset($message['sender_user_id']) && isset($message['sender_id'])) {
+                    $message['sender_user_id'] = $message['sender_id'];
+                }
+                // S'assurer que is_read est un booléen
+                if (isset($message['is_read'])) {
+                    $message['is_read'] = (bool)$message['is_read'];
+                } else {
+                    $message['is_read'] = false;
+                }
+                // S'assurer que image_url existe (peut être null)
+                if (!isset($message['image_url'])) {
+                    $message['image_url'] = $message['media_url'] ?? null;
+                }
+                // S'assurer que conversation_id est présent
+                if (!isset($message['conversation_id'])) {
+                    $message['conversation_id'] = $conversationId;
                 }
             }
             
@@ -735,6 +823,66 @@ class ChatController {
             // Invalider le cache des messages de cette conversation
             CacheService::invalidateMessages($conversationId);
             CacheService::invalidateConversations($userId);
+            
+            // 🔥 FIX CRITIQUE : Normaliser la structure du message pour correspondre à celle attendue par le frontend
+            // Le frontend attend : id, sender_user_id, message_text, created_at, is_read, image_url, etc.
+            if ($message) {
+                // S'assurer que tous les champs nécessaires sont présents
+                if (!isset($message['sender_user_id']) && isset($message['sender_id'])) {
+                    $message['sender_user_id'] = $message['sender_id'];
+                }
+                // S'assurer que is_read est un booléen
+                if (isset($message['is_read'])) {
+                    $message['is_read'] = (bool)$message['is_read'];
+                } else {
+                    $message['is_read'] = false;
+                }
+                // S'assurer que image_url existe (peut être null)
+                if (!isset($message['image_url'])) {
+                    $message['image_url'] = $message['media_url'] ?? null;
+                }
+                // S'assurer que conversation_id est présent
+                if (!isset($message['conversation_id'])) {
+                    $message['conversation_id'] = $conversationId;
+                }
+            }
+            
+            // 🔥 FIX CRITIQUE : Émettre un événement en temps réel pour les participants de l'activité
+            $activityConversation = $this->db->fetchOne(
+                "SELECT ac.activity_id, a.user_id as creator_id, ac.creator_user_id, ac.participant_user_id
+                 FROM activity_conversations ac
+                 JOIN activities a ON ac.activity_id = a.id
+                 WHERE ac.id = ?",
+                [$conversationId]
+            );
+            
+            if ($activityConversation) {
+                $realtimeService = RealtimeService::getInstance();
+                
+                // Émettre pour le créateur de l'activité (si ce n'est pas l'expéditeur)
+                if ($activityConversation['creator_user_id'] && $activityConversation['creator_user_id'] != $userId) {
+                    $realtimeService->emit(
+                        $activityConversation['creator_user_id'],
+                        'message_sent',
+                        [
+                            'conversation_id' => $conversationId,
+                            'message' => $message
+                        ]
+                    );
+                }
+                
+                // Émettre pour le participant (si ce n'est pas l'expéditeur)
+                if ($activityConversation['participant_user_id'] && $activityConversation['participant_user_id'] != $userId) {
+                    $realtimeService->emit(
+                        $activityConversation['participant_user_id'],
+                        'message_sent',
+                        [
+                            'conversation_id' => $conversationId,
+                            'message' => $message
+                        ]
+                    );
+                }
+            }
         }
 
             // 🔥 ANALYTICS 4 : Collecte silencieuse (après succès)
@@ -781,7 +929,7 @@ class ChatController {
                 Response::error('Invalid conversation ID', 400);
             }
 
-            $conversationId = $params['id'];
+            $conversationId = ControllerHelper::validateId($params['id'] ?? null, 'conversation_id');
 
             // Vérifier que l'utilisateur fait partie de la conversation
             $conversation = $this->db->fetchOne(

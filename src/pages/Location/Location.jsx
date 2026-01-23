@@ -1,7 +1,7 @@
 import { useState, useEffect, lazy, Suspense } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { locationApi } from '@/services/api'
-import { getCurrentLocationWithAddress, reverseGeocode } from '@/lib/geocoding'
+import { getCurrentLocationWithAddress, reverseGeocode, geocodeCity } from '@/lib/geocoding'
 import { isGeolocationAvailable, checkLocationPermission } from '@/lib/leafletConfig'
 import logger from '@/lib/logger.js'
 import toast from 'react-hot-toast'
@@ -219,7 +219,7 @@ export default function Location() {
     }
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     
     // Validation : au minimum, la ville doit être renseignée
@@ -228,8 +228,7 @@ export default function Location() {
       return
     }
     
-    // Préparer les données pour l'envoi
-    // S'assurer que les valeurs numériques sont correctement formatées
+    // 🔥 OBLIGATOIRE : Géocoder automatiquement la ville/adresse pour obtenir les coordonnées
     let finalLocation = {
       ...location,
       latitude: location.latitude ? Number(location.latitude) : null,
@@ -238,27 +237,75 @@ export default function Location() {
       address: location.address ? location.address.trim() : null,
     }
     
-    // Si pas de coordonnées GPS mais qu'on a une ville, on peut quand même enregistrer
-    // CRITIQUE : Ne pas envoyer 0,0 car le backend peut le rejeter comme invalide
-    // Si on a une ville mais pas de GPS valide, on envoie null et le backend fera le géocodage
+    // Si pas de coordonnées GPS mais qu'on a une ville ou une adresse, géocoder automatiquement
     if ((!finalLocation.latitude || !finalLocation.longitude || 
-         finalLocation.latitude === 0 || finalLocation.longitude === 0) && finalLocation.city) {
-      // Si on a une ville mais pas de GPS valide, on envoie null
-      // Le backend fera un géocodage direct de la ville si nécessaire
-      finalLocation.latitude = (finalLocation.latitude && finalLocation.latitude !== 0) 
-        ? Number(finalLocation.latitude) 
-        : null
-      finalLocation.longitude = (finalLocation.longitude && finalLocation.longitude !== 0) 
-        ? Number(finalLocation.longitude) 
-        : null
+         finalLocation.latitude === 0 || finalLocation.longitude === 0)) {
       
-      // Ne jamais injecter une position arbitraire : on garde null et le backend géocode la ville (précision ville).
-      toast('Ville enregistrée. La proximité sera estimée à partir de la ville (sans GPS).', {
-        icon: 'ℹ️',
-        duration: 4000,
-      })
+      // Priorité 1 : Géocoder l'adresse si disponible (plus précis)
+      if (finalLocation.address && finalLocation.address.trim() !== '') {
+        try {
+          setIsGeocoding(true)
+          toast.loading('Géocodage de l\'adresse...', { id: 'geocoding' })
+          const coords = await geocodeCity(finalLocation.address, 'FR')
+          if (coords && coords.latitude && coords.longitude) {
+            finalLocation.latitude = Number(coords.latitude)
+            finalLocation.longitude = Number(coords.longitude)
+            toast.success('Adresse géocodée avec succès', { id: 'geocoding' })
+            logger.info('[Location] Adresse géocodée:', { address: finalLocation.address, lat: finalLocation.latitude, lon: finalLocation.longitude })
+          }
+        } catch (error) {
+          logger.warn('[Location] Erreur géocodage adresse, tentative avec la ville:', error)
+          toast.dismiss('geocoding')
+          // Si l'adresse échoue, essayer avec la ville
+          if (finalLocation.city && finalLocation.city.trim() !== '') {
+            try {
+              setIsGeocoding(true)
+              toast.loading('Géocodage de la ville...', { id: 'geocoding' })
+              const coords = await geocodeCity(finalLocation.city, 'FR')
+              if (coords && coords.latitude && coords.longitude) {
+                finalLocation.latitude = Number(coords.latitude)
+                finalLocation.longitude = Number(coords.longitude)
+                toast.success('Ville géocodée avec succès', { id: 'geocoding' })
+                logger.info('[Location] Ville géocodée:', { city: finalLocation.city, lat: finalLocation.latitude, lon: finalLocation.longitude })
+              }
+            } catch (cityError) {
+              logger.error('[Location] Erreur géocodage ville:', cityError)
+              toast.error('Impossible de géocoder la ville. La localisation sera enregistrée sans coordonnées précises.', { id: 'geocoding', duration: 5000 })
+              finalLocation.latitude = null
+              finalLocation.longitude = null
+            }
+          } else {
+            toast.error('Impossible de géocoder l\'adresse. La localisation sera enregistrée sans coordonnées précises.', { id: 'geocoding', duration: 5000 })
+            finalLocation.latitude = null
+            finalLocation.longitude = null
+          }
+        } finally {
+          setIsGeocoding(false)
+        }
+      }
+      // Priorité 2 : Géocoder la ville si pas d'adresse ou si l'adresse n'a pas pu être géocodée
+      else if (finalLocation.city && finalLocation.city.trim() !== '' && 
+               (!finalLocation.latitude || !finalLocation.longitude)) {
+        try {
+          setIsGeocoding(true)
+          toast.loading('Géocodage de la ville...', { id: 'geocoding' })
+          const coords = await geocodeCity(finalLocation.city, 'FR')
+          if (coords && coords.latitude && coords.longitude) {
+            finalLocation.latitude = Number(coords.latitude)
+            finalLocation.longitude = Number(coords.longitude)
+            toast.success('Ville géocodée avec succès', { id: 'geocoding' })
+            logger.info('[Location] Ville géocodée:', { city: finalLocation.city, lat: finalLocation.latitude, lon: finalLocation.longitude })
+          }
+        } catch (error) {
+          logger.error('[Location] Erreur géocodage ville:', error)
+          toast.error('Impossible de géocoder la ville. La localisation sera enregistrée sans coordonnées précises.', { id: 'geocoding', duration: 5000 })
+          finalLocation.latitude = null
+          finalLocation.longitude = null
+        } finally {
+          setIsGeocoding(false)
+        }
+      }
     }
-    // Si aucune coordonnée n'est disponible, on conserve null: l'app fonctionne sans position exacte.
     
     // Validation finale : s'assurer que les coordonnées (si présentes) sont dans les plages valides
     if (finalLocation.latitude !== null && (finalLocation.latitude < -90 || finalLocation.latitude > 90)) {
@@ -274,6 +321,8 @@ export default function Location() {
     if (finalLocation.address || finalLocation.city) {
       setTempAddress(finalLocation.address || finalLocation.city)
       setShowAddressModal(true)
+      // Sauvegarder temporairement la localisation avec coordonnées pour la modal
+      setLocation(prev => ({ ...prev, latitude: finalLocation.latitude, longitude: finalLocation.longitude }))
     } else {
       // Si pas d'adresse, enregistrer directement sans validation
       updateMutation.mutate({
@@ -283,9 +332,9 @@ export default function Location() {
     }
   }
 
-  const handleConfirmAddress = () => {
+  const handleConfirmAddress = async () => {
     // Préparer les données avec validation
-    const dataToSend = {
+    let dataToSend = {
       ...location,
       address: tempAddress,
       address_validated: true,
@@ -294,6 +343,76 @@ export default function Location() {
       city: location.city ? location.city.trim() : null,
     }
     
+    // 🔥 OBLIGATOIRE : Si pas de coordonnées, géocoder l'adresse ou la ville
+    if ((!dataToSend.latitude || !dataToSend.longitude || 
+         dataToSend.latitude === 0 || dataToSend.longitude === 0)) {
+      
+      // Priorité 1 : Géocoder l'adresse si disponible
+      if (dataToSend.address && dataToSend.address.trim() !== '') {
+        try {
+          setIsGeocoding(true)
+          toast.loading('Géocodage de l\'adresse...', { id: 'geocoding-confirm' })
+          const coords = await geocodeCity(dataToSend.address, 'FR')
+          if (coords && coords.latitude && coords.longitude) {
+            dataToSend.latitude = Number(coords.latitude)
+            dataToSend.longitude = Number(coords.longitude)
+            toast.success('Adresse géocodée avec succès', { id: 'geocoding-confirm' })
+            logger.info('[Location] Adresse géocodée (confirmation):', { address: dataToSend.address, lat: dataToSend.latitude, lon: dataToSend.longitude })
+          }
+        } catch (error) {
+          logger.warn('[Location] Erreur géocodage adresse (confirmation), tentative avec la ville:', error)
+          toast.dismiss('geocoding-confirm')
+          // Si l'adresse échoue, essayer avec la ville
+          if (dataToSend.city && dataToSend.city.trim() !== '') {
+            try {
+              setIsGeocoding(true)
+              toast.loading('Géocodage de la ville...', { id: 'geocoding-confirm' })
+              const coords = await geocodeCity(dataToSend.city, 'FR')
+              if (coords && coords.latitude && coords.longitude) {
+                dataToSend.latitude = Number(coords.latitude)
+                dataToSend.longitude = Number(coords.longitude)
+                toast.success('Ville géocodée avec succès', { id: 'geocoding-confirm' })
+                logger.info('[Location] Ville géocodée (confirmation):', { city: dataToSend.city, lat: dataToSend.latitude, lon: dataToSend.longitude })
+              }
+            } catch (cityError) {
+              logger.error('[Location] Erreur géocodage ville (confirmation):', cityError)
+              toast.error('Impossible de géocoder. La localisation sera enregistrée sans coordonnées précises.', { id: 'geocoding-confirm', duration: 5000 })
+              dataToSend.latitude = null
+              dataToSend.longitude = null
+            }
+          } else {
+            toast.error('Impossible de géocoder l\'adresse. La localisation sera enregistrée sans coordonnées précises.', { id: 'geocoding-confirm', duration: 5000 })
+            dataToSend.latitude = null
+            dataToSend.longitude = null
+          }
+        } finally {
+          setIsGeocoding(false)
+        }
+      }
+      // Priorité 2 : Géocoder la ville si pas d'adresse
+      else if (dataToSend.city && dataToSend.city.trim() !== '' && 
+               (!dataToSend.latitude || !dataToSend.longitude)) {
+        try {
+          setIsGeocoding(true)
+          toast.loading('Géocodage de la ville...', { id: 'geocoding-confirm' })
+          const coords = await geocodeCity(dataToSend.city, 'FR')
+          if (coords && coords.latitude && coords.longitude) {
+            dataToSend.latitude = Number(coords.latitude)
+            dataToSend.longitude = Number(coords.longitude)
+            toast.success('Ville géocodée avec succès', { id: 'geocoding-confirm' })
+            logger.info('[Location] Ville géocodée (confirmation):', { city: dataToSend.city, lat: dataToSend.latitude, lon: dataToSend.longitude })
+          }
+        } catch (error) {
+          logger.error('[Location] Erreur géocodage ville (confirmation):', error)
+          toast.error('Impossible de géocoder la ville. La localisation sera enregistrée sans coordonnées précises.', { id: 'geocoding-confirm', duration: 5000 })
+          dataToSend.latitude = null
+          dataToSend.longitude = null
+        } finally {
+          setIsGeocoding(false)
+        }
+      }
+    }
+    
     // Validation des coordonnées avant envoi
     if (dataToSend.latitude !== null && (dataToSend.latitude < -90 || dataToSend.latitude > 90)) {
       toast.error('La latitude doit être entre -90 et 90')
@@ -304,16 +423,13 @@ export default function Location() {
       return
     }
     
-    // Ne jamais injecter une position arbitraire: si la ville est fournie sans coords,
-    // le backend géocode la ville (précision ville) de manière best-effort.
-    
     updateMutation.mutate(dataToSend)
     setShowAddressModal(false)
   }
 
-  const handleSkipAddress = () => {
+  const handleSkipAddress = async () => {
     // Préparer les données avec validation
-    const dataToSend = {
+    let dataToSend = {
       ...location,
       address_validated: false,
       latitude: location.latitude ? Number(location.latitude) : null,
@@ -321,6 +437,30 @@ export default function Location() {
       city: location.city ? location.city.trim() : null,
     }
     
+    // 🔥 OBLIGATOIRE : Si pas de coordonnées, géocoder la ville
+    if ((!dataToSend.latitude || !dataToSend.longitude || 
+         dataToSend.latitude === 0 || dataToSend.longitude === 0) &&
+        dataToSend.city && dataToSend.city.trim() !== '') {
+      try {
+        setIsGeocoding(true)
+        toast.loading('Géocodage de la ville...', { id: 'geocoding-skip' })
+        const coords = await geocodeCity(dataToSend.city, 'FR')
+        if (coords && coords.latitude && coords.longitude) {
+          dataToSend.latitude = Number(coords.latitude)
+          dataToSend.longitude = Number(coords.longitude)
+          toast.success('Ville géocodée avec succès', { id: 'geocoding-skip' })
+          logger.info('[Location] Ville géocodée (skip):', { city: dataToSend.city, lat: dataToSend.latitude, lon: dataToSend.longitude })
+        }
+      } catch (error) {
+        logger.error('[Location] Erreur géocodage ville (skip):', error)
+        toast.error('Impossible de géocoder la ville. La localisation sera enregistrée sans coordonnées précises.', { id: 'geocoding-skip', duration: 5000 })
+        dataToSend.latitude = null
+        dataToSend.longitude = null
+      } finally {
+        setIsGeocoding(false)
+      }
+    }
+    
     // Validation des coordonnées avant envoi
     if (dataToSend.latitude !== null && (dataToSend.latitude < -90 || dataToSend.latitude > 90)) {
       toast.error('La latitude doit être entre -90 et 90')
@@ -330,9 +470,6 @@ export default function Location() {
       toast.error('La longitude doit être entre -180 et 180')
       return
     }
-    
-    // Ne jamais injecter une position arbitraire: si la ville est fournie sans coords,
-    // le backend géocode la ville (précision ville) de manière best-effort.
     
     updateMutation.mutate(dataToSend)
     setShowAddressModal(false)

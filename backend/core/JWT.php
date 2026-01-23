@@ -107,6 +107,7 @@ class JWT {
 
     /**
      * Vérifie si un token est révoqué
+     * CRITIQUE : Gère l'absence de table jwt_blacklist de manière sécurisée
      */
     private function isRevoked($jti) {
         if (!$jti) {
@@ -115,13 +116,41 @@ class JWT {
 
         try {
             $db = Database::getInstance();
+            
+            // Vérifier d'abord si la table existe
+            $tableExists = $db->fetchOne(
+                "SELECT COUNT(*) as count 
+                 FROM INFORMATION_SCHEMA.TABLES 
+                 WHERE TABLE_SCHEMA = DATABASE() 
+                 AND TABLE_NAME = 'jwt_blacklist'"
+            );
+            
+            if (!isset($tableExists['count']) || $tableExists['count'] == 0) {
+                // Table n'existe pas - logger et continuer (pas de blacklist)
+                Logger::warning('JWT blacklist table does not exist - tokens cannot be revoked', [
+                    'jti' => substr($jti, 0, 8) . '...'
+                ]);
+                return false;
+            }
+            
             $result = $db->fetchOne(
                 "SELECT COUNT(*) as count FROM jwt_blacklist WHERE jti = ? AND expires_at > NOW()",
                 [$jti]
             );
             return ($result['count'] ?? 0) > 0;
+        } catch (PDOException $e) {
+            // Erreur DB - logger et considérer comme non révoqué (fail-open pour disponibilité)
+            Logger::error('JWT blacklist check failed', [
+                'error' => $e->getMessage(),
+                'jti' => substr($jti, 0, 8) . '...'
+            ]);
+            return false;
         } catch (Exception $e) {
-            // Si la table n'existe pas encore, ignorer
+            // Autre erreur - logger et continuer
+            Logger::error('JWT blacklist check error', [
+                'error' => $e->getMessage(),
+                'jti' => substr($jti, 0, 8) . '...'
+            ]);
             return false;
         }
     }

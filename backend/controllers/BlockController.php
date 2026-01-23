@@ -1,6 +1,11 @@
 <?php
 
-require_once __DIR__ . '/../services/DataRetentionService.php';
+require_once __DIR__ . '/../core/ControllerHelper.php';
+
+// 🔥 FIX PROD : Charger les dépendances de manière optionnelle
+if (file_exists(__DIR__ . '/../services/DataRetentionService.php')) {
+    require_once __DIR__ . '/../services/DataRetentionService.php';
+}
 
 class BlockController {
     private $db;
@@ -8,7 +13,13 @@ class BlockController {
 
     public function __construct() {
         $this->db = Database::getInstance();
-        $this->auditService = new AuditService();
+        // 🔥 FIX PROD : Créer AuditService seulement s'il existe
+        if (class_exists('AuditService')) {
+            $this->auditService = new AuditService();
+        } else {
+            // Créer un stub minimal si AuditService n'existe pas
+            $this->auditService = null;
+        }
     }
 
     /**
@@ -17,10 +28,7 @@ class BlockController {
      * HOTFIX 2025-12-11: Route alternative avec ID dans l'URL
      */
     public function blockUserById($params = []) {
-        $blockedUserId = isset($params['id']) ? (int)$params['id'] : null;
-        if (!$blockedUserId) {
-            Response::error('User ID is required', 400);
-        }
+        $blockedUserId = ControllerHelper::validateId($params['id'] ?? null, 'user_id');
         
         // Utiliser la même logique que create() mais avec l'ID depuis l'URL
         $data = ['blocked_user_id' => $blockedUserId];
@@ -202,11 +210,17 @@ class BlockController {
                 ]);
             }
 
-            // Enregistrer dans les logs d'audit
-            $this->auditService->log('user_blocked', [
-                'block_id' => $blockId,
-                'blocked_user_id' => $blockedUserId
-            ], $userId);
+            // 🔥 FIX PROD : Enregistrer dans les logs d'audit (protégé)
+            if ($this->auditService) {
+                try {
+                    $this->auditService->log('user_blocked', [
+                        'block_id' => $blockId,
+                        'blocked_user_id' => $blockedUserId
+                    ], $userId);
+                } catch (Exception $e) {
+                    // Ignorer si auditService échoue
+                }
+            }
 
             $this->db->getConnection()->commit();
             
@@ -269,10 +283,7 @@ class BlockController {
             Response::error('Unauthorized', 401);
         }
 
-        $blockedUserId = $params['id'] ?? null;
-        if (!$blockedUserId) {
-            Response::error('Blocked user ID is required', 400);
-        }
+        $blockedUserId = ControllerHelper::validateId($params['id'] ?? null, 'user_id');
 
         // Vérifier que le blocage existe
         $block = $this->db->fetchOne(
@@ -294,10 +305,16 @@ class BlockController {
                 [$userId, $blockedUserId]
             );
 
-            // Enregistrer dans les logs d'audit
-            $this->auditService->log('user_unblocked', [
-                'blocked_user_id' => $blockedUserId
-            ], $userId);
+            // 🔥 FIX PROD : Enregistrer dans les logs d'audit (protégé)
+            if ($this->auditService) {
+                try {
+                    $this->auditService->log('user_unblocked', [
+                        'blocked_user_id' => $blockedUserId
+                    ], $userId);
+                } catch (Exception $e) {
+                    // Ignorer si auditService échoue
+                }
+            }
 
             $this->db->getConnection()->commit();
             

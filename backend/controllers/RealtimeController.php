@@ -73,8 +73,9 @@ class RealtimeController {
         $token = $_COOKIE['sse_token'] ?? null;
         
         // Fallback : essayer depuis la query string (pour compatibilité temporaire)
-        // TODO: Supprimer ce fallback après migration complète
-        if (!$token) {
+        // SÉCURITÉ : en production, ne jamais accepter un token via l'URL (risque de fuite via logs/referrer)
+        $isProduction = ($_ENV['APP_ENV'] ?? 'production') === 'production';
+        if (!$token && !$isProduction) {
             $token = $_GET['token'] ?? null;
         }
         

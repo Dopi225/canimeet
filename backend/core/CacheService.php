@@ -18,6 +18,40 @@ require_once __DIR__ . '/CacheKeyBuilder.php';
 require_once __DIR__ . '/Logger.php';
 
 class CacheService {
+    // 🔥 PHASE 3.1 : Cache hiérarchique L1/L2
+    // L1 : MemoryCache (mémoire PHP) - rapide mais limité
+    // L2 : Redis (si disponible) - plus lent mais persistant
+    private static $l2Cache = null;
+    
+    /**
+     * Initialise le cache L2 (Redis) si disponible
+     */
+    private static function initL2Cache() {
+        if (self::$l2Cache !== null) {
+            return self::$l2Cache;
+        }
+        
+        // Vérifier si Redis est disponible
+        if (class_exists('Redis')) {
+            try {
+                $redis = new Redis();
+                $redisHost = $_ENV['REDIS_HOST'] ?? '127.0.0.1';
+                $redisPort = $_ENV['REDIS_PORT'] ?? 6379;
+                if ($redis->connect($redisHost, $redisPort)) {
+                    self::$l2Cache = $redis;
+                    return self::$l2Cache;
+                }
+            } catch (Exception $e) {
+                Logger::warning('CacheService - Redis non disponible, utilisation L1 uniquement', [
+                    'error' => $e->getMessage()
+                ]);
+            }
+        }
+        
+        self::$l2Cache = false; // Marquer comme non disponible
+        return false;
+    }
+    
     // TTL par type de ressource (en secondes)
     // TTL optimisés (3-5 secondes) pour 90% hit rate tout en gardant l'instantanéité
     // L'invalidation immédiate garantit qu'aucune donnée obsolète ne sera visible
@@ -43,6 +77,9 @@ class CacheService {
         'user_settings' => 5,          // 5 secondes - invalidation immédiate lors des modifications
         'activity_details' => 5,       // 5 secondes - invalidation immédiate lors des modifications
         'activity_list' => 4,          // 4 secondes - invalidation immédiate lors des changements
+        
+        // 🔥 OPTIMISATION INSTANTANÉITÉ : Cache géocodage (24h - villes ne changent pas)
+        'geocoding' => 86400,          // 24 heures - géocodage de villes (rarement change)
     ];
     
     /**
@@ -53,16 +90,42 @@ class CacheService {
      * @return mixed|null Valeur en cache ou null
      */
     public static function get($key, $type = null) {
+        // 🔥 PHASE 3.1 : Essayer L1 d'abord (rapide)
         try {
-            return MemoryCache::get($key);
+            $value = MemoryCache::get($key);
+            if ($value !== null) {
+                return $value; // Cache hit L1
+            }
         } catch (Exception $e) {
-            // Si le cache échoue, retourner null (cache miss) pour ne pas bloquer
-            Logger::warning('CacheService::get - Erreur, retour null', [
+            Logger::warning('CacheService::get - Erreur L1', [
                 'key' => $key,
                 'error' => $e->getMessage()
             ]);
-            return null;
         }
+        
+        // Essayer L2 (Redis) si disponible
+        $l2Cache = self::initL2Cache();
+        if ($l2Cache) {
+            try {
+                $value = $l2Cache->get($key);
+                if ($value !== false) {
+                    // Mettre en L1 pour prochaine fois
+                    try {
+                        MemoryCache::set($key, $value, 60); // Cache L1 court
+                    } catch (Exception $e) {
+                        // Ignorer erreur L1
+                    }
+                    return json_decode($value, true); // Redis stocke en JSON
+                }
+            } catch (Exception $e) {
+                Logger::warning('CacheService::get - Erreur L2', [
+                    'key' => $key,
+                    'error' => $e->getMessage()
+                ]);
+            }
+        }
+        
+        return null; // Cache miss
     }
     
     /**
@@ -75,28 +138,46 @@ class CacheService {
      * @return bool true si succès
      */
     public static function set($key, $value, $type = null, $customTtl = null) {
+        $ttl = $customTtl;
+        
+        // Si pas de TTL personnalisé, utiliser le TTL par type
+        if ($ttl === null && $type !== null && isset(self::$ttlConfig[$type])) {
+            $ttl = self::$ttlConfig[$type];
+        }
+        
+        // TTL par défaut si aucun n'est spécifié
+        if ($ttl === null) {
+            $ttl = 300; // 5 minutes par défaut
+        }
+        
+        // 🔥 PHASE 3.1 : Mettre dans L1 et L2
+        $success = false;
+        
+        // L1 (MemoryCache)
         try {
-            $ttl = $customTtl;
-            
-            // Si pas de TTL personnalisé, utiliser le TTL par type
-            if ($ttl === null && $type !== null && isset(self::$ttlConfig[$type])) {
-                $ttl = self::$ttlConfig[$type];
-            }
-            
-            // TTL par défaut si aucun n'est spécifié
-            if ($ttl === null) {
-                $ttl = 300; // 5 minutes par défaut
-            }
-            
-            return MemoryCache::set($key, $value, $ttl);
+            $success = MemoryCache::set($key, $value, $ttl) || $success;
         } catch (Exception $e) {
-            // Si le cache échoue, retourner false mais ne pas bloquer
-            Logger::warning('CacheService::set - Erreur, ignoré', [
+            Logger::warning('CacheService::set - Erreur L1', [
                 'key' => $key,
                 'error' => $e->getMessage()
             ]);
-            return false;
         }
+        
+        // L2 (Redis) si disponible
+        $l2Cache = self::initL2Cache();
+        if ($l2Cache) {
+            try {
+                $l2Cache->setex($key, $ttl, json_encode($value));
+                $success = true;
+            } catch (Exception $e) {
+                Logger::warning('CacheService::set - Erreur L2', [
+                    'key' => $key,
+                    'error' => $e->getMessage()
+                ]);
+            }
+        }
+        
+        return $success;
     }
     
     /**

@@ -1,11 +1,14 @@
 <?php
 
+require_once __DIR__ . '/../core/Database.php';
 require_once __DIR__ . '/../core/Cache.php';
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
 require_once __DIR__ . '/BlockController.php';
 require_once __DIR__ . '/../core/SecurityService.php';
 require_once __DIR__ . '/../utils/Geo.php';
+require_once __DIR__ . '/../core/Logger.php';
+require_once __DIR__ . '/../core/ControllerHelper.php';
 
 class ActivityController {
     /**
@@ -20,210 +23,251 @@ class ActivityController {
     }
 
     public function getAll($params) {
-        $userId = $GLOBALS['current_user_id'] ?? null;
-        if (!$userId) {
-            Response::error('Unauthorized', 401);
-        }
-
-        $page = $_GET['page'] ?? 1;
-        $limit = $_GET['limit'] ?? 20;
-        $offset = ($page - 1) * $limit;
-
-        $where = "a.is_active = 1";
-        $queryParams = [];
-
-        // Position utilisateur (best-effort) pour score de pertinence (signal interne, pas un filtre bloquant)
-        $userLocation = null;
-        $userLat = null;
-        $userLon = null;
         try {
-            $userLocation = $this->db->fetchOne(
-                "SELECT latitude, longitude FROM locations WHERE user_id = ?",
-                [$userId]
-            );
-            if ($userLocation) {
-                $decLat = SecurityService::decrypt($userLocation['latitude'] ?? null);
-                $decLng = SecurityService::decrypt($userLocation['longitude'] ?? null);
-                if ($decLat !== false && is_numeric($decLat)) {
-                    $userLat = (float)$decLat;
-                } elseif (isset($userLocation['latitude']) && is_numeric($userLocation['latitude'])) {
-                    $userLat = (float)$userLocation['latitude'];
-                }
-                if ($decLng !== false && is_numeric($decLng)) {
-                    $userLon = (float)$decLng;
-                } elseif (isset($userLocation['longitude']) && is_numeric($userLocation['longitude'])) {
-                    $userLon = (float)$userLocation['longitude'];
-                }
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if (!$userId) {
+                Response::error('Unauthorized', 401);
+                return;
             }
-        } catch (Exception $e) {
+
+            $page = $_GET['page'] ?? 1;
+            $limit = $_GET['limit'] ?? 20;
+            $offset = ($page - 1) * $limit;
+
+            $where = "a.is_active = 1 AND a.status != 'cancelled'";
+            $queryParams = [];
+
+            // Position utilisateur (best-effort) pour score de pertinence (signal interne, pas un filtre bloquant)
             $userLocation = null;
             $userLat = null;
             $userLon = null;
-        }
-
-        // Exclure les activités des utilisateurs bloqués
-        $blockedUserIds = BlockController::getBlockedUserIds($userId);
-        if (!empty($blockedUserIds)) {
-            $placeholders = implode(',', array_fill(0, count($blockedUserIds), '?'));
-            $where .= " AND a.user_id NOT IN ($placeholders)";
-            $queryParams = array_merge($queryParams, $blockedUserIds);
-        }
-
-        // Filtrer par type d'activité
-        if (isset($_GET['type'])) {
-            $where .= " AND a.activity_type = ?";
-            $queryParams[] = $_GET['type'];
-        }
-
-        // Filtrer par date (activités futures)
-        if (isset($_GET['upcoming']) && $_GET['upcoming'] === 'true') {
-            $where .= " AND a.activity_date >= NOW()";
-        }
-
-        // Filtrer par utilisateur
-        if (isset($_GET['user_id'])) {
-            $where .= " AND a.user_id = ?";
-            $queryParams[] = $_GET['user_id'];
-        }
-
-        // Filtrer par animal
-        if (isset($_GET['pet_id'])) {
-            $where .= " AND a.pet_id = ?";
-            $queryParams[] = $_GET['pet_id'];
-        }
-
-        // Filtrer par ville si spécifié
-        if (isset($_GET['city']) && !empty(trim($_GET['city']))) {
-            $where .= " AND EXISTS (
-                SELECT 1 FROM locations l 
-                WHERE l.user_id = a.user_id 
-                AND LOWER(TRIM(l.city)) LIKE LOWER(?)
-            )";
-            $queryParams[] = '%' . trim($_GET['city']) . '%';
-        }
-
-        // Cache avec TTL très court (2 secondes) pour quasi temps réel
-        $cacheParams = [
-            'type' => $_GET['type'] ?? null,
-            'upcoming' => $_GET['upcoming'] ?? null,
-            'user_id' => $_GET['user_id'] ?? null,
-            'pet_id' => $_GET['pet_id'] ?? null,
-            'city' => $_GET['city'] ?? null
-        ];
-        $cacheKey = CacheKeyBuilder::activityList($cacheParams, $page, $limit);
-        
-        $result = CacheService::remember($cacheKey, function() use ($where, $queryParams, $limit, $offset, $userLat, $userLon) {
-        // Distance = signal de tri (jamais un filtre bloquant).
-        // IMPORTANT: les coordonnées peuvent être chiffrées côté DB; on calcule donc en PHP (best-effort).
-        $activities = $this->db->fetchAll(
-            "SELECT a.*, 
-                    u.first_name as owner_first_name, u.last_name as owner_last_name,
-                    u.profile_picture_url as owner_picture,
-                    p.name as pet_name, p.profile_picture_url as pet_picture,
-                    (SELECT COUNT(*) FROM activity_participants ap WHERE ap.activity_id = a.id AND ap.status = 'accepted') as participants_count
-             FROM activities a
-             JOIN users u ON a.user_id = u.id
-             JOIN pets p ON a.pet_id = p.id
-             WHERE $where
-             ORDER BY a.activity_date ASC
-             LIMIT ? OFFSET ?",
-            array_merge($queryParams, [$limit, $offset])
-        );
-
-        // Enrichir avec distance_km si on a une position utilisateur et des coords d'activité
-        if (!empty($activities) && $userLat !== null && $userLon !== null) {
-            foreach ($activities as &$a) {
-                $a['distance_km'] = null;
-                if (isset($a['location_latitude'], $a['location_longitude']) && is_numeric($a['location_latitude']) && is_numeric($a['location_longitude'])) {
-                    $a['distance_km'] = haversineDistanceKm(
-                        (float)$userLat,
-                        (float)$userLon,
-                        (float)$a['location_latitude'],
-                        (float)$a['location_longitude']
-                    );
-                }
-            }
-            unset($a);
-        } elseif (!empty($activities)) {
-            foreach ($activities as &$a) {
-                $a['distance_km'] = null;
-            }
-            unset($a);
-        }
-
-        // Trier côté API par pertinence (à venir d'abord, puis plus proches quand dispo)
-        if (!empty($activities)) {
-            usort($activities, function($a, $b) {
-                $now = time();
-                $tA = isset($a['activity_date']) ? strtotime($a['activity_date']) : 0;
-                $tB = isset($b['activity_date']) ? strtotime($b['activity_date']) : 0;
-
-                $isFutureA = $tA >= $now;
-                $isFutureB = $tB >= $now;
-                if ($isFutureA !== $isFutureB) return $isFutureA ? -1 : 1;
-
-                $deltaA = $tA ? abs($tA - $now) : PHP_INT_MAX;
-                $deltaB = $tB ? abs($tB - $now) : PHP_INT_MAX;
-                if ($deltaA !== $deltaB) return $deltaA <=> $deltaB;
-
-                $dA = (isset($a['distance_km']) && $a['distance_km'] !== null) ? (float)$a['distance_km'] : null;
-                $dB = (isset($b['distance_km']) && $b['distance_km'] !== null) ? (float)$b['distance_km'] : null;
-                if ($dA === null && $dB !== null) return 1;
-                if ($dA !== null && $dB === null) return -1;
-                if ($dA !== null && $dB !== null && $dA !== $dB) return $dA <=> $dB;
-
-                return ((int)($a['id'] ?? 0)) <=> ((int)($b['id'] ?? 0));
-            });
-        }
-
-        $total = $this->db->fetchOne(
-            "SELECT COUNT(*) as total FROM activities a WHERE $where",
-            $queryParams
-        )['total'];
-
-        // OPTIMISATION : Récupérer tous les participants en une seule requête (évite N+1)
-        $allParticipants = [];
-        if (!empty($activities)) {
-            $activityIds = array_column($activities, 'id');
-            if (!empty($activityIds)) {
-                try {
-                    $placeholders = implode(',', array_fill(0, count($activityIds), '?'));
-                    $participantsData = $this->db->fetchAll(
-                        "SELECT ap.*, 
-                                ap.activity_id,
-                                ap.pet_id,
-                                u.first_name, u.last_name, u.profile_picture_url,
-                                p.name as pet_name, p.profile_picture_url as pet_picture
-                         FROM activity_participants ap
-                         JOIN users u ON ap.user_id = u.id
-                         JOIN pets p ON ap.pet_id = p.id
-                         WHERE ap.activity_id IN ($placeholders) AND ap.status = 'accepted'
-                         ORDER BY ap.joined_at ASC",
-                        $activityIds
-                    );
-                    // Grouper les participants par activity_id pour un accès rapide
-                    foreach ($participantsData as $participant) {
-                        $allParticipants[$participant['activity_id']][] = $participant;
+            try {
+                $userLocation = $this->db->fetchOne(
+                    "SELECT latitude, longitude FROM locations WHERE user_id = ?",
+                    [$userId]
+                );
+                if ($userLocation) {
+                    $decLat = SecurityService::decrypt($userLocation['latitude'] ?? null);
+                    $decLng = SecurityService::decrypt($userLocation['longitude'] ?? null);
+                    if ($decLat !== false && is_numeric($decLat)) {
+                        $userLat = (float)$decLat;
+                    } elseif (isset($userLocation['latitude']) && is_numeric($userLocation['latitude'])) {
+                        $userLat = (float)$userLocation['latitude'];
                     }
-                } catch (Exception $e) {
-                    Logger::warning("ActivityController::getAll - Error fetching participants", [
-                        'error' => $e->getMessage(),
-                        'activity_ids' => $activityIds
-                    ]);
-                    // Continuer sans participants en cas d'erreur
+                    if ($decLng !== false && is_numeric($decLng)) {
+                        $userLon = (float)$decLng;
+                    } elseif (isset($userLocation['longitude']) && is_numeric($userLocation['longitude'])) {
+                        $userLon = (float)$userLocation['longitude'];
+                    }
                 }
+            } catch (Exception $e) {
+                $userLocation = null;
+                $userLat = null;
+                $userLon = null;
             }
-        }
-        
-        // Ajouter les participants pour chaque activité
-        foreach ($activities as &$activity) {
-            $activity['participants'] = $allParticipants[$activity['id']] ?? [];
-        }
 
-            return ['activities' => $activities, 'total' => $total];
-        }, 'activity_list');
+            // Exclure les activités des utilisateurs bloqués
+            $blockedUserIds = BlockController::getBlockedUserIds($userId);
+            if (!empty($blockedUserIds)) {
+                $placeholders = implode(',', array_fill(0, count($blockedUserIds), '?'));
+                $where .= " AND a.user_id NOT IN ($placeholders)";
+                $queryParams = array_merge($queryParams, $blockedUserIds);
+            }
 
-        Response::paginated($result['activities'], $page, $limit, $result['total']);
+            // Filtrer par type d'activité
+            if (isset($_GET['type'])) {
+                $where .= " AND a.activity_type = ?";
+                $queryParams[] = $_GET['type'];
+            }
+
+            // Filtrer par date (activités futures)
+            if (isset($_GET['upcoming']) && $_GET['upcoming'] === 'true') {
+                $where .= " AND a.activity_date >= NOW()";
+            }
+
+            // Filtrer par utilisateur
+            if (isset($_GET['user_id'])) {
+                $where .= " AND a.user_id = ?";
+                $queryParams[] = $_GET['user_id'];
+            }
+
+            // Filtrer par animal
+            if (isset($_GET['pet_id'])) {
+                $where .= " AND a.pet_id = ?";
+                $queryParams[] = $_GET['pet_id'];
+            }
+
+            // Filtrer par ville si spécifié
+            if (isset($_GET['city']) && !empty(trim($_GET['city']))) {
+                $where .= " AND EXISTS (
+                    SELECT 1 FROM locations l 
+                    WHERE l.user_id = a.user_id 
+                    AND LOWER(TRIM(l.city)) LIKE LOWER(?)
+                )";
+                $queryParams[] = '%' . trim($_GET['city']) . '%';
+            }
+
+            // Cache avec TTL très court (2 secondes) pour quasi temps réel
+            $cacheParams = [
+                'type' => $_GET['type'] ?? null,
+                'upcoming' => $_GET['upcoming'] ?? null,
+                'user_id' => $_GET['user_id'] ?? null,
+                'pet_id' => $_GET['pet_id'] ?? null,
+                'city' => $_GET['city'] ?? null
+            ];
+            $cacheKey = CacheKeyBuilder::activityList($cacheParams, $page, $limit);
+            
+            $result = CacheService::remember($cacheKey, function() use ($where, $queryParams, $limit, $offset, $userLat, $userLon) {
+                try {
+                    // Distance = signal de tri (jamais un filtre bloquant).
+                    // IMPORTANT: les coordonnées peuvent être chiffrées côté DB; on calcule donc en PHP (best-effort).
+                    $db = Database::getInstance();
+                    $activities = $db->fetchAll(
+                    "SELECT a.*, 
+                            u.first_name as owner_first_name, u.last_name as owner_last_name,
+                            u.profile_picture_url as owner_picture,
+                            p.name as pet_name, p.profile_picture_url as pet_picture,
+                            (SELECT COUNT(*) FROM activity_participants ap WHERE ap.activity_id = a.id AND ap.status = 'accepted') as participants_count
+                     FROM activities a
+                     JOIN users u ON a.user_id = u.id
+                     JOIN pets p ON a.pet_id = p.id
+                     WHERE $where
+                     ORDER BY a.activity_date ASC
+                     LIMIT ? OFFSET ?",
+                    array_merge($queryParams, [$limit, $offset])
+                );
+
+                // Enrichir avec distance_km si on a une position utilisateur et des coords d'activité
+                if (!empty($activities) && $userLat !== null && $userLon !== null) {
+                    foreach ($activities as &$a) {
+                        $a['distance_km'] = null;
+                        if (isset($a['location_latitude'], $a['location_longitude']) && is_numeric($a['location_latitude']) && is_numeric($a['location_longitude'])) {
+                            $a['distance_km'] = haversineDistanceKm(
+                                (float)$userLat,
+                                (float)$userLon,
+                                (float)$a['location_latitude'],
+                                (float)$a['location_longitude']
+                            );
+                        }
+                    }
+                    unset($a);
+                } elseif (!empty($activities)) {
+                    foreach ($activities as &$a) {
+                        $a['distance_km'] = null;
+                    }
+                    unset($a);
+                }
+
+                // Trier côté API par pertinence (à venir d'abord, puis plus proches quand dispo)
+                if (!empty($activities)) {
+                    usort($activities, function($a, $b) {
+                        $now = time();
+                        $tA = isset($a['activity_date']) ? strtotime($a['activity_date']) : 0;
+                        $tB = isset($b['activity_date']) ? strtotime($b['activity_date']) : 0;
+
+                        $isFutureA = $tA >= $now;
+                        $isFutureB = $tB >= $now;
+                        if ($isFutureA !== $isFutureB) return $isFutureA ? -1 : 1;
+
+                        $deltaA = $tA ? abs($tA - $now) : PHP_INT_MAX;
+                        $deltaB = $tB ? abs($tB - $now) : PHP_INT_MAX;
+                        if ($deltaA !== $deltaB) return $deltaA <=> $deltaB;
+
+                        $dA = (isset($a['distance_km']) && $a['distance_km'] !== null) ? (float)$a['distance_km'] : null;
+                        $dB = (isset($b['distance_km']) && $b['distance_km'] !== null) ? (float)$b['distance_km'] : null;
+                        if ($dA === null && $dB !== null) return 1;
+                        if ($dA !== null && $dB === null) return -1;
+                        if ($dA !== null && $dB !== null && $dA !== $dB) return $dA <=> $dB;
+
+                        return ((int)($a['id'] ?? 0)) <=> ((int)($b['id'] ?? 0));
+                    });
+                }
+
+                $total = $db->fetchOne(
+                    "SELECT COUNT(*) as total FROM activities a WHERE $where",
+                    $queryParams
+                )['total'];
+
+                // OPTIMISATION : Récupérer tous les participants en une seule requête (évite N+1)
+                $allParticipants = [];
+                if (!empty($activities)) {
+                    $activityIds = array_column($activities, 'id');
+                    if (!empty($activityIds)) {
+                        try {
+                            $placeholders = implode(',', array_fill(0, count($activityIds), '?'));
+                            $participantsData = $db->fetchAll(
+                                "SELECT ap.*, 
+                                        ap.activity_id,
+                                        ap.pet_id,
+                                        u.first_name, u.last_name, u.profile_picture_url,
+                                        p.name as pet_name, p.profile_picture_url as pet_picture
+                                 FROM activity_participants ap
+                                 JOIN users u ON ap.user_id = u.id
+                                 JOIN pets p ON ap.pet_id = p.id
+                                 WHERE ap.activity_id IN ($placeholders) AND ap.status = 'accepted'
+                                 ORDER BY ap.joined_at ASC",
+                                $activityIds
+                            );
+                            // Grouper les participants par activity_id pour un accès rapide
+                            foreach ($participantsData as $participant) {
+                                $allParticipants[$participant['activity_id']][] = $participant;
+                            }
+                        } catch (Exception $e) {
+                            Logger::warning("ActivityController::getAll - Error fetching participants", [
+                                'error' => $e->getMessage(),
+                                'activity_ids' => $activityIds
+                            ]);
+                            // Continuer sans participants en cas d'erreur
+                        }
+                    }
+                }
+                
+                // Ajouter les participants pour chaque activité
+                foreach ($activities as &$activity) {
+                    $activity['participants'] = $allParticipants[$activity['id']] ?? [];
+                }
+
+                return ['activities' => $activities, 'total' => $total];
+                } catch (Exception $e) {
+                    Logger::error("ActivityController::getAll - Error in cache callback", [
+                        'error' => $e->getMessage(),
+                        'trace' => $e->getTraceAsString(),
+                        'file' => $e->getFile(),
+                        'line' => $e->getLine()
+                    ]);
+                    throw $e; // Re-lancer pour que CacheService puisse gérer
+                }
+            }, 'activity_list');
+
+            // 🔥 FIX : Vérifier que le résultat est valide avant de répondre
+            if (!isset($result) || !is_array($result)) {
+                Logger::error("ActivityController::getAll - Invalid result from cache", [
+                    'result' => $result,
+                    'cacheKey' => $cacheKey
+                ]);
+                Response::error('Une erreur est survenue lors de la récupération des activités', 500);
+                return;
+            }
+
+            if (!isset($result['activities']) || !isset($result['total'])) {
+                Logger::error("ActivityController::getAll - Missing keys in result", [
+                    'result_keys' => array_keys($result ?? []),
+                    'cacheKey' => $cacheKey
+                ]);
+                Response::error('Une erreur est survenue lors de la récupération des activités', 500);
+                return;
+            }
+
+            Response::paginated($result['activities'], $page, $limit, $result['total']);
+        } catch (Exception $e) {
+            Logger::error("ActivityController::getAll - Exception caught", [
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine()
+            ]);
+            Response::error('Une erreur est survenue', 500);
+        }
     }
 
     public function getOne($params) {
@@ -232,7 +276,7 @@ class ActivityController {
             Response::error('Unauthorized', 401);
         }
 
-        $activityId = $params['id'];
+        $activityId = ControllerHelper::validateId($params['id'] ?? null, 'activity_id');
 
         // Cache avec TTL très court (3 secondes) pour quasi temps réel
         $cacheKey = CacheKeyBuilder::activityDetails($activityId);
@@ -337,8 +381,8 @@ class ActivityController {
             'title' => 'required|max:255',
             'description' => 'max:5000',
             'activity_date' => 'required|datetime',
-            'location_latitude' => 'numeric',
-            'location_longitude' => 'numeric',
+            'location_latitude' => 'latitude',
+            'location_longitude' => 'longitude',
             'location_name' => 'max:255',
             'duration_minutes' => 'integer',
             'max_participants' => 'integer'
@@ -361,11 +405,23 @@ class ActivityController {
         }
         
         // Validation de la date (ne doit pas être dans le passé)
+        // 🔥 P1 FIX : Utiliser la règle datetime_future du Validator si disponible
         if (isset($data['activity_date'])) {
-            $activityDate = new DateTime($data['activity_date']);
-            $now = new DateTime();
-            if ($activityDate < $now) {
-                Response::error('Activity date cannot be in the past', 400);
+            // Le Validator avec règle 'datetime' a déjà validé le format
+            // Vérifier seulement que la date n'est pas dans le passé
+            try {
+                $activityDate = new DateTime($data['activity_date']);
+                $now = new DateTime();
+                if ($activityDate < $now) {
+                    Response::error('Activity date cannot be in the past', 400);
+                }
+            } catch (Exception $e) {
+                Logger::warning('ActivityController::create - Invalid date format', [
+                    'activity_date' => $data['activity_date'],
+                    'user_id' => $userId,
+                    'error' => $e->getMessage()
+                ]);
+                Response::error('Invalid date format. Expected: YYYY-MM-DD HH:MM:SS or YYYY-MM-DD HH:MM', 400);
             }
         }
         
@@ -534,45 +590,36 @@ class ActivityController {
     }
 
     public function update($params) {
-        $userId = null;
-        try {
-            $userId = $GLOBALS['current_user_id'] ?? null;
-            if (!$userId) {
-                Response::error('Unauthorized', 401);
-            }
+        $userId = ControllerHelper::requireAuth();
 
-            $activityId = $params['id'] ?? null;
-            
-            // Logger pour debug
-            Logger::debug('ActivityController::update - Request received', [
-                'activity_id' => $activityId,
+        $activityId = ControllerHelper::validateId($params['id'] ?? null, 'activity_id');
+        
+        Logger::info('ActivityController::update - Request received', [
+            'activity_id' => $activityId,
+            'user_id' => $userId
+        ]);
+        
+        // Vérifier que l'utilisateur est le créateur
+        if (!$this->permissionChecker->checkActivityOwnership($userId, $activityId)) {
+            Logger::warning('ActivityController::update - Unauthorized access attempt', [
                 'user_id' => $userId,
-                'params' => $params,
-                'request_method' => $_SERVER['REQUEST_METHOD'] ?? 'UNKNOWN'
+                'activity_id' => $activityId
             ]);
-            
-            if (!$activityId || !is_numeric($activityId)) {
-                Logger::error('ActivityController::update - Invalid activity ID', [
-                    'activity_id' => $activityId,
-                    'params' => $params
-                ]);
-                Response::error('Invalid activity ID', 400);
-            }
-            
-            $activityId = (int)$activityId;
-            
-            // Vérifier que l'utilisateur est le créateur
-            if (!$this->permissionChecker->checkActivityOwnership($userId, $activityId)) {
-                Response::error('Forbidden: You are not the owner of this activity', 403);
-            }
-            
-            // Vérifier le statut utilisateur
-            $userStatus = $this->permissionChecker->checkUserStatus($userId);
-            if (!$userStatus['allowed']) {
+            Response::error('Forbidden: You are not the owner of this activity', 403);
+        }
+        
+        // Vérifier le statut utilisateur
+        $userStatus = $this->permissionChecker->checkUserStatus($userId);
+        if (!$userStatus['allowed']) {
+            Logger::warning('ActivityController::update - User status check failed', [
+                'user_id' => $userId,
+                'activity_id' => $activityId,
+                'reason' => $userStatus['reason'] ?? 'unknown'
+            ]);
                 Response::error($userStatus['reason'], 403);
-            }
+        }
 
-            $data = json_decode(file_get_contents('php://input'), true);
+        $data = json_decode(file_get_contents('php://input'), true);
             
             if (!$data || !is_array($data)) {
                 Response::error('Invalid request data', 400);
@@ -596,10 +643,10 @@ class ActivityController {
                 $validationRules['activity_date'] = 'required|datetime';
             }
             if (isset($data['location_latitude'])) {
-                $validationRules['location_latitude'] = 'numeric';
+                $validationRules['location_latitude'] = 'latitude';
             }
             if (isset($data['location_longitude'])) {
-                $validationRules['location_longitude'] = 'numeric';
+                $validationRules['location_longitude'] = 'longitude';
             }
             if (isset($data['location_name'])) {
                 $validationRules['location_name'] = 'max:255';
@@ -615,26 +662,26 @@ class ActivityController {
                 Response::error('Validation failed', 400, $validator->getErrors());
             }
             
-            // Validation des coordonnées GPS si présentes
-            if (isset($data['location_latitude'])) {
-                $lat = (float)$data['location_latitude'];
-                if ($lat < -90 || $lat > 90) {
-                    Response::error('Latitude must be between -90 and 90', 400);
-                }
-            }
-            if (isset($data['location_longitude'])) {
-                $lon = (float)$data['location_longitude'];
-                if ($lon < -180 || $lon > 180) {
-                    Response::error('Longitude must be between -180 and 180', 400);
-                }
-            }
+            // Validation des coordonnées GPS déjà faite par le Validator avec les règles 'latitude' et 'longitude'
             
             // Validation de la date si présente (ne doit pas être dans le passé)
+            // 🔥 P1 FIX : Utiliser la règle datetime_future du Validator si disponible
             if (isset($data['activity_date'])) {
-                $activityDate = new DateTime($data['activity_date']);
-                $now = new DateTime();
-                if ($activityDate < $now) {
-                    Response::error('Activity date cannot be in the past', 400);
+                // Le Validator avec règle 'datetime' a déjà validé le format
+                // Vérifier seulement que la date n'est pas dans le passé
+                try {
+                    $activityDate = new DateTime($data['activity_date']);
+                    $now = new DateTime();
+                    if ($activityDate < $now) {
+                        Response::error('Activity date cannot be in the past', 400);
+                    }
+                } catch (Exception $e) {
+                    Logger::warning('ActivityController::update - Invalid date format', [
+                        'activity_date' => $data['activity_date'],
+                        'user_id' => $userId,
+                        'error' => $e->getMessage()
+                    ]);
+                    Response::error('Invalid date format. Expected: YYYY-MM-DD HH:MM:SS or YYYY-MM-DD HH:MM', 400);
                 }
             }
             
@@ -740,22 +787,7 @@ class ActivityController {
                 'activity' => $activity
             ]);
             
-            Response::success($activity, 'Activité mise à jour');
-        } catch (PDOException $e) {
-            Logger::error('ActivityController::update - Database error', [
-                'error' => $e->getMessage(),
-                'activity_id' => $params['id'] ?? null,
-                'user_id' => $userId ?? null
-            ]);
-            Response::error('Database error occurred', 500);
-        } catch (Exception $e) {
-            Logger::error('ActivityController::update - Exception', [
-                'error' => $e->getMessage(),
-                'activity_id' => $params['id'] ?? null,
-                'user_id' => $userId ?? null
-            ]);
-            Response::exception($e, 500);
-        }
+        Response::success($activity, 'Activité mise à jour');
     }
 
     public function delete($params) {
@@ -796,14 +828,125 @@ class ActivityController {
         Response::success(null, 'Activité supprimée');
     }
 
-    // HOTFIX 2025-12-11: Support multi-dogs participation avec limite max 2 pets par user
-    public function join($params) {
+    /**
+     * Annuler une activité (soft cancel)
+     * Le créateur peut annuler une activité planifiée
+     * Les participants sont notifiés automatiquement
+     */
+    public function cancel($params) {
         $userId = $GLOBALS['current_user_id'] ?? null;
         if (!$userId) {
             Response::error('Unauthorized', 401);
         }
 
         $activityId = $params['id'];
+        
+        // Vérifier que l'activité existe et que l'utilisateur est le créateur
+        $activity = $this->db->fetchOne(
+            "SELECT user_id, status, activity_date FROM activities WHERE id = ? AND is_active = 1",
+            [$activityId]
+        );
+        
+        if (!$activity) {
+            Response::error('Activity not found', 404);
+        }
+        
+        if ($activity['user_id'] != $userId) {
+            Response::error('Forbidden: You are not the owner of this activity', 403);
+        }
+        
+        // Vérifier que l'activité n'est pas déjà annulée
+        if ($activity['status'] === 'cancelled') {
+            Response::error('Activity already cancelled', 400);
+        }
+        
+        // Vérifier que l'activité n'est pas terminée
+        if ($activity['status'] === 'completed') {
+            Response::error('Cannot cancel completed activity', 400);
+        }
+        
+        // Vérifier que l'activité n'est pas passée
+        $activityDate = new DateTime($activity['activity_date']);
+        $now = new DateTime();
+        if ($activityDate < $now) {
+            Response::error('Cannot cancel past activity', 400);
+        }
+        
+        // Annuler l'activité (soft cancel - on garde l'historique)
+        $this->db->query(
+            "UPDATE activities SET status = 'cancelled' WHERE id = ?",
+            [$activityId]
+        );
+        
+        // Invalider le cache
+        CacheService::invalidateActivity($activityId);
+        
+        // Récupérer tous les participants pour les notifier
+        $participants = $this->db->fetchAll(
+            "SELECT DISTINCT user_id FROM activity_participants 
+             WHERE activity_id = ? AND status = 'accepted'",
+            [$activityId]
+        );
+        $participantIds = array_column($participants, 'user_id');
+        $participantIds[] = $userId; // Ajouter le créateur
+        
+        // Récupérer l'activité complète pour l'événement
+        $activityData = $this->db->fetchOne(
+            "SELECT a.*, 
+                    u.first_name as owner_first_name, u.last_name as owner_last_name,
+                    u.profile_picture_url as owner_picture,
+                    p.name as pet_name, p.profile_picture_url as pet_picture
+             FROM activities a
+             JOIN users u ON a.user_id = u.id
+             JOIN pets p ON a.pet_id = p.id
+             WHERE a.id = ?",
+            [$activityId]
+        );
+        
+        // Émettre un événement en temps réel pour tous les participants
+        $realtimeService = RealtimeService::getInstance();
+        $realtimeService->emitToUsers(array_unique($participantIds), 'activity_cancelled', [
+            'activity_id' => $activityId,
+            'activity' => $activityData
+        ]);
+        
+        // Créer des notifications pour tous les participants (sauf le créateur)
+        // if (!empty($participantIds)) {
+        //     require_once __DIR__ . '/../services/NotificationService.php';
+        //     $notificationService = new NotificationService();
+            
+        //     foreach ($participantIds as $participantId) {
+        //         if ($participantId != $userId) {
+        //             try {
+        //                 $notificationService->create([
+        //                     'user_id' => $participantId,
+        //                     'type' => 'activity_cancelled',
+        //                     'title' => 'Activité annulée',
+        //                     'message' => "L'activité \"" . ($activityData['title'] ?? 'Sans titre') . "\" a été annulée par l'organisateur.",
+        //                     'data' => json_encode([
+        //                         'activity_id' => $activityId,
+        //                         'activity_title' => $activityData['title'] ?? 'Sans titre'
+        //                     ])
+        //                 ]);
+        //             } catch (Exception $e) {
+        //                 // Logger l'erreur mais continuer
+        //                 Logger::warning('ActivityController::cancel - Failed to create notification', [
+        //                     'participant_id' => $participantId,
+        //                     'error' => $e->getMessage()
+        //                 ]);
+        //             }
+        //         }
+        //     }
+        // }
+        
+        Response::success($activityData, 'Activité annulée avec succès');
+    }
+
+    // HOTFIX 2025-12-11: Support multi-dogs participation avec limite max 2 pets par user
+    public function join($params) {
+        $userId = ControllerHelper::requireAuth();
+
+        $activityId = ControllerHelper::validateId($params['id'] ?? null, 'activity_id');
         $data = json_decode(file_get_contents('php://input'), true);
 
         // HOTFIX: Accepter pet_id (unique) ou pet_ids (array) pour compatibilité
@@ -875,6 +1018,35 @@ class ActivityController {
             Response::error('Not enough spots available for all selected pets', 400);
         }
 
+        // 🔥 PROTECTION RACE CONDITION : Utiliser une transaction avec verrou
+        $db = $this->db->getConnection();
+        $db->beginTransaction();
+        
+        try {
+            // Re-vérifier le nombre de participants avec un verrou (FOR UPDATE)
+            $activityLocked = $this->db->fetchOne(
+                "SELECT max_participants, activity_date FROM activities WHERE id = ? AND is_active = 1 FOR UPDATE",
+                [$activityId]
+            );
+            
+            if (!$activityLocked) {
+                $db->rollBack();
+                Response::error('Activity not found', 404);
+            }
+            
+            // Re-vérifier le nombre de participants avec le verrou
+            $participantsCountLocked = $this->db->fetchOne(
+                "SELECT COUNT(*) as count FROM activity_participants 
+                 WHERE activity_id = ? AND status = 'accepted'",
+                [$activityId]
+            )['count'];
+            
+            // Re-vérifier qu'il reste assez de places
+            if ($participantsCountLocked + count($newPetIds) > $activityLocked['max_participants']) {
+                $db->rollBack();
+                Response::error('Not enough spots available for all selected pets', 400);
+            }
+
         // HOTFIX: Traiter chaque pet (nouveau ou existant)
         foreach ($petIds as $petId) {
             $existing = null;
@@ -904,6 +1076,19 @@ class ActivityController {
                     [$activityId, $userId, $petId]
                 );
             }
+        }
+        
+        // Valider la transaction
+        $db->commit();
+        
+        } catch (Exception $e) {
+            $db->rollBack();
+            Logger::error('ActivityController::join - Transaction failed', [
+                'activity_id' => $activityId,
+                'user_id' => $userId,
+                'error' => $e->getMessage()
+            ]);
+            Response::error('Erreur lors de la participation à l\'activité', 500);
         }
         
         // Récupérer le créateur de l'activité

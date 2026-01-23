@@ -24,6 +24,11 @@ export default function ChatConversation() {
   const { user } = useAuthStore()
   const queryClient = useQueryClient()
   
+  // 🔥 FIX AUDIT: Définir conversationType AVANT son utilisation dans les hooks
+  // Détecter le type de conversation depuis l'URL
+  const searchParams = new URLSearchParams(window.location.search)
+  const conversationType = searchParams.get('type') || 'match'
+  
   // 🔥 INSTANTANÉ : Synchronisation automatique avec le cache React Query
   useInstantSync()
   
@@ -34,20 +39,83 @@ export default function ChatConversation() {
   // 🔥 INSTANTANÉ : Écouter les changements dans le cache pour mise à jour immédiate
   usePageSync(['messages', conversationId, 'conversations'])
   
+  // 🔥 SYNCHRONISATION INSTANTANÉE : Écouter les événements new-message pour mise à jour immédiate
+  useEffect(() => {
+    if (!isValidId) return
+    
+    const handleNewMessage = (event) => {
+      const { conversationId: eventConversationId, message: newMessage, addedToCache } = event.detail || {}
+      
+      // 🔥 SYNCHRONISATION INSTANTANÉE : Si c'est pour cette conversation, mettre à jour immédiatement
+      if (eventConversationId === conversationId) {
+        // Si le message a déjà été ajouté au cache par useRealtime, on force juste un refetch
+        // Sinon, on ajoute le message au cache puis on refetch
+        if (newMessage && !addedToCache) {
+          // Le message n'a pas été ajouté au cache, on l'ajoute maintenant
+          const queryKey = ['messages', conversationId, conversationType]
+          const oldData = queryClient.getQueryData(queryKey)
+          
+          if (oldData) {
+            const currentMessages = oldData.data?.data || oldData.data || []
+            const exists = currentMessages.some(msg => msg.id === newMessage.id)
+            
+            if (!exists) {
+              queryClient.setQueryData(queryKey, {
+                ...oldData,
+                data: {
+                  ...oldData.data,
+                  data: [...currentMessages, newMessage]
+                }
+              })
+            }
+          }
+        }
+        
+        // 🔥 SYNCHRONISATION INSTANTANÉE : Refetch immédiatement pour les deux types de conversations
+        const conversationTypes = ['match', 'activity']
+        Promise.all(
+          conversationTypes.map((type) => {
+            const queryKey = ['messages', conversationId, type]
+            return queryClient.refetchQueries({ 
+              queryKey,
+              refetchType: 'all' // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+            }).catch(() => {})
+          })
+        ).catch(() => {})
+        
+        // 🔥 SYNCHRONISATION INSTANTANÉE : Scroll automatique vers le bas après un court délai
+        // Le délai permet au DOM de se mettre à jour avec le nouveau message
+        // 🔥 P1 FIX : Stocker le timeout dans une ref pour pouvoir le nettoyer
+        const timeoutId = setTimeout(() => {
+          if (messagesEndRef.current) {
+            messagesEndRef.current.scrollIntoView({ behavior: 'smooth' })
+          }
+        }, 100)
+        
+        // Nettoyer le timeout si le composant est démonté
+        return () => clearTimeout(timeoutId)
+      }
+    }
+    
+    window.addEventListener('new-message', handleNewMessage)
+    return () => {
+      window.removeEventListener('new-message', handleNewMessage)
+    }
+  }, [queryClient, conversationId, conversationType, isValidId])
+  
   const [message, setMessage] = useState('')
   const messagesEndRef = useRef(null)
   const lastSendRef = useRef(0)
-  
-  // Détecter le type de conversation depuis l'URL
-  const searchParams = new URLSearchParams(window.location.search)
-  const conversationType = searchParams.get('type') || 'match'
+  // 🔥 FIX CRITIQUE : Ref pour nettoyer les timeouts de scroll
+  const scrollTimeoutRef = useRef(null)
 
   const isActive = !document.hidden
-  // Désactiver le polling si SSE est connecté
+  // 🔥 FIX P2 : Désactiver complètement le polling si SSE est connecté
   const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
   // Toujours appeler le hook (règle des hooks React)
   const adaptiveInterval = useAdaptivePolling(isActive, 5000)
-  const messagesInterval = !isRealtimeConnected ? adaptiveInterval : false
+  // Si SSE est connecté, désactiver complètement le polling
+  const messagesInterval = isRealtimeConnected ? false : adaptiveInterval
 
   // HOTFIX 2025-12-11: Validation conversationId avant API call avec fallback UI
   const { data, isLoading, error: messagesError, refetch } = useQuery({
@@ -183,10 +251,17 @@ export default function ChatConversation() {
         }
       })
       
-      // Scroll vers le bas immédiatement
-      setTimeout(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-      }, 50)
+      // 🔥 FEEDBACK INSTANTANÉ : Scroll vers le bas immédiatement (sans délai)
+      // Le message temporaire est déjà visible, on scroll immédiatement
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current)
+      }
+      // Scroll immédiat pour feedback instantané
+      requestAnimationFrame(() => {
+        if (messagesEndRef.current) {
+          messagesEndRef.current.scrollIntoView({ behavior: 'smooth' })
+        }
+      })
       
       return { previousMessages, previousConversations, tempMessage }
     },
@@ -238,18 +313,31 @@ export default function ChatConversation() {
           }
         })
         
-        // Scroll vers le bas immédiatement
-        setTimeout(() => {
+        // 🔥 FIX CRITIQUE : Scroll vers le bas avec nettoyage du timeout
+        if (scrollTimeoutRef.current) {
+          clearTimeout(scrollTimeoutRef.current)
+        }
+        scrollTimeoutRef.current = setTimeout(() => {
           messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+          scrollTimeoutRef.current = null
         }, 100)
       }
       
-      // 🔥 BUG 3 FIX : Vérifier que l'ID est valide avant d'invalider
+      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       if (isValidId) {
         queryClient.invalidateQueries({ queryKey: ['messages', conversationId, conversationType] })
+        // 🔥 FIX CRITIQUE : Refetch immédiatement pour afficher les nouveaux messages reçus, même si query inactive
+        queryClient.refetchQueries({ 
+          queryKey: ['messages', conversationId, conversationType],
+          refetchType: 'all' // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+        }).catch(() => {})
+        // 🔥 FIX CRITIQUE : Refetch conversations pour mettre à jour les badges, même si query inactive
+        queryClient.refetchQueries({ 
+          queryKey: ['conversations'],
+          refetchType: 'all' // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
+        }).catch(() => {})
       }
-      queryClient.invalidateQueries({ refetchType: 'active' })
     },
     onError: (error, variables, context) => {
       // 🔥 BUG 3 FIX : Vérifier que l'ID est valide avant de restaurer
@@ -272,6 +360,16 @@ export default function ChatConversation() {
       }
     },
   })
+
+  // 🔥 FIX CRITIQUE : Nettoyer les timeouts au démontage
+  useEffect(() => {
+    return () => {
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current)
+        scrollTimeoutRef.current = null
+      }
+    }
+  }, [])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -510,14 +608,35 @@ export default function ChatConversation() {
     return Math.min(window.innerHeight - 300, 700)
   }, [])
   
-  // CORRECTION : Scroll automatique quand un nouveau message arrive (via SSE ou autre)
+  // 🔥 SYNCHRONISATION INSTANTANÉE : Scroll automatique quand un nouveau message arrive
   const lastMessageId = messages.length > 0 ? messages[messages.length - 1]?.id : null
+  const previousMessageCountRef = useRef(messages.length)
+  const previousLastMessageIdRef = useRef(lastMessageId)
+  
   useEffect(() => {
-    if (messages.length > 0 && messagesEndRef.current) {
-      // Petit délai pour s'assurer que le DOM est mis à jour
-      setTimeout(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-      }, 100)
+    // 🔥 SYNCHRONISATION INSTANTANÉE : Scroll seulement si un nouveau message est arrivé
+    const isNewMessage = 
+      messages.length > previousMessageCountRef.current || 
+      (lastMessageId && lastMessageId !== previousLastMessageIdRef.current)
+    
+    if (isNewMessage && messages.length > 0 && messagesEndRef.current) {
+      // Petit délai pour s'assurer que le DOM est mis à jour avec le nouveau message
+      const scrollTimeout = setTimeout(() => {
+        if (messagesEndRef.current) {
+          messagesEndRef.current.scrollIntoView({ behavior: 'smooth' })
+        }
+      }, 50) // Délai réduit pour réactivité maximale
+      
+      previousMessageCountRef.current = messages.length
+      previousLastMessageIdRef.current = lastMessageId
+      
+      return () => {
+        clearTimeout(scrollTimeout)
+      }
+    } else {
+      // Mettre à jour les refs même si pas de nouveau message
+      previousMessageCountRef.current = messages.length
+      previousLastMessageIdRef.current = lastMessageId
     }
   }, [messages.length, lastMessageId])
 
@@ -583,8 +702,13 @@ export default function ChatConversation() {
     },
     onSuccess: () => {
       toast.success('Conversation supprimée')
+      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
       queryClient.invalidateQueries({ queryKey: ['conversations'] })
       queryClient.invalidateQueries({ queryKey: ['matches'] })
+      queryClient.invalidateQueries({ queryKey: ['messages'], exact: false })
+      
+      queryClient.refetchQueries({ queryKey: ['conversations'] }).catch(() => {})
+      queryClient.refetchQueries({ queryKey: ['matches'] }).catch(() => {})
       queryClient.invalidateQueries({ refetchType: 'active' })
       navigate('/chat')
     },
@@ -598,7 +722,7 @@ export default function ChatConversation() {
   })
 
   const handleDeleteConversation = () => {
-    if (window.confirm('Êtes-vous sûr de vouloir supprimer définitivement cette conversation ?\n\nCette action supprimera également le match associé et ne pourra pas être annulée.')) {
+    if (window.confirm('Es-tu sûr de vouloir supprimer définitivement cette conversation ?\n\nCette action supprimera également l\'intérêt mutuel associé et ne pourra pas être annulée.')) {
       deleteConversationMutation.mutate()
     }
   }
@@ -651,13 +775,49 @@ export default function ChatConversation() {
       showRetry = true
     }
     
+    // UX AMÉLIORÉ : Messages d'erreur plus clairs et guidants
     return (
       <div className="chat-conversation-page">
         <div className="container">
           <div className="empty-state">
-            <div className="empty-icon">⚠️</div>
+            <div className="empty-icon">
+              {title.includes('introuvable') || title.includes('invalide') ? '🔍' : 
+               title.includes('autorisé') || title.includes('interdit') ? '🚫' : '⚠️'}
+            </div>
             <h2>{title}</h2>
-            <p>{message}</p>
+            <p style={{ marginBottom: '1rem' }}>{message}</p>
+            
+            {/* UX AMÉLIORÉ : Guidance contextuelle selon le type d'erreur */}
+            {title.includes('introuvable') && (
+              <div style={{ 
+                marginBottom: '1rem', 
+                padding: '0.75rem', 
+                backgroundColor: '#f0f9ff', 
+                borderRadius: '8px',
+                border: '1px solid #bae6fd'
+              }}>
+                <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1' }}>
+                  💡 Cette conversation a peut-être été supprimée ou n'existe plus. 
+                  Retournez à la liste de vos conversations pour voir les messages actifs.
+                </p>
+              </div>
+            )}
+            
+            {title.includes('autorisé') && (
+              <div style={{ 
+                marginBottom: '1rem', 
+                padding: '0.75rem', 
+                backgroundColor: '#fef2f2', 
+                borderRadius: '8px',
+                border: '1px solid #fecaca'
+              }}>
+                <p style={{ margin: 0, fontSize: '0.875rem', color: '#991b1b' }}>
+                  💡 Vous n'avez pas accès à cette conversation. 
+                  Cela peut arriver si l'un des participants a bloqué l'autre ou si la conversation a été supprimée.
+                </p>
+              </div>
+            )}
+            
             <div className="error-actions" style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
               {showRetry && (
                 <button
@@ -665,11 +825,18 @@ export default function ChatConversation() {
                   className="btn btn-primary"
                   disabled={isLoading}
                 >
-                  {isLoading ? 'Chargement...' : 'Réessayer'}
+                  {isLoading ? (
+                    <>
+                      <span className="spinner-small"></span>
+                      <span>Chargement...</span>
+                    </>
+                  ) : (
+                    '🔄 Réessayer'
+                  )}
                 </button>
               )}
               <Link to="/chat" className="btn btn-outline">
-                Retour aux conversations
+                ← Retour aux conversations
               </Link>
             </div>
           </div>
@@ -833,9 +1000,9 @@ export default function ChatConversation() {
         <div className="chat-container">
           <div className="messages-list">
             {isLoading ? (
-              <div className="loading-state">Chargement des messages...</div>
+              <div className="loading-state">Chargement...</div>
             ) : messages.length === 0 ? (
-              <div className="empty-state">Aucun message. Commencez la conversation !</div>
+              <div className="empty-state">Aucun message. Commence la conversation !</div>
             ) : useVirtualization ? (
               // AUDIT 2025 : Liste virtualisée pour performance (messages longs)
               <VirtualizedList
@@ -903,7 +1070,7 @@ export default function ChatConversation() {
                 type="text"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder={isBlocked ? "Vous ne pouvez pas envoyer de message à un utilisateur bloqué" : "Tapez votre message..."}
+                placeholder={isBlocked ? "Tu ne peux pas envoyer de message à un utilisateur bloqué" : "Tape ton message..."}
                 disabled={sendMutation.isPending || isBlocked}
               />
               <label className="image-upload-btn" title="Ajouter une image" style={{ pointerEvents: isBlocked ? 'none' : 'auto', opacity: isBlocked ? 0.5 : 1 }}>
@@ -922,7 +1089,14 @@ export default function ChatConversation() {
                 className="btn btn-primary"
                 disabled={sendMutation.isPending || (!message.trim() && !selectedImage) || isBlocked}
               >
-                Envoyer
+                {sendMutation.isPending ? (
+                  <>
+                    <span className="spinner-small"></span>
+                    Envoi...
+                  </>
+                ) : (
+                  'Envoyer'
+                )}
               </button>
             </div>
           </form>

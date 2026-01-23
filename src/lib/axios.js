@@ -49,8 +49,12 @@ const obfuscateUrl = (url) => {
 // Intercepteur pour ajouter le token, CSRF, captcha et masquer les requêtes sensibles
 api.interceptors.request.use(
   async (config) => {
+    // 🔥 AUDIT 2025 : Utiliser le store réseau centralisé
+    const { useNetworkStore } = await import('@/store/networkStore')
+    const networkStatus = useNetworkStore.getState().status
+    
     // Vérifier si on est hors ligne pour les requêtes modifiantes
-    if (!navigator.onLine && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(config.method?.toUpperCase())) {
+    if (networkStatus === 'offline' && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(config.method?.toUpperCase())) {
       // Mettre en queue offline
       const { queueOfflineAction } = await import('./offlineQueue.js')
       queueOfflineAction({
@@ -138,6 +142,7 @@ api.interceptors.request.use(
 // Système de file d'attente pour éviter les refresh tokens multiples simultanés
 let refreshTokenPromise = null;
 let isRefreshing = false;
+let refreshLock = false; // 🔥 P1 FIX : Verrou explicite pour éviter race conditions
 const failedQueue = [];
 let lastRefreshTime = 0;
 const REFRESH_COOLDOWN = 1000; // 1 seconde de cooldown entre les refreshs
@@ -398,16 +403,38 @@ api.interceptors.response.use(
           });
       }
 
+      // 🔥 P1 FIX : Vérifier le verrou avant de continuer
+      if (refreshLock) {
+        // Un refresh est déjà en cours, attendre qu'il se termine
+        try {
+          await refreshTokenPromise;
+          // Réessayer la requête originale avec le nouveau token
+          originalRequest.headers.Authorization = `Bearer ${sessionStorage.getItem('token')}`;
+          return api(originalRequest);
+        } catch (e) {
+          // Si le refresh échoue, la requête échouera aussi
+          return Promise.reject(e);
+        }
+      }
+
       // Marquer comme en cours de refresh
       isRefreshing = true;
+      refreshLock = true; // 🔥 P1 FIX : Activer le verrou
       lastRefreshTime = now;
       originalRequest._retry = true;
 
       try {
+        // 🔥 P1 FIX : Verrou explicite pour éviter plusieurs refresh simultanés
         // Créer la promesse de refresh si elle n'existe pas
         // Le refresh token est maintenant dans un cookie HTTP-only, pas besoin de l'envoyer dans le body
         if (!refreshTokenPromise) {
-          refreshTokenPromise = api.post('/auth/refresh', {});
+          refreshTokenPromise = api.post('/auth/refresh', {})
+            .finally(() => {
+              // Nettoyer la promesse et le verrou après résolution (succès ou échec)
+              refreshTokenPromise = null;
+              refreshLock = false; // 🔥 P1 FIX : Libérer le verrou
+              isRefreshing = false;
+            });
         }
 
         const response = await refreshTokenPromise;
@@ -471,14 +498,23 @@ api.interceptors.response.use(
         }
         return Promise.reject(refreshError);
       } finally {
-        // Réinitialiser les flags
+        // 🔥 P1 FIX : Réinitialiser les flags et libérer le verrou
         isRefreshing = false;
+        refreshLock = false; // Libérer le verrou même en cas d'erreur
         refreshTokenPromise = null;
       }
     }
 
-    // Gestion des erreurs réseau lentes (timeout, réseau lent)
+    // 🔥 AUDIT 2025 : Gestion des erreurs réseau lentes (timeout, réseau lent)
+    // Marquer le réseau comme lent si timeout
     if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+      // Marquer le réseau comme lent dans le store
+      try {
+        const { useNetworkStore } = await import('@/store/networkStore')
+        useNetworkStore.getState().setSlow(true)
+      } catch {
+        // Ignorer si store non disponible
+      }
       logger.warn('[API] Timeout ou réseau lent détecté')
       // Retry automatique avec backoff exponentiel pour les timeouts
       if (!originalRequest._retryTimeout && originalRequest.method?.toUpperCase() === 'GET') {

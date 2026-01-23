@@ -1,23 +1,23 @@
 .chat-page {
-  padding-top: calc(env(safe-area-inset-top) + 1rem);
-  padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
-  padding-left: calc(env(safe-area-inset-left) + 1rem);
-  padding-right: calc(env(safe-area-inset-right) + 1rem);
-  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding-top: calc(env(safe-area-inset-top, 0) + 1rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0) + 1rem);
+  padding-left: calc(env(safe-area-inset-left, 0) + 1rem);
+  padding-right: calc(env(safe-area-inset-right, 0) + 1rem);
+  min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   
   // HOTFIX 2025-12-11: Responsive padding
   @media (max-width: $breakpoint-md) {
     padding: $spacing-md;
-    padding-top: calc($spacing-md + env(safe-area-inset-top));
-    padding-bottom: calc($spacing-md + env(safe-area-inset-bottom));
-    padding-left: calc($spacing-md + env(safe-area-inset-left));
-    padding-right: calc($spacing-md + env(safe-area-inset-right));
+    padding-top: calc($spacing-md + env(safe-area-inset-top, 0));
+    padding-bottom: calc($spacing-md + env(safe-area-inset-bottom, 0));
+    padding-left: calc($spacing-md + env(safe-area-inset-left, 0));
+    padding-right: calc($spacing-md + env(safe-area-inset-right, 0));
   }
   
   // PWA optimizations
   @media (display-mode: standalone) {
-    padding-top: calc(env(safe-area-inset-top) + 0.5rem);
-    padding-bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
+    padding-top: calc(env(safe-area-inset-top, 0) + 0.5rem);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0) + 0.5rem);
   }
 
   .page-header {
@@ -501,6 +501,141 @@
         }
       }
 
+      // 🔥 FIX : Menu 3 points pour actions rapides
+      .conversation-menu-wrapper {
+        position: absolute;
+        top: 50%;
+        right: $spacing-md;
+        transform: translateY(-50%);
+        z-index: 15; // Au-dessus de tout
+        flex-shrink: 0;
+
+        @media (max-width: 768px) {
+          right: $spacing-sm;
+        }
+
+        .conversation-menu-trigger {
+          border: none;
+          background: rgba(255, 255, 255, 0.95);
+          border-radius: 50%;
+          width: 40px;
+          height: 40px;
+          min-width: 40px;
+          min-height: 40px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+          transition: all 0.2s ease;
+          backdrop-filter: blur(4px);
+
+          @media (max-width: 768px) {
+            width: 36px;
+            height: 36px;
+            min-width: 36px;
+            min-height: 36px;
+          }
+
+          &:hover {
+            background: rgba(255, 255, 255, 1);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            transform: scale(1.1);
+          }
+
+          &:active {
+            transform: scale(0.95);
+          }
+
+          .menu-dots {
+            font-size: 24px;
+            line-height: 1;
+            color: #666;
+            font-weight: bold;
+            transform: rotate(90deg);
+            display: inline-block;
+
+            @media (max-width: 768px) {
+              font-size: 20px;
+            }
+          }
+        }
+
+        .conversation-menu-dropdown {
+          position: absolute;
+          top: calc(100% + 8px);
+          right: 0;
+          background: white;
+          border-radius: $border-radius;
+          box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+          min-width: 180px;
+          overflow: hidden;
+          z-index: 20;
+          animation: slideDown 0.2s ease;
+
+          @keyframes slideDown {
+            from {
+              opacity: 0;
+              transform: translateY(-8px);
+            }
+            to {
+              opacity: 1;
+              transform: translateY(0);
+            }
+          }
+
+          @media (max-width: 768px) {
+            min-width: 160px;
+            right: -8px;
+          }
+
+          .menu-item {
+            display: flex;
+            align-items: center;
+            gap: $spacing-sm;
+            padding: $spacing-md;
+            width: 100%;
+            border: none;
+            background: white;
+            text-align: left;
+            cursor: pointer;
+            transition: background 0.15s ease;
+            font-size: $font-size-base;
+
+            &:hover:not(:disabled) {
+              background: #f5f5f5;
+            }
+
+            &:active:not(:disabled) {
+              background: #eeeeee;
+            }
+
+            &:disabled {
+              opacity: 0.5;
+              cursor: not-allowed;
+            }
+
+            .menu-icon {
+              font-size: $font-size-lg;
+              flex-shrink: 0;
+            }
+
+            .menu-text {
+              flex: 1;
+              font-weight: 500;
+            }
+
+            &.menu-item-danger {
+              color: #dc3545;
+
+              &:hover:not(:disabled) {
+                background: #fee;
+              }
+            }
+          }
+        }
+      }
+
       .conversation-actions-buttons {
         position: absolute;
         top: 50%;
@@ -758,6 +893,17 @@
     }
   }
 
+  // ✅ UX POLISH: Spinner harmonisé
+  .spinner-large {
+    width: 48px;
+    height: 48px;
+    border: 4px solid rgba($primary-color, 0.1);
+    border-top-color: $primary-color;
+    border-radius: 50%;
+    animation: spin 0.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    margin: 0 auto;
+  }
+  
   .loading-state {
     text-align: center;
     padding: $spacing-2xl;

@@ -31,8 +31,8 @@ class LocationController {
         if (!$validator->validate($data, [
             // IMPORTANT: la position exacte n'est jamais obligatoire.
             // On accepte (ville) OU (latitude/longitude) OU les deux.
-            'latitude' => 'numeric',
-            'longitude' => 'numeric',
+            'latitude' => 'latitude',
+            'longitude' => 'longitude',
             'city' => 'max:100',
             'country' => 'max:100',
             'address' => 'max:500',
@@ -58,15 +58,7 @@ class LocationController {
             Response::error('Veuillez renseigner une ville ou une position', 400);
         }
 
-        // Si latitude/longitude sont fournis, valider.
-        if ($latitude !== null && $longitude !== null) {
-            if ($latitude < -90 || $latitude > 90) {
-                Response::error('Latitude must be between -90 and 90', 400);
-            }
-            if ($longitude < -180 || $longitude > 180) {
-                Response::error('Longitude must be between -180 and 180', 400);
-            }
-        }
+        // Validation des coordonnées GPS déjà faite par le Validator avec les règles 'latitude' et 'longitude'
 
         // Détection automatique de la ville si non fournie (si coords disponibles)
         if ((!$city || $city === '') && $latitude !== null && $longitude !== null) {
@@ -185,7 +177,42 @@ class LocationController {
             Response::error('Unauthorized', 401);
         }
 
-        $location = $this->db->fetchOne("SELECT id, user_id, latitude, longitude, city, country, address, address_validated, last_updated FROM locations WHERE user_id = ?", [$userId]);
+        // 🔥 FIX : Joindre users.city pour synchroniser avec le profil utilisateur
+        $location = $this->db->fetchOne(
+            "SELECT l.id, l.user_id, l.latitude, l.longitude, 
+                    COALESCE(NULLIF(l.city, ''), u.city) as city, 
+                    l.country, l.address, l.address_validated, l.last_updated 
+             FROM locations l
+             RIGHT JOIN users u ON l.user_id = u.id
+             WHERE u.id = ?",
+            [$userId]
+        );
+        
+        // Si pas de location, créer une entrée basée sur users.city
+        if (!$location) {
+            $user = $this->db->fetchOne("SELECT id, city FROM users WHERE id = ?", [$userId]);
+            if ($user && !empty($user['city'])) {
+                // Créer une location basée sur la ville du profil
+                $coords = $this->geocodeCity($user['city'], 'FR');
+                if ($coords) {
+                    $encryptedLat = SecurityService::encrypt((string)$coords['latitude']);
+                    $encryptedLng = SecurityService::encrypt((string)$coords['longitude']);
+                    if ($encryptedLat && $encryptedLng) {
+                        $this->db->query(
+                            "INSERT INTO locations (user_id, latitude, longitude, city, country, address_validated) 
+                             VALUES (?, ?, ?, ?, 'FR', 0)",
+                            [$userId, $encryptedLat, $encryptedLng, $user['city']]
+                        );
+                        // Récupérer la location créée
+                        $location = $this->db->fetchOne(
+                            "SELECT id, user_id, latitude, longitude, city, country, address, address_validated, last_updated 
+                             FROM locations WHERE user_id = ?",
+                            [$userId]
+                        );
+                    }
+                }
+            }
+        }
         
         // Déchiffrer les coordonnées GPS
         if ($location) {
@@ -210,8 +237,97 @@ class LocationController {
                 $location['longitude'] = null;
             }
             
+            // 🔥 FIX GÉOCODAGE : Validation automatique - vérifier si les coordonnées correspondent à la ville
+            if (!empty($location['city']) && $location['latitude'] !== null && $location['longitude'] !== null) {
+                $currentLat = $location['latitude'];
+                $currentLon = $location['longitude'];
+                $city = trim($location['city']);
+                $country = $location['country'] ?? 'FR';
+                
+                // Vérifier si les coordonnées sont hors de France (pour FR)
+                $isOutOfFrance = false;
+                if ($country === 'FR' && ($currentLat < 40 || $currentLat > 52 || $currentLon < -6 || $currentLon > 11)) {
+                    $isOutOfFrance = true;
+                    if (class_exists('Logger')) {
+                        Logger::warning('LocationController::getLocation - Coordonnées hors France détectées', [
+                            'user_id' => $userId,
+                            'city' => $city,
+                            'current_lat' => $currentLat,
+                            'current_lon' => $currentLon
+                        ]);
+                    }
+                }
+                
+                // Géocoder la ville pour obtenir les coordonnées attendues
+                $expectedCoords = $this->geocodeCity($city, $country);
+                
+                if ($expectedCoords && isset($expectedCoords['latitude']) && isset($expectedCoords['longitude'])) {
+                    $expectedLat = (float)$expectedCoords['latitude'];
+                    $expectedLon = (float)$expectedCoords['longitude'];
+                    
+                    // Calculer la distance entre les coordonnées actuelles et attendues
+                    require_once __DIR__ . '/../utils/Geo.php';
+                    $distanceKm = haversineDistanceKm($currentLat, $currentLon, $expectedLat, $expectedLon);
+                    
+                    // Seuil de tolérance : 50km (au-delà, on considère que les coordonnées ne correspondent pas)
+                    $maxDistanceKm = 50;
+                    
+                    // Mettre à jour automatiquement si :
+                    // 1. Distance > 50km OU
+                    // 2. Coordonnées hors de France (pour FR)
+                    if ($isOutOfFrance || $distanceKm > $maxDistanceKm) {
+                        if (class_exists('Logger')) {
+                            Logger::info('LocationController::getLocation - Correction automatique des coordonnées', [
+                                'user_id' => $userId,
+                                'city' => $city,
+                                'old_lat' => $currentLat,
+                                'old_lon' => $currentLon,
+                                'new_lat' => $expectedLat,
+                                'new_lon' => $expectedLon,
+                                'distance_km' => round($distanceKm, 2),
+                                'reason' => $isOutOfFrance ? 'hors_france' : 'distance_exceeded'
+                            ]);
+                        }
+                        
+                        // Mettre à jour les coordonnées dans la base de données
+                        $encryptedLat = SecurityService::encrypt((string)$expectedLat);
+                        $encryptedLng = SecurityService::encrypt((string)$expectedLon);
+                        
+                        if ($encryptedLat && $encryptedLng) {
+                            $this->db->query(
+                                "UPDATE locations SET latitude = ?, longitude = ?, last_updated = NOW() WHERE user_id = ?",
+                                [$encryptedLat, $encryptedLng, $userId]
+                            );
+                            
+                            // Mettre à jour les coordonnées dans l'objet location pour la réponse
+                            $location['latitude'] = $expectedLat;
+                            $location['longitude'] = $expectedLon;
+                            
+                            // Invalider le cache de géocodage pour cette ville (si nécessaire)
+                            $cacheKey = 'geocode_city:' . md5($city . '|' . $country);
+                            CacheService::delete($cacheKey);
+                        }
+                    }
+                }
+            }
+            
             // Convertir address_validated en booléen pour le frontend
             $location['address_validated'] = (bool)($location['address_validated'] ?? 0);
+        } else {
+            // 🔥 FIX : Si pas de location, retourner au moins la ville du profil utilisateur
+            $user = $this->db->fetchOne("SELECT id, city FROM users WHERE id = ?", [$userId]);
+            if ($user && !empty($user['city'])) {
+                $location = [
+                    'user_id' => $userId,
+                    'city' => $user['city'],
+                    'latitude' => null,
+                    'longitude' => null,
+                    'country' => 'FR',
+                    'address' => null,
+                    'address_validated' => false,
+                    'geo_precision' => 'city'
+                ];
+            }
         }
         
         // Signal de précision (additif) pour l'UI
@@ -262,15 +378,22 @@ class LocationController {
     /**
      * Géocodage (ville -> coords) : précision ville (pas une position exacte)
      * Best-effort via Nominatim, sans clé API.
+     * 🔥 FIX : Méthode publique pour permettre l'utilisation depuis UserController
      */
-    private function geocodeCity($city, $country = null) {
+    public function geocodeCity($city, $country = null) {
         $city = trim((string)$city);
         if ($city === '') return null;
-        $country = $country ? trim((string)$country) : null;
+        
+        // 🔥 FIX GÉOCODAGE : Pays par défaut FR si non spécifié (évite ambiguïtés)
+        if (!$country) {
+            $country = 'FR'; // FR par défaut
+        }
+        $country = trim((string)$country);
+        $countryCode = strtoupper($country); // FR, BE, CH, etc.
 
-        $q = $country ? ($city . ', ' . $country) : $city;
-        $q = urlencode($q);
-        $url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&q={$q}";
+        // 🔥 FIX GÉOCODAGE : Utiliser countrycodes pour restreindre la recherche au pays spécifié
+        $q = urlencode($city);
+        $url = "https://nominatim.openstreetmap.org/search?format=json&limit=5&q={$q}&countrycodes={$countryCode}&accept-language=fr";
 
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, $url);
@@ -285,11 +408,45 @@ class LocationController {
 
         if ($httpCode === 200 && $response) {
             $data = json_decode($response, true);
-            if (is_array($data) && !empty($data[0]['lat']) && !empty($data[0]['lon'])) {
-                return [
-                    'latitude' => (float)$data[0]['lat'],
-                    'longitude' => (float)$data[0]['lon'],
-                ];
+            if (is_array($data) && !empty($data)) {
+                // 🔥 FIX GÉOCODAGE : Parcourir les résultats pour trouver celui dans le bon pays
+                $bestResult = null;
+                foreach ($data as $result) {
+                    $address = $result['address'] ?? [];
+                    $resultCountry = strtoupper($address['country_code'] ?? '');
+                    
+                    // Vérifier que le résultat est dans le bon pays
+                    if ($resultCountry === $countryCode || 
+                        ($countryCode === 'FR' && $resultCountry === 'FR')) {
+                        $bestResult = $result;
+                        break; // Prendre le premier résultat dans le bon pays
+                    }
+                }
+                
+                // Si aucun résultat dans le bon pays, prendre le premier (fallback)
+                if (!$bestResult && !empty($data[0])) {
+                    $bestResult = $data[0];
+                }
+                
+                if ($bestResult && !empty($bestResult['lat']) && !empty($bestResult['lon'])) {
+                    $lat = (float)$bestResult['lat'];
+                    $lon = (float)$bestResult['lon'];
+                    
+                    // 🔥 FIX GÉOCODAGE : Validation géographique pour France
+                    if ($countryCode === 'FR' && ($lat < 40 || $lat > 52 || $lon < -6 || $lon > 11)) {
+                        // Coordonnées hors France, essayer le résultat suivant
+                        if (count($data) > 1) {
+                            $bestResult = $data[1];
+                            $lat = (float)$bestResult['lat'];
+                            $lon = (float)$bestResult['lon'];
+                        }
+                    }
+                    
+                    return [
+                        'latitude' => $lat,
+                        'longitude' => $lon,
+                    ];
+                }
             }
         }
 

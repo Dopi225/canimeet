@@ -1,0 +1,246 @@
+// 🎨 UX POLISH : Anti-clignotement et transitions fluides
+// Objectif : Zéro clignotement, zéro double render, transitions fluides
+
+@import '@/styles/variables';
+
+// ============================================
+// 1. ÉVITER LES DOUBLES RENDERS
+// ============================================
+
+// Utiliser will-change et backface-visibility pour optimiser les rendus
+.component-wrapper,
+.page-wrapper {
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  -webkit-font-smoothing: antialiased;
+  transform: translateZ(0); // Force GPU acceleration
+}
+
+// ============================================
+// 2. GARDER LES DONNÉES PENDANT LE CHARGEMENT
+// ============================================
+
+// Éviter les écrans vides pendant le chargement
+.loading-state {
+  min-height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  
+  // Garder l'ancien contenu visible pendant le chargement
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: inherit;
+    opacity: 0.8;
+    z-index: -1;
+  }
+}
+
+// ============================================
+// 3. TRANSITIONS FLUIDES ENTRE ÉTATS
+// ============================================
+
+.state-transition {
+  transition: opacity $duration-fast ease-out,
+              transform $duration-fast ease-out;
+  
+  // Éviter les sauts visuels
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+// Transitions pour les changements de données
+.data-transition {
+  transition: opacity $duration-base ease-out;
+  
+  &.updating {
+    opacity: 0.7;
+    pointer-events: none;
+  }
+}
+
+// ============================================
+// 4. ÉVITER LES CLIGNOTEMENTS AU CHARGEMENT
+// ============================================
+
+// Fade-in progressif pour éviter le flash
+@keyframes fade-in-smooth {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.page-load {
+  animation: fade-in-smooth $duration-base ease-out;
+}
+
+// Garder le contenu précédent pendant la transition
+.page-transition-wrapper {
+  position: relative;
+  
+  .page-content {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    opacity: 0;
+    transition: opacity $duration-base ease-out;
+    
+    &.active {
+      position: relative;
+      opacity: 1;
+    }
+  }
+}
+
+// ============================================
+// 5. OPTIMISER LES CHANGEMENTS DE CHIEN ACTIF
+// ============================================
+
+.active-pet-transition {
+  transition: opacity $duration-fast ease-out,
+              transform $duration-fast ease-out;
+  
+  // Garder l'ancien badge visible pendant le changement
+  &.changing {
+    opacity: 0.5;
+    transform: scale(0.95);
+  }
+  
+  &.new {
+    animation: pet-badge-appear $duration-base ease-out;
+  }
+}
+
+@keyframes pet-badge-appear {
+  from {
+    opacity: 0;
+    transform: scale(0.9) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+// ============================================
+// 6. ÉVITER LES CLIGNOTEMENTS D'IMAGES
+// ============================================
+
+img,
+.lazy-image {
+  // Garder l'espace réservé pendant le chargement
+  min-height: 100px;
+  background: $bg-secondary;
+  
+  // Transition douce au chargement
+  opacity: 0;
+  transition: opacity $duration-base ease-out;
+  
+  &.loaded {
+    opacity: 1;
+  }
+  
+  // Éviter le flash de contenu non stylé
+  &::before {
+    content: '';
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: $bg-secondary;
+    opacity: 1;
+    transition: opacity $duration-base ease-out;
+    z-index: 1;
+  }
+  
+  &.loaded::before {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+// ============================================
+// 7. ÉVITER LES CLIGNOTEMENTS DE LISTES
+// ============================================
+
+.list-transition {
+  // Garder la hauteur pendant les mises à jour
+  min-height: 200px;
+  
+  // Transition douce pour les nouveaux éléments
+  .list-item {
+    opacity: 0;
+    transform: translateY(8px);
+    animation: list-item-appear $duration-fast ease-out forwards;
+  }
+}
+
+@keyframes list-item-appear {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+// ============================================
+// 8. ÉVITER LES CLIGNOTEMENTS DE MODALS
+// ============================================
+
+.modal-overlay {
+  // Transition douce pour l'overlay
+  opacity: 0;
+  transition: opacity $duration-fast ease-out;
+  
+  &.active {
+    opacity: 1;
+  }
+}
+
+.modal-content {
+  // Transition douce pour le contenu
+  opacity: 0;
+  transform: scale(0.95) translateY(-8px);
+  transition: opacity $duration-base ease-out,
+              transform $duration-base ease-out;
+  
+  &.active {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+// ============================================
+// 9. RESPECT DES PRÉFÉRENCES UTILISATEUR
+// ============================================
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.1s !important;
+  }
+  
+  .page-load,
+  .page-transition-wrapper,
+  .active-pet-transition,
+  .list-transition,
+  .modal-overlay,
+  .modal-content {
+    animation: none !important;
+    transition: opacity 0.1s ease-out !important;
+  }
+}
+

@@ -1,8 +1,8 @@
 .profile-page {
-  padding-top: calc(env(safe-area-inset-top) + 1rem);
-  padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
-  padding-left: calc(env(safe-area-inset-left) + 1rem);
-  padding-right: calc(env(safe-area-inset-right) + 1rem);
+  padding-top: calc(env(safe-area-inset-top, 0) + 1rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0) + 1rem);
+  padding-left: calc(env(safe-area-inset-left, 0) + 1rem);
+  padding-right: calc(env(safe-area-inset-right, 0) + 1rem);
 
   .profile-page-header {
     margin-bottom: $spacing-xl;
@@ -106,6 +106,37 @@
         margin-bottom: $spacing-sm;
         font-weight: 700;
         transition: transform $transition-base;
+      }
+
+      // Badge vérification (ne jamais afficher 0/1)
+      .verification-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        margin-left: $spacing-sm;
+        padding: 0.2rem 0.55rem;
+        border-radius: 999px;
+        font-size: $font-size-xs;
+        font-weight: 700;
+        line-height: 1;
+        // le h1 est en texte transparent (gradient), donc on force le badge à être lisible
+        -webkit-text-fill-color: initial;
+        color: $text-primary;
+        background: rgba(0, 0, 0, 0.06);
+        border: 1px solid rgba(0, 0, 0, 0.08);
+        white-space: nowrap;
+      }
+
+      .verification-badge.is-verified {
+        color: #065f46; // vert foncé
+        background: rgba(16, 185, 129, 0.15);
+        border-color: rgba(16, 185, 129, 0.25);
+      }
+
+      .verification-badge.is-unverified {
+        color: #92400e; // orange foncé
+        background: rgba(245, 158, 11, 0.16);
+        border-color: rgba(245, 158, 11, 0.25);
       }
 
       &:hover h1 {
@@ -349,8 +380,8 @@
 @media (max-width: $breakpoint-md) {
   .profile-page {
     padding: 1rem;
-    padding-top: calc(1rem + env(safe-area-inset-top));
-    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    padding-top: calc(1rem + env(safe-area-inset-top, 0));
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0));
 
     .profile-header {
       flex-direction: column;
@@ -384,8 +415,8 @@
 // PWA optimizations
 @media (display-mode: standalone) {
   .profile-page {
-    padding-top: calc(env(safe-area-inset-top) + 0.5rem);
-    padding-bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
+    padding-top: calc(env(safe-area-inset-top, 0) + 0.5rem);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0) + 0.5rem);
   }
 }
 

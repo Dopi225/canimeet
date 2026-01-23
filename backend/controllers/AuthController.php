@@ -431,7 +431,13 @@ class AuthController {
             ]);
 
             // Définir le refresh token en cookie HTTP-only sécurisé
-            $isHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on';
+            // Hostinger/proxy: $_SERVER['HTTPS'] n'est pas toujours fiable
+            $isHttps = (
+                (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') ||
+                (!empty($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443) ||
+                (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') ||
+                (strtolower((string)($_SERVER['REQUEST_SCHEME'] ?? '')) === 'https')
+            );
             $cookieExpires = strtotime($deviceSession['expires_at']);
             setcookie(
                 'refresh_token',
@@ -494,7 +500,12 @@ class AuthController {
                     'expires' => time() - 3600,
                     'path' => '/',
                     'domain' => '',
-                    'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on',
+                    'secure' => (
+                        (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') ||
+                        (!empty($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443) ||
+                        (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') ||
+                        (strtolower((string)($_SERVER['REQUEST_SCHEME'] ?? '')) === 'https')
+                    ),
                     'httponly' => true,
                     'samesite' => 'Strict'
                 ]);
@@ -533,7 +544,12 @@ class AuthController {
             $token = $this->jwt->encode(['user_id' => $user['id'], 'email' => $user['email']]);
             
             // Définir le nouveau refresh token en cookie HTTP-only
-            $isHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on';
+            $isHttps = (
+                (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') ||
+                (!empty($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443) ||
+                (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') ||
+                (strtolower((string)($_SERVER['REQUEST_SCHEME'] ?? '')) === 'https')
+            );
             $cookieExpires = strtotime($rotatedSession['expires_at']);
             setcookie(
                 'refresh_token',
@@ -588,7 +604,12 @@ class AuthController {
                 'expires' => time() - 3600,
                 'path' => '/',
                 'domain' => '',
-                'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on',
+                'secure' => (
+                    (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') ||
+                    (!empty($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443) ||
+                    (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') ||
+                    (strtolower((string)($_SERVER['REQUEST_SCHEME'] ?? '')) === 'https')
+                ),
                 'httponly' => true,
                 'samesite' => 'Strict'
             ]);

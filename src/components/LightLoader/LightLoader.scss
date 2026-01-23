@@ -1,0 +1,100 @@
+// 🎨 UX POLISH : Loader léger et discret (200-300ms)
+// Objectif : Feedback immédiat sans être intrusif
+
+.light-loader {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  
+  // Variante inline (dans un bouton)
+  &--inline {
+    display: inline-flex;
+    width: auto;
+  }
+  
+  // Variante overlay (couvre un élément)
+  &--overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(255, 255, 255, 0.8);
+    backdrop-filter: blur(2px);
+    z-index: 10;
+    border-radius: inherit;
+  }
+  
+  // Tailles
+  &--small {
+    .light-loader-spinner {
+      width: 16px;
+      height: 16px;
+    }
+    
+    .light-loader-text {
+      font-size: 0.75rem;
+    }
+  }
+  
+  &--medium {
+    .light-loader-spinner {
+      width: 24px;
+      height: 24px;
+    }
+    
+    .light-loader-text {
+      font-size: 0.875rem;
+    }
+  }
+  
+  &--large {
+    .light-loader-spinner {
+      width: 32px;
+      height: 32px;
+    }
+    
+    .light-loader-text {
+      font-size: 1rem;
+    }
+  }
+}
+
+.light-loader-spinner {
+  position: relative;
+  display: inline-block;
+  
+  .spinner-circle {
+    width: 100%;
+    height: 100%;
+    border: 2px solid rgba(255, 107, 53, 0.2);
+    border-top-color: #FF6B35;
+    border-radius: 50%;
+    animation: light-spin 0.6s linear infinite;
+  }
+}
+
+.light-loader-text {
+  color: #6B7280;
+  font-weight: 500;
+  line-height: 1;
+}
+
+@keyframes light-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+// Respect des préférences utilisateur
+@media (prefers-reduced-motion: reduce) {
+  .light-loader-spinner .spinner-circle {
+    animation: none;
+    border-top-color: rgba(255, 107, 53, 0.2);
+  }
+}
+

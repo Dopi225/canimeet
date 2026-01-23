@@ -1,4 +1,6 @@
 import api from '@/lib/axios';
+import { eventHelpers } from '@/lib/eventDispatcher';
+import logger from '@/lib/logger';
 
 // Auth
 export const authApi = {
@@ -81,18 +83,42 @@ export const petApi = {
   },
   create: async (data) => {
     const response = await api.post('/pets', data);
+    
+    // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement
+    if (response?.data?.success && response?.data?.pet) {
+      eventHelpers.petChanged(response.data.pet.id, 'created');
+    }
+    
     return response.data;
   },
   update: async (id, data) => {
     const response = await api.put(`/pets/${id}`, data);
+    
+    // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement
+    if (response?.data?.success) {
+      eventHelpers.petChanged(id, 'updated');
+    }
+    
     return response.data;
   },
   patch: async (id, data) => {
     const response = await api.patch(`/pets/${id}`, data);
+    
+    // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement
+    if (response?.data?.success) {
+      eventHelpers.petChanged(id, 'updated');
+    }
+    
     return response.data;
   },
   delete: async (id) => {
     const response = await api.delete(`/pets/${id}`);
+    
+    // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement
+    if (response?.data?.success) {
+      eventHelpers.petChanged(id, 'deleted');
+    }
+    
     return response.data;
   },
   uploadImage: async (id, file, isPrimary = false) => {
@@ -138,6 +164,21 @@ export const matchApi = {
 export const likeApi = {
   like: async (data) => {
     const response = await api.post('/likes', data);
+    
+    // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement
+    if (response?.data?.success) {
+      eventHelpers.likeAction(data.from_pet_id, data.to_pet_id, 'like');
+      
+      // Si c'est un match, dispatcher aussi l'événement match
+      if (response?.data?.is_match && response?.data?.match_id) {
+        eventHelpers.matchCreated(
+          response.data.match_id,
+          data.from_pet_id,
+          data.to_pet_id
+        );
+      }
+    }
+    
     return response.data;
   },
   getLikes: async (params) => {
@@ -171,6 +212,16 @@ export const chatApi = {
     const response = await api.post(`/conversations/${id}/messages?type=${type}`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
+    
+    // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement
+    if (response?.data?.success && response?.data?.message) {
+      eventHelpers.newMessage(
+        id,
+        response.data.message.id,
+        response.data.message.sender_id
+      );
+    }
+    
     return response.data;
   },
   deleteConversation: async (id) => {
@@ -211,22 +262,62 @@ export const activityApi = {
   },
   create: async (data) => {
     const response = await api.post('/activities', data);
+    
+    // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement
+    if (response?.data?.success && response?.data?.activity) {
+      eventHelpers.activityChanged(response.data.activity.id, 'created');
+    }
+    
     return response.data;
   },
   update: async (id, data) => {
     const response = await api.put(`/activities/${id}`, data);
+    
+    // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement
+    if (response?.data?.success) {
+      eventHelpers.activityChanged(id, 'updated');
+    }
+    
     return response.data;
   },
   delete: async (id) => {
     const response = await api.delete(`/activities/${id}`);
+    
+    // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement
+    if (response?.data?.success) {
+      eventHelpers.activityChanged(id, 'deleted');
+    }
+    
     return response.data;
   },
   join: async (id, data) => {
     const response = await api.post(`/activities/${id}/join`, data);
+    
+    // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement
+    if (response?.data?.success) {
+      eventHelpers.activityChanged(id, 'joined');
+    }
+    
     return response.data;
   },
   leave: async (id, data) => {
     const response = await api.post(`/activities/${id}/leave`, data);
+    
+    // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement
+    if (response?.data?.success) {
+      eventHelpers.activityChanged(id, 'left');
+    }
+    
+    return response.data;
+  },
+  cancel: async (id) => {
+    const response = await api.post(`/activities/${id}/cancel`);
+    
+    // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement
+    if (response?.data?.success) {
+      eventHelpers.activityChanged(id, 'cancelled');
+    }
+    
     return response.data;
   },
 };
@@ -389,6 +480,237 @@ export const adminApi = {
   getPaymentErrorStats: async (params) => {
     const response = await api.get('/admin/monitoring/payment-error-stats', { params });
     return response.data;
+  },
+};
+
+// Walk Status (Phase 1 - Rétention)
+export const walkStatusApi = {
+  getMyStatus: async (petId) => {
+    try {
+      if (!petId) {
+        throw new Error('Pet ID is required');
+      }
+      const response = await api.get('/walk-status/my', { params: { pet_id: petId } });
+      if (!response || !response.data) {
+        throw new Error('Réponse invalide du serveur');
+      }
+      return response.data;
+    } catch (error) {
+      logger.error('[walkStatusApi.getMyStatus] Erreur:', error);
+      throw error;
+    }
+  },
+  // 🔥 NOUVEAU : Récupère toutes les balades actives de l'utilisateur (tous ses chiens)
+  getAllMyWalks: async () => {
+    try {
+      const response = await api.get('/walk-status/my/all');
+      if (!response || !response.data) {
+        throw new Error('Réponse invalide du serveur');
+      }
+      return response.data;
+    } catch (error) {
+      logger.error('[walkStatusApi.getAllMyWalks] Erreur:', error);
+      return { data: [] };
+    }
+  },
+  updateStatus: async (data) => {
+    try {
+      if (!data || !data.pet_id || !data.status) {
+        throw new Error('Pet ID and status are required');
+      }
+      const response = await api.post('/walk-status/update', data);
+      
+      // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement
+      if (response?.data?.success) {
+        eventHelpers.walkStatusChanged(data.pet_id, data.status, {
+          latitude: data.latitude,
+          longitude: data.longitude,
+          planned_walk_time: data.planned_walk_time
+        });
+      }
+      
+      return response.data;
+    } catch (error) {
+      logger.error('[walkStatusApi.updateStatus] Erreur:', error);
+      throw error;
+    }
+  },
+  getNearby: async (params = {}) => {
+    try {
+      const response = await api.get('/walk-status/nearby', { params });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkStatusApi.getNearby] Erreur:', error);
+      // Retourner un array vide plutôt que de faire échouer
+      return { data: [] };
+    }
+  },
+  getAll: async (params = {}) => {
+    try {
+      const response = await api.get('/walk-status/all', { params });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkStatusApi.getAll] Erreur:', error);
+      return { data: [] };
+    }
+  },
+  endWalk: async (petId) => {
+    try {
+      if (!petId) {
+        throw new Error('Pet ID is required');
+      }
+      const response = await api.post('/walk-status/end', { pet_id: petId });
+      
+      // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement
+      if (response?.data?.success) {
+        eventHelpers.walkStatusChanged(petId, 'offline', {
+          action: 'ended'
+        });
+      }
+      
+      return response.data;
+    } catch (error) {
+      logger.error('[walkStatusApi.endWalk] Erreur:', error);
+      throw error;
+    }
+  },
+  // NOUVEAU : Endpoint optimisé pour la carte vivante
+  getMapData: async (params = {}) => {
+    try {
+      const response = await api.get('/walk-status/map-data', { params });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkStatusApi.getMapData] Erreur:', error);
+      return { data: [] };
+    }
+  },
+};
+
+// Walk Social (Fonctionnalités sociales autour des balades)
+export const walkSocialApi = {
+  trackView: async (data) => {
+    try {
+      const response = await api.post('/walk-social/track-view', data);
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.trackView] Erreur:', error);
+      return { tracked: false };
+    }
+  },
+  getViewCount: async (petId) => {
+    try {
+      const response = await api.get('/walk-social/view-count', { params: { pet_id: petId } });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.getViewCount] Erreur:', error);
+      return { data: { today: 0, this_week: 0, total: 0 } };
+    }
+  },
+  getViewNotifications: async (petId) => {
+    try {
+      const response = await api.get('/walk-social/view-notifications', { params: { pet_id: petId } });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.getViewNotifications] Erreur:', error);
+      return { data: [] };
+    }
+  },
+  getStreak: async (petId) => {
+    try {
+      const response = await api.get('/walk-social/streak', { params: { pet_id: petId } });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.getStreak] Erreur:', error);
+      return { data: { current_streak: 0, longest_streak: 0, total_walks: 0 } };
+    }
+  },
+  updateStreak: async (petId) => {
+    try {
+      const response = await api.post('/walk-social/update-streak', { pet_id: petId });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.updateStreak] Erreur:', error);
+      return { success: false };
+    }
+  },
+  getBadges: async (petId) => {
+    try {
+      const response = await api.get('/walk-social/badges', { params: { pet_id: petId } });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.getBadges] Erreur:', error);
+      return { data: [] };
+    }
+  },
+  getSocialStats: async () => {
+    try {
+      // 🔥 FIX PROD : Augmenter le timeout pour cette requête (peut être lente)
+      const response = await api.get('/walk-social/stats', {
+        timeout: 20000 // 20 secondes au lieu de 10
+      });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.getSocialStats] Erreur:', error);
+      // Retourner des valeurs par défaut pour éviter les crashes
+      return { data: { today_walks: 0, this_week_walks: 0, active_now: 0, city: null } };
+    }
+  },
+  isZoneActive: async () => {
+    try {
+      const response = await api.get('/walk-social/zone-active');
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.isZoneActive] Erreur:', error);
+      return { data: { is_active: false, count: 0 } };
+    }
+  },
+  getSocialHistory: async (petId) => {
+    try {
+      const response = await api.get('/walk-social/social-history', { params: { pet_id: petId } });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkSocialApi.getSocialHistory] Erreur:', error);
+      return { data: { this_week: 0 } };
+    }
+  },
+};
+
+// Walk History (Phase 2/3 - Historique)
+export const walkHistoryApi = {
+  getHistory: async (params = {}) => {
+    try {
+      const response = await api.get('/walk-history', { params });
+      // Valider la structure de la réponse
+      if (!response || !response.data) {
+        throw new Error('Réponse invalide du serveur')
+      }
+      return response.data;
+    } catch (error) {
+      // Logger l'erreur pour le débogage
+      logger.error('[walkHistoryApi.getHistory] Erreur:', error);
+      throw error; // Re-lancer pour que React Query puisse gérer
+    }
+  },
+  getWeeklyStats: async (params = {}) => {
+    try {
+      const response = await api.get('/walk-history/weekly-stats', { params });
+      return response.data;
+    } catch (error) {
+      logger.error('[walkHistoryApi.getWeeklyStats] Erreur:', error);
+      throw error;
+    }
+  },
+  submitFeedback: async (walkHistoryId, data) => {
+    try {
+      if (!walkHistoryId) {
+        throw new Error('Walk history ID is required');
+      }
+      const response = await api.post(`/walk-history/${walkHistoryId}/feedback`, data);
+      return response.data;
+    } catch (error) {
+      logger.error('[walkHistoryApi.submitFeedback] Erreur:', error);
+      throw error;
+    }
   },
 };
 

@@ -31,7 +31,9 @@ export function usePassedPets() {
     try {
       const stored = sessionStorage.getItem(sessionKey)
       if (!stored) return []
-      return JSON.parse(stored)
+      const raw = JSON.parse(stored)
+      // Normaliser en string pour éviter les bugs number vs string
+      return Array.isArray(raw) ? raw.map((id) => String(id)) : []
     } catch {
       return []
     }
@@ -56,7 +58,7 @@ export function usePassedPets() {
       })
       
       // Extraire les IDs
-      const petIds = validPasses.map(pass => typeof pass === 'number' ? pass : pass.petId)
+      const petIds = validPasses.map(pass => String(typeof pass === 'number' ? pass : pass.petId))
       
       // Sauvegarder les passes valides
       if (validPasses.length !== data.length) {
@@ -125,13 +127,14 @@ export function usePassedPets() {
   // Ajouter un pet à la liste des passes (session + persistant)
   const addPassedPet = useCallback((petId) => {
     if (!petId) return
+    const key = String(petId)
     
     // Ajouter aux passes de session (réinitialisés après déconnexion/reconnexion)
     setSessionPassedPets((prev) => {
       // Éviter les doublons
-      if (prev.includes(petId)) return prev
+      if (prev.includes(key)) return prev
       
-      const updated = [...prev, petId]
+      const updated = [...prev, key]
       // Sauvegarder dans sessionStorage
       sessionStorage.setItem(sessionKey, JSON.stringify(updated))
       
@@ -141,9 +144,9 @@ export function usePassedPets() {
     // Ajouter aussi aux passes persistants (expirés après 30 jours)
     setPersistentPassedPets((prev) => {
       // Éviter les doublons
-      if (prev.includes(petId)) return prev
+      if (prev.includes(key)) return prev
       
-      const updated = [...prev, petId]
+      const updated = [...prev, key]
       const now = Date.now()
       
       // Sauvegarder dans localStorage avec timestamp
@@ -160,10 +163,11 @@ export function usePassedPets() {
    */
   const removePassedPet = useCallback((petId) => {
     if (!petId) return
+    const key = String(petId)
 
     setSessionPassedPets((prev) => {
-      if (!prev.includes(petId)) return prev
-      const updated = prev.filter((id) => id !== petId)
+      if (!prev.includes(key)) return prev
+      const updated = prev.filter((id) => id !== key)
       try {
         sessionStorage.setItem(sessionKey, JSON.stringify(updated))
       } catch {
@@ -173,8 +177,8 @@ export function usePassedPets() {
     })
 
     setPersistentPassedPets((prev) => {
-      if (!prev.includes(petId)) return prev
-      const updated = prev.filter((id) => id !== petId)
+      if (!prev.includes(key)) return prev
+      const updated = prev.filter((id) => id !== key)
       const now = Date.now()
       try {
         const persistentData = updated.map((id) => ({ petId: id, timestamp: now }))
@@ -188,13 +192,13 @@ export function usePassedPets() {
 
   // Vérifier si un pet a été passé
   const isPassed = useCallback((petId) => {
-    return passedPets.includes(petId)
+    return passedPets.includes(String(petId))
   }, [passedPets])
 
   // Filtrer une liste de pets pour retirer les passes
   const filterPassedPets = useCallback((pets) => {
     if (!Array.isArray(pets)) return pets
-    return pets.filter(pet => !isPassed(pet.id))
+    return pets.filter(pet => !isPassed(String(pet?.id)))
   }, [isPassed])
 
   // Réinitialiser (vider tous les passes)

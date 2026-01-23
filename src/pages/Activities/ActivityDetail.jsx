@@ -11,6 +11,7 @@ import { useActivityActions } from '@/hooks/useActivityActions'
 import toast from 'react-hot-toast'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
+import { copyToClipboard, getAbsoluteUrl, openFacebookShare, tryNativeShare } from '@/lib/share'
 import './Activities.scss'
 
 export default function ActivityDetail() {
@@ -21,7 +22,7 @@ export default function ActivityDetail() {
   const queryClient = useQueryClient()
   const [selectedPetId, setSelectedPetId] = useState(null) // Peut être un ID unique ou un tableau d'IDs
   const [_forceUpdate, setForceUpdate] = useState(0)
-  const { joinActivity, leaveActivity, isJoining, isLeaving } = useActivityActions()
+  const { joinActivity, leaveActivity, cancelActivity, isJoining, isLeaving, isCancelling } = useActivityActions()
   const petSelectRef = useRef(null)
   const joinSectionRef = useRef(null)
   
@@ -150,7 +151,7 @@ export default function ActivityDetail() {
         clearTimeout(timer)
       }
     }
-  }, [shouldAutoFocusJoin, activity, isOwner, isParticipating, myPets.length, isLoading, location.state, navigate])
+  }, [shouldAutoFocusJoin, activity, isOwner, isParticipating, myPets.length, isLoading, location.state, location.pathname, navigate])
 
   const deleteMutation = useMutation({
     mutationFn: (id) => activityApi.delete(id),
@@ -288,9 +289,65 @@ export default function ActivityDetail() {
     leaveActivity({ activityId: id, petId: currentParticipant.pet_id })
   }
 
+  const handleCancel = () => {
+    // 🔥 NOUVEAU : Annuler l'activité (soft cancel)
+    const activityDate = activity?.activity_date 
+      ? new Date(activity.activity_date).toLocaleString('fr-FR', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : 'cette activité'
+    
+    const confirmed = window.confirm(
+      `Êtes-vous sûr de vouloir annuler l'activité prévue le ${activityDate} ?\n\nLes participants seront notifiés.`
+    )
+    
+    if (confirmed) {
+      cancelActivity(id)
+    }
+  }
+
   const handleDelete = () => {
-    if (window.confirm('Êtes-vous sûr de vouloir supprimer cette activité ?')) {
+    const confirmed = window.confirm(
+      'Êtes-vous sûr de vouloir supprimer définitivement cette activité ?\n\nCette action est irréversible et supprimera toutes les données associées.'
+    )
+    if (confirmed) {
       deleteMutation.mutate(id)
+    }
+  }
+
+  const handleShare = async () => {
+    if (!activity?.id) return
+
+    // IMPORTANT: on partage l’URL OG (backend) pour avoir un aperçu riche sur Facebook/WhatsApp.
+    // Cette page redirige ensuite vers la SPA /activities/:id pour les humains.
+    const url = getAbsoluteUrl(`/api/share/activity/${activity.id}`)
+    const title = activity?.title ? `CaniMeet — ${activity.title}` : 'CaniMeet — Activité'
+    const when = activity?.activity_date ? new Date(activity.activity_date).toLocaleString('fr-FR') : ''
+    const where = activity?.location_name ? activity.location_name : ''
+    const text = [activity?.title, when, where].filter(Boolean).join(' — ')
+
+    // 1) Mobile / PWA: API native (WhatsApp, SMS, etc.)
+    const didShare = await tryNativeShare({ title, text, url })
+    if (didShare) return
+
+    // 2) Fallback: copier le lien + proposer Facebook
+    try {
+      await copyToClipboard(url)
+      toast('Lien copié. Partager sur Facebook ?', {
+        duration: 6000,
+        action: {
+          label: 'Facebook',
+          onClick: () => openFacebookShare(url),
+        },
+      })
+    } catch {
+      // 3) Dernier recours: ouvrir directement le share Facebook
+      openFacebookShare(url)
+      toast('Ouverture du partage Facebook…', { duration: 3000 })
     }
   }
 
@@ -369,20 +426,40 @@ export default function ActivityDetail() {
           >
             Retour
           </button>
+
+          <div className="activity-detail-header-actions">
+            <button type="button" className="btn btn-outline btn-sm" onClick={handleShare}>
+              Partager
+            </button>
+          </div>
+
           {isOwner && (
             <div className="activity-owner-actions">
+              {/* 🔥 NOUVEAU : Bouton "Annuler l'activité" si status est 'scheduled' */}
+              {activity?.status === 'scheduled' && (
+                <button
+                  onClick={handleCancel}
+                  className="btn btn-warning"
+                  disabled={isCancelling || deleteMutation.isPending}
+                  title="Annuler l'activité (les participants seront notifiés)"
+                >
+                  {isCancelling ? '⏳ Annulation...' : '❌ Annuler l\'activité'}
+                </button>
+              )}
               <Link
                 to={`/activities/${id}/edit`}
                 className="btn btn-outline"
+                title="Modifier les détails de l'activité"
               >
-                Modifier
+                ✏️ Modifier
               </Link>
               <button
                 onClick={handleDelete}
                 className="btn btn-danger"
-                disabled={deleteMutation.isPending}
+                disabled={deleteMutation.isPending || isCancelling}
+                title="Supprimer définitivement cette activité (irréversible)"
               >
-                {deleteMutation.isPending ? 'Suppression...' : 'Supprimer'}
+                {deleteMutation.isPending ? '⏳ Suppression...' : '🗑️ Supprimer définitivement'}
               </button>
             </div>
           )}
@@ -391,7 +468,25 @@ export default function ActivityDetail() {
         <div className="activity-detail-card">
           <div className="activity-header">
             <h1>{activity.title}</h1>
-            <span className="activity-type">{getActivityTypeLabel(activity.activity_type)}</span>
+            <div className="activity-badges">
+              <span className="activity-type">{getActivityTypeLabel(activity.activity_type)}</span>
+              {/* 🔥 NOUVEAU : Badge de statut de l'activité */}
+              {activity.status === 'cancelled' && (
+                <span className="activity-status cancelled" title="Cette activité a été annulée par l'organisateur">
+                  ❌ Annulée
+                </span>
+              )}
+              {activity.status === 'completed' && (
+                <span className="activity-status completed" title="Cette activité est terminée">
+                  ✅ Terminée
+                </span>
+              )}
+              {activity.status === 'scheduled' && (
+                <span className="activity-status scheduled" title="Cette activité est planifiée">
+                  📅 Planifiée
+                </span>
+              )}
+            </div>
           </div>
 
           {activity.description && (

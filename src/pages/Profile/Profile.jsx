@@ -109,7 +109,12 @@ export default function Profile() {
       // Sinon, montrer tous les chiens
       return pets
     } catch (error) {
-      console.error('Erreur lors du filtrage des chiens:', error)
+      // 🔥 FIX P2 : Utiliser logger au lieu de console.error
+      import('@/lib/logger').then(({ default: logger }) => {
+        logger.error('Erreur lors du filtrage des chiens:', error)
+      }).catch(() => {
+        // Logger déjà géré dans le then, pas besoin de fallback
+      })
       // En cas d'erreur, retourner un tableau vide pour éviter de casser l'UI
       return []
     }
@@ -271,7 +276,7 @@ export default function Profile() {
       return
     }
     if (file.size > 5 * 1024 * 1024) {
-      toast.error('L’image est trop volumineuse (max 5 Mo)')
+      toast.error('L’image est trop volumineuse (max 15 Mo)')
       return
     }
 
@@ -280,6 +285,10 @@ export default function Profile() {
 
   const profile = profileData?.data || (isViewingOtherProfile ? null : user)
   const stats = statsData?.data
+  const isVerified =
+    profile?.is_verified === true ||
+    profile?.is_verified === 1 ||
+    profile?.is_verified === '1'
 
   // ID invalide dans l'URL
   if (hasUserIdParam && targetUserId === null) {
@@ -295,18 +304,22 @@ export default function Profile() {
     )
   }
 
-  // Afficher un message d'erreur si la requête a échoué
+  // 🔥 FEEDBACK INSTANTANÉ : Gestion d'erreur avec retry
   if (profileError || petsError || activityError) {
-    // Logger les erreurs pour le débogage
-    if (profileError) {
-      console.error('Profile error:', profileError)
-    }
-    if (petsError) {
-      console.error('Pets error:', petsError)
-    }
-    if (activityError) {
-      console.error('Activity error:', activityError)
-    }
+    // 🔥 FIX P2 : Utiliser logger au lieu de console.error
+    import('@/lib/logger').then(({ default: logger }) => {
+      if (profileError) {
+        logger.error('Profile error:', profileError)
+      }
+      if (petsError) {
+        logger.error('Pets error:', petsError)
+      }
+      if (activityError) {
+        logger.error('Activity error:', activityError)
+      }
+    }).catch(() => {
+      // Logger déjà géré dans le then, pas besoin de fallback
+    })
     
     const errMsg = profileError?.response?.data?.error || profileError?.message
       || petsError?.response?.data?.error || petsError?.message
@@ -316,8 +329,33 @@ export default function Profile() {
       <div className="profile-page">
         <div className="container">
           <div className="empty-state">
+            <div className="empty-icon">⚠️</div>
             <h2>Erreur de chargement</h2>
-            <p>{errMsg}</p>
+            <p style={{ marginBottom: '1rem', color: '#6B7280' }}>{errMsg}</p>
+            <div style={{ 
+              marginBottom: '1.5rem', 
+              padding: '0.75rem', 
+              backgroundColor: '#f0f9ff', 
+              borderRadius: '8px',
+              border: '1px solid #bae6fd'
+            }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1', lineHeight: '1.5' }}>
+                💡 <strong>Pas de panique !</strong> Vérifiez votre connexion internet et réessayez.
+              </p>
+            </div>
+            <button 
+              onClick={() => {
+                // 🔥 FEEDBACK INSTANTANÉ : Retry avec feedback visuel
+                if ('vibrate' in navigator) {
+                  navigator.vibrate(30)
+                }
+                window.location.reload()
+              }}
+              className="btn btn-primary"
+              aria-label="Réessayer de charger le profil"
+            >
+              🔄 Réessayer
+            </button>
             {import.meta.env.DEV && (
               <details style={{ marginTop: '1rem', textAlign: 'left' }}>
                 <summary>Détails (dev uniquement)</summary>
@@ -332,14 +370,15 @@ export default function Profile() {
     )
   }
 
-  // Afficher un état de chargement
+  // 🔥 FEEDBACK INSTANTANÉ : État de chargement avec skeleton
   if (isLoadingProfile && isViewingOtherProfile) {
     return (
       <div className="profile-page">
         <div className="container">
-          <div className="empty-state">
-            <h2>Chargement...</h2>
-            <p>Chargement du profil en cours...</p>
+          <div className="loading-state" style={{ textAlign: 'center', padding: '3rem 0' }}>
+            <div className="spinner-large" style={{ margin: '0 auto' }}></div>
+            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Chargement du profil...</p>
+            <small style={{ opacity: 0.7, color: '#6B7280' }}>Cela ne prend que quelques instants</small>
           </div>
         </div>
       </div>
@@ -401,7 +440,9 @@ export default function Profile() {
           <div className="profile-info">
             <h1>
               {profile?.first_name} {profile?.last_name}
-              {profile?.is_verified && <span className="verified-badge">✔ Vérifié</span>}
+              <span className={`verification-badge ${isVerified ? 'is-verified' : 'is-unverified'}`}>
+                {isVerified ? '✔ Vérifié' : 'Non vérifié'}
+              </span>
             </h1>
             <p className="profile-email">{profile?.email}</p>
             <p className="profile-city">{profile?.city || 'Ville non renseignée'}</p>

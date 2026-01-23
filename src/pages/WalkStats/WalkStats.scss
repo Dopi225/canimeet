@@ -1,0 +1,330 @@
+@import '../../styles/variables.scss';
+
+.walk-stats-page {
+  min-height: 100vh;
+  background: linear-gradient(135deg, rgba(102, 126, 234, 0.05), rgba(16, 185, 129, 0.05));
+  padding: $spacing-xl 0;
+
+  .container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 $spacing-lg;
+  }
+
+  .stats-header {
+    text-align: center;
+    margin-bottom: $spacing-2xl;
+
+    h1 {
+      font-size: $font-size-3xl;
+      font-weight: 800;
+      color: $text-primary;
+      margin-bottom: $spacing-sm;
+      background: $gradient-primary;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .week-range {
+      font-size: $font-size-lg;
+      color: $text-secondary;
+      font-weight: 600;
+    }
+  }
+
+  .stats-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: $spacing-lg;
+    margin-bottom: $spacing-2xl;
+  }
+
+  .metric-card {
+    background: white;
+    border-radius: $border-radius-lg;
+    padding: $spacing-xl;
+    text-align: center;
+    box-shadow: $shadow-md;
+    transition: all $transition-smooth;
+    border: 2px solid transparent;
+
+    &:hover {
+      transform: translateY(-4px);
+      box-shadow: $shadow-lg;
+    }
+
+    &.primary {
+      background: $gradient-primary;
+      color: white;
+      border-color: rgba(255, 255, 255, 0.2);
+
+      .metric-icon,
+      .metric-value,
+      .metric-label {
+        color: white;
+      }
+
+      .metric-trend {
+        color: rgba(255, 255, 255, 0.9);
+      }
+    }
+
+    .metric-icon {
+      font-size: 2.5rem;
+      margin-bottom: $spacing-sm;
+    }
+
+    .metric-value {
+      font-size: $font-size-3xl;
+      font-weight: 800;
+      color: $text-primary;
+      margin-bottom: $spacing-xs;
+      font-family: 'Baloo 2', sans-serif;
+    }
+
+    .metric-label {
+      font-size: $font-size-sm;
+      color: $text-secondary;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .metric-trend {
+      margin-top: $spacing-sm;
+      font-size: $font-size-xs;
+      font-weight: 600;
+
+      &.up {
+        color: #22C55E;
+      }
+
+      &.down {
+        color: #EF4444;
+      }
+    }
+  }
+
+  .badges-section {
+    margin-bottom: $spacing-2xl;
+
+    h2 {
+      font-size: $font-size-2xl;
+      font-weight: 700;
+      color: $text-primary;
+      margin-bottom: $spacing-lg;
+      text-align: center;
+    }
+
+    .badges-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: $spacing-md;
+    }
+
+    .badge-card {
+      background: white;
+      border-radius: $border-radius-lg;
+      padding: $spacing-lg;
+      text-align: center;
+      box-shadow: $shadow-md;
+      border: 2px solid rgba(234, 179, 8, 0.2);
+      transition: all $transition-smooth;
+
+      &:hover {
+        transform: translateY(-4px);
+        box-shadow: $shadow-lg;
+        border-color: rgba(234, 179, 8, 0.4);
+      }
+
+      .badge-emoji {
+        font-size: 3rem;
+        margin-bottom: $spacing-sm;
+        animation: bounce-subtle 2s ease-in-out infinite;
+      }
+
+      .badge-name {
+        font-size: $font-size-lg;
+        font-weight: 700;
+        color: $text-primary;
+        margin-bottom: $spacing-xs;
+      }
+
+      .badge-description {
+        font-size: $font-size-sm;
+        color: $text-secondary;
+      }
+    }
+  }
+
+  .daily-activity-section {
+    margin-bottom: $spacing-2xl;
+
+    h2 {
+      font-size: $font-size-2xl;
+      font-weight: 700;
+      color: $text-primary;
+      margin-bottom: $spacing-lg;
+      text-align: center;
+    }
+
+    .activity-chart {
+      display: flex;
+      justify-content: space-around;
+      align-items: flex-end;
+      gap: $spacing-sm;
+      background: white;
+      border-radius: $border-radius-lg;
+      padding: $spacing-xl;
+      box-shadow: $shadow-md;
+      min-height: 200px;
+    }
+
+    .activity-day {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: $spacing-xs;
+
+      .day-bar-container {
+        width: 100%;
+        height: 150px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+      }
+
+      .day-bar {
+        width: 80%;
+        background: $gradient-primary;
+        border-radius: $border-radius-lg $border-radius-lg 0 0;
+        min-height: 4px;
+        transition: all $transition-smooth;
+        position: relative;
+
+        &:hover {
+          opacity: 0.8;
+          transform: scaleY(1.05);
+        }
+      }
+
+      .day-label {
+        font-size: $font-size-xs;
+        color: $text-secondary;
+        font-weight: 600;
+        text-transform: uppercase;
+      }
+
+      .day-value {
+        font-size: $font-size-sm;
+        font-weight: 700;
+        color: $text-primary;
+      }
+    }
+  }
+
+  .comparison-section {
+    margin-bottom: $spacing-2xl;
+
+    h2 {
+      font-size: $font-size-2xl;
+      font-weight: 700;
+      color: $text-primary;
+      margin-bottom: $spacing-lg;
+      text-align: center;
+    }
+
+    .comparison-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: $spacing-lg;
+    }
+
+    .comparison-item {
+      background: white;
+      border-radius: $border-radius-lg;
+      padding: $spacing-xl;
+      box-shadow: $shadow-md;
+      text-align: center;
+
+      .comparison-label {
+        font-size: $font-size-sm;
+        color: $text-secondary;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        margin-bottom: $spacing-sm;
+      }
+
+      .comparison-value {
+        font-size: $font-size-2xl;
+        font-weight: 800;
+        color: $text-primary;
+
+        &.highlight {
+          background: $gradient-primary;
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          background-clip: text;
+        }
+      }
+    }
+  }
+
+  .loading-state,
+  .error-state,
+  .empty-state {
+    text-align: center;
+    padding: $spacing-2xl;
+    background: white;
+    border-radius: $border-radius-lg;
+    box-shadow: $shadow-md;
+
+    .error-icon,
+    .empty-icon {
+      font-size: 4rem;
+      margin-bottom: $spacing-lg;
+    }
+
+    h2 {
+      font-size: $font-size-2xl;
+      color: $text-primary;
+      margin-bottom: $spacing-md;
+    }
+
+    p {
+      color: $text-secondary;
+      font-size: $font-size-base;
+    }
+  }
+
+  // Mobile
+  @media (max-width: 767px) {
+    padding: $spacing-lg 0;
+
+    .stats-header h1 {
+      font-size: $font-size-2xl;
+    }
+
+    .stats-metrics {
+      grid-template-columns: repeat(2, 1fr);
+      gap: $spacing-md;
+    }
+
+    .metric-card {
+      padding: $spacing-md;
+    }
+
+    .badges-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .activity-chart {
+      padding: $spacing-md;
+      gap: $spacing-xs;
+    }
+  }
+}
+

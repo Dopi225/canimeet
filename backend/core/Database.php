@@ -62,19 +62,33 @@ class Database {
                 ]);
             }
             
-            // Utiliser Response si disponible, sinon fallback
-            if (class_exists('Response')) {
+            // 🔥 FIX CLI : Détecter si on est en mode CLI pour ne pas envoyer de headers HTTP
+            $isCli = php_sapi_name() === 'cli';
+            
+            // Utiliser Response si disponible et pas en CLI, sinon fallback
+            if (class_exists('Response') && !$isCli) {
                 Response::error('Database connection failed', 503);
             } else {
-                http_response_code(503);
-                header('Content-Type: application/json');
+                // En mode CLI, ne pas envoyer de headers HTTP
+                if (!$isCli) {
+                    http_response_code(503);
+                    header('Content-Type: application/json');
+                }
                 $isProduction = ($this->config['environment'] ?? 'production') === 'production';
-                echo json_encode([
-                    'success' => false,
-                    'error' => $isProduction ? 'Service temporairement indisponible' : 'Database connection failed'
-                ]);
+                $errorMessage = $isProduction ? 'Service temporairement indisponible' : 'Database connection failed';
+                
+                if ($isCli) {
+                    // En mode CLI, afficher l'erreur en texte brut
+                    echo "❌ Erreur de connexion à la base de données: $errorMessage\n";
+                } else {
+                    // En mode HTTP, retourner JSON
+                    echo json_encode([
+                        'success' => false,
+                        'error' => $errorMessage
+                    ]);
+                }
             }
-            exit;
+            exit(1);
         }
     }
 

@@ -24,3 +24,13 @@ $router->get('/cache/stats', 'CacheController@getStats', ['Middleware::auth']);
 // IMPORTANT: route nouvelle, sans impact sur l'existant.
 $router->post('/tracking', 'TrackingController@track', ['Middleware::auth']);
 
+// ============================================================
+// Partage public (Open Graph) — sans authentification
+// ============================================================
+// URL partageable pour Facebook / WhatsApp / etc.
+// Exemple: /api/share/activity/123
+$router->get('/share/activity/{id}', 'ShareController@activity');
+// Image Open Graph dédiée (bannière) — 1200x630 (PNG)
+// Exemple: /api/share/activity/123/og.png
+$router->get('/share/activity/{id}/og.png', 'ShareController@activityOgImage');
+

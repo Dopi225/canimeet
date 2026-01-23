@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../core/Cache.php';
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
+require_once __DIR__ . '/../core/ControllerHelper.php';
 
 class MatchController {
     private $db;
@@ -56,7 +57,13 @@ class MatchController {
             }, 'pet_list', 2);
 
             if (!$pet) {
-                Response::error('Aucun animal trouvé. Créez d\'abord un profil animal.', 404);
+                // 🔥 FIX UX : Message amélioré avec guidance
+                Response::error([
+                    'message' => 'Aucun animal trouvé. Créez d\'abord un profil animal.',
+                    'action' => 'create_pet',
+                    'action_label' => 'Créer un profil animal',
+                    'action_url' => '/pets/new'
+                ], 404);
             }
 
             $page = $_GET['page'] ?? 1;
@@ -207,7 +214,13 @@ class MatchController {
             }
 
             if (!$pet) {
-                Response::error('Aucun animal trouvé. Créez d\'abord un profil animal.', 404);
+                // 🔥 FIX UX : Message amélioré avec guidance
+                Response::error([
+                    'message' => 'Aucun animal trouvé. Créez d\'abord un profil animal.',
+                    'action' => 'create_pet',
+                    'action_label' => 'Créer un profil animal',
+                    'action_url' => '/pets/new'
+                ], 404);
             }
 
             $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 20;
@@ -232,14 +245,31 @@ class MatchController {
             $hotdeck = HotdeckService::getHotdeck($userId);
             
             if ($hotdeck && count($hotdeck) >= $totalNeeded) {
-                // CRITIQUE : Filtrer les profils récemment swipés du hotdeck
+                // 🔥 FIX CRITIQUE : Filtrer les profils récemment swipés du hotdeck
                 // Même si le hotdeck existe, il peut contenir des profils swipés récemment
-                $recentlySwipedIds = HotdeckService::getRecentlySwipedPets($pet['id'], 5);
+                $recentlySwipedIds = HotdeckService::getRecentlySwipedPets($pet['id'], 10); // Augmenter à 10 pour plus de sécurité
                 if (!empty($recentlySwipedIds)) {
                     $hotdeck = array_filter($hotdeck, function($petId) use ($recentlySwipedIds) {
                         return !in_array($petId, $recentlySwipedIds);
                     });
                     $hotdeck = array_values($hotdeck); // Réindexer
+                }
+                
+                // 🔥 FIX CRITIQUE : Filtrer aussi les profils déjà likés/passés
+                // Vérifier dans la table likes pour éviter toute réapparition
+                if (!empty($hotdeck)) {
+                    $placeholders = implode(',', array_fill(0, count($hotdeck), '?'));
+                    $alreadyLikedOrPassed = $this->db->fetchAll(
+                        "SELECT DISTINCT to_pet_id FROM likes WHERE from_pet_id = ? AND to_pet_id IN ($placeholders)",
+                        array_merge([$pet['id']], $hotdeck)
+                    );
+                    $excludedIds = array_column($alreadyLikedOrPassed, 'to_pet_id');
+                    if (!empty($excludedIds)) {
+                        $hotdeck = array_filter($hotdeck, function($petId) use ($excludedIds) {
+                            return !in_array($petId, $excludedIds);
+                        });
+                        $hotdeck = array_values($hotdeck); // Réindexer
+                    }
                 }
                 
                 // Si après filtrage on n'a plus assez, régénérer
@@ -442,21 +472,38 @@ class MatchController {
             array_merge($params, [$limit, $offset])
         );
         
+        // 🔥 PHASE 2.1 : Optimisation N+1 - Récupérer toutes les images en une seule requête
+        $allPetIds = [];
+        foreach ($matches as $match) {
+            $allPetIds[] = $match['pet1_id'];
+            $allPetIds[] = $match['pet2_id'];
+        }
+        $allPetIds = array_unique($allPetIds);
+        
+        $petImages = [];
+        if (!empty($allPetIds)) {
+            $placeholders = implode(',', array_fill(0, count($allPetIds), '?'));
+            $imagesData = $this->db->fetchAll(
+                "SELECT pet_id, image_url, is_primary, created_at 
+                 FROM pet_images 
+                 WHERE pet_id IN ($placeholders) 
+                 ORDER BY pet_id, is_primary DESC, created_at ASC",
+                $allPetIds
+            );
+            
+            // Grouper par pet_id et prendre la première (is_primary ou la plus ancienne)
+            foreach ($imagesData as $img) {
+                $petId = $img['pet_id'];
+                if (!isset($petImages[$petId])) {
+                    $petImages[$petId] = $img['image_url'];
+                }
+            }
+        }
+        
         // Ajouter les images pour chaque match
         foreach ($matches as &$match) {
-            // Image pour pet1
-            $pet1Images = $this->db->fetchAll(
-                "SELECT image_url FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC LIMIT 1",
-                [$match['pet1_id']]
-            );
-            $match['pet1_picture'] = !empty($pet1Images) ? $pet1Images[0]['image_url'] : null;
-            
-            // Image pour pet2
-            $pet2Images = $this->db->fetchAll(
-                "SELECT image_url FROM pet_images WHERE pet_id = ? ORDER BY is_primary DESC, created_at ASC LIMIT 1",
-                [$match['pet2_id']]
-            );
-            $match['pet2_picture'] = !empty($pet2Images) ? $pet2Images[0]['image_url'] : null;
+            $match['pet1_picture'] = $petImages[$match['pet1_id']] ?? null;
+            $match['pet2_picture'] = $petImages[$match['pet2_id']] ?? null;
             
             // S'assurer que match_date est toujours défini
             if (empty($match['match_date'])) {
@@ -477,11 +524,7 @@ class MatchController {
                 Response::error('Unauthorized', 401);
             }
 
-            if (empty($params['id']) || !is_numeric($params['id'])) {
-                Response::error('Invalid match ID', 400);
-            }
-
-            $matchId = $params['id'];
+            $matchId = ControllerHelper::validateId($params['id'] ?? null, 'match_id');
 
             // Cache avec TTL court (1 minute) pour les détails de match
             $cacheKey = CacheKeyBuilder::matchDetails($matchId);
