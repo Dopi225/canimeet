@@ -546,13 +546,13 @@ export default function Activities() {
             <strong>{activityCityLabel}</strong>
             <span className="status-hint">Utilisée pour mieux classer les activités</span>
           </div>
-          <div className="status-card">
+          {/* <div className="status-card">
             <span className="status-label">Proximité</span>
             <strong>{radiusKm} km</strong>
             <span className="status-hint">
               Préférence de tri : les activités proches remontent en premier.
             </span>
-          </div>
+          </div> */}
           <div className="status-card">
             <span className="status-label">Statut</span>
             <span className={`status-pill ${isPremium ? 'status-pill--premium' : 'status-pill--free'}`}>

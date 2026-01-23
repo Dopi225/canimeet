@@ -602,10 +602,10 @@ export default function Layout() {
             🐾
           </NavLink>
           <nav className="sidebar-nav">
-            <NavLink to="/" className="sidebar-link" title="Accueil">
+            {/* <NavLink to="/" className="sidebar-link" title="Accueil">
               <span className="icon">🏠</span>
               <span className="label">Accueil</span>
-            </NavLink>
+            </NavLink> */}
             <NavLink to="/matching" className="sidebar-link" title="Découvrir">
               <span className="icon">💕</span>
               <span className="label">Matching</span>
@@ -631,6 +631,10 @@ export default function Layout() {
               <span className="icon">💖</span>
               <span className="label">Mes likes</span>
             </NavLink>
+            <NavLink to="/location" className="sidebar-link" title="Ma localisation">
+              <span className="icon">🧭</span>
+              <span className="label">Ma localisation</span>
+            </NavLink>
             <NavLink
               to="/premium/likes"
               className={`sidebar-link ${!isPremium ? 'sidebar-link-premium' : ''}`}
@@ -640,7 +644,7 @@ export default function Layout() {
               <span className="label">Qui m'a liké</span>
               {!isPremium && <span className="premium-badge-small">Premium</span>}
             </NavLink>
-            <NavLink
+            {/* <NavLink
               to="/premium/filters"
               className={`sidebar-link ${!isPremium ? 'sidebar-link-premium' : ''}`}
               title="Filtres avancés (Premium)"
@@ -648,8 +652,8 @@ export default function Layout() {
               <span className="icon">🔍</span>
               <span className="label">Filtres avancés</span>
               {!isPremium && <span className="premium-badge-small">Premium</span>}
-            </NavLink>
-            <NavLink
+            </NavLink> */}
+            {/* <NavLink
               to="/premium/stats"
               className={`sidebar-link ${!isPremium ? 'sidebar-link-premium' : ''}`}
               title="Statistiques (Premium)"
@@ -657,7 +661,7 @@ export default function Layout() {
               <span className="icon">📊</span>
               <span className="label">Stats</span>
               {!isPremium && <span className="premium-badge-small">Premium</span>}
-            </NavLink>
+            </NavLink> */}
             <NavLink
               to="/premium/rewind"
               className={`sidebar-link ${!isPremium ? 'sidebar-link-premium' : ''}`}
@@ -913,10 +917,10 @@ export default function Layout() {
               </div>
               
               <div className="mobile-menu-content">
-                <NavLink to="/home" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                {/* <NavLink to="/home" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
                   <span className="icon">🏠</span>
                   <span className="label">Accueil</span>
-                </NavLink>
+                </NavLink> */}
                 <NavLink to="/matching" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
                   <span className="icon">💕</span>
                   <span className="label">Matching</span>
@@ -938,10 +942,10 @@ export default function Layout() {
                   <span className="icon">❤️</span>
                   <span className="label">Matches</span>
                 </NavLink>
-                <NavLink to="/likes" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">💖</span>
-                  <span className="label">Mes likes</span>
-                </NavLink>
+                <NavLink to="/location" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">🧭</span>
+                  <span className="label">Localisation</span>
+                </NavLink> 
                 <NavLink
                   to="/premium/likes"
                   className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
@@ -952,7 +956,7 @@ export default function Layout() {
                   <span className="label">Qui m'a liké</span>
                   {!isPremium && <span className="mobile-premium-badge">Premium</span>}
                 </NavLink>
-                <NavLink
+                {/* <NavLink
                   to="/premium/filters"
                   className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
                   onClick={() => setMobileMenuOpen(false)}
@@ -961,8 +965,8 @@ export default function Layout() {
                   <span className="icon">🔍</span>
                   <span className="label">Filtres avancés</span>
                   {!isPremium && <span className="mobile-premium-badge">Premium</span>}
-                </NavLink>
-                <NavLink
+                </NavLink> */}
+                {/* <NavLink
                   to="/premium/stats"
                   className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
                   onClick={() => setMobileMenuOpen(false)}
@@ -971,7 +975,7 @@ export default function Layout() {
                   <span className="icon">📊</span>
                   <span className="label">Stats</span>
                   {!isPremium && <span className="mobile-premium-badge">Premium</span>}
-                </NavLink>
+                </NavLink> */}
                 <NavLink
                   to="/premium/rewind"
                   className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
@@ -1039,10 +1043,10 @@ export default function Layout() {
 
       {/* Barre de navigation en bas pour mobile/PWA */}
       <nav className="bottom-nav">
-        <NavLink to="/home" className="bottom-nav-item" title="Accueil">
+        {/* <NavLink to="/home" className="bottom-nav-item" title="Accueil">
           <span className="bottom-nav-icon">🏠</span>
           <span className="bottom-nav-label">Accueil</span>
-        </NavLink>
+        </NavLink> */}
         <NavLink to="/matching" className="bottom-nav-item" title="Découvrir">
           <span className="bottom-nav-icon">💕</span>
           <span className="bottom-nav-label">Matching</span>
@@ -1063,10 +1067,10 @@ export default function Layout() {
           <span className="bottom-nav-label">Mes animaux</span>
         </NavLink>
         {/* ✅ UX: accès direct à “Qui m’a liké ?” sans surcharger la barre (on remplace l’onglet Abonnement) */}
-        <NavLink to="/premium/likes" className="bottom-nav-item" title="Qui m’a liké ? (Premium)">
+        {/* <NavLink to="/premium/likes" className="bottom-nav-item" title="Qui m’a liké ? (Premium)">
           <span className="bottom-nav-icon">👀</span>
           <span className="bottom-nav-label">Qui m’a liké ?</span>
-        </NavLink>
+        </NavLink> */}
       </nav>
 
       <footer className="footer">

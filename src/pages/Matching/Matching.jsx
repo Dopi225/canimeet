@@ -842,7 +842,7 @@ const handleRadiusSliderChange = useCallback((e) => {
           )}
         </div>
         <div className="matching-filters-body">
-          <p className="matching-filters-hint">
+          {/* <p className="matching-filters-hint">
             Priorité de proximité. Plus la valeur est faible, plus les profils proches apparaissent en premier.
           </p>
           <div className="matching-filters-controls">
@@ -872,7 +872,7 @@ const handleRadiusSliderChange = useCallback((e) => {
                 Réinitialiser le filtre
               </button>
             )}
-          </div>
+          </div> */}
           <div className="matching-filters-actions">
             <Link
               to={`/pets/${mainPet.id}/preferences`}
@@ -928,13 +928,13 @@ const handleRadiusSliderChange = useCallback((e) => {
             <span className="status-label">Ville actuelle</span>
             <strong>{locationCityLabel}</strong>
           </div>
-          <div className="status-item">
+          {/* <div className="status-item">
             <span className="status-label">Proximité</span>
             <strong>{currentMaxDistance} km</strong>
             <span className="status-hint">
               Préférence de tri : les profils proches remontent en premier, sans bloquer votre sélection.
             </span>
-          </div>
+          </div> */}
           <div className="status-item">
             <span className="status-label">Statut</span>
             <span

@@ -276,7 +276,7 @@ export default function MatchingCard({
               <span>Like...</span>
             </>
           ) : (
-            <>❤️ Like</>
+            <>❤️ Interessé</>
           )}
         </button>
       </div>

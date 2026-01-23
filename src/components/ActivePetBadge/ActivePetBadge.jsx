@@ -136,7 +136,7 @@ const ActivePetBadge = memo(function ActivePetBadge({
             title={`Âge : ${activePet.age} ans`}
             aria-label={`Âge : ${activePet.age} ans`}
           >
-            {activePet.age} ans
+            {activePet.age}
           </span>
         )}
       </div>

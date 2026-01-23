@@ -1,8 +1,39 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import './LegalDisclaimer.scss'
 
-export default function LegalDisclaimer({ type = 'general', onDismiss }) {
-  const [isVisible, setIsVisible] = useState(true)
+export default function LegalDisclaimer({ type = 'general', onDismiss, expireDays }) {
+  // expireDays : optionnel, si défini le disclaimer réapparaît après X jours
+  const storageKey = `disclaimer_${type}`
+
+  // Fonction pour récupérer l'état depuis localStorage
+  const getInitialVisibility = () => {
+    const stored = localStorage.getItem(storageKey)
+    if (!stored) return true // jamais fermé → visible
+
+    try {
+      const data = JSON.parse(stored)
+      if (data.hiddenAt && expireDays) {
+        const diffDays = (Date.now() - data.hiddenAt) / (1000 * 60 * 60 * 24)
+        return diffDays >= expireDays // si dépassé → réapparaît
+      }
+      return !data.hidden
+    } catch {
+      return true
+    }
+  }
+
+  const [isVisible, setIsVisible] = useState(getInitialVisibility)
+
+  // Mettre à jour localStorage quand l'état change
+  useEffect(() => {
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        hidden: !isVisible,
+        hiddenAt: !isVisible ? Date.now() : null
+      })
+    )
+  }, [isVisible, storageKey])
 
   if (!isVisible) return null
 
@@ -101,9 +132,7 @@ export default function LegalDisclaimer({ type = 'general', onDismiss }) {
 
   const handleDismiss = () => {
     setIsVisible(false)
-    if (onDismiss) {
-      onDismiss()
-    }
+    if (onDismiss) onDismiss()
   }
 
   return (
@@ -132,4 +161,3 @@ export default function LegalDisclaimer({ type = 'general', onDismiss }) {
     </div>
   )
 }
-
