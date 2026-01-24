@@ -503,15 +503,17 @@ export default function ActivityForm() {
     // Note: Le rappel est géré par le service moderationReminders qui utilise localStorage
     // pour persister les préférences même après reload
     if (!isEditMode) {
-      const reminder = moderationReminders.createActivity()
-      
-      // Ne pas afficher si tous les rappels sont désactivés ou si ce rappel spécifique est désactivé
-      // Le service vérifie déjà localStorage pour la persistance
-      if (!moderationReminders.areAllRemindersDisabled() && 
-          !moderationReminders.isReminderDisabled(reminder.key)) {
+      const reminder = moderationReminders.reminders?.createActivity
+
+      if (
+        reminder &&
+        !moderationReminders.areAllRemindersDisabled() &&
+        !moderationReminders.isReminderDisabled(reminder.key)
+      ) {
         moderationReminders.showReminder(reminder, toast, navigate)
       }
     }
+
     
     // Validation : au moins un pet_id requis seulement en mode création
     if (!isEditMode && (!formData.pet_id && (!formData.pet_ids || formData.pet_ids.length === 0))) {
@@ -729,6 +731,7 @@ export default function ActivityForm() {
       }
       
       createMutation.mutate(payload)
+      queryClient.invalidateQueries({ queryKey: ['activities', 'activity'] })
     }
   }
 

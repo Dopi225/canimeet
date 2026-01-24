@@ -615,130 +615,126 @@ export function useRealtime() {
     }
 
     const handleMessageSent = (data) => {
-      // 🔥 SYNCHRONISATION INSTANTANÉE : Mettre à jour les messages immédiatement pour les deux utilisateurs
-      if (data.conversation_id && data.message) {
-        const conversationId = data.conversation_id
-        const newMessage = data.message
-        
-        // 🔥 FIX CRITIQUE : Logger pour debugging
-        logger.debug('[Realtime] 📨 Message reçu via SSE:', {
+      // 🔥 SYNCHRONISATION INSTANTANÉE : Mettre à jour les messages immédiatement
+      if (!data?.conversation_id || !data?.message) return
+
+      const conversationId = data.conversation_id
+      const newMessage = data.message
+
+      // 🔥 DEBUG
+      logger.debug('[Realtime] 📨 Message reçu via SSE:', {
+        conversationId,
+        messageId: newMessage.id,
+        senderId: newMessage.sender_user_id || newMessage.sender_id,
+        hasText: !!newMessage.message_text,
+        preview: newMessage.message_text?.slice(0, 50),
+        keys: Object.keys(newMessage)
+      })
+
+      // 🔥 NORMALISATION DU MESSAGE
+      if (!newMessage.sender_user_id && newMessage.sender_id) {
+        newMessage.sender_user_id = newMessage.sender_id
+      }
+      if (!newMessage.conversation_id) {
+        newMessage.conversation_id = conversationId
+      }
+      if (typeof newMessage.is_read === 'undefined') {
+        newMessage.is_read = false
+      }
+      if (!newMessage.image_url && newMessage.media_url) {
+        newMessage.image_url = newMessage.media_url
+      }
+      if (!newMessage.created_at && newMessage.timestamp) {
+        newMessage.created_at = newMessage.timestamp
+      }
+      if (!newMessage.created_at) {
+        newMessage.created_at = new Date().toISOString()
+      }
+
+      const conversationTypes = ['match', 'activity']
+      let messageAddedToCache = false
+
+      // 🔥 1️⃣ SYNCHRO TEMPS RÉEL — CACHE DES MESSAGES
+      conversationTypes.forEach((conversationType) => {
+        const queryKey = ['messages', conversationId, conversationType]
+
+        queryClient.setQueryData(queryKey, (old) => {
+          if (!old) return old
+
+          const currentMessages = old.data?.data || old.data || []
+
+          // ❌ Éviter les doublons
+          if (currentMessages.some(msg => msg.id === newMessage.id)) {
+            return old
+          }
+
+          logger.debug('[Realtime] ➕ Ajout message au cache:', {
+            queryKey,
+            before: currentMessages.length
+          })
+
+          messageAddedToCache = true
+
+          return {
+            ...old,
+            data: {
+              ...old.data,
+              data: [...currentMessages, newMessage]
+            }
+          }
+        })
+      })
+
+      // 🔥 2️⃣ SYNCHRO TEMPS RÉEL — CACHE DES CONVERSATIONS
+      queryClient.setQueryData(['conversations'], (old) => {
+        if (!old) return old
+
+        const list = Array.isArray(old)
+          ? old
+          : old.data || []
+
+        const updatedList = list.map((conv) => {
+          if (conv.id !== conversationId) return conv
+
+          return {
+            ...conv,
+            last_message: newMessage.message_text || '📎 Nouveau message',
+            last_message_at: newMessage.created_at,
+            updated_at: newMessage.created_at,
+            unread_count:
+              newMessage.sender_user_id !== conv.my_user_id
+                ? (conv.unread_count || 0) + 1
+                : conv.unread_count || 0,
+          }
+        })
+
+        return Array.isArray(old)
+          ? updatedList
+          : { ...old, data: updatedList }
+      })
+
+      // 🔥 3️⃣ EVENT UI (scroll auto, animations, etc.)
+      window.dispatchEvent(new CustomEvent('new-message', {
+        detail: {
           conversationId,
           messageId: newMessage.id,
-          senderId: newMessage.sender_user_id,
-          hasText: !!newMessage.message_text,
-          messagePreview: newMessage.message_text?.substring(0, 50),
-          messageStructure: Object.keys(newMessage)
-        })
-        
-        // 🔥 FIX CRITIQUE : Normaliser le message pour garantir la compatibilité
-        // S'assurer que tous les champs nécessaires sont présents
-        if (!newMessage.sender_user_id && newMessage.sender_id) {
-          newMessage.sender_user_id = newMessage.sender_id
+          message: newMessage,
+          addedToCache: messageAddedToCache
         }
-        if (!newMessage.conversation_id) {
-          newMessage.conversation_id = conversationId
-        }
-        if (typeof newMessage.is_read === 'undefined') {
-          newMessage.is_read = false
-        }
-        if (!newMessage.image_url && newMessage.media_url) {
-          newMessage.image_url = newMessage.media_url
-        }
-        if (!newMessage.created_at && newMessage.timestamp) {
-          newMessage.created_at = newMessage.timestamp
-        }
-        if (!newMessage.created_at) {
-          newMessage.created_at = new Date().toISOString()
-        }
-        
-        // 🔥 SYNCHRONISATION INSTANTANÉE : Mettre à jour pour les deux types de conversations (match et activity)
-        // La queryKey dans ChatConversation est ['messages', conversationId, conversationType]
-        const conversationTypes = ['match', 'activity']
-        let messageAddedToCache = false
-        
-        conversationTypes.forEach((conversationType) => {
-          const queryKey = ['messages', conversationId, conversationType]
-          const oldData = queryClient.getQueryData(queryKey)
-          
-          if (oldData) {
-            // CORRECTION : La structure est { success: true, data: { data: [...], conversation_info: {...} } }
-            const currentMessages = oldData.data?.data || oldData.data || []
-            
-            // Vérifier si le message existe déjà
-            const exists = currentMessages.some(msg => msg.id === newMessage.id)
-            if (exists) {
-              logger.debug('[Realtime] Message déjà présent dans le cache, ignoré:', newMessage.id)
-              return
-            }
-            
-            // 🔥 SYNCHRONISATION INSTANTANÉE : Ajouter le nouveau message au cache IMMÉDIATEMENT
-            logger.debug('[Realtime] Ajout du message au cache:', {
-              queryKey,
-              messageId: newMessage.id,
-              currentMessagesCount: currentMessages.length
-            })
-            
-            queryClient.setQueryData(queryKey, {
-              ...oldData,
-              data: {
-                ...oldData.data,
-                data: [...currentMessages, newMessage]
-              }
-            })
-            
-            messageAddedToCache = true
-          } else {
-            logger.debug('[Realtime] Pas de cache existant pour cette conversation:', queryKey)
-          }
-        })
-        
-        // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement IMMÉDIATEMENT après la mise à jour du cache
-        // Cela permet à ChatConversation de savoir qu'un nouveau message est arrivé et de scroller automatiquement
-        // On le fait AVANT le refetch pour que l'UI se mette à jour instantanément
-        window.dispatchEvent(new CustomEvent('new-message', {
-          detail: { 
-            conversationId, 
-            messageId: newMessage.id,
-            message: newMessage,
-            addedToCache: messageAddedToCache
-          }
-        }))
-        
-        // 🔥 FIX CRITIQUE : Toujours forcer un refetch immédiat pour garantir la synchronisation complète
-        // Même si le cache a été mis à jour, on invalide ET on refetch pour synchronisation complète
-        // Cela garantit que les messages apparaissent même si la conversation n'est pas encore chargée
-        queryClient.invalidateQueries({ 
-          queryKey: ['messages', conversationId], 
-          refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
-          exact: false 
-        })
-        
-        // 🔥 SYNCHRONISATION INSTANTANÉE : Forcer un refetch immédiat pour toutes les conversations, même si query inactive
-        // Utiliser Promise.all pour refetch toutes les variantes en parallèle
-        Promise.all(
-          conversationTypes.map((conversationType) => {
-            const queryKey = ['messages', conversationId, conversationType]
-            return queryClient.refetchQueries({ 
-              queryKey,
-              refetchType: 'all' // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
-            }).catch(() => {})
-          })
-        ).catch(() => {})
-        
-        // Invalider aussi la liste des conversations pour mettre à jour le badge de non-lus
-        queryClient.invalidateQueries({ 
-          queryKey: ['conversations'], 
-          refetchType: 'all', // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
-          exact: false 
-        })
-        
-        // 🔥 FIX CRITIQUE : Refetch immédiat des conversations pour mettre à jour les badges, même si query inactive
-        queryClient.refetchQueries({ 
-          queryKey: ['conversations'],
-          refetchType: 'all' // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
-        }).catch(() => {})
-      }
+      }))
+
+      // 🔥 4️⃣ SÉCURITÉ : SYNCHRO SERVEUR (sans dépendre d’elle)
+      queryClient.invalidateQueries({
+        queryKey: ['messages', conversationId],
+        exact: false
+      })
+
+      queryClient.invalidateQueries({
+        queryKey: ['conversations'],
+        exact: false
+      })
     }
+
 
     // HOTFIX 2025-12-11: Traiter chaque notification de façon isolée avec try/catch
     const handleNotificationCreated = (data) => {

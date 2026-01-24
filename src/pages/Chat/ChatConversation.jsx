@@ -113,7 +113,7 @@ export default function ChatConversation() {
   // 🔥 FIX P2 : Désactiver complètement le polling si SSE est connecté
   const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
   // Toujours appeler le hook (règle des hooks React)
-  const adaptiveInterval = useAdaptivePolling(isActive, 5000)
+  const adaptiveInterval = useAdaptivePolling(isActive, 2000)
   // Si SSE est connecté, désactiver complètement le polling
   const messagesInterval = isRealtimeConnected ? false : adaptiveInterval
 
@@ -380,18 +380,18 @@ export default function ChatConversation() {
   const hasShownReminderRef = useRef(false)
   
   useEffect(() => {
-    // Ne pas afficher si tous les rappels sont désactivés
-    if (moderationReminders.areAllRemindersDisabled()) {
-      return
-    }
     
-    const reminder = moderationReminders.chatMessage()
     
-    // Ne pas afficher si ce rappel spécifique est désactivé
-    // Le service utilise localStorage pour persister même après reload
-    if (moderationReminders.isReminderDisabled(reminder.key)) {
-      return
-    }
+    const reminder = moderationReminders.reminders?.chatMessage
+
+      if (
+        reminder &&
+        !moderationReminders.areAllRemindersDisabled() &&
+        !moderationReminders.isReminderDisabled(reminder.key)
+      ) {
+        moderationReminders.showReminder(reminder, toast, navigate)
+      }
+    
     
     // Ne pas afficher si déjà affiché dans cette session (évite les doublons)
     if (hasShownReminderRef.current) {

@@ -290,11 +290,11 @@ export default function PetForm() {
     // Note: Le rappel est géré par le service moderationReminders qui utilise localStorage
     // pour persister les préférences même après reload
     if (isEdit) {
-      const reminder = moderationReminders.updatePetProfile()
+      const reminder = moderationReminders.reminders?.updatePetProfile
       
       // Ne pas afficher si tous les rappels sont désactivés ou si ce rappel spécifique est désactivé
       // Le service vérifie déjà localStorage pour la persistance
-      if (!moderationReminders.areAllRemindersDisabled() && 
+      if (reminder && !moderationReminders.areAllRemindersDisabled() && 
           !moderationReminders.isReminderDisabled(reminder.key)) {
         moderationReminders.showReminder(reminder, toast, navigate)
       }

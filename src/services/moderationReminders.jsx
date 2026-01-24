@@ -70,7 +70,7 @@ export const moderationReminders = {
       link: '/legal/animal-rules',
       linkText: 'Voir les règles de reproduction',
       key: 'createBreedingAnnouncement'
-    },
+    }, 
     updatePetProfile: {
       type: 'info',
       message: "📋 Assurez-vous que toutes les informations sont exactes, notamment l'état de santé et les vaccinations. Les faux profils peuvent entraîner des sanctions.",
