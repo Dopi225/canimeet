@@ -1,5 +1,6 @@
 // Service Worker CaniMeet PWA - VERSION ULTRA PERFORMANTE
-const CACHE_VERSION = 'v18';
+// Bump version pour forcer l'invalidation des anciens caches (API activities ne doit plus être cache-first)
+const CACHE_VERSION = 'v21';
 const CACHE_NAME = `canimeet-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `canimeet-runtime-${CACHE_VERSION}`;
 const OFFLINE_QUEUE = 'canimeet-offline-queue';
@@ -36,6 +37,8 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE_NAME)
       .then((cache) => cache.addAll(PRECACHE_ASSETS.map(url => new Request(url, { cache: 'reload' }))))
       .then(() => logger.log('Pré-cache terminé'))
+      // Activer immédiatement la nouvelle version (évite de rester sur un SW ancien après déploiement)
+      .then(() => self.skipWaiting())
       .catch(err => logger.error('Erreur installation:', err))
   );
 });
@@ -62,6 +65,20 @@ self.addEventListener('activate', (event) => {
     );
 
     await self.clients.claim();
+
+    // Notifier les clients que le SW est actif (permet à l'app de recharger si nécessaire)
+    try {
+      const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      clients.forEach((client) => {
+        try {
+          client.postMessage({ type: 'SW_UPDATED', version: CACHE_VERSION });
+        } catch {
+          // ignore
+        }
+      });
+    } catch {
+      // ignore
+    }
   })());
 });
 
@@ -205,7 +222,6 @@ self.addEventListener('fetch', (event) => {
       '/api/pets', // Liste des pets (change rarement)
       '/api/user/profile', // Profil utilisateur (change rarement)
       '/api/location', // Localisation (change rarement)
-      '/api/activities', // Activités (peut être caché)
     ];
     const shouldCacheAggressively = cacheableEndpoints.some(endpoint => url.pathname.includes(endpoint));
     
@@ -251,6 +267,9 @@ self.addEventListener('fetch', (event) => {
       '/api/walk-status/end', // 🔥 NOUVEAU : Fin de balade
       '/api/conversations', // 🔥 NOUVEAU : Conversations
       '/api/conversations/', // 🔥 NOUVEAU : Messages
+      // Activités doivent être temps réel: ne jamais servir depuis cache SW
+      '/api/activities',
+      '/api/activities/',
     ];
     const isCritical = criticalEndpoints.some(ep => url.pathname.includes(ep));
     
@@ -335,7 +354,15 @@ self.addEventListener('fetch', (event) => {
       caches.open(RUNTIME_CACHE).then(async (cache) => {
         if (isCritical) {
           try {
-            const networkResp = await fetch(request);
+            // IMPORTANT: Bypass HTTP cache pour les endpoints temps réel (messages/conversations/activities)
+            const isRealtimeApi =
+              url.pathname.includes('/api/activities') ||
+              url.pathname.includes('/api/conversations');
+            const noCacheRequest = isRealtimeApi
+              ? new Request(request, { cache: 'no-store' })
+              : request;
+
+            const networkResp = await fetch(noCacheRequest);
             return ensureResponse(networkResp);
           } catch {
             return new Response(JSON.stringify({ success: false, error: 'Hors ligne. Cette fonctionnalité nécessite une connexion.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
@@ -343,10 +370,17 @@ self.addEventListener('fetch', (event) => {
         }
 
         try {
-          const networkResp = await fetch(request);
+          // IMPORTANT: Ne pas mettre en cache /api/activities (temps réel)
+          const noCacheRequest = (url.pathname.includes('/api/activities') || url.pathname.includes('/api/conversations'))
+            ? new Request(request, { cache: 'no-store' })
+            : request;
+
+          const networkResp = await fetch(noCacheRequest);
           if (networkResp && networkResp.status === 200) {
             // 🔥 NOUVEAU : Cache des images uploadées et des données d'activités
-            if (url.pathname.includes('/uploads/') || url.pathname.includes('/api/activities')) {
+            // /uploads: ok cache runtime
+            // /api/activities: NON (temps réel) -> éviter stale caches
+            if (url.pathname.includes('/uploads/')) {
               cache.put(request, networkResp.clone()).catch(() => {});
             }
           }

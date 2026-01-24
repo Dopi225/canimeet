@@ -778,13 +778,15 @@ class ChatController {
             );
             
             if ($conversation) {
-                $recipientId = $conversation['user1_id'] == $userId 
-                    ? $conversation['user2_id'] 
+                $recipientId = $conversation['user1_id'] == $userId
+                    ? $conversation['user2_id']
                     : $conversation['user1_id'];
-                
+
+                // Temps réel multi-clients:
+                // Émettre pour le destinataire ET pour l'expéditeur (ses autres appareils/onglets)
                 $realtimeService = RealtimeService::getInstance();
-                $realtimeService->emit(
-                    $recipientId,
+                $realtimeService->emitToUsers(
+                    array_values(array_unique([$userId, $recipientId])),
                     'message_sent',
                     [
                         'conversation_id' => $conversationId,
@@ -857,31 +859,22 @@ class ChatController {
             );
             
             if ($activityConversation) {
+                // Temps réel multi-clients:
+                // Émettre pour le créateur ET le participant (incluant l'expéditeur pour ses autres appareils)
                 $realtimeService = RealtimeService::getInstance();
-                
-                // Émettre pour le créateur de l'activité (si ce n'est pas l'expéditeur)
-                if ($activityConversation['creator_user_id'] && $activityConversation['creator_user_id'] != $userId) {
-                    $realtimeService->emit(
-                        $activityConversation['creator_user_id'],
-                        'message_sent',
-                        [
-                            'conversation_id' => $conversationId,
-                            'message' => $message
-                        ]
-                    );
-                }
-                
-                // Émettre pour le participant (si ce n'est pas l'expéditeur)
-                if ($activityConversation['participant_user_id'] && $activityConversation['participant_user_id'] != $userId) {
-                    $realtimeService->emit(
-                        $activityConversation['participant_user_id'],
-                        'message_sent',
-                        [
-                            'conversation_id' => $conversationId,
-                            'message' => $message
-                        ]
-                    );
-                }
+                $targets = array_filter([
+                    $activityConversation['creator_user_id'] ?? null,
+                    $activityConversation['participant_user_id'] ?? null
+                ]);
+
+                $realtimeService->emitToUsers(
+                    array_values(array_unique($targets)),
+                    'message_sent',
+                    [
+                        'conversation_id' => $conversationId,
+                        'message' => $message
+                    ]
+                );
             }
         }
 

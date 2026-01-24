@@ -156,27 +156,54 @@ export default function ActivityDetail() {
   const deleteMutation = useMutation({
     mutationFn: (id) => activityApi.delete(id),
     onMutate: async (activityId) => {
+      const normalizedActivityId = Number(activityId)
+      if (!normalizedActivityId || Number.isNaN(normalizedActivityId)) {
+        return { previousQueries: null, previousActivity: null }
+      }
+
       // Annuler les requêtes en cours
-      await queryClient.cancelQueries({ queryKey: ['activity', activityId] })
+      await queryClient.cancelQueries({ queryKey: ['activity', normalizedActivityId] })
       await queryClient.cancelQueries({ queryKey: ['activities'], exact: false })
       
       // Snapshot de toutes les valeurs précédentes (toutes les variantes de queryKey)
       const previousQueries = queryClient.getQueriesData({ queryKey: ['activities'], exact: false })
-      const previousActivity = queryClient.getQueryData(['activity', activityId])
+      const previousActivity = queryClient.getQueryData(['activity', normalizedActivityId])
       
       // CRITIQUE : Mise à jour optimiste : retirer l'activité du cache pour TOUTES les variantes
       queryClient.setQueriesData(
         { queryKey: ['activities'], exact: false },
         (oldData) => {
-          if (!oldData?.data) return oldData
-          return {
-            ...oldData,
-            data: oldData.data.filter(a => a.id !== activityId)
+          if (!oldData) return oldData
+
+          // Cas 1: oldData = array
+          if (Array.isArray(oldData)) {
+            return oldData.filter(a => Number(a?.id) !== normalizedActivityId)
           }
+
+          // Cas 2: oldData = { data: [...] } (Response::paginated)
+          if (Array.isArray(oldData?.data)) {
+            return {
+              ...oldData,
+              data: oldData.data.filter(a => Number(a?.id) !== normalizedActivityId)
+            }
+          }
+
+          // Cas 3: oldData = { data: { data: [...] } } (certaines queries legacy)
+          if (Array.isArray(oldData?.data?.data)) {
+            return {
+              ...oldData,
+              data: {
+                ...oldData.data,
+                data: oldData.data.data.filter(a => Number(a?.id) !== normalizedActivityId)
+              }
+            }
+          }
+
+          return oldData
         }
       )
       
-      queryClient.removeQueries({ queryKey: ['activity', activityId] })
+      queryClient.removeQueries({ queryKey: ['activity', normalizedActivityId] })
       
       return { previousQueries, previousActivity }
     },
@@ -186,7 +213,8 @@ export default function ActivityDetail() {
       setTimeout(() => {
         queryClient.invalidateQueries({ queryKey: ['activities'], exact: false, refetchType: 'active' })
       }, 500)
-      navigate('/activities')
+      // Forcer un refetch au retour sur /activities (en plus de refetchOnMount) pour éliminer toute latence perçue
+      navigate('/activities', { state: { forceActivitiesRefetch: true, t: Date.now() } })
     },
     onError: (error, variables, context) => {
       // Restaurer les valeurs précédentes en cas d'erreur

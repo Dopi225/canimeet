@@ -69,6 +69,10 @@ class RealtimeController {
      * SÉCURITÉ : Le token est lu depuis un cookie HTTP-only au lieu de l'URL
      */
     public function streamEvents() {
+        // SSE est une connexion longue: éviter timeout PHP et continuer tant que le client est connecté
+        @set_time_limit(0);
+        @ignore_user_abort(true);
+
         // Récupérer le token depuis le cookie HTTP-only (plus sécurisé)
         $token = $_COOKIE['sse_token'] ?? null;
         
@@ -111,6 +115,15 @@ class RealtimeController {
         header('Cache-Control: no-cache');
         header('Connection: keep-alive');
         header('X-Accel-Buffering: no'); // Désactiver le buffering nginx
+
+        // Réduire au maximum le buffering PHP pour un vrai "temps réel"
+        @ini_set('zlib.output_compression', '0');
+        @ini_set('output_buffering', 'off');
+        @ini_set('implicit_flush', '1');
+        while (ob_get_level() > 0) {
+            @ob_end_flush();
+        }
+        @ob_implicit_flush(true);
         
         // Utiliser le lastEventId depuis la query string ou les headers
         if (!$lastEventId) {
@@ -125,6 +138,13 @@ class RealtimeController {
             ob_flush();
             flush();
         };
+
+        // Fonction pour envoyer un heartbeat (évite que proxies/nginx/Cloudflare ferment une connexion idle)
+        $sendHeartbeat = function() {
+            echo ": ping\n\n";
+            ob_flush();
+            flush();
+        };
         
         // Envoyer un événement de connexion
         $sendEvent(0, 'connected', ['message' => 'Connected to realtime stream']);
@@ -133,7 +153,15 @@ class RealtimeController {
         $maxIterations = 600; // 10 minutes max
         $iteration = 0;
         $lastProcessedId = $lastEventId ? (int)$lastEventId : 0;
-        $lastCleanup = 0;
+
+        // IMPORTANT: ne PAS supprimer les événements "traités" ici.
+        // Sinon, un 2e appareil (ou un autre onglet) peut rater des événements entre deux connexions.
+        // Le nettoyage doit être fait par TTL (voir RealtimeService::cleanupOldEvents via worker/cron).
+
+        // Heartbeat + backoff adaptatif pour réduire la charge DB tout en gardant une latence faible lors des bursts
+        $lastHeartbeatAt = time();
+        $sleepMicros = 250000; // 250ms au démarrage (latence basse)
+        $maxSleepMicros = 2000000; // 2s max en idle
         
         while ($iteration < $maxIterations && connection_aborted() === 0) {
             // Récupérer les nouveaux événements
@@ -146,32 +174,28 @@ class RealtimeController {
                     $sendEvent($event['id'], $event['event_type'], $eventData);
                     $lastProcessedId = $event['id'];
                 }
-                
-                // Nettoyer immédiatement après envoi
-                if ($lastProcessedId > 0) {
-                    $this->realtimeService->deleteProcessedEvents($userId, $lastProcessedId);
-                }
-                
-                // Pas d'attente si on vient d'envoyer des événements
+
+                // Après un burst, réduire le sleep pour rester ultra-réactif
+                $sleepMicros = 150000; // 150ms
+
+                // Pas d'attente longue si on vient d'envoyer des événements
                 $iteration++;
                 continue;
             }
-            
-            // Nettoyer les événements traités (toutes les 10 itérations)
-            if ($iteration - $lastCleanup >= 10 && $lastProcessedId > 0) {
-                $this->realtimeService->deleteProcessedEvents($userId, $lastProcessedId);
-                $lastCleanup = $iteration;
+
+            // Heartbeat toutes les ~15s (connexion stable même sans trafic)
+            $now = time();
+            if (($now - $lastHeartbeatAt) >= 15) {
+                $sendHeartbeat();
+                $lastHeartbeatAt = $now;
             }
-            
-            // Attendre 500ms au lieu de 1s pour réduire la latence
+
+            // Backoff progressif en idle pour réduire la charge DB
+            $sleepMicros = min((int)($sleepMicros * 1.3), $maxSleepMicros);
+
             // Utiliser usleep pour éviter de bloquer complètement
-            usleep(500000); // 500ms
+            usleep($sleepMicros);
             $iteration++;
-        }
-        
-        // Nettoyer les événements traités à la fin
-        if ($lastProcessedId > 0) {
-            $this->realtimeService->deleteProcessedEvents($userId, $lastProcessedId);
         }
         
         // Envoyer un événement de déconnexion

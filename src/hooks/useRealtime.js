@@ -14,13 +14,19 @@ import { safeDispatchEvent } from '@/utils/eventLoopProtection'
  */
 export function useRealtime() {
   const queryClient = useQueryClient()
-  const { token, isAuthenticated } = useAuthStore()
+  const { token, isAuthenticated, user } = useAuthStore()
   const eventSourceRef = useRef(null)
   const reconnectTimeoutRef = useRef(null)
   const reconnectAttemptsRef = useRef(0)
   const lastEventIdRef = useRef(null)
+  const seenEventIdsRef = useRef({ order: [], set: new Set() })
   const isConnectedRef = useRef(false)
   const refetchTimeoutRef = useRef(null)
+
+  const lastEventIdStorageKey = useMemo(() => {
+    const userId = user?.id ?? 'anonymous'
+    return `realtime:lastEventId:${userId}`
+  }, [user?.id])
   
   // Debounced refetch pour éviter les race conditions
   // Utiliser useMemo pour éviter les warnings de dépendances
@@ -55,6 +61,9 @@ export function useRealtime() {
         eventSourceRef.current.close()
         eventSourceRef.current = null
       }
+      // Reset in-memory state (ne pas effacer le storage : utile si reconnexion rapide)
+      lastEventIdRef.current = null
+      seenEventIdsRef.current = { order: [], set: new Set() }
       return
     }
 
@@ -108,6 +117,18 @@ export function useRealtime() {
           port: window.location.port
         })
         
+        // Initialiser lastEventId depuis localStorage si disponible (important pour les events typés)
+        if (!lastEventIdRef.current) {
+          try {
+            const stored = localStorage.getItem(lastEventIdStorageKey)
+            if (stored && /^\d+$/.test(stored)) {
+              lastEventIdRef.current = stored
+            }
+          } catch {
+            // ignore
+          }
+        }
+
         let url = `${finalBaseUrl}/realtime/events`
         
         // Ajouter le dernier ID d'événement si disponible
@@ -158,6 +179,35 @@ export function useRealtime() {
         const eventSource = new EventSource(url)
         eventSourceRef.current = eventSource
 
+        const rememberEventId = (evt) => {
+          const id = evt?.lastEventId
+          if (!id) return
+          lastEventIdRef.current = id
+          try {
+            localStorage.setItem(lastEventIdStorageKey, String(id))
+          } catch {
+            // ignore
+          }
+
+          // Déduplication intra-session (évite de re-traiter des événements lors des reconnexions rapides)
+          const state = seenEventIdsRef.current
+          if (!state?.set || !state?.order) return
+          if (!state.set.has(id)) {
+            state.set.add(id)
+            state.order.push(id)
+            if (state.order.length > 500) {
+              const removed = state.order.shift()
+              if (removed) state.set.delete(removed)
+            }
+          }
+        }
+
+        const alreadySeen = (evt) => {
+          const id = evt?.lastEventId
+          if (!id) return false
+          return seenEventIdsRef.current?.set?.has(id) === true
+        }
+
         eventSource.onopen = () => {
           logger.log('[Realtime] Connexion établie avec succès')
           reconnectAttemptsRef.current = 0
@@ -167,6 +217,9 @@ export function useRealtime() {
 
         eventSource.onmessage = (event) => {
           try {
+            if (alreadySeen(event)) return
+            rememberEventId(event)
+
             if (!event.data) {
               logger.warn('[Realtime] Événement sans données reçu')
               return
@@ -229,6 +282,8 @@ export function useRealtime() {
         // Gérer les événements typés
         eventSource.addEventListener('connected', (event) => {
           try {
+            if (alreadySeen(event)) return
+            rememberEventId(event)
             const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
             logger.log('[Realtime] Connecté:', data)
           } catch {
@@ -238,6 +293,8 @@ export function useRealtime() {
 
         eventSource.addEventListener('match_created', (event) => {
           try {
+            if (alreadySeen(event)) return
+            rememberEventId(event)
             const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
             handleMatchCreated(data)
           } catch (e) {
@@ -248,6 +305,8 @@ export function useRealtime() {
         // Helper pour parser les événements de manière sécurisée
         const safeParseEvent = (event) => {
           try {
+            if (alreadySeen(event)) return null
+            rememberEventId(event)
             return typeof event.data === 'string' ? JSON.parse(event.data) : event.data
           } catch (e) {
             logger.error('[Realtime] Erreur parsing événement:', e, { data: event.data })
@@ -323,6 +382,13 @@ export function useRealtime() {
         eventSource.addEventListener('activity_deleted', (event) => {
           const data = safeParseEvent(event)
           if (data) handleActivityDeleted(data)
+        })
+
+        // IMPORTANT : l'API backend émet aussi activity_cancelled
+        // (la liste /activities exclut status='cancelled', donc on doit retirer du cache)
+        eventSource.addEventListener('activity_cancelled', (event) => {
+          const data = safeParseEvent(event)
+          if (data) handleActivityCancelled(data)
         })
 
         eventSource.addEventListener('activity_joined', (event) => {
@@ -429,13 +495,7 @@ export function useRealtime() {
             }, 5 * 60 * 1000)
           }
         }
-
-        // Stocker le dernier ID d'événement
-        eventSource.addEventListener('message', (event) => {
-          if (event.lastEventId) {
-            lastEventIdRef.current = event.lastEventId
-          }
-        })
+        // NOTE: le stockage du lastEventId est géré dans rememberEventId() pour TOUS les types d'events
 
       } catch (error) {
         logger.error('[Realtime] Erreur lors de la création de la connexion:', error)
@@ -503,6 +563,9 @@ export function useRealtime() {
             break
           case 'activity_deleted':
             handleActivityDeleted(data)
+            break
+          case 'activity_cancelled':
+            handleActivityCancelled(data)
             break
           case 'activity_joined':
             handleActivityJoined(data)
@@ -601,15 +664,30 @@ export function useRealtime() {
 
     const handleConversationDeleted = (data) => {
       // Supprimer la conversation du cache
-      queryClient.setQueryData(['conversations'], (oldData) => {
-        if (!oldData?.data) return oldData
-        return {
-          ...oldData,
-          data: oldData.data.filter(c => c.id !== data.conversation_id)
+      const conversationId = Number(data?.conversation_id)
+      queryClient.setQueriesData(
+        { queryKey: ['conversations'], exact: false },
+        (oldData) => {
+          if (!oldData) return oldData
+
+          if (Array.isArray(oldData)) {
+            return oldData.filter(c => Number(c?.id) !== conversationId)
+          }
+
+          if (oldData?.data && Array.isArray(oldData.data)) {
+            return {
+              ...oldData,
+              data: oldData.data.filter(c => Number(c?.id) !== conversationId)
+            }
+          }
+
+          return oldData
         }
-      })
+      )
       // Invalider aussi les messages de cette conversation
-      queryClient.removeQueries({ queryKey: ['messages', data.conversation_id] })
+      if (conversationId && !Number.isNaN(conversationId)) {
+        queryClient.removeQueries({ queryKey: ['messages', conversationId] })
+      }
       queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
       queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
     }
@@ -618,7 +696,9 @@ export function useRealtime() {
       // 🔥 SYNCHRONISATION INSTANTANÉE : Mettre à jour les messages immédiatement
       if (!data?.conversation_id || !data?.message) return
 
-      const conversationId = data.conversation_id
+      // CRITIQUE: Normaliser l'ID (backend peut renvoyer une string) sinon queryKey mismatch
+      const conversationId = Number(data.conversation_id)
+      if (!conversationId || Number.isNaN(conversationId)) return
       const newMessage = data.message
 
       // 🔥 DEBUG
@@ -637,6 +717,11 @@ export function useRealtime() {
       }
       if (!newMessage.conversation_id) {
         newMessage.conversation_id = conversationId
+      }
+      // Normaliser conversation_id en nombre pour cohérence
+      if (newMessage.conversation_id && typeof newMessage.conversation_id !== 'number') {
+        const cid = Number(newMessage.conversation_id)
+        if (!Number.isNaN(cid) && cid) newMessage.conversation_id = cid
       }
       if (typeof newMessage.is_read === 'undefined') {
         newMessage.is_read = false
@@ -659,9 +744,25 @@ export function useRealtime() {
         const queryKey = ['messages', conversationId, conversationType]
 
         queryClient.setQueryData(queryKey, (old) => {
-          if (!old) return old
+          // Si la query n'existe pas encore (ex: l'utilisateur est dans la conversation mais les messages
+          // sont encore en train de charger), initialiser le cache pour un affichage instantané.
+          if (!old) {
+            messageAddedToCache = true
+            return {
+              success: true,
+              data: {
+                data: [newMessage],
+                conversation_info: null
+              }
+            }
+          }
 
-          const currentMessages = old.data?.data || old.data || []
+          // Supporter les deux formats rencontrés:
+          // - { success, data: { data: [...] } }
+          // - { data: [...] }
+          const nested = Array.isArray(old?.data?.data) ? old.data.data : null
+          const flat = Array.isArray(old?.data) ? old.data : null
+          const currentMessages = nested || flat || []
 
           // ❌ Éviter les doublons
           if (currentMessages.some(msg => msg.id === newMessage.id)) {
@@ -675,43 +776,62 @@ export function useRealtime() {
 
           messageAddedToCache = true
 
-          return {
-            ...old,
-            data: {
-              ...old.data,
+          if (nested) {
+            return {
+              ...old,
+              data: {
+                ...old.data,
+                data: [...currentMessages, newMessage]
+              }
+            }
+          }
+
+          if (flat) {
+            return {
+              ...old,
               data: [...currentMessages, newMessage]
             }
           }
+
+          return old
         })
       })
 
       // 🔥 2️⃣ SYNCHRO TEMPS RÉEL — CACHE DES CONVERSATIONS
-      queryClient.setQueryData(['conversations'], (old) => {
-        if (!old) return old
+      queryClient.setQueriesData(
+        { queryKey: ['conversations'], exact: false },
+        (old) => {
+          if (!old) return old
 
-        const list = Array.isArray(old)
-          ? old
-          : old.data || []
+          const list = Array.isArray(old)
+            ? old
+            : Array.isArray(old.data) ? old.data : []
 
-        const updatedList = list.map((conv) => {
-          if (conv.id !== conversationId) return conv
+          const updatedList = list.map((conv) => {
+            const convId = Number(conv?.id)
+            if (!convId || Number.isNaN(convId) || convId !== conversationId) return conv
 
-          return {
-            ...conv,
-            last_message: newMessage.message_text || '📎 Nouveau message',
-            last_message_at: newMessage.created_at,
-            updated_at: newMessage.created_at,
-            unread_count:
-              newMessage.sender_user_id !== conv.my_user_id
+            // Utiliser l'ID utilisateur courant (plus fiable que des champs optionnels dans conv)
+            const currentUserId = user?.id ?? null
+            const shouldIncUnread =
+              currentUserId != null && Number(currentUserId) !== Number(newMessage.sender_user_id)
+
+            return {
+              ...conv,
+              last_message: newMessage.message_text || '📎 Nouveau message',
+              last_message_at: newMessage.created_at,
+              updated_at: newMessage.created_at,
+              unread_count: shouldIncUnread
                 ? (conv.unread_count || 0) + 1
-                : conv.unread_count || 0,
-          }
-        })
+                : (conv.unread_count || 0),
+            }
+          })
 
-        return Array.isArray(old)
-          ? updatedList
-          : { ...old, data: updatedList }
-      })
+          return Array.isArray(old)
+            ? updatedList
+            : { ...old, data: updatedList }
+        }
+      )
 
       // 🔥 3️⃣ EVENT UI (scroll auto, animations, etc.)
       window.dispatchEvent(new CustomEvent('new-message', {
@@ -1002,17 +1122,24 @@ export function useRealtime() {
     }
 
     const handleActivityCreated = (data) => {
+      const activityId = Number(data?.activity_id || data?.activity?.id)
+      // activity_id peut être string selon le backend -> normaliser
+      const normalizedActivity = data?.activity && activityId && !Number.isNaN(activityId)
+        ? { ...data.activity, id: Number(data.activity.id ?? activityId) }
+        : data?.activity
+
       // CRITIQUE : Ajouter la nouvelle activité au cache pour TOUTES les variantes de queryKey
       queryClient.setQueriesData(
         { queryKey: ['activities'], exact: false },
         (oldData) => {
           if (!oldData?.data) return oldData
           // Vérifier si l'activité n'existe pas déjà
-          const exists = oldData.data.some(a => a.id === data.activity?.id)
+          const newId = Number(normalizedActivity?.id)
+          const exists = Number.isFinite(newId) && oldData.data.some(a => Number(a?.id) === newId)
           if (exists) return oldData
           return {
             ...oldData,
-            data: [data.activity, ...oldData.data]
+            data: [normalizedActivity || data.activity, ...oldData.data]
           }
         }
       )
@@ -1021,6 +1148,9 @@ export function useRealtime() {
     }
 
     const handleActivityUpdated = (data) => {
+      const activityId = Number(data?.activity_id || data?.activity?.id)
+      if (!activityId || Number.isNaN(activityId)) return
+
       // CRITIQUE : Mettre à jour l'activité dans le cache pour TOUTES les variantes de queryKey
       queryClient.setQueriesData(
         { queryKey: ['activities'], exact: false },
@@ -1029,24 +1159,27 @@ export function useRealtime() {
           return {
             ...oldData,
             data: oldData.data.map(a => 
-              a.id === data.activity_id ? { ...a, ...data.activity } : a
+              Number(a?.id) === activityId ? { ...a, ...data.activity, id: activityId } : a
             )
           }
         }
       )
-      queryClient.setQueryData(['activity', data.activity_id], (oldData) => {
+      queryClient.setQueryData(['activity', activityId], (oldData) => {
         if (!oldData?.data) return oldData
         return {
           ...oldData,
-          data: { ...oldData.data, ...data.activity }
+          data: { ...oldData.data, ...data.activity, id: activityId }
         }
       })
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['activities'], exact: false, refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['activity', activityId], refetchType: 'active' })
     }
 
     const handleActivityDeleted = (data) => {
+      const activityId = Number(data?.activity_id || data?.activity?.id)
+      if (!activityId || Number.isNaN(activityId)) return
+
       // CRITIQUE : Retirer l'activité du cache pour TOUTES les variantes de queryKey
       queryClient.setQueriesData(
         { queryKey: ['activities'], exact: false },
@@ -1054,14 +1187,38 @@ export function useRealtime() {
           if (!oldData?.data) return oldData
           return {
             ...oldData,
-            data: oldData.data.filter(a => a.id !== data.activity_id)
+            data: oldData.data.filter(a => Number(a?.id) !== activityId)
           }
         }
       )
-      queryClient.removeQueries({ queryKey: ['activity', data.activity_id] })
+      queryClient.removeQueries({ queryKey: ['activity', activityId] })
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['activities'], exact: false, refetchType: 'active' })
       queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+    }
+
+    const handleActivityCancelled = (data) => {
+      const activityId = Number(data?.activity_id || data?.activity?.id)
+      if (!activityId || Number.isNaN(activityId)) return
+
+      // La liste /activities exclut status='cancelled' -> on retire du cache immédiatement
+      queryClient.setQueriesData(
+        { queryKey: ['activities'], exact: false },
+        (oldData) => {
+          if (!oldData?.data) return oldData
+          return {
+            ...oldData,
+            data: oldData.data.filter(a => Number(a?.id) !== activityId)
+          }
+        }
+      )
+
+      // Détail : soit retirer, soit marquer annulée (ici on retire pour éviter affichage obsolète)
+      queryClient.removeQueries({ queryKey: ['activity', activityId] })
+
+      // Conversations / messages de l'activité peuvent changer
+      queryClient.invalidateQueries({ queryKey: ['conversations'], exact: false, refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['activities'], exact: false, refetchType: 'active' })
     }
 
     const handleActivityJoined = (data) => {
@@ -1587,9 +1744,9 @@ export function useRealtime() {
       
       // Réinitialiser les compteurs
       reconnectAttemptsRef.current = 0
-      lastEventIdRef.current = null
+      // Ne pas reset lastEventId ici : on veut pouvoir reprendre après reconnexion
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, token, queryClient])
+  }, [isAuthenticated, token, queryClient, lastEventIdStorageKey])
 }
 

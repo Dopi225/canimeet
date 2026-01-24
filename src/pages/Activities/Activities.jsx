@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { activityApi, petApi, locationApi, walkStatusApi } from '@/services/api'
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
@@ -9,7 +9,6 @@ import 'leaflet/dist/leaflet.css'
 import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
 import ActivityCard from '@/components/ActivityCard/ActivityCard'
 import { useAuthStore } from '@/store/authStore'
-import { useActivePetStore } from '@/store/activePetStore'
 import { useActivityActions } from '@/hooks/useActivityActions'
 import { useInstantSync } from '@/hooks/useInstantSync'
 import { usePageSync } from '@/hooks/usePageSync'
@@ -108,6 +107,8 @@ const buildActivitySliderStyle = (value) => {
 
 export default function Activities() {
   const { user } = useAuthStore()
+  const location = useLocation()
+  const navigate = useNavigate()
   const { limits, isPremium, upgradeModal, setUpgradeModal } = useSubscriptionLimits()
   
   // 🔥 INSTANTANÉ : Synchronisation automatique avec le cache React Query
@@ -149,21 +150,32 @@ export default function Activities() {
     setRadiusKm(clamped)
   }, [])
   
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, refetch } = useQuery({
     queryKey: ['activities', filter, cityFilter],
     queryFn: () => activityApi.getAll({
       type: filter !== 'all' ? filter : undefined,
       upcoming: 'true',
       city: cityFilter || undefined,
     }),
-    staleTime: 30 * 1000, // 🔥 FIX P2 : 30 secondes (activités changent modérément)
+    // Activités doivent être “instantanées” : en revenant sur la page après une création/suppression,
+    // on force un refetch pour éviter d'afficher un cache "encore frais" mais obsolète.
+    staleTime: 0,
     refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre (activités peuvent changer)
     refetchOnReconnect: true,
-    refetchOnMount: false, // Ne pas refetch si déjà en cache (moins de 30s)
+    refetchOnMount: 'always',
     retry: 1,
     refetchInterval: false,
     gcTime: 5 * 60 * 1000, // Garder en cache 5 minutes
   })
+
+  // Si on arrive depuis une action (delete/cancel/etc.), refetch immédiat une fois,
+  // puis on nettoie le state pour éviter les boucles.
+  useEffect(() => {
+    if (location.state?.forceActivitiesRefetch) {
+      refetch().catch(() => {})
+      navigate(location.pathname, { replace: true, state: {} })
+    }
+  }, [location.state, location.pathname, navigate, refetch])
 
   const { data: locationData } = useQuery({
     queryKey: ['location'],
@@ -210,7 +222,7 @@ export default function Activities() {
     
     // Vérifier si l'activité est déjà pleine
     const activities = data?.data ?? []
-    const activity = activities.find(a => a.id === activityId)
+    const activity = activities.find(a => Number(a?.id) === Number(activityId))
     
     // CORRECTION UX : Vérifier qu'on n'est pas le créateur
     if (activity && activity.user_id === user?.id) {
@@ -243,7 +255,7 @@ export default function Activities() {
   const handleLeave = (activityId, petId) => {
     // CORRECTION UX : Vérifier qu'on n'est pas le créateur
     const activities = data?.data ?? []
-    const activity = activities.find(a => a.id === activityId)
+    const activity = activities.find(a => Number(a?.id) === Number(activityId))
     if (activity && activity.user_id === user?.id) {
       toast.error('En tant que créateur, vous ne pouvez pas vous désinscrire. Supprimez l\'activité si nécessaire.')
       return

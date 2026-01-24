@@ -177,7 +177,10 @@ export default function ActivityForm() {
         (oldData) => {
           if (!oldData?.data) return { data: [tempActivity] }
           // Vérifier si l'activité temporaire n'existe pas déjà
-          const exists = oldData.data.some(a => a.id === tempId || (a._isOptimistic && a.title === tempActivity.title))
+          const exists = oldData.data.some(a =>
+            Number(a?.id) === Number(tempId) ||
+            (a?._isOptimistic && a?.title === tempActivity.title)
+          )
           if (exists) return oldData
           return {
             ...oldData,
@@ -204,11 +207,11 @@ export default function ActivityForm() {
             // Remplacer l'activité temporaire par la vraie activité
             const filteredData = oldData.data.filter(a => {
               // Retirer l'activité temporaire (par ID temporaire ou marqueur)
-              return !(a.id === tempId || (a._isOptimistic && a.id === tempId))
+              return !(Number(a?.id) === Number(tempId) || (a?._isOptimistic && Number(a?.id) === Number(tempId)))
             })
             
             // Vérifier si l'activité réelle existe déjà
-            const exists = filteredData.some(a => a.id === realActivity.id)
+            const exists = filteredData.some(a => Number(a?.id) === Number(realActivity.id))
             if (!exists) {
               // Ajouter la vraie activité en premier
               return {
@@ -219,7 +222,7 @@ export default function ActivityForm() {
               // Mettre à jour l'activité existante
               return {
                 ...oldData,
-                data: filteredData.map(a => a.id === realActivity.id ? realActivity : a)
+                data: filteredData.map(a => Number(a?.id) === Number(realActivity.id) ? realActivity : a)
               }
             }
           }
@@ -317,7 +320,7 @@ export default function ActivityForm() {
           return {
             ...oldData,
             data: oldData.data.map(a => 
-              a.id === Number(id) ? { ...a, ...payload } : a
+              Number(a?.id) === Number(id) ? { ...a, ...payload, id: Number(id) } : a
             )
           }
         }
@@ -388,7 +391,7 @@ export default function ActivityForm() {
             return {
               ...oldData,
               data: oldData.data.map(a => 
-                a.id === Number(id) ? realActivity : a
+                Number(a?.id) === Number(id) ? realActivity : a
               )
             }
           }

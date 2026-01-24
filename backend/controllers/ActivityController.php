@@ -567,12 +567,16 @@ class ActivityController {
         
         // Cache désactivé - pas besoin d'invalidation
         
-        // Émettre un événement en temps réel pour tous les utilisateurs (nouvelle activité disponible)
+        // Temps réel:
+        // - événement global (user_id=0) pour que tous les clients voient instantanément la nouvelle activité
+        // - événement pour le créateur (compat / vues personnelles)
         $realtimeService = RealtimeService::getInstance();
-        $realtimeService->emit($userId, 'activity_created', [
+        $payload = [
             'activity_id' => $activityId,
             'activity' => $activity
-        ]);
+        ];
+        $realtimeService->emit(0, 'activity_created', $payload);
+        $realtimeService->emit($userId, 'activity_created', $payload);
         
         // 🔥 ANALYTICS 4 : Collecte silencieuse (après succès)
         try {
@@ -780,12 +784,16 @@ class ActivityController {
             
             // Cache désactivé - pas besoin d'invalidation
             
-            // Émettre un événement en temps réel pour tous les participants
+            // Temps réel:
+            // - événement global (user_id=0) pour rafraîchir les listes chez tous les clients
+            // - événement ciblé sur les participants (utile pour vues détaillées / conversations)
             $realtimeService = RealtimeService::getInstance();
-            $realtimeService->emitToUsers(array_unique($participantIds), 'activity_updated', [
+            $payload = [
                 'activity_id' => $activityId,
                 'activity' => $activity
-            ]);
+            ];
+            $realtimeService->emit(0, 'activity_updated', $payload);
+            $realtimeService->emitToUsers(array_unique($participantIds), 'activity_updated', $payload);
             
         Response::success($activity, 'Activité mise à jour');
     }
@@ -819,11 +827,15 @@ class ActivityController {
         
         // Cache désactivé - pas besoin d'invalidation
         
-        // Émettre un événement en temps réel pour tous les participants
+        // Temps réel:
+        // - événement global (user_id=0) pour retirer l'activité des listes chez tous les clients
+        // - événement ciblé sur les participants (pour nettoyer détail / vues actives)
         $realtimeService = RealtimeService::getInstance();
-        $realtimeService->emitToUsers(array_unique($participantIds), 'activity_deleted', [
+        $payload = [
             'activity_id' => $activityId
-        ]);
+        ];
+        $realtimeService->emit(0, 'activity_deleted', $payload);
+        $realtimeService->emitToUsers(array_unique($participantIds), 'activity_deleted', $payload);
         
         Response::success(null, 'Activité supprimée');
     }
@@ -903,12 +915,16 @@ class ActivityController {
             [$activityId]
         );
         
-        // Émettre un événement en temps réel pour tous les participants
+        // Temps réel:
+        // - événement global (user_id=0) pour retirer l'activité des listes chez tous les clients
+        // - événement ciblé sur les participants (détails / conversations)
         $realtimeService = RealtimeService::getInstance();
-        $realtimeService->emitToUsers(array_unique($participantIds), 'activity_cancelled', [
+        $payload = [
             'activity_id' => $activityId,
             'activity' => $activityData
-        ]);
+        ];
+        $realtimeService->emit(0, 'activity_cancelled', $payload);
+        $realtimeService->emitToUsers(array_unique($participantIds), 'activity_cancelled', $payload);
         
         // Créer des notifications pour tous les participants (sauf le créateur)
         // if (!empty($participantIds)) {

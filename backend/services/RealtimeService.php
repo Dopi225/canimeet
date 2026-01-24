@@ -73,7 +73,10 @@ class RealtimeService {
      * Récupère les événements en attente pour un utilisateur
      */
     public function getPendingEvents($userId, $lastEventId = null) {
-        $where = "user_id = ?";
+        // IMPORTANT: Support des événements "globaux" (user_id = 0)
+        // Cela permet de diffuser certaines mises à jour (ex: activities) à tous les clients
+        // sans devoir insérer un événement par utilisateur (scalable).
+        $where = "(user_id = ? OR user_id = 0)";
         $params = [$userId];
         
         if ($lastEventId) {

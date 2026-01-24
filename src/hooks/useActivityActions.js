@@ -56,7 +56,7 @@ export function useActivityActions() {
       // CRITIQUE : Ajouter le participant avec status 'accepted' et mettre à jour le count
       // FORCER la création de nouveaux objets pour déclencher le re-render React
       const updateActivity = (a) => {
-        if (a.id === activityId) {
+        if (Number(a?.id) === Number(activityId)) {
           // CRITIQUE : Vérifier si l'utilisateur n'est pas déjà dans la liste avec status 'accepted'
           // Mais aussi vérifier s'il y a un participant avec status 'cancelled' qu'on doit réactiver
           const existingParticipant = (a.participants || []).find(
@@ -277,7 +277,7 @@ export function useActivityActions() {
       // CRITIQUE : Retirer le participant avec status 'accepted' et mettre à jour le count
       // FORCER la création de nouveaux objets pour déclencher le re-render React
       const updateActivity = (a) => {
-        if (a.id === activityId) {
+        if (Number(a?.id) === Number(activityId)) {
           // Filtrer les participants acceptés (retirer celui qui annule)
           const filteredAcceptedParticipants = (a.participants || []).filter(
             p => !(p.user_id === currentUserId && p.pet_id === petId && p.status === 'accepted')
@@ -520,7 +520,7 @@ export function useActivityActions() {
           return {
             ...oldData,
             data: oldData.data.map(a =>
-              a.id === activityId 
+              Number(a?.id) === Number(activityId)
                 ? { ...a, status: 'cancelled', _updatedAt: cacheTimestamp } 
                 : a
             ),
