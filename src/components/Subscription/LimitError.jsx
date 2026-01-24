@@ -1,10 +1,24 @@
 import { useNavigate } from 'react-router-dom'
+import toast from 'react-hot-toast'
 import './LimitError.scss'
 
 export default function LimitError({ error, upgradeAction }) {
   const navigate = useNavigate()
+  const PAYMENTS_ENABLED = false
   
   if (!error) return null
+
+  const handleUpgradeClick = () => {
+    if (!PAYMENTS_ENABLED) {
+      toast.dismiss()
+      toast(
+        "Souscription indisponible pour le moment.\nVous pourrez activer ce plan dès que le paiement sera réouvert.",
+        { icon: '💳', duration: 5000 }
+      )
+      return
+    }
+    navigate('/subscription')
+  }
   
   return (
     <div className="limit-error">
@@ -17,7 +31,7 @@ export default function LimitError({ error, upgradeAction }) {
         {upgradeAction && (
           <button 
             className="btn btn-primary"
-            onClick={() => navigate('/subscription')}
+            onClick={handleUpgradeClick}
           >
             Passer Premium
           </button>

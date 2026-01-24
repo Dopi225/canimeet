@@ -1,4 +1,10 @@
 .pet-preferences-page {
+  .page-subtitle {
+    margin: 0 0 $spacing-lg 0;
+    color: $text-secondary;
+    font-size: $font-size-sm;
+  }
+
   .card {
     background-color: $bg-primary;
     border-radius: $border-radius-lg;
@@ -62,6 +68,22 @@
       gap: $spacing-md;
       justify-content: flex-end;
       margin-top: $spacing-xl;
+    }
+  }
+
+  @media (max-width: $breakpoint-md) {
+    .preferences-form {
+      .form-row {
+        grid-template-columns: 1fr;
+      }
+
+      .form-actions {
+        flex-direction: column-reverse;
+
+        .btn {
+          width: 100%;
+        }
+      }
     }
   }
 }

@@ -7,6 +7,8 @@ import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
 import React, { useMemo } from 'react'
 import { useInstantSync } from '@/hooks/useInstantSync'
 import { usePageSync } from '@/hooks/usePageSync'
+import ContextualHelp from '@/components/ContextualHelp/ContextualHelp'
+import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
 import './Matches.scss'
  
 // Composant MatchCard mémorisé pour éviter les re-renders inutiles
@@ -15,6 +17,8 @@ const MatchCard = React.memo(({ match }) => (
     to={`/chat/${match.id}`}
     className="match-card"
     state={{ matchId: match.id }}
+    title="Ouvrir la discussion"
+    aria-label={`Ouvrir la discussion entre ${match.pet1_name} et ${match.pet2_name}`}
   > 
     <div className="match-pets">
       <div className="pet-avatar">
@@ -32,10 +36,10 @@ const MatchCard = React.memo(({ match }) => (
             placeholder="🐾"
           />
         ) : (
-          <div className="avatar-placeholder">🐾</div>
+          <div className="avatar-placeholder" title="Photo indisponible">🐾</div>
         )}
       </div>
-      <div className="match-heart">❤️</div>
+      <div className="match-heart" title="Match confirmé" aria-hidden="true">❤️</div>
       <div className="pet-avatar">
         {getImageUrl(match.pet2_picture) ? (
           <LazyImage
@@ -51,7 +55,7 @@ const MatchCard = React.memo(({ match }) => (
             placeholder="🐾"
           />
         ) : (
-          <div className="avatar-placeholder">🐾</div>
+          <div className="avatar-placeholder" title="Photo indisponible">🐾</div>
         )}
       </div>
     </div>
@@ -60,8 +64,9 @@ const MatchCard = React.memo(({ match }) => (
       <p className="match-users">
         {match.user1_first_name} {match.user1_last_name} & {match.user2_first_name} {match.user2_last_name}
       </p>
+      <span className="match-cta" aria-hidden="true">Ouvrir la discussion</span>
           {match.compatibility_score && (
-            <div className="compatibility-score">
+            <div className="compatibility-score" title="Compatibilité détectée">
               Chiens compatibles
             </div>
           )}
@@ -94,7 +99,7 @@ function Matches() {
   // 🔥 INSTANTANÉ : Écouter les changements dans le cache pour mise à jour immédiate
   usePageSync(['matches', 'conversations'])
   
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ['matches'],
     queryFn: () => matchApi.getMatches(),
     staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
@@ -177,13 +182,37 @@ function Matches() {
   return (
     <div className="matches-page">
       <div className="container">
-        <h1>Intérêts mutuels</h1>
+        {isFetching && !isLoading && (
+          <div className="refreshing-indicator" aria-live="polite">
+            <span className="spinner-small" />
+            <span>Mise à jour des matchs...</span>
+          </div>
+        )}
+        <div className="matches-header">
+          <div className="matches-header-main">
+            <h1>Intérêts mutuels</h1>
+            <p className="page-subtitle">
+              Vos matchs sont créés quand un intérêt est réciproque. Ouvrez un match pour discuter.
+            </p>
+          </div>
+          <div className="matches-header-aside">
+            <span className="active-pet-label">Chien actif</span>
+            <ActivePetBadge variant="header" showLabel={false} />
+          </div>
+        </div>
+
+        <ContextualHelp
+          title="Comprendre les matchs"
+          content="Chaque carte affiche les deux chiens concernés. Ouvrez un match pour démarrer la discussion."
+          icon="💬"
+          variant="info"
+        />
 
         {matches.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">💔</div>
             <h2>Pas encore d'intérêt mutuel</h2>
-            <p>Complète le profil de ton chien pour augmenter tes chances.</p>
+            <p>Complète le profil de ton chien et explore des profils pour déclencher des matchs.</p>
             <Link to="/matching" className="btn btn-primary">
               Explorer les profils
             </Link>

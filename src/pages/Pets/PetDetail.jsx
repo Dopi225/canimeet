@@ -624,6 +624,7 @@ export default function PetDetail() {
                         className="pet-image-gallery"
                         onClick={() => setLightboxImage(imageUrl)}
                         style={{ cursor: 'pointer' }}
+                        aspectRatio="1 / 1"
                       />
                       {img.is_primary && <span className="primary-badge">Principale</span>}
                       {isOwner && (
@@ -646,10 +647,10 @@ export default function PetDetail() {
               <div className="upload-section">
                 {/* Prévisualisations avant upload */}
                 {previewImages.length > 0 && (
-                  <div className="preview-gallery">
+                  <div className="preview-gallery" role="status" aria-live="polite">
                     {previewImages.map((preview) => (
                       <div key={preview.name} className="preview-item">
-                        <img src={preview.preview} alt="Preview" />
+                        <img src={preview.preview} alt={`Prévisualisation ${preview.name}`} loading="lazy" />
                         <button
                           type="button"
                           className="remove-preview-btn"
@@ -692,6 +693,9 @@ export default function PetDetail() {
                     style={{ display: 'none' }}
                   />
                 </label>
+                <p className="upload-hint">
+                  La première photo ajoutée devient votre photo principale.
+                </p>
               </div>
             )}
           </div>

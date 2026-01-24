@@ -213,7 +213,7 @@
 
     .pet-image {
       width: 100%;
-      height: 250px;
+      height: clamp(190px, 32vw, 260px);
       overflow: hidden;
       position: relative;
       background: $gradient-primary-soft;
@@ -228,6 +228,10 @@
         justify-content: center;
         font-size: 4rem;
         transition: transform $transition-slow;
+      }
+
+      .lazy-image-container {
+        height: 100%;
       }
 
       .active-badge {
@@ -260,17 +264,23 @@
         margin-bottom: $spacing-sm;
         font-weight: 700;
         transition: transform $transition-base;
+        overflow-wrap: anywhere;
+        word-break: break-word;
       }
 
       .pet-type {
         color: $text-secondary;
         margin-bottom: $spacing-xs;
         font-weight: 500;
+        overflow-wrap: anywhere;
+        word-break: break-word;
       }
 
       .pet-age {
         color: $text-light;
         font-size: $font-size-sm;
+        overflow-wrap: anywhere;
+        word-break: break-word;
       }
     }
 
@@ -281,6 +291,16 @@
     .pet-actions {
       padding: 0 $spacing-lg $spacing-lg;
       margin-top: auto;
+    }
+  }
+
+  @media (max-width: $breakpoint-md) {
+    .pet-actions-row {
+      width: 100%;
+    }
+
+    .pet-actions-row .btn {
+      width: 100%;
     }
   }
 

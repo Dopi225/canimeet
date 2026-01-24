@@ -19,6 +19,31 @@ class AnalyticsController {
     }
     
     /**
+     * Récupère les statistiques globales (endpoint admin legacy)
+     * GET /api/admin/analytics
+     */
+    public function getStats($params = []) {
+        try {
+            $userId = SecurityService::getCurrentUserId();
+            if (!$userId) {
+                Response::error('Non authentifié', 401);
+            }
+
+            $startDate = $params['start_date'] ?? date('Y-m-d', strtotime('-30 days'));
+            $endDate = $params['end_date'] ?? date('Y-m-d');
+
+            $metrics = $this->analyticsService->getAllMetrics($startDate, $endDate);
+
+            Response::success($metrics);
+        } catch (\Exception $e) {
+            Logger::error('AnalyticsController: Erreur getStats', [
+                'error' => $e->getMessage()
+            ]);
+            Response::exception($e);
+        }
+    }
+
+    /**
      * Récupère toutes les métriques business
      * GET /api/analytics/metrics
      */

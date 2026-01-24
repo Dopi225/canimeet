@@ -439,7 +439,7 @@ export default function PetForm() {
             <div className="form-row">
               <div className="form-group">
                   <label htmlFor="pet-name">
-                    Nom de l'animal *
+                    Nom de l'animal
                     <span className="field-hint">Comment vous l'appelez au quotidien</span>
                   </label>
                 <input
@@ -454,7 +454,7 @@ export default function PetForm() {
 
               <div className="form-group">
                   <label htmlFor="pet-type">
-                    Type d'animal *
+                    Type d'animal
                     <span className="field-hint">Chien, chat ou autre</span>
                   </label>
                 <select
@@ -471,7 +471,7 @@ export default function PetForm() {
 
               <div className="form-group">
                   <label htmlFor="pet-gender">
-                    Sexe
+                    Sexe (optionnel)
                     <span className="field-hint">Important pour le matching et la reproduction</span>
                   </label>
                 <select
@@ -500,7 +500,7 @@ export default function PetForm() {
             <div className="form-row">
               <div className="form-group">
                   <label htmlFor="pet-breed">
-                    Race
+                    Race (optionnel)
                     <span className="field-hint">ex: Labrador, Persan, Berger Allemand...</span>
                   </label>
                 <input
@@ -514,7 +514,7 @@ export default function PetForm() {
 
               <div className="form-group">
                   <label htmlFor="pet-age">
-                    Âge
+                    Âge (optionnel)
                     <span className="field-hint">ex: 3 ans, 18 mois, 5 ans...</span>
                   </label>
                 <input
@@ -530,7 +530,7 @@ export default function PetForm() {
             <div className="form-row">
               <div className="form-group">
                   <label htmlFor="pet-weight">
-                    Poids (kg)
+                    Poids (kg, optionnel)
                     <span className="field-hint">Utile pour le matching de taille</span>
                   </label>
                 <input
@@ -545,7 +545,7 @@ export default function PetForm() {
 
               <div className="form-group">
                   <label htmlFor="pet-height">
-                    Taille (cm)
+                    Taille (cm, optionnel)
                     <span className="field-hint">Hauteur au garrot</span>
                   </label>
                 <input
@@ -561,7 +561,7 @@ export default function PetForm() {
 
             <div className="form-group">
                 <label htmlFor="pet-color">
-                  Couleur
+                  Couleur (optionnel)
                   <span className="field-hint">ex: Noir et blanc, Roux, Tricolore...</span>
                 </label>
               <input
@@ -575,7 +575,7 @@ export default function PetForm() {
 
             <div className="form-group">
                 <label htmlFor="pet-description">
-                  Description
+                  Description (optionnel)
                   <span className="field-hint">
                     Décrivez le caractère, les habitudes, ce qui rend votre animal unique. 
                     {formData.description && formData.description.length > 0 && (
@@ -680,7 +680,7 @@ export default function PetForm() {
                   
                 <div className="form-group">
                     <label htmlFor="pet-images">
-                      Photos *
+                      Photos (obligatoire)
                       <span className="field-hint">
                         Formats acceptés : JPG, PNG, WebP (max 15 Mo par photo)
                       </span>
@@ -693,33 +693,21 @@ export default function PetForm() {
                     onChange={handleImagesChange}
                   />
                     {selectedImages.length > 0 ? (
-                      <div style={{ 
-                        marginTop: '0.75rem', 
-                        padding: '0.75rem', 
-                        backgroundColor: '#f0fdf4', 
-                        borderRadius: '8px',
-                        border: '1px solid #86efac'
-                      }}>
-                        <p style={{ margin: 0, fontWeight: 600, color: '#16a34a' }}>
+                      <div className="photo-selection-status is-ready" role="status" aria-live="polite">
+                        <p className="status-title">
                           ✓ {selectedImages.length} photo{selectedImages.length > 1 ? 's' : ''} sélectionnée{selectedImages.length > 1 ? 's' : ''}
                         </p>
-                        <small style={{ display: 'block', marginTop: '0.25rem', opacity: 0.8 }}>
+                        <small className="status-hint">
                           {selectedImages.length === 1 
                             ? 'Ajoutez plus de photos pour améliorer votre profil'
                             : 'Parfait ! Votre profil sera plus attractif.'}
                         </small>
                       </div>
                     ) : (
-                      <div style={{ 
-                        marginTop: '0.75rem', 
-                        padding: '0.75rem', 
-                        backgroundColor: '#fef3c7', 
-                        borderRadius: '8px',
-                        border: '1px solid #fde047'
-                      }}>
-                        <p style={{ margin: 0, color: '#d97706' }}>
+                      <div className="photo-selection-status is-missing" role="status" aria-live="polite">
+                        <p className="status-title">
                           ⚠️ Aucune photo sélectionnée. Ajoutez au moins une photo pour continuer.
-                    </p>
+                        </p>
                       </div>
                   )}
                   </div>
@@ -866,14 +854,8 @@ export default function PetForm() {
             
             {/* UX AMÉLIORÉ : Aide contextuelle pour nouveaux profils */}
             {!isEdit && profileCompleteness !== null && profileCompleteness < 70 && (
-              <div style={{ 
-                marginTop: '1rem', 
-                padding: '1rem', 
-                backgroundColor: '#fef3c7', 
-                borderRadius: '8px',
-                border: '1px solid #fde047'
-              }}>
-                <p style={{ margin: 0, fontSize: '0.875rem', color: '#d97706' }}>
+              <div className="profile-hint">
+                <p>
                   <strong>💡 Pour un meilleur matching :</strong>
                   <br />
                   Complétez votre profil en ajoutant une description, plusieurs photos et les informations de santé. 

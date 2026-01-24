@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import toast from 'react-hot-toast'
 import { subscriptionApi } from '@/services/api'
 import './SubscriptionCard.scss'
 
 export default function SubscriptionCard() {
+  const PAYMENTS_ENABLED = false
   const { data: subscription, isLoading } = useQuery({
     queryKey: ['subscription'],
     queryFn: () => subscriptionApi.getCurrent(),
@@ -18,7 +20,6 @@ export default function SubscriptionCard() {
   }
   
   const planType = subscription?.data?.subscription?.plan_type || 'free'
-  const status = subscription?.data?.subscription?.status || 'active'
   const expiresAt = subscription?.data?.subscription?.expires_at
   
   const plans = {
@@ -35,6 +36,16 @@ export default function SubscriptionCard() {
   }
   
   const plan = plans[planType] || plans.free
+
+  const handleUpgradeClick = () => {
+    if (!PAYMENTS_ENABLED) {
+      toast.dismiss()
+      toast(
+        "Souscription indisponible pour le moment.\nVous pourrez activer ce plan dès que le paiement sera réouvert.",
+        { icon: '💳', duration: 5000 }
+      )
+    }
+  }
   
   return (
     <div className="subscription-card">
@@ -62,9 +73,9 @@ export default function SubscriptionCard() {
         </div>
         
         {planType === 'free' && (
-          <Link to="/subscription" className="btn btn-primary">
+          <button type="button" className="btn btn-primary" onClick={handleUpgradeClick}>
             Passer Premium
-          </Link>
+          </button>
         )}
         
         {planType !== 'free' && (

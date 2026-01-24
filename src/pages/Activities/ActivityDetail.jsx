@@ -785,7 +785,7 @@ export default function ActivityDetail() {
                       <div className="form-group">
                         <label>
                           <span className="label-icon">🐾</span>
-                          Sélectionner les animaux participants
+                          Animaux participants (obligatoire)
                         </label>
                         <div className="pets-selection">
                           {myPets.map((pet) => {

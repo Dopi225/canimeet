@@ -34,6 +34,7 @@ class AuthController {
             if (!$validator->validate($data, [
                 'email' => 'required|email|max:255',
                 'password' => 'required|min:6|max:255',
+                'birth_date' => 'required|date',
                 'first_name' => 'required|max:100',
                 'last_name' => 'required|max:100',
                 'phone_number' => 'max:20',
@@ -53,6 +54,23 @@ class AuthController {
                 Response::error('Vous devez accepter les CGU et la Politique de Confidentialité', 400);
             }
 
+            // Vérifier la majorité (18+)
+            if (empty($data['is_major'])) {
+                Response::error('Confirmation de majorité requise', 400);
+            }
+
+            $birthDate = $data['birth_date'] ?? null;
+            $birthDateObj = $birthDate ? DateTime::createFromFormat('Y-m-d', $birthDate) : null;
+            if (!$birthDateObj || $birthDateObj->format('Y-m-d') !== $birthDate) {
+                Response::error('Date de naissance invalide', 400);
+            }
+
+            $today = new DateTime();
+            $age = $today->diff($birthDateObj)->y;
+            if ($age < 18) {
+                Response::error('Vous devez être majeur pour créer un compte', 400);
+            }
+
             // Vérifier si l'email existe déjà
             $existing = $this->db->fetchOne(
                 "SELECT id FROM users WHERE email = ?",
@@ -65,17 +83,21 @@ class AuthController {
 
             // Créer l'utilisateur
             $passwordHash = password_hash($data['password'], PASSWORD_DEFAULT);
+            $firstName = isset($data['first_name']) ? trim($data['first_name']) : '';
+            $lastName = isset($data['last_name']) ? trim($data['last_name']) : '';
             $this->db->query(
-                "INSERT INTO users (email, password_hash, first_name, last_name, phone_number, city, user_type, last_activity_at) 
-                 VALUES (?, ?, ?, ?, ?, ?, ?, NOW())",
+                "INSERT INTO users (email, password_hash, first_name, last_name, phone_number, city, user_type, birth_date, is_major, last_activity_at) 
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
                 [
                     strtolower(trim($data['email'])),
                     $passwordHash,
-                    trim($data['first_name']),
-                    trim($data['last_name']),
+                    $firstName,
+                    $lastName,
                     !empty($data['phone_number']) ? trim($data['phone_number']) : null,
                     !empty($data['city']) ? trim($data['city']) : null,
-                    in_array($data['user_type'] ?? 'owner', ['owner', 'breeder', 'veterinarian']) ? ($data['user_type'] ?? 'owner') : 'owner'
+                    in_array($data['user_type'] ?? 'owner', ['owner', 'breeder', 'veterinarian']) ? ($data['user_type'] ?? 'owner') : 'owner',
+                    $birthDate,
+                    1
                 ]
             );
 

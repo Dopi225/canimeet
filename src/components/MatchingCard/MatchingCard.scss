@@ -24,14 +24,12 @@
   .card-image-carousel {
     position: relative;
     width: 100%;
-    height: 50vh;
-    min-height: 300px;
-    max-height: 500px;
+    height: clamp(280px, 45vh, 520px);
     overflow: hidden;
     background: $bg-secondary;
     
     @media (min-width: $breakpoint-lg) {
-      height: 400px;
+      height: clamp(320px, 40vh, 520px);
     }
     
     .carousel-container {
@@ -45,6 +43,14 @@
         height: 100%;
         object-fit: cover;
         transition: opacity 0.3s ease;
+      }
+
+      .carousel-image .lazy-image,
+      .carousel-image img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center;
       }
       
       .carousel-nav {
@@ -173,35 +179,50 @@
       align-items: center;
       justify-content: center;
       background: $bg-secondary;
+      flex-direction: column;
+      gap: $spacing-xs;
       
       .placeholder-icon {
         font-size: 5rem;
         opacity: 0.3;
+      }
+
+      .placeholder-text {
+        font-size: $font-size-xs;
+        color: $text-secondary;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
       }
     }
   }
   
   // Informations
   .card-info {
-    padding: $spacing-xl;
-    margin-bottom: 3.5rem;
+    padding: clamp(1rem, 2.2vw, $spacing-xl);
+    margin-bottom: clamp(2rem, 6vh, 3.5rem);
+    display: flex;
+    flex-direction: column;
+    gap: clamp($spacing-sm, 2vw, $spacing-md);
     
     .card-header {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      margin-bottom: $spacing-md;
-      gap: $spacing-md;
+      margin-bottom: clamp($spacing-sm, 2vw, $spacing-md);
+      gap: clamp($spacing-sm, 2vw, $spacing-md);
       
       .pet-name {
-        font-size: $font-size-2xl;
+        font-size: clamp(1.25rem, 2.6vw, $font-size-2xl);
         color: $text-primary;
         margin: 0;
         flex: 1;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+        line-height: 1.2;
       }
       
       .pet-distance {
-        font-size: $font-size-sm;
+        font-size: clamp(0.8rem, 1.6vw, $font-size-sm);
         color: $text-secondary;
         white-space: nowrap;
       }
@@ -234,17 +255,19 @@
     }
     
     .pet-details {
-      margin-bottom: $spacing-md;
+      margin-bottom: clamp($spacing-sm, 2vw, $spacing-md);
       
       .detail-row {
         display: flex;
         flex-wrap: wrap;
-        gap: $spacing-md;
-        margin-bottom: $spacing-xs;
+        gap: clamp($spacing-sm, 2vw, $spacing-md);
+        margin-bottom: clamp(0.2rem, 1vw, $spacing-xs);
         
         .detail-item {
           font-size: $font-size-sm;
           color: $text-secondary;
+          min-width: 0;
+          overflow-wrap: anywhere;
           
           .detail-label {
             font-weight: 600;
@@ -258,13 +281,13 @@
     .pet-tags {
       display: flex;
       flex-wrap: wrap;
-      gap: $spacing-xs;
-      margin-bottom: $spacing-md;
+      gap: clamp(0.3rem, 1.2vw, $spacing-xs);
+      margin-bottom: clamp($spacing-sm, 2vw, $spacing-md);
       
       .tag {
         background-color: rgba($accent-color, 0.15);
         color: $text-primary;
-        padding: $spacing-xs $spacing-sm;
+        padding: clamp(0.25rem, 1vw, $spacing-xs) clamp(0.5rem, 1.6vw, $spacing-sm);
         border-radius: $border-radius;
         font-size: $font-size-xs;
         font-weight: 600;
@@ -275,20 +298,22 @@
     .pet-description {
       color: $text-secondary;
       line-height: 1.6;
-      margin-bottom: $spacing-md;
-      font-size: $font-size-base;
+      margin-bottom: clamp($spacing-sm, 2vw, $spacing-md);
+      font-size: clamp(0.95rem, 1.8vw, $font-size-base);
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
     
     .premium-hint {
       display: flex;
       align-items: center;
-      gap: $spacing-xs;
-      padding: $spacing-sm;
+      gap: clamp(0.3rem, 1vw, $spacing-xs);
+      padding: clamp(0.5rem, 1.6vw, $spacing-sm);
       background: linear-gradient(135deg, rgba($primary-color, 0.05), rgba($accent-color, 0.05));
       border: 1px solid rgba($primary-color, 0.2);
       border-radius: $border-radius;
-      margin-bottom: $spacing-md;
-      font-size: $font-size-sm;
+      margin-bottom: clamp($spacing-sm, 2vw, $spacing-md);
+      font-size: clamp(0.85rem, 1.6vw, $font-size-sm);
       
       .hint-icon {
         font-size: $font-size-base;
@@ -301,30 +326,37 @@
     }
     
     .card-actions-secondary {
-      margin-top: $spacing-md;
+      margin-top: clamp($spacing-sm, 2vw, $spacing-md);
+      position: relative;
+      z-index: 2;
+
+      @media (display-mode: standalone) {
+        margin-bottom: calc(64px + env(safe-area-inset-bottom, 0));
+      }
     }
   }
   
   // Actions principales
   .card-actions-primary {
     display: flex;
-    gap: $spacing-md;
-    padding: $spacing-xl;
+    gap: clamp($spacing-sm, 2vw, $spacing-md);
+    padding: clamp(1rem, 2.4vw, $spacing-xl);
     border-top: 1px solid $border-color;
     background: rgba($primary-color, 0.02);
+    flex-wrap: wrap;
     
     .btn {
       flex: 1;
       font-weight: 600;
-      font-size: $font-size-lg;
-      padding: $spacing-md $spacing-xl;
+      font-size: clamp(0.95rem, 2vw, $font-size-lg);
+      padding: clamp($spacing-sm, 2.2vw, $spacing-md) clamp($spacing-md, 3vw, $spacing-xl);
       border-radius: $border-radius-lg;
       transition: transform $transition-fast, opacity $transition-fast, background-color $transition-fast;
       -webkit-tap-highlight-color: transparent;
       touch-action: manipulation;
       transform: translateZ(0);
       will-change: transform;
-      min-height: 56px;
+      min-height: clamp(48px, 6vh, 56px);
       
       &.btn-pass {
         background-color: $bg-secondary;
@@ -404,9 +436,7 @@
 @media (max-width: $breakpoint-md) {
   .matching-card-enhanced {
     .card-image-carousel {
-      height: 50vh;
-      min-height: 300px;
-      max-height: 500px;
+      height: clamp(260px, 50vh, 480px);
     }
     
     .card-info {
@@ -441,6 +471,15 @@
         flex: 1 1 100%;
         order: -1;
       }
+    }
+
+    .matching-action-context {
+      margin: 0 $spacing-lg $spacing-sm;
+      padding: $spacing-xs $spacing-sm;
+    }
+
+    .card-actions-secondary {
+      margin-bottom: calc(64px + env(safe-area-inset-bottom, 0));
     }
   }
 }

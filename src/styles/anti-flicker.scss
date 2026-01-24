@@ -138,7 +138,7 @@
 img,
 .lazy-image {
   // Garder l'espace réservé pendant le chargement
-  min-height: 100px;
+  // min-height: 100px;
   background: $bg-secondary;
   
   // Transition douce au chargement

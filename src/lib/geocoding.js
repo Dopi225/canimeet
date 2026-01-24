@@ -160,6 +160,77 @@ export async function geocodeCity(city, country = 'FR') {
 }
 
 /**
+ * Suggestions de villes (autocomplete)
+ * @param {string} query - Texte saisi
+ * @param {string} country - Code pays (ex: 'FR')
+ * @param {number} limit - Nombre max de résultats
+ * @returns {Promise<Array<{city: string, label: string, postalCode?: string}>>}
+ */
+export async function suggestCities(query, country = 'FR', limit = 6) {
+  try {
+    const trimmed = query?.trim()
+    if (!trimmed || trimmed.length < 2) {
+      return []
+    }
+
+    const countryCode = country ? country.toUpperCase() : 'FR'
+    const encodedQuery = encodeURIComponent(trimmed)
+    const response = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&q=${encodedQuery}&limit=${limit}&addressdetails=1&countrycodes=${countryCode}&accept-language=fr`,
+      {
+        headers: {
+          'User-Agent': 'CaniMeet/1.0',
+        },
+      }
+    )
+
+    if (!response.ok) {
+      throw new Error('Erreur lors de la récupération des suggestions')
+    }
+
+    const data = await response.json()
+    if (!Array.isArray(data)) return []
+
+    const suggestions = data
+      .map((item) => {
+        const address = item.address || {}
+        const city =
+          address.city ||
+          address.town ||
+          address.village ||
+          address.municipality ||
+          address.county ||
+          ''
+        const postalCode = address.postcode || ''
+        const region = address.state || address.region || ''
+        const labelParts = [city, postalCode && `(${postalCode})`, region].filter(Boolean)
+        return {
+          city,
+          postalCode,
+          label: labelParts.join(' '),
+        }
+      })
+      .filter((item) => item.city)
+
+    // Dédoublonner par nom de ville + code postal
+    const unique = []
+    const seen = new Set()
+    for (const item of suggestions) {
+      const key = `${item.city}-${item.postalCode || ''}`
+      if (!seen.has(key)) {
+        seen.add(key)
+        unique.push(item)
+      }
+    }
+
+    return unique
+  } catch (error) {
+    logger.error('Erreur de suggestions de villes:', error)
+    return []
+  }
+}
+
+/**
  * Récupère la position GPS de l'utilisateur et la convertit en adresse
  * @returns {Promise<{latitude: number, longitude: number, address: string, city: string}>}
  */

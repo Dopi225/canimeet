@@ -23,6 +23,14 @@ class RealtimeService {
      */
     public function emit($userId, $event, $data) {
         try {
+            $userId = (int)$userId;
+            if ($userId <= 0) {
+                Logger::warning("Realtime event skipped - invalid user_id", [
+                    'user_id' => $userId,
+                    'event' => $event
+                ]);
+                return;
+            }
             // Insérer l'événement dans la table de queue
             $this->db->query(
                 "INSERT INTO realtime_events (user_id, event_type, event_data, created_at) 

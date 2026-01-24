@@ -116,6 +116,7 @@
 
         &:hover:not(.active) {
           background-color: $bg-primary;
+          color: $text-primary;
         }
       }
     }

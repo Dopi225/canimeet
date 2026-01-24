@@ -9,6 +9,7 @@ import 'leaflet/dist/leaflet.css'
 import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
 import ActivityCard from '@/components/ActivityCard/ActivityCard'
 import { useAuthStore } from '@/store/authStore'
+import { useActivePetStore } from '@/store/activePetStore'
 import { useActivityActions } from '@/hooks/useActivityActions'
 import { useInstantSync } from '@/hooks/useInstantSync'
 import { usePageSync } from '@/hooks/usePageSync'
@@ -107,6 +108,7 @@ const buildActivitySliderStyle = (value) => {
 
 export default function Activities() {
   const { user } = useAuthStore()
+  const { activePetId } = useActivePetStore()
   const location = useLocation()
   const navigate = useNavigate()
   const { limits, isPremium, upgradeModal, setUpgradeModal } = useSubscriptionLimits()
@@ -126,6 +128,7 @@ export default function Activities() {
   const [cityCoordinates, setCityCoordinates] = useState(null) // Coordonnées de la ville de l'utilisateur
   const [activitiesGeocodedCoords, setActivitiesGeocodedCoords] = useState(new Map()) // Cache des coordonnées géocodées pour les activités sans GPS
   const [showWalkingNow, setShowWalkingNow] = useState(true) // Phase 2: Afficher les utilisateurs en balade
+  const [pendingAction, setPendingAction] = useState(null)
   const { joinActivity, leaveActivity, isJoining, isLeaving } = useActivityActions()
   
   // 🔥 FIX P2 : Optimiser le debounce de 500ms à 300ms pour meilleure réactivité
@@ -150,7 +153,7 @@ export default function Activities() {
     setRadiusKm(clamped)
   }, [])
   
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['activities', filter, cityFilter],
     queryFn: () => activityApi.getAll({
       type: filter !== 'all' ? filter : undefined,
@@ -176,6 +179,12 @@ export default function Activities() {
       navigate(location.pathname, { replace: true, state: {} })
     }
   }, [location.state, location.pathname, navigate, refetch])
+
+  useEffect(() => {
+    if (!isJoining && !isLeaving) {
+      setPendingAction(null)
+    }
+  }, [isJoining, isLeaving])
 
   const { data: locationData } = useQuery({
     queryKey: ['location'],
@@ -244,6 +253,7 @@ export default function Activities() {
       return
     }
     
+    setPendingAction({ type: 'join', activityId })
     joinActivity({ activityId, petId: selectedPetId })
     // Le store Zustand déclenche automatiquement le re-render
     // Ne pas réinitialiser immédiatement pour permettre le feedback visuel
@@ -268,6 +278,7 @@ export default function Activities() {
           p => p.user_id === user?.id && p.status === 'accepted'
         )
         if (participant) {
+          setPendingAction({ type: 'leave', activityId })
           leaveActivity({ activityId, petId: participant.pet_id })
           // Le store Zustand déclenche automatiquement le re-render
           return
@@ -277,6 +288,7 @@ export default function Activities() {
       return
     }
     
+    setPendingAction({ type: 'leave', activityId })
     leaveActivity({ activityId, petId })
     // Le store Zustand déclenche automatiquement le re-render
   }
@@ -296,6 +308,23 @@ export default function Activities() {
     userLocation?.city?.trim() ||
     userLocation?.region ||
     'Votre secteur'
+
+  const radiusHint = useMemo(() => {
+    if (radiusKm <= 15) return 'Très proche : priorité maximale aux activités autour de vous.'
+    if (radiusKm <= 50) return 'Équilibré : favorise les activités proches sans exclure les autres.'
+    if (radiusKm <= 100) return 'Large : plus d’options, avec une préférence légère pour la proximité.'
+    return 'Très large : idéal pour explorer, tout reste visible.'
+  }, [radiusKm])
+
+  const filterLabel = useMemo(() => {
+    const labels = {
+      all: 'toutes les activités',
+      walk: 'les promenades',
+      breeding: 'les saillies',
+      meetup: 'les rencontres',
+    }
+    return labels[filter] || 'les activités'
+  }, [filter])
 
   // Géocoder la ville de l'utilisateur pour obtenir les coordonnées exactes
   useEffect(() => {
@@ -502,20 +531,31 @@ export default function Activities() {
             </p>
           </div>
           <div className="page-header-actions">
+            {activePetId && (
+              <Tooltip content="Ce chien est utilisé par défaut pour vos actions (participation, interactions).">
+                <div className="active-pet-context">
+                  <ActivePetBadge variant="header" showLabel={false} />
+                  <span className="active-pet-hint">Chien actif pour vos actions</span>
+                </div>
+              </Tooltip>
+            )}
             <div className="view-toggle">
               <button
                 className={viewMode === 'list' ? 'active' : ''}
                 onClick={() => setViewMode('list')}
+                title="Voir la liste des activités"
               >
                 Liste
               </button>
               <button
                 className={viewMode === 'map' ? 'active' : ''}
                 onClick={() => setViewMode('map')}
+                title="Voir les activités sur la carte"
               >
                 Carte
               </button>
             </div>
+            <span className="view-toggle-hint">Bascule pour comparer en un coup d’œil.</span>
             {!isPremium && limits && (() => {
               const currentCount = limits.current?.monthly?.activities_created || 0
               const maxLimit = limits.limits?.activities_created_per_month || 1
@@ -552,6 +592,13 @@ export default function Activities() {
           </div>
         </div>
 
+        <ContextualHelp
+          title="Chien actif"
+          content="Les actions (participation, likes, etc.) utilisent le chien actif. Vérifiez-le avant d’agir."
+          icon="⭐"
+          variant="tip"
+        />
+
         <div className="activities-status-summary">
           <div className="status-card">
             <span className="status-label">Ville actuelle</span>
@@ -579,31 +626,39 @@ export default function Activities() {
         </div>
 
         <div className="filters">
+          <span className="filters-label">Filtrer par type d’activité</span>
           <button
             className={filter === 'all' ? 'active' : ''}
             onClick={() => setFilter('all')}
+            title="Afficher toutes les activités"
           >
             Toutes
           </button>
           <button
             className={filter === 'walk' ? 'active' : ''}
             onClick={() => setFilter('walk')}
+            title="Afficher les promenades"
           >
             Promenades
           </button>
           <button
             className={filter === 'breeding' ? 'active' : ''}
             onClick={() => setFilter('breeding')}
+            title="Afficher les saillies"
           >
             Saillies
           </button>
           <button
             className={filter === 'meetup' ? 'active' : ''}
             onClick={() => setFilter('meetup')}
+            title="Afficher les rencontres"
           >
             Rencontres
           </button>
         </div>
+        <p className="filters-hint">
+          Utilisez ces filtres pour afficher rapidement le bon type de sortie.
+        </p>
 
         <div className="radius-control">
           <div className="radius-control-header">
@@ -623,6 +678,9 @@ export default function Activities() {
           <p className="radius-control-hint">
             Ajustez la valeur pour prioriser les activités proches, tout en gardant les autres visibles.
           </p>
+          <p className="radius-control-hint radius-control-hint--dynamic">
+            {radiusHint}
+          </p>
         </div>
 
         {/* Phase 2: Toggle pour afficher les utilisateurs en balade */}
@@ -639,6 +697,9 @@ export default function Activities() {
             {showWalkingNow && walkingNowStatuses.length > 0 && (
               <span className="walking-count">{walkingNowStatuses.length} en balade</span>
             )}
+            <span className="walking-now-hint">
+              Active les marqueurs en temps réel autour de vous.
+            </span>
           </div>
         )}
 
@@ -915,6 +976,12 @@ export default function Activities() {
           </div>
         )}
 
+        {isFetching && !isLoading && (
+          <div className="refreshing-indicator">
+            <LightLoader size="small" variant="inline" text="Mise à jour des activités..." />
+          </div>
+        )}
+
         {isLoading ? (
           <div className="activities-skeleton">
             {[1, 2, 3].map((i) => (
@@ -935,6 +1002,9 @@ export default function Activities() {
                 </div>
               </div>
             ))}
+            <div className="loading-hint">
+              <LightLoader size="small" variant="inline" text="Chargement des activités..." />
+            </div>
           </div>
         ) : !myPets.length ? (
           <div className="empty-state">
@@ -949,7 +1019,10 @@ export default function Activities() {
           <div className="empty-state">
             <div className="empty-icon">📍</div>
             <h2>Aucune activité disponible</h2>
-            <p>Pour l’instant, aucune activité ne correspond à vos filtres.</p>
+            <p>Pour l’instant, aucune activité ne correspond à {filterLabel}.</p>
+            {cityFilter && (
+              <p className="empty-micro-copy">Filtre ville actif : “{cityFilterInput || cityFilter}”.</p>
+            )}
             <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666', fontStyle: 'italic' }}>
               💡 Astuce : créer une activité est le moyen le plus simple de lancer une rencontre autour d’une balade.
             </p>
@@ -972,6 +1045,7 @@ export default function Activities() {
                   onLeave={handleLeave}
                   isJoining={isJoining}
                   isLeaving={isLeaving}
+                  pendingAction={pendingAction}
                   user={user}
                   myPets={petsData?.data || []}
                   getActivityTypeLabel={getActivityTypeLabel}
@@ -990,6 +1064,7 @@ export default function Activities() {
                 onLeave={handleLeave}
                 isJoining={isJoining}
                 isLeaving={isLeaving}
+                pendingAction={pendingAction}
                 user={user}
                 myPets={petsData?.data || []}
                 getActivityTypeLabel={getActivityTypeLabel}

@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { activityApi, petApi, locationApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
-import { reverseGeocode } from '@/lib/geocoding'
+import { reverseGeocode, suggestCities } from '@/lib/geocoding'
 import { moderationReminders } from '@/services/moderationReminders'
+import { debounce } from '@/lib/utils.js'
 import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import { getImageUrl } from '@/lib/imageUtils'
@@ -60,30 +61,25 @@ export default function ActivityForm() {
     max_participants: 2,
   })
   const [isGeocoding, setIsGeocoding] = useState(false)
+  const [citySuggestions, setCitySuggestions] = useState([])
+  const [isSuggestingCity, setIsSuggestingCity] = useState(false)
 
-  // Charger la localisation préenregistrée dans le formulaire (OPTIONNEL)
-  // La localisation de l'utilisateur est juste une suggestion, l'utilisateur peut la modifier librement
-  useEffect(() => {
-    if (!isEditMode && locationData?.data) {
-      const loc = locationData.data
-      // Pré-remplir uniquement si l'utilisateur n'a pas encore saisi de ville
-      // et seulement avec la ville (pas les coordonnées GPS pour permettre la saisie manuelle)
-      if (loc.city) {
-        setFormData(prev => {
-          // Ne pas écraser si l'utilisateur a déjà saisi quelque chose
-          if (prev.location_name && prev.location_name.trim() !== '') {
-            return prev
-          }
-          return {
-            ...prev,
-            location_name: loc.city || '',
-            location_address: prev.location_address || loc.address || '',
-            // Ne pas pré-remplir les coordonnées GPS - l'utilisateur peut les saisir manuellement
-          }
-        })
-      }
-    }
-  }, [locationData, isEditMode]) // Pas besoin de formData.location_name dans les dépendances car on vérifie dans le setter
+  const debouncedCitySuggest = useMemo(
+    () =>
+      debounce(async (value) => {
+        const trimmed = value?.trim()
+        if (!trimmed || trimmed.length < 2) {
+          setCitySuggestions([])
+          setIsSuggestingCity(false)
+          return
+        }
+        setIsSuggestingCity(true)
+        const results = await suggestCities(trimmed, 'FR', 6)
+        setCitySuggestions(results)
+        setIsSuggestingCity(false)
+      }, 300),
+    []
+  )
 
   // Charger les données de l'activité en mode édition
   useEffect(() => {
@@ -859,7 +855,7 @@ export default function ActivityForm() {
                   position="top"
                 >
                   <label>
-                    Animaux organisateurs *
+                    Animaux organisateurs (obligatoire)
                     <span className="form-hint">Sélectionnez au moins un animal</span>
                   </label>
                 </Tooltip>
@@ -971,7 +967,7 @@ export default function ActivityForm() {
             )}
 
             <div className="form-group">
-              <label>Type d'activité *</label>
+              <label>Type d'activité (obligatoire)</label>
               <select
                 value={formData.activity_type}
                 onChange={(e) => setFormData({ ...formData, activity_type: e.target.value })}
@@ -989,7 +985,7 @@ export default function ActivityForm() {
                 position="top"
               >
                 <label>
-                  Titre *
+                  Titre (obligatoire)
                   <span className="form-hint">Titre clair et descriptif</span>
                 </label>
               </Tooltip>
@@ -1022,20 +1018,21 @@ export default function ActivityForm() {
 
             <div className="form-row">
               <div className="form-group">
-                <label>Date et heure *</label>
+              <label>Date et heure</label>
                 <input
                   type="datetime-local"
                   value={formData.activity_date}
                   onChange={(e) => setFormData({ ...formData, activity_date: e.target.value })}
                   min={new Date().toISOString().slice(0, 16)}
                   max={new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16)}
+                required
                 />
                 <small style={{ fontSize: '0.8125rem', color: '#6B7280', marginTop: '0.25rem', display: 'block' }}>
                   🎯 VISION PRODUIT : Maximum 1 mois à l'avance
                 </small>
               </div>
               <div className="form-group">
-                <label>Durée (minutes)</label>
+              <label>Durée (min) (optionnel)</label>
                 <input
                   type="number"
                   min="0"
@@ -1046,7 +1043,7 @@ export default function ActivityForm() {
             </div>
 
             <div className="form-group">
-              <label>Adresse du lieu</label>
+              <label>Adresse du lieu (optionnel)</label>
               <input
                 type="text"
                 value={formData.location_address}
@@ -1057,15 +1054,30 @@ export default function ActivityForm() {
             </div>
 
             <div className="form-group">
-              <label>Ville *</label>
+              <label>Ville</label>
               <input
                 type="text"
                 value={formData.location_name}
-                onChange={(e) => setFormData({ ...formData, location_name: e.target.value })}
+                onChange={(e) => {
+                  const nextValue = e.target.value
+                  setFormData({ ...formData, location_name: nextValue })
+                  debouncedCitySuggest(nextValue)
+                }}
                 placeholder="Ex: Paris"
                 required
+                list="activity-city-suggestions"
               />
-              <small>La ville est remplie automatiquement si détectée</small>
+              <datalist id="activity-city-suggestions">
+                {citySuggestions.map((suggestion) => (
+                  <option key={`${suggestion.city}-${suggestion.postalCode}`} value={suggestion.city} label={suggestion.label} />
+                ))}
+              </datalist>
+              <small>La ville est requise, l'adresse et les coordonnées restent optionnelles.</small>
+              <small>
+                {isSuggestingCity
+                  ? 'Recherche de suggestions…'
+                  : 'Commencez à taper pour voir des suggestions.'}
+              </small>
             </div>
 
             <button
@@ -1094,7 +1106,7 @@ export default function ActivityForm() {
             />
 
             <div className="form-group">
-              <label>Nombre maximum de participants</label>
+              <label>Nombre max de participants (optionnel)</label>
               <input
                 type="number"
                 min="1"

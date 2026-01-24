@@ -153,6 +153,9 @@ export default function PetHeatPeriod() {
     <div className="pet-heat-period-page">
       <div className="container">
         <h1>Périodes de chaleurs - {pet?.name}</h1>
+        <p className="page-subtitle">
+          Activez le suivi pour mieux planifier les rencontres et éviter les surprises.
+        </p>
 
         <div className="card">
           <form onSubmit={handleSubmit} className="heat-period-form">
@@ -181,7 +184,7 @@ export default function PetHeatPeriod() {
             {formData.is_tracking && (
               <>
                 <div className="form-group">
-                  <label>Dernière période de chaleur</label>
+              <label>Dernière période de chaleur (optionnel)</label>
                   <input
                     type="date"
                     value={formData.last_heat_period}
@@ -190,7 +193,7 @@ export default function PetHeatPeriod() {
                 </div>
 
                 <div className="form-group">
-                  <label>Longueur du cycle (jours)</label>
+              <label>Longueur du cycle (jours, optionnel)</label>
                   <input
                     type="number"
                     min="15"
@@ -211,7 +214,7 @@ export default function PetHeatPeriod() {
                 </button>
 
                 <div className="form-group">
-                  <label>Prochaine période de chaleur (prévue)</label>
+              <label>Prochaine période de chaleur (prévue, optionnel)</label>
                   <input
                     type="date"
                     value={formData.next_heat_period}

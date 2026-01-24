@@ -96,7 +96,7 @@ function QuickWalkModal({ isOpen, onClose, petId, onStartWalk }) {
 
         {walkTime === 'custom' && (
           <div className="custom-time-input">
-            <label htmlFor="custom-walk-time">Choisir l'heure :</label>
+            <label htmlFor="custom-walk-time">Heure personnalisée</label>
             <input
               id="custom-walk-time"
               type="datetime-local"

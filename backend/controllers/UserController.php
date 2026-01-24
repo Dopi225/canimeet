@@ -4,6 +4,7 @@ require_once __DIR__ . '/../core/Cache.php';
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
 require_once __DIR__ . '/../core/ControllerHelper.php';
+require_once __DIR__ . '/../services/ConsentService.php';
 
 class UserController {
     private $db;
@@ -411,6 +412,66 @@ class UserController {
     }
 
     /**
+     * Récupère les consentements RGPD
+     * GET /api/users/rgpd-consents
+     */
+    public function getRgpdConsents() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $consentService = new ConsentService();
+        $types = ['cgu', 'privacy', 'location', 'breeding', 'messaging'];
+        $consents = [];
+
+        foreach ($types as $type) {
+            $consents[$type] = $consentService->hasConsent($userId, $type);
+        }
+
+        Response::success($consents);
+    }
+
+    /**
+     * Met à jour les consentements RGPD
+     * PUT /api/users/rgpd-consents
+     */
+    public function updateRgpdConsents() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+
+        $data = json_decode(file_get_contents('php://input'), true);
+        if (!$data || !is_array($data)) {
+            Response::error('Invalid request data', 400);
+        }
+
+        $data = Validator::sanitizeInput($data);
+        $allowedTypes = ['cgu', 'privacy', 'location', 'breeding', 'messaging'];
+        $normalized = [];
+
+        foreach ($allowedTypes as $type) {
+            $normalized[$type] = !empty($data[$type]);
+        }
+
+        // Les consentements légaux restent obligatoires
+        if (!$normalized['cgu'] || !$normalized['privacy']) {
+            Response::error('Les consentements CGU et confidentialité sont obligatoires', 400);
+        }
+
+        $consentService = new ConsentService();
+        $ipAddress = $_SERVER['REMOTE_ADDR'] ?? null;
+        $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? null;
+
+        if (!$consentService->recordConsents($userId, $normalized, $ipAddress, $userAgent)) {
+            Response::error('Erreur lors de la mise à jour des consentements', 500);
+        }
+
+        Response::success($normalized, 'Préférences RGPD mises à jour');
+    }
+
+    /**
      * Statistiques de base pour l'utilisateur courant
      * GET /api/users/stats
      */
@@ -518,7 +579,8 @@ class UserController {
                     $this->db->query("DELETE FROM pets WHERE id = ?", [$pet['id']]);
                 }
                 
-                $this->db->query("UPDATE messages SET sender_id = NULL, content = '[Message supprimé]' WHERE sender_id = ?", [$userId]);
+                $senderColumn = $this->db->columnExists('messages', 'sender_user_id') ? 'sender_user_id' : 'sender_id';
+                $this->db->query("UPDATE messages SET {$senderColumn} = NULL, content = '[Message supprimé]' WHERE {$senderColumn} = ?", [$userId]);
                 $this->db->query("DELETE FROM likes WHERE user_id = ?", [$userId]);
                 $this->db->query("DELETE FROM matches WHERE pet1_id IN (SELECT id FROM pets WHERE user_id = ?) OR pet2_id IN (SELECT id FROM pets WHERE user_id = ?)", [$userId, $userId]);
                 $this->db->query("DELETE FROM conversations WHERE user1_id = ? OR user2_id = ?", [$userId, $userId]);
@@ -561,7 +623,8 @@ class UserController {
             
             $user = $this->db->fetchOne("SELECT * FROM users WHERE id = ?", [$userId]);
             $pets = $this->db->fetchAll("SELECT * FROM pets WHERE user_id = ?", [$userId]);
-            $messages = $this->db->fetchAll("SELECT * FROM messages WHERE sender_id = ?", [$userId]);
+            $senderColumn = $this->db->columnExists('messages', 'sender_user_id') ? 'sender_user_id' : 'sender_id';
+            $messages = $this->db->fetchAll("SELECT * FROM messages WHERE {$senderColumn} = ?", [$userId]);
             $likes = $this->db->fetchAll("SELECT * FROM likes WHERE user_id = ?", [$userId]);
             $matches = $this->db->fetchAll(
                 "SELECT * FROM matches WHERE pet1_id IN (SELECT id FROM pets WHERE user_id = ?) OR pet2_id IN (SELECT id FROM pets WHERE user_id = ?)",

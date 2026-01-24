@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import toast from 'react-hot-toast'
 import { subscriptionApi } from '@/services/api'
 import './SubscriptionBanner.scss'
 
 export default function SubscriptionBanner({ limitType, showAlways = false }) {
   const navigate = useNavigate()
+  const PAYMENTS_ENABLED = false
   
   const { data: limits } = useQuery({
     queryKey: ['subscription-limits'],
@@ -49,6 +51,18 @@ export default function SubscriptionBanner({ limitType, showAlways = false }) {
   }
   
   const message = messages[limitType] || messages.swipes
+
+  const handleCtaClick = () => {
+    if (!PAYMENTS_ENABLED) {
+      toast.dismiss()
+      toast(
+        "Souscription indisponible pour le moment.\nVous pourrez activer ce plan dès que le paiement sera réouvert.",
+        { icon: '💳', duration: 5000 }
+      )
+      return
+    }
+    navigate('/subscription')
+  }
   
   return (
     <div className="subscription-banner">
@@ -60,7 +74,7 @@ export default function SubscriptionBanner({ limitType, showAlways = false }) {
         </div>
         <button 
           className="btn btn-primary"
-          onClick={() => navigate('/subscription')}
+          onClick={handleCtaClick}
         >
           Découvrir Premium
         </button>

@@ -30,6 +30,35 @@
       gap: $spacing-md;
       flex-wrap: wrap;
       justify-content: flex-end;
+
+      .active-pet-context {
+        display: flex;
+        align-items: center;
+        gap: $spacing-xs;
+        padding: $spacing-xs $spacing-sm;
+        border-radius: $border-radius;
+        background: rgba($primary-color, 0.08);
+        border: 1px solid rgba($primary-color, 0.18);
+        box-shadow: $shadow-sm;
+        transition: transform $transition-fast, box-shadow $transition-fast;
+
+        &:hover {
+          transform: translateY(-1px);
+          box-shadow: $shadow;
+        }
+      }
+
+      .active-pet-hint {
+        font-size: $font-size-xs;
+        color: $text-secondary;
+        white-space: nowrap;
+      }
+
+      .view-toggle-hint {
+        font-size: $font-size-xs;
+        color: $text-secondary;
+        opacity: 0.8;
+      }
     }
 
     .view-toggle {
@@ -44,7 +73,7 @@
         padding: $spacing-xs $spacing-md;
         font-size: $font-size-sm;
         cursor: pointer;
-
+        color: $text-secondary;
         &.active {
           background: $primary-color;
           color: #fff;
@@ -113,6 +142,14 @@
     margin-bottom: $spacing-lg;
     flex-wrap: wrap;
 
+    .filters-label {
+      font-size: $font-size-xs;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: $text-secondary;
+      align-self: center;
+    }
+
     button {
       padding: $spacing-sm $spacing-lg;
       border: 1px solid $border-color;
@@ -120,6 +157,7 @@
       border-radius: $border-radius;
       cursor: pointer;
       transition: all 0.2s;
+      color: $text-secondary;
 
       &:hover {
         background-color: $bg-primary;
@@ -131,6 +169,12 @@
         border-color: $primary-color;
       }
     }
+  }
+
+  .filters-hint {
+    margin: 0 0 $spacing-lg;
+    font-size: $font-size-xs;
+    color: $text-secondary;
   }
 
   .radius-control {
@@ -224,6 +268,10 @@
     color: $text-secondary;
   }
 
+  .radius-control-hint--dynamic {
+    color: darken($text-secondary, 5%);
+  }
+
   // Phase 2: Toggle pour afficher les utilisateurs en balade
   .walking-now-toggle {
     margin-bottom: $spacing-lg;
@@ -236,6 +284,7 @@
     align-items: center;
     justify-content: space-between;
     gap: $spacing-md;
+    flex-wrap: wrap;
 
     .toggle-label {
       display: flex;
@@ -260,6 +309,12 @@
       border-radius: $border-radius-sm;
       font-weight: 600;
       color: #16a34a;
+    }
+
+    .walking-now-hint {
+      font-size: $font-size-xs;
+      color: $text-secondary;
+      margin-left: auto;
     }
   }
 }
@@ -530,6 +585,7 @@
         margin: 0;
         color: $text-primary;
         flex: 1;
+        overflow-wrap: anywhere;
       }
 
       .activity-type {
@@ -565,6 +621,7 @@
     .activity-description {
       color: $text-secondary;
       line-height: 1.6;
+      overflow-wrap: anywhere;
     }
 
     .activity-info {
@@ -575,6 +632,7 @@
       .info-item {
         font-size: $font-size-sm;
         color: $text-secondary;
+        overflow-wrap: anywhere;
 
         strong {
           color: $text-primary;
@@ -2192,6 +2250,14 @@
           border-radius: $border-radius;
         }
       }
+    }
+
+    .loading-hint {
+      grid-column: 1 / -1;
+      display: flex;
+      justify-content: center;
+      padding: $spacing-sm 0;
+      color: $text-secondary;
     }
   }
   

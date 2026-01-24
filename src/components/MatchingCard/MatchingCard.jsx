@@ -19,6 +19,7 @@ export default function MatchingCard({
   getImageUrl,
   showExactDistance = false,
   userCity = null,
+  userCountry = null,
 }) {
   const { isPremium } = useSubscriptionLimits()
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
@@ -61,6 +62,38 @@ export default function MatchingCard({
     // Ouvrir lightbox ou vue détaillée
   }, [isPending])
   
+  const buildSrcSet = useCallback((url) => {
+    if (!url) return undefined
+    const delimiter = url.includes('?') ? '&' : '?'
+    return `${url}${delimiter}w=320 320w, ${url}${delimiter}w=640 640w, ${url}${delimiter}w=960 960w`
+  }, [])
+
+  const imageSizes = '(max-width: 600px) 100vw, (max-width: 1024px) 70vw, 600px'
+
+  const normalizeText = (value) => String(value || '').trim().toLowerCase()
+  const ownerCity = (pet?.owner_city || '').trim()
+  const ownerCountry = (pet?.owner_country || pet?.owner_country_code || '').trim()
+  const myCity = (userCity || '').trim()
+  const myCountry = (userCountry || '').trim()
+  const isSameCity = ownerCity && myCity && normalizeText(ownerCity) === normalizeText(myCity)
+  const isDifferentCity = ownerCity && myCity && !isSameCity
+  const isDifferentCountry = ownerCountry && myCountry && normalizeText(ownerCountry) !== normalizeText(myCountry)
+  const distanceKm = Number.isFinite(pet?.distance_km) ? Math.round(pet.distance_km) : null
+  const distanceLabel = distanceKm !== null ? `≈ ${distanceKm} km` : null
+
+  const locationLabel = (() => {
+    if (isDifferentCountry) return 'Pays différent'
+    if (isSameCity) return 'Dans votre ville'
+    if (isDifferentCity) return 'Ville différente'
+    if (ownerCity) return ownerCity
+    if (myCity) return 'Autour de vous'
+    return 'Distance non disponible'
+  })()
+
+  const distanceText = showExactDistance && distanceLabel
+    ? `${locationLabel} · ${distanceLabel}`
+    : locationLabel
+
   // Tags/tempérament
   const tags = []
   if (pet?.is_sterilized) tags.push('Stérilisé')
@@ -87,6 +120,8 @@ export default function MatchingCard({
               src={visibleImages[currentImageIndex]}
               alt={pet?.name || 'Profil'}
               className="carousel-image"
+              srcSet={buildSrcSet(visibleImages[currentImageIndex])}
+              sizes={imageSizes}
               placeholder="🐾"
             />
             
@@ -143,6 +178,7 @@ export default function MatchingCard({
         ) : (
           <div className="carousel-placeholder">
             <span className="placeholder-icon">🐾</span>
+            <span className="placeholder-text">Aucune photo</span>
           </div>
         )}
       </div>
@@ -151,21 +187,7 @@ export default function MatchingCard({
       <div className="card-info">
         <div className="card-header">
           <h2 className="pet-name">{pet?.name || 'Sans nom'}</h2>
-          {showExactDistance && pet?.distance_km !== undefined && pet?.distance_km !== null && (
-            <span className="pet-distance">📍 {Math.round(pet.distance_km)} km</span>
-          )}
-          {!showExactDistance && (
-            <span className="pet-distance">
-              📍 {(() => {
-                const ownerCity = (pet?.owner_city || '').trim()
-                const myCity = (userCity || '').trim()
-                if (ownerCity && myCity && ownerCity.toLowerCase() === myCity.toLowerCase()) return 'Dans votre ville'
-                if (ownerCity) return ownerCity
-                if (myCity) return 'Autour de vous'
-                return 'Autour de vous'
-              })()}
-            </span>
-          )}
+          <span className="pet-distance">📍 {distanceText}</span>
         </div>
         {/* La proximité n'est jamais une barrière : pas de teaser "profil proche" bloquant */}
         
@@ -242,6 +264,7 @@ export default function MatchingCard({
           className={`btn btn-pass btn-lg ${isPending ? 'processing' : ''}`}
           disabled={isPending}
           aria-label="Passer ce profil"
+          title="Passer ce profil (aucune action envoyée)"
         >
           {isPending ? (
             <>
@@ -269,6 +292,7 @@ export default function MatchingCard({
           className={`btn btn-like btn-lg ${isPending ? 'processing' : ''}`}
           disabled={isPending}
           aria-label="Like ce profil"
+          title="Marquer votre intérêt pour ce profil"
         >
           {isPending ? (
             <>

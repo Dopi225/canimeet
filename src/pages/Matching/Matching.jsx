@@ -19,6 +19,7 @@ import SubscriptionBanner from '@/components/Subscription/SubscriptionBanner'
 import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import MatchingCard from '@/components/MatchingCard/MatchingCard'
 import { SkeletonCard } from '@/components/Skeleton'
+import ContextualHelp from '@/components/ContextualHelp/ContextualHelp'
 
 import {
   getPremiumMatchingFilters,
@@ -123,13 +124,19 @@ export default function Matching() {
   const userLocation = locationData?.data
   const hasLocation = !!(
     userLocation &&
-    (userLocation.city || (userLocation.latitude && userLocation.longitude))
+    typeof userLocation.city === 'string' &&
+    userLocation.city.trim() !== ''
   )
   const locationCityLabel =
     userLocation?.city?.trim() ||
     userLocation?.region?.trim() ||
-    userLocation?.country ||
     'Votre ville'
+
+  useEffect(() => {
+    if (!isLoadingLocation && !hasLocation) {
+      navigate('/location', { replace: true })
+    }
+  }, [isLoadingLocation, hasLocation, navigate])
 
   const { data: potentialData, isLoading: isLoadingMatches, error: matchesError, refetch } = useQuery({
     queryKey: ['matching', activePetId, matchingDistanceKey, page],
@@ -436,6 +443,11 @@ const handleRadiusSliderChange = useCallback((e) => {
     addPassedPet(currentPet.id)
     rewind.push(currentPet.id)
     handlePassAction(currentPet.id, currentPet.id)
+    const passButton = document.querySelector('.btn-pass')
+    if (passButton) {
+      passButton.classList.add('passed')
+      setTimeout(() => passButton.classList.remove('passed'), 600)
+    }
   }, [currentPet, isLikePending, startLoading, addPassedPet, handlePassAction, rewind])
 
   const handleRewind = useCallback(() => {
@@ -568,7 +580,7 @@ const handleRadiusSliderChange = useCallback((e) => {
             <div className="empty-icon">📍</div>
             <h2>Configure ta localisation</h2>
             <p style={{ marginBottom: '1rem' }}>
-              Pour découvrir des profils près de chez toi, tu dois d'abord configurer ta localisation.
+              Pour accéder au matching, la localisation est obligatoire. Renseigne au minimum ta ville.
             </p>
             <div style={{ 
               marginBottom: '1.5rem', 
@@ -670,7 +682,7 @@ const handleRadiusSliderChange = useCallback((e) => {
   const isNewUser = recentlyLikedPets.size === 0 && allLoadedPets.length === 0 && !potentialData?.data?.data?.length
   
   // Vérifier si l'utilisateur n'a pas de localisation configurée
-  const hasNoLocation = !userLocation || (!userLocation.city && !userLocation.latitude)
+  const hasNoLocation = !userLocation || !userLocation.city || userLocation.city.trim() === ''
   
   const premiumFiltersActive = (() => {
     if (!isPremium) return false
@@ -686,7 +698,7 @@ const handleRadiusSliderChange = useCallback((e) => {
       {hasNoLocation ? (
         <>
           <p className="empty-micro-copy">
-            <strong>Première étape :</strong> Configurez votre localisation pour découvrir des profils près de chez vous.
+            <strong>Première étape :</strong> Configurez votre localisation (obligatoire) pour découvrir des profils près de chez vous.
             <br />
             <span style={{ fontSize: '0.9rem', opacity: 0.8, marginTop: '0.5rem', display: 'block' }}>
               C'est rapide et sécurisé. Nous utilisons uniquement votre ville ou une zone approximative.
@@ -922,6 +934,13 @@ const handleRadiusSliderChange = useCallback((e) => {
           </p>
         </div>
 
+        <ContextualHelp
+          title="Découverte rapide"
+          content="Glisse à droite pour liker, à gauche pour passer. Les boutons en bas font la même chose."
+          icon="🧭"
+          variant="info"
+        />
+
         <LegalDisclaimer type="matching" />
         <div className="matching-status-summary">
           <div className="status-item">
@@ -980,7 +999,7 @@ const handleRadiusSliderChange = useCallback((e) => {
         {renderFiltersCard()}
 
         {isLoadingMore && (
-          <div className="loading-more-indicator">
+          <div className="loading-more-indicator" role="status" aria-live="polite">
             <span className="spinner-small"></span>
             <span>Chargement...</span>
           </div>

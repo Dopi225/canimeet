@@ -108,10 +108,10 @@ export default function UpgradeModal({ isOpen, onClose, error }) {
           <button
             className="btn btn-primary btn-lg"
             onClick={() => handleUpgrade('premium', 'monthly')}
-            disabled={isCreatingSession || !PAYMENTS_ENABLED} 
+            disabled={isCreatingSession} 
           >
             {!PAYMENTS_ENABLED
-              ? 'Paiement indisponible pour le moment'
+              ? 'Souscription indisponible'
               : (isCreatingSession ? 'Redirection...' : 'Passer Premium - €4.99/mois')}
           </button>
           <button

@@ -1,9 +1,10 @@
-import { useState, useEffect, lazy, Suspense } from 'react'
+import { useState, useEffect, lazy, Suspense, useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { locationApi } from '@/services/api'
-import { getCurrentLocationWithAddress, reverseGeocode, geocodeCity } from '@/lib/geocoding'
+import { getCurrentLocationWithAddress, reverseGeocode, geocodeCity, suggestCities } from '@/lib/geocoding'
 import { isGeolocationAvailable, checkLocationPermission } from '@/lib/leafletConfig'
 import logger from '@/lib/logger.js'
+import { debounce } from '@/lib/utils.js'
 import toast from 'react-hot-toast'
 import './Location.scss'
 
@@ -24,6 +25,25 @@ export default function Location() {
   const [showMap, setShowMap] = useState(false)
   const [showAddressModal, setShowAddressModal] = useState(false)
   const [tempAddress, setTempAddress] = useState('')
+  const [citySuggestions, setCitySuggestions] = useState([])
+  const [isSuggestingCity, setIsSuggestingCity] = useState(false)
+
+  const debouncedCitySuggest = useMemo(
+    () =>
+      debounce(async (value) => {
+        const trimmed = value?.trim()
+        if (!trimmed || trimmed.length < 2) {
+          setCitySuggestions([])
+          setIsSuggestingCity(false)
+          return
+        }
+        setIsSuggestingCity(true)
+        const results = await suggestCities(trimmed, 'FR', 6)
+        setCitySuggestions(results)
+        setIsSuggestingCity(false)
+      }, 300),
+    []
+  )
 
   const { data: locationData } = useQuery({
     queryKey: ['location'],
@@ -481,6 +501,7 @@ export default function Location() {
         <h1>Ma localisation</h1>
         <p className="description">
           Ajoutez une ville (ou une position si vous le souhaitez) pour améliorer la pertinence du matching et des activités.
+          Le matching nécessite au moins une ville.
         </p>
 
         <div className="card">
@@ -511,19 +532,34 @@ export default function Location() {
 
               <div className="location-info">
                 <div className="form-group">
-                  <label>Ville *</label>
+                  <label>Ville</label>
                   <input
                     type="text"
                     value={location.city}
-                    onChange={(e) => setLocation({ ...location, city: e.target.value })}
+                    onChange={(e) => {
+                      const nextValue = e.target.value
+                      setLocation({ ...location, city: nextValue })
+                      debouncedCitySuggest(nextValue)
+                    }}
                     placeholder="ex: Paris"
                     required
+                    list="location-city-suggestions"
                   />
+                  <datalist id="location-city-suggestions">
+                    {citySuggestions.map((suggestion) => (
+                      <option key={`${suggestion.city}-${suggestion.postalCode}`} value={suggestion.city} label={suggestion.label} />
+                    ))}
+                  </datalist>
                   <small>Indiquez votre ville. La ville sera remplie automatiquement si vous utilisez la détection GPS.</small>
+                  <small>
+                    {isSuggestingCity
+                      ? 'Recherche de suggestions…'
+                      : 'Commencez à taper pour voir des suggestions.'}
+                  </small>
                 </div>
                 
                 <div className="form-group">
-                  <label>Adresse complète</label>
+                  <label>Adresse complète (optionnel)</label>
                   <input
                     type="text"
                     value={location.address}
@@ -621,7 +657,7 @@ export default function Location() {
                 Veuillez vérifier et confirmer votre adresse. Cette information sera utilisée pour afficher les activités proches de vous.
               </p>
               <div className="form-group">
-                <label>Adresse complète *</label>
+                <label>Adresse complète</label>
                 <input
                   type="text"
                   value={tempAddress}

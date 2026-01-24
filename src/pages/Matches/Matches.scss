@@ -15,6 +15,44 @@
     font-weight: 700;
   }
 
+  .matches-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: $spacing-lg;
+    flex-wrap: wrap;
+    margin-bottom: $spacing-lg;
+  }
+
+  .matches-header-main {
+    max-width: 520px;
+  }
+
+  .page-subtitle {
+    margin: 0;
+    font-size: $font-size-sm;
+    color: $text-secondary;
+    line-height: 1.5;
+  }
+
+  .matches-header-aside {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-xs;
+    padding: $spacing-xs $spacing-sm;
+    border-radius: $border-radius;
+    background: rgba($primary-color, 0.08);
+    border: 1px solid rgba($primary-color, 0.18);
+    box-shadow: $shadow-sm;
+  }
+
+  .active-pet-label {
+    font-size: $font-size-xs;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: $text-secondary;
+  }
+
   .matches-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -298,6 +336,20 @@
         }
       }
 
+      .match-cta {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto $spacing-sm;
+        padding: $spacing-xxs $spacing-sm;
+        border-radius: $border-radius-full;
+        background: rgba($primary-color, 0.08);
+        border: 1px solid rgba($primary-color, 0.2);
+        color: $primary-color;
+        font-size: $font-size-xs;
+        font-weight: 600;
+      }
+
       .compatibility-score {
         display: inline-block;
         background: $gradient-success;
@@ -361,6 +413,32 @@
     color: $text-secondary;
   }
 
+  .refreshing-indicator {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    background-color: $bg-primary;
+    padding: $spacing-sm $spacing-md;
+    border-radius: $border-radius;
+    box-shadow: $shadow;
+    display: inline-flex;
+    align-items: center;
+    gap: $spacing-sm;
+    z-index: 1000;
+    font-size: $font-size-sm;
+    color: $text-primary;
+
+    .spinner-small {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba($primary-color, 0.3);
+      border-top-color: $primary-color;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+    }
+  }
+
   // 🔥 RESPONSIVE + PWA
   @media (max-width: $breakpoint-md) {
     padding: $spacing-md;
@@ -394,6 +472,12 @@
     padding-bottom: calc(env(safe-area-inset-bottom, 0) + 0.5rem);
     padding-left: calc(env(safe-area-inset-left, 0) + 1rem);
     padding-right: calc(env(safe-area-inset-right, 0) + 1rem);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 

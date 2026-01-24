@@ -847,7 +847,7 @@ const Admin = () => {
         <div className="admin-content">
           <div className="admin-filters">
             <label>
-              Du :
+              Du (date) :
               <input
                 type="date"
                 value={analyticsDateRange.date_from}
@@ -855,7 +855,7 @@ const Admin = () => {
               />
             </label>
             <label>
-              Au :
+              Au (date) :
               <input
                 type="date"
                 value={analyticsDateRange.date_to}

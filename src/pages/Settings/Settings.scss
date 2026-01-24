@@ -15,6 +15,13 @@
     font-weight: 700;
   }
 
+  .settings-subtitle {
+    margin: -$spacing-md 0 $spacing-xl 0;
+    color: $text-secondary;
+    font-size: $font-size-sm;
+    line-height: 1.5;
+  }
+
   .settings-form {
     h2 {
       font-size: $font-size-xl;
@@ -109,6 +116,57 @@
           &:hover {
             color: $primary-dark;
             text-decoration: underline;
+          }
+        }
+      }
+    }
+
+    .rgpd-section {
+      margin-top: $spacing-xl;
+      padding-top: $spacing-xl;
+      border-top: 1px solid $border-color;
+
+      h2 {
+        margin-top: 0;
+      }
+
+      .rgpd-description {
+        font-size: $font-size-sm;
+        color: $text-secondary;
+        line-height: 1.6;
+        margin-bottom: $spacing-lg;
+      }
+
+      .rgpd-meta {
+        font-size: $font-size-xs;
+        color: $text-secondary;
+        margin-top: -$spacing-sm;
+        margin-bottom: $spacing-md;
+      }
+
+      .rgpd-consents {
+        margin-bottom: $spacing-lg;
+      }
+
+      .rgpd-actions {
+        display: flex;
+        flex-direction: column;
+        gap: $spacing-md;
+        margin-top: $spacing-md;
+
+        .rgpd-export-hint {
+          font-size: $font-size-xs;
+          color: $text-secondary;
+          text-align: center;
+        }
+
+        .legal-link {
+          color: $primary-color;
+          text-decoration: underline;
+          text-align: center;
+
+          &:hover {
+            text-decoration: none;
           }
         }
       }

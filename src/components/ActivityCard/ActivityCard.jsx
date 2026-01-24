@@ -2,12 +2,16 @@ import { memo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import LightLoader from '@/components/LightLoader/LightLoader'
+import LazyImage from '@/components/LazyImage/LazyImage'
+import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
+import { useActivePetStore } from '@/store/activePetStore'
+import { getImageUrl } from '@/lib/imageUtils'
 import './ActivityCard.scss'
 
 // AUDIT 2025 : Composant mémorisé pour éviter re-renders inutiles
 const ActivityCard = memo(function ActivityCard({ 
-  activity, 
-  onJoin,
+  activity,
   onLeave,
   isJoining,
   isLeaving,
@@ -15,8 +19,11 @@ const ActivityCard = memo(function ActivityCard({
   myPets,
   getActivityTypeLabel,
   showExactDistance = false,
+  pendingAction = null,
 }) {
   const navigate = useNavigate()
+  const { getActivePetSafe } = useActivePetStore()
+  const activePet = getActivePetSafe()
   // CORRECTION UX : Vérifier si on est le créateur
   const isOwner = activity.user_id === user?.id
   
@@ -28,9 +35,27 @@ const ActivityCard = memo(function ActivityCard({
     p => p.user_id === user?.id && p.status === 'accepted'
   )
   const isFull = activity.participants_count >= activity.max_participants
+  const participantPetName = participantPet?.pet_name || participantPet?.name || 'Votre chien'
+  const participantPetImage = participantPet?.pet_picture || participantPet?.profile_picture_url || null
+  const participantPetImageUrl = participantPetImage ? getImageUrl(participantPetImage) : null
+  const isJoinLoading = Boolean(
+    isJoining &&
+    pendingAction?.activityId === activity.id &&
+    pendingAction?.type === 'join'
+  )
+  const isLeaveLoading = Boolean(
+    isLeaving &&
+    pendingAction?.activityId === activity.id &&
+    pendingAction?.type === 'leave'
+  )
+
+  const cardStateClass = [
+    isJoinLoading || isLeaveLoading ? 'activity-card--pending' : '',
+    isParticipating ? 'activity-card--participating' : ''
+  ].filter(Boolean).join(' ')
 
   return (
-    <div className="activity-card">
+    <div className={`activity-card ${cardStateClass}`}>
       <div className="activity-header">
         <h3>{activity.title}</h3>
         <span className="activity-type">{getActivityTypeLabel(activity.activity_type)}</span>
@@ -83,8 +108,50 @@ const ActivityCard = memo(function ActivityCard({
         })()}
       </div>
 
+      {isParticipating && (
+        <div className="activity-participation-inline" aria-live="polite">
+          <span className="participation-chip">Votre chien participe</span>
+          <div className="participation-pet">
+            <div className="pet-avatar">
+              {participantPetImageUrl ? (
+                <LazyImage
+                  src={participantPetImageUrl}
+                  alt={participantPetName}
+                  aspectRatio="1/1"
+                  placeholder="🐾"
+                />
+              ) : (
+                <span className="pet-avatar-fallback">🐾</span>
+              )}
+            </div>
+            <div className="pet-meta">
+              <span className="pet-name">{participantPetName}</span>
+              <span className="pet-role">Chien utilisé pour cette activité</span>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="activity-actions">
-        <Link to={`/activities/${activity.id}`} className="btn btn-outline">
+        {activePet && (
+          <div className="activity-action-context" aria-live="polite">
+            <span className="context-label">Chien actif pour cette action</span>
+            <ActivePetBadge
+              variant="compact"
+              showLabel={false}
+              showGender={true}
+              showAge={true}
+              showActiveBadge={true}
+            />
+            <span className="context-hint">Utilisé pour rejoindre ou quitter</span>
+          </div>
+        )}
+        <Link
+          to={`/activities/${activity.id}`}
+          className="btn btn-outline"
+          title="Voir le détail de l’activité"
+          aria-label="Voir le détail de l’activité"
+        >
           Voir détails
         </Link>
         {/* CORRECTION UX : Ne pas afficher les boutons de participation si on est le créateur */}
@@ -95,8 +162,17 @@ const ActivityCard = memo(function ActivityCard({
                 className="btn btn-danger"
                 onClick={() => onLeave(activity.id, participantPet?.pet_id)}
                 disabled={isLeaving}
+                aria-busy={isLeaveLoading}
+                title="Quitter cette activité"
               >
-                Quitter
+                {isLeaveLoading ? (
+                  <span className="btn-loader">
+                    <LightLoader size="small" variant="inline" />
+                    <span>Retrait...</span>
+                  </span>
+                ) : (
+                  'Quitter'
+                )}
               </button>
             ) : (
               <button
@@ -110,8 +186,16 @@ const ActivityCard = memo(function ActivityCard({
                 }}
                 disabled={isJoining || isFull || !myPets.length}
                 title={isFull ? 'Activité complète' : !myPets.length ? 'Ajoutez un animal' : 'Choisir un chien et participer'}
+                aria-busy={isJoinLoading}
               >
-                {isFull ? 'Complet' : 'Rejoindre'}
+                {isJoinLoading ? (
+                  <span className="btn-loader">
+                    <LightLoader size="small" variant="inline" />
+                    <span>En cours...</span>
+                  </span>
+                ) : (
+                  isFull ? 'Complet' : 'Rejoindre'
+                )}
               </button>
             )}
           </>
@@ -140,7 +224,9 @@ const ActivityCard = memo(function ActivityCard({
     prev.activity_type === next.activity_type &&
     JSON.stringify(prev.participants) === JSON.stringify(next.participants) &&
     prevProps.isJoining === nextProps.isJoining &&
-    prevProps.isLeaving === nextProps.isLeaving
+    prevProps.isLeaving === nextProps.isLeaving &&
+    prevProps.pendingAction?.activityId === nextProps.pendingAction?.activityId &&
+    prevProps.pendingAction?.type === nextProps.pendingAction?.type
   )
 })
 

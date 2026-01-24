@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import { authApi } from '@/services/api'
@@ -12,19 +12,39 @@ export default function Register() {
     password: '',
     first_name: '',
     last_name: '',
-    phone_number: '',
-    city: '',
+    birth_date: '',
   })
   const [showPassword, setShowPassword] = useState(false)
+  const [confirmMajor, setConfirmMajor] = useState(false)
   const [consents, setConsents] = useState({
     cgu: false,
     privacy: false,
-    location: false,
     breeding: false,
-    messaging: false,
   })
   const navigate = useNavigate()
   const { setAuth } = useAuthStore()
+  const maxBirthDate = useMemo(() => {
+    const today = new Date()
+    return new Date(today.getFullYear() - 18, today.getMonth(), today.getDate())
+      .toISOString()
+      .split('T')[0]
+  }, [])
+
+  const calculateAge = (dateString) => {
+    if (!dateString) return null
+    const birthDate = new Date(dateString)
+    if (Number.isNaN(birthDate.getTime())) return null
+    const today = new Date()
+    let age = today.getFullYear() - birthDate.getFullYear()
+    const monthDiff = today.getMonth() - birthDate.getMonth()
+    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+      age -= 1
+    }
+    return age
+  }
+
+  const age = calculateAge(formData.birth_date)
+  const isMajor = typeof age === 'number' && age >= 18
 
   const registerMutation = useMutation({
     mutationFn: authApi.register,
@@ -48,8 +68,17 @@ export default function Register() {
       toast.error('Vous devez accepter les CGU et la Politique de Confidentialité pour vous inscrire')
       return
     }
+
+    if (!formData.birth_date || !isMajor || !confirmMajor) {
+      toast.error('Vous devez être majeur (18 ans minimum) pour vous inscrire')
+      return
+    }
     
-    registerMutation.mutate({ ...formData, consents })
+    registerMutation.mutate({
+      ...formData,
+      is_major: isMajor,
+      consents
+    })
   }
 
   return (
@@ -58,7 +87,7 @@ export default function Register() {
         <div className="auth-card">
           <h1 className="auth-title">Créer un compte</h1>
           <p className="auth-subtitle">
-            Rejoignez CaniMeet pour trouver des compagnons de balade et organiser des activités pour votre animal.
+            On vous demande le strict nécessaire pour démarrer. Vous pourrez compléter votre profil plus tard.
           </p>
 
           <form onSubmit={handleSubmit} className="auth-form">
@@ -77,9 +106,7 @@ export default function Register() {
             <div className="form-group">
               <label htmlFor="password">
                 Mot de passe
-                <span style={{ fontSize: '0.875rem', fontWeight: 'normal', opacity: 0.7, display: 'block', marginTop: '0.25rem' }}>
-                  Minimum 6 caractères
-                </span>
+                <span className="form-hint">Minimum 6 caractères</span>
               </label>
               <div className="password-field">
                 <input
@@ -102,14 +129,15 @@ export default function Register() {
                 </button>
               </div>
               {formData.password && formData.password.length > 0 && formData.password.length < 6 && (
-                <small style={{ color: '#ef4444', display: 'block', marginTop: '0.25rem' }}>
-                  ⚠️ Le mot de passe doit contenir au moins 6 caractères
-                </small>
+                <small className="form-hint error">⚠️ Le mot de passe doit contenir au moins 6 caractères</small>
               )}
             </div>
 
             <div className="form-group">
-              <label htmlFor="first_name">Prénom</label>
+              <label htmlFor="first_name">
+                Prénom
+                <span className="form-hint">Utile pour personnaliser vos échanges</span>
+              </label>
               <input
                 type="text"
                 id="first_name"
@@ -117,11 +145,15 @@ export default function Register() {
                 onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
                 required
                 disabled={registerMutation.isPending}
+                placeholder="Votre prénom"
               />
             </div>
 
             <div className="form-group">
-              <label htmlFor="last_name">Nom</label>
+              <label htmlFor="last_name">
+                Nom
+                <span className="form-hint">Requis pour la facturation et la sécurité</span>
+              </label>
               <input
                 type="text"
                 id="last_name"
@@ -129,49 +161,51 @@ export default function Register() {
                 onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
                 required
                 disabled={registerMutation.isPending}
+                placeholder="Votre nom"
               />
             </div>
 
             <div className="form-group">
-              <label htmlFor="phone_number">
-                Téléphone
-                <span style={{ fontSize: '0.875rem', fontWeight: 'normal', opacity: 0.7, display: 'block', marginTop: '0.25rem' }}>
-                  Optionnel - Utile pour organiser des rencontres
-                </span>
+              <label htmlFor="birth_date">
+                Date de naissance
+                <span className="form-hint">On te demande ça pour respecter la loi (RGPD)</span>
               </label>
               <input
-                type="tel"
-                id="phone_number"
-                value={formData.phone_number}
-                onChange={(e) => setFormData({ ...formData, phone_number: e.target.value })}
+                type="date"
+                id="birth_date"
+                value={formData.birth_date}
+                onChange={(e) => setFormData({ ...formData, birth_date: e.target.value })}
+                required
+                max={maxBirthDate}
                 disabled={registerMutation.isPending}
-                placeholder="ex: 06 12 34 56 78"
               />
+              {formData.birth_date && !isMajor && (
+                <small className="form-hint error">⚠️ Vous devez avoir 18 ans minimum</small>
+              )}
             </div>
 
             <div className="form-group">
-              <label htmlFor="city">
-                Ville
-                <span style={{ fontSize: '0.875rem', fontWeight: 'normal', opacity: 0.7, display: 'block', marginTop: '0.25rem' }}>
-                  Optionnel - Pour trouver des propriétaires près de chez vous
+              <label className="consent-checkbox">
+                <input
+                  type="checkbox"
+                  checked={confirmMajor}
+                  onChange={(e) => setConfirmMajor(e.target.checked)}
+                  required
+                  disabled={registerMutation.isPending}
+                />
+                <span>
+                  Je confirme avoir 18 ans ou plus
+                  <small className="form-hint">Obligatoire pour respecter la réglementation</small>
                 </span>
               </label>
-              <input
-                type="text"
-                id="city"
-                value={formData.city}
-                onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                disabled={registerMutation.isPending}
-                placeholder="ex: Paris, Lyon, Marseille..."
-              />
             </div>
 
             {/* UX AMÉLIORÉ : Consentements avec explications claires */}
             <div className="consents-section">
               <h3>Consentements et conditions</h3>
-              <p style={{ fontSize: '0.875rem', color: '#666', marginBottom: '1rem' }}>
-                Pour créer votre compte, vous devez accepter les conditions obligatoires. 
-                Les autres consentements sont optionnels et peuvent être modifiés plus tard.
+              <p className="form-hint">
+                Pour créer votre compte, vous devez accepter les conditions obligatoires.
+                Les autres consentements sont optionnels et modifiables à tout moment.
               </p>
               
               <div className="consent-item required">
@@ -185,9 +219,7 @@ export default function Register() {
                   />
                   <span>
                     J'accepte les <Link to="/legal/cgu" target="_blank">Conditions Générales d'Utilisation</Link> *
-                    <small style={{ display: 'block', fontSize: '0.75rem', opacity: 0.7, marginTop: '0.25rem' }}>
-                      Obligatoire pour utiliser la plateforme
-                    </small>
+                    <small className="form-hint">Obligatoire pour utiliser la plateforme</small>
                   </span>
                 </label>
               </div>
@@ -203,26 +235,7 @@ export default function Register() {
                   />
                   <span>
                     J'accepte la <Link to="/legal/privacy" target="_blank">Politique de Confidentialité</Link> (RGPD) *
-                    <small style={{ display: 'block', fontSize: '0.75rem', opacity: 0.7, marginTop: '0.25rem' }}>
-                      Obligatoire - Protection de vos données personnelles
-                    </small>
-                  </span>
-                </label>
-              </div>
-
-              <div className="consent-item">
-                <label className="consent-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={consents.location}
-                    onChange={(e) => setConsents({ ...consents, location: e.target.checked })}
-                    disabled={registerMutation.isPending}
-                  />
-                  <span>
-                    Partager ma localisation pour le matching
-                    <small style={{ display: 'block', fontSize: '0.75rem', opacity: 0.7, marginTop: '0.25rem' }}>
-                      Optionnel - Permet de trouver des propriétaires près de chez vous
-                    </small>
+                    <small className="form-hint">Obligatoire - Protection de vos données personnelles</small>
                   </span>
                 </label>
               </div>
@@ -237,39 +250,31 @@ export default function Register() {
                   />
                   <span>
                     Être contacté pour des demandes de reproduction
-                    <small style={{ display: 'block', fontSize: '0.75rem', opacity: 0.7, marginTop: '0.25rem' }}>
-                      Optionnel - Si vous souhaitez que d'autres propriétaires puissent vous contacter pour la reproduction
-                    </small>
-                  </span>
-                </label>
-              </div>
-
-              <div className="consent-item">
-                <label className="consent-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={consents.messaging}
-                    onChange={(e) => setConsents({ ...consents, messaging: e.target.checked })}
-                    disabled={registerMutation.isPending}
-                  />
-                  <span>
-                    Recevoir des messages de la plateforme
-                    <small style={{ display: 'block', fontSize: '0.75rem', opacity: 0.7, marginTop: '0.25rem' }}>
-                      Optionnel - Notifications importantes et actualités (vous pouvez vous désabonner à tout moment)
+                    <small className="form-hint">
+                      Optionnel - Activez uniquement si vous souhaitez être contacté pour la reproduction
                     </small>
                   </span>
                 </label>
               </div>
 
               <p className="consent-note">
-                * Champs obligatoires. Les consentements sont enregistrés à des fins de preuve légale conformément au RGPD.
+                * Champs obligatoires. Vos préférences RGPD sont gérables dans Paramètres.
               </p>
             </div>
 
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={registerMutation.isPending || !consents.cgu || !consents.privacy}
+              disabled={
+                registerMutation.isPending ||
+                !consents.cgu ||
+                !consents.privacy ||
+                !formData.first_name ||
+                !formData.last_name ||
+                !formData.birth_date ||
+                !isMajor ||
+                !confirmMajor
+              }
             >
               {registerMutation.isPending ? 'Inscription...' : 'S\'inscrire'}
             </button>

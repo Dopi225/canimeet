@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import toast from 'react-hot-toast'
 import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import './PremiumFeatureLock.scss'
 
@@ -18,6 +19,7 @@ export default function PremiumFeatureLock({
 }) {
   const { isPremium } = useSubscriptionLimits()
   const navigate = useNavigate()
+  const PAYMENTS_ENABLED = false
 
   if (isPremium) {
     return <>{children}</>
@@ -26,6 +28,12 @@ export default function PremiumFeatureLock({
   const handleClick = (e) => {
     if (onClick) {
       onClick(e)
+    } else if (!PAYMENTS_ENABLED) {
+      toast.dismiss()
+      toast(
+        "Souscription indisponible pour le moment.\nVous pourrez activer ce plan dès que le paiement sera réouvert.",
+        { icon: '💳', duration: 5000 }
+      )
     } else {
       navigate('/subscription')
     }

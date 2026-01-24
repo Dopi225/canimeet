@@ -102,7 +102,7 @@ export default function PremiumFilters() {
         <div className="premium-filters-container">
           <div className="filters-grid">
             <div className="filter-group">
-              <label>Âge minimum</label>
+              <label>Âge minimum (ans)</label>
               <input
                 type="number"
                 value={filters.ageMin}
@@ -117,7 +117,7 @@ export default function PremiumFilters() {
             </div>
 
             <div className="filter-group">
-              <label>Âge maximum</label>
+              <label>Âge maximum (ans)</label>
               <input
                 type="number"
                 value={filters.ageMax}
@@ -132,7 +132,7 @@ export default function PremiumFilters() {
             </div>
 
             <div className="filter-group">
-              <label>Race</label>
+              <label>Race (optionnel)</label>
               <input
                 type="text"
                 value={filters.breed}
@@ -147,7 +147,7 @@ export default function PremiumFilters() {
             </div>
 
             <div className="filter-group">
-              <label>Taille</label>
+              <label>Taille (optionnel)</label>
               <select
                 value={filters.size}
                 onChange={(e) => handleFilterChange('size', e.target.value)}
@@ -165,7 +165,7 @@ export default function PremiumFilters() {
             </div>
 
             <div className="filter-group">
-              <label>Niveau d'énergie</label>
+              <label>Niveau d'énergie (auto)</label>
               <select
                 value={filters.energy}
                 onChange={(e) => handleFilterChange('energy', e.target.value)}
@@ -181,7 +181,7 @@ export default function PremiumFilters() {
             </div>
 
             <div className="filter-group">
-              <label>Sociabilité</label>
+              <label>Sociabilité (auto)</label>
               <select
                 value={filters.sociability}
                 onChange={(e) => handleFilterChange('sociability', e.target.value)}

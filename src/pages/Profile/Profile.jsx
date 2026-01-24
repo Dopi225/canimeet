@@ -4,6 +4,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { userApi, petApi, activityApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { getImageUrl } from '@/lib/imageUtils'
+import { suggestCities } from '@/lib/geocoding'
+import { debounce } from '@/lib/utils.js'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import { useInstantSync } from '@/hooks/useInstantSync'
 import { usePageSync } from '@/hooks/usePageSync'
@@ -28,12 +30,31 @@ export default function Profile() {
   const queryClient = useQueryClient()
   const [isEditing, setIsEditing] = useState(false)
   const [isUploadingPicture, setIsUploadingPicture] = useState(false)
+  const [citySuggestions, setCitySuggestions] = useState([])
+  const [isSuggestingCity, setIsSuggestingCity] = useState(false)
   const [formData, setFormData] = useState({
     first_name: user?.first_name || '',
     last_name: user?.last_name || '',
     phone_number: user?.phone_number || '',
     city: user?.city || '',
   })
+
+  const debouncedCitySuggest = useMemo(
+    () =>
+      debounce(async (value) => {
+        const trimmed = value?.trim()
+        if (!trimmed || trimmed.length < 2) {
+          setCitySuggestions([])
+          setIsSuggestingCity(false)
+          return
+        }
+        setIsSuggestingCity(true)
+        const results = await suggestCities(trimmed, 'FR', 6)
+        setCitySuggestions(results)
+        setIsSuggestingCity(false)
+      }, 300),
+    []
+  )
 
   const activityPetId = activityPetIdParam ? Number(activityPetIdParam) : null
   const activityId = activityIdParam ? Number(activityIdParam) : null
@@ -505,7 +526,7 @@ export default function Profile() {
                 />
               </div>
               <div className="form-group">
-                <label>Téléphone</label>
+                <label>Téléphone (optionnel)</label>
                 <input
                   type="tel"
                   value={formData.phone_number}
@@ -513,12 +534,28 @@ export default function Profile() {
                 />
               </div>
               <div className="form-group">
-                <label>Ville</label>
+                <label>Ville (obligatoire pour le matching)</label>
                 <input
                   type="text"
                   value={formData.city}
-                  onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                  onChange={(e) => {
+                    const nextValue = e.target.value
+                    setFormData({ ...formData, city: nextValue })
+                    debouncedCitySuggest(nextValue)
+                  }}
+                  list="profile-city-suggestions"
                 />
+                <datalist id="profile-city-suggestions">
+                  {citySuggestions.map((suggestion) => (
+                    <option key={`${suggestion.city}-${suggestion.postalCode}`} value={suggestion.city} label={suggestion.label} />
+                  ))}
+                </datalist>
+                <small>
+                  {isSuggestingCity
+                    ? 'Recherche de suggestions…'
+                    : 'Commencez à taper pour voir des suggestions de ville.'}
+                </small>
+                <small>La ville est requise pour accéder au matching.</small>
               </div>
               <button
                 type="submit"

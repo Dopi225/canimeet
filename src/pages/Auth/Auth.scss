@@ -42,6 +42,28 @@
     width: 100%;
     margin-top: $spacing-md;
   }
+
+  .consent-checkbox {
+    display: flex;
+    align-items: flex-start;
+    gap: $spacing-sm;
+    cursor: pointer;
+    user-select: none;
+
+    input[type="checkbox"] {
+      margin-top: 4px;
+      cursor: pointer;
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    span {
+      font-size: $font-size-sm;
+      color: $text-secondary;
+      line-height: 1.5;
+    }
+  }
 }
 
 .auth-footer {

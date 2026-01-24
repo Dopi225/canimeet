@@ -166,6 +166,11 @@
       overflow: hidden;
       background: $gradient-primary-soft;
 
+      .lazy-image-container {
+        width: 100%;
+        height: 100%;
+      }
+
       img, .like-placeholder {
         width: 100%;
         height: 100%;
@@ -179,6 +184,19 @@
         justify-content: center;
         font-size: 4rem;
         background-color: $bg-secondary;
+        flex-direction: column;
+        gap: $spacing-xs;
+
+        .placeholder-icon {
+          line-height: 1;
+        }
+
+        .placeholder-text {
+          font-size: $font-size-xs;
+          color: $text-secondary;
+          text-transform: uppercase;
+          letter-spacing: 0.08em;
+        }
       }
 
       .like-badge {
@@ -299,6 +317,22 @@
     text-align: center;
     padding: $spacing-2xl;
     color: $text-secondary;
+  }
+
+  .refreshing-indicator {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    background-color: $bg-primary;
+    padding: $spacing-sm $spacing-md;
+    border-radius: $border-radius;
+    box-shadow: $shadow;
+    display: flex;
+    align-items: center;
+    gap: $spacing-sm;
+    z-index: 1000;
+    font-size: $font-size-sm;
+    color: $text-primary;
   }
 
   // 🔥 AFFICHAGE CHIEN ACTIF : Bannière avec le chien actif

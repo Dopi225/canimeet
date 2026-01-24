@@ -95,6 +95,57 @@
     }
   }
 
+  .photo-selection-status {
+    margin-top: $spacing-md;
+    padding: $spacing-md;
+    border-radius: $border-radius;
+    border: 1px solid transparent;
+
+    .status-title {
+      margin: 0;
+      font-weight: 600;
+    }
+
+    .status-hint {
+      display: block;
+      margin-top: 0.25rem;
+      opacity: 0.85;
+    }
+
+    &.is-ready {
+      background-color: #f0fdf4;
+      border-color: #86efac;
+
+      .status-title {
+        color: #16a34a;
+      }
+    }
+
+    &.is-missing {
+      background-color: #fef3c7;
+      border-color: #fde047;
+
+      .status-title {
+        color: #d97706;
+      }
+    }
+  }
+
+  .profile-hint {
+    margin-top: $spacing-md;
+    padding: $spacing-md;
+    background-color: #fef3c7;
+    border-radius: $border-radius;
+    border: 1px solid #fde047;
+
+    p {
+      margin: 0;
+      font-size: $font-size-sm;
+      color: #d97706;
+      line-height: 1.5;
+    }
+  }
+
   // Mobile / petits écrans
   @media (max-width: 768px) {
     h1 {

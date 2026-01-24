@@ -144,6 +144,19 @@
   .grid-3 {
     grid-template-columns: 1fr !important;
   }
+
+  .match-card,
+  .like-card,
+  .activity-card {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .matches-grid,
+  .likes-grid,
+  .activities-grid {
+    grid-template-columns: 1fr !important;
+  }
 }
 
 // Correction des tooltips (masquer sur mobile)

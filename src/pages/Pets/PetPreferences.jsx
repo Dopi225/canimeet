@@ -150,11 +150,14 @@ export default function PetPreferences() {
     <div className="pet-preferences-page">
       <div className="container">
         <h1>Préférences de {pet?.name}</h1>
+        <p className="page-subtitle">
+          Ajustez les critères pour affiner les suggestions. Vous pouvez revenir ici à tout moment.
+        </p>
 
         <div className="card">
           <form onSubmit={handleSubmit} className="preferences-form">
             <div className="form-group">
-              <label>Taille préférée</label>
+              <label>Taille préférée (optionnel)</label>
               <select
                 value={formData.preferred_size}
                 onChange={(e) => setFormData({ ...formData, preferred_size: e.target.value })}
@@ -167,7 +170,7 @@ export default function PetPreferences() {
             </div>
 
             <div className="form-group">
-              <label>Type préféré</label>
+              <label>Type préféré (optionnel)</label>
               <select
                 value={formData.preferred_type}
                 onChange={(e) => setFormData({ ...formData, preferred_type: e.target.value })}
@@ -180,7 +183,7 @@ export default function PetPreferences() {
             </div>
 
             <div className="form-group">
-              <label>Sexe préféré</label>
+              <label>Sexe préféré (optionnel)</label>
               <select
                 value={formData.preferred_gender}
                 onChange={(e) => setFormData({ ...formData, preferred_gender: e.target.value })}
@@ -193,7 +196,7 @@ export default function PetPreferences() {
             </div>
 
             <div className="form-group">
-              <label>Activités recherchées</label>
+              <label>Activités recherchées (optionnel)</label>
               <div className="activities-checkboxes">
                 {activitiesOptions.map((activity) => (
                   <label key={activity.value} className="checkbox-label">
@@ -213,7 +216,7 @@ export default function PetPreferences() {
 
             <div className="form-row">
               <div className="form-group">
-                <label>Âge minimum (années)</label>
+                <label>Âge minimum (ans, optionnel)</label>
                 <input
                   type="number"
                   min="0"
@@ -224,7 +227,7 @@ export default function PetPreferences() {
               </div>
 
               <div className="form-group">
-                <label>Âge maximum (années)</label>
+                <label>Âge maximum (ans, optionnel)</label>
                 <input
                   type="number"
                   min="0"

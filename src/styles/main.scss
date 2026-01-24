@@ -47,6 +47,16 @@ body {
   animation: fadeInBody 0.6s ease-out;
 }
 
+// ✅ Responsive media par défaut
+img,
+picture,
+video,
+canvas {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -490,6 +500,16 @@ input, textarea, select {
     text-transform: uppercase;
     letter-spacing: 0.5px;
     transition: color $transition-base;
+
+    .form-hint {
+      display: block;
+      margin-top: 0.25rem;
+      font-size: $font-size-xs;
+      color: $text-secondary;
+      text-transform: none;
+      letter-spacing: 0;
+      font-weight: 500;
+    }
   }
 
   input, textarea, select {
@@ -559,6 +579,22 @@ input, textarea, select {
     color: $error-color;
     font-size: $font-size-sm;
   }
+}
+
+// Harmonisation: indication automatique des champs requis
+.form-group:has(input[required], select[required], textarea[required]) label::after {
+  content: ' *';
+  color: $error-color;
+  font-weight: 700;
+}
+
+.form-group small {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: $font-size-xs;
+  color: $text-secondary;
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 .card {

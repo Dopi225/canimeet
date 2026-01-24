@@ -65,8 +65,20 @@ export const userApi = {
     const response = await api.get('/users/stats');
     return response.data;
   },
-  deleteAccount: async () => {
-    const response = await api.delete('/users/profile');
+  getRgpdConsents: async () => {
+    const response = await api.get('/users/rgpd-consents');
+    return response.data;
+  },
+  updateRgpdConsents: async (data) => {
+    const response = await api.put('/users/rgpd-consents', data);
+    return response.data;
+  },
+  exportData: async () => {
+    const response = await api.get('/users/me/export', { responseType: 'blob' });
+    return response.data;
+  },
+  deleteAccount: async (data) => {
+    const response = await api.delete('/users/me', { data });
     return response.data;
   },
 };

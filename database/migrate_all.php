@@ -30,6 +30,7 @@ try {
         '001_add_embedding_v2.sql',
         '002_add_event_outbox.sql',
         '003_add_indexes_embeddings.sql',
+        '004_add_user_birthdate_is_major.sql',
     ];
     
     $migrationsDir = __DIR__ . '/migrations';

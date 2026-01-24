@@ -16,7 +16,7 @@ export default function PricingTable() {
       // Paiements désactivés : expérience non bloquante
       toast.dismiss()
       toast(
-        "Le paiement est momentanément indisponible.\nVous pouvez néanmoins explorer les fonctionnalités Premium.",
+        "Souscription indisponible pour le moment.\nVous pourrez activer ce plan dès que le paiement sera réouvert.",
         {
           icon: '💳',
           duration: 5000,
@@ -68,7 +68,7 @@ export default function PricingTable() {
         'Mise en avant régulière',
         'Matching prioritaire sur les profils actifs',
       ],
-      cta: PAYMENTS_ENABLED ? 'Passer Premium' : 'Bientôt disponible',
+      cta: 'Indisponible',
       popular: true,
     },
   ]
@@ -77,8 +77,8 @@ export default function PricingTable() {
     <div className="pricing-table">
       {!PAYMENTS_ENABLED && (
         <div className="pricing-info-banner">
-          <strong>Info :</strong> le paiement est momentanément indisponible. Vous pouvez parcourir
-          les offres et fonctionnalités, sans carte bancaire.
+          <strong>Info :</strong> la souscription est indisponible pour le moment.
+          Vous pouvez comparer les prix mensuels et annuels.
         </div>
       )}
       <div className="billing-toggle">
@@ -91,9 +91,8 @@ export default function PricingTable() {
         <button
           className={billingCycle === 'yearly' ? 'active' : ''}
           onClick={() => setBillingCycle('yearly')}
-          disabled={!PAYMENTS_ENABLED}
         >
-          Annuel <span className="badge">-17%</span>
+          Annuel <span className="badge">2 mois offerts</span>
         </button>
       </div>
       
@@ -117,7 +116,7 @@ export default function PricingTable() {
                 <p className="original-price">€{plan.originalPrice}/an</p>
               )}
               {billingCycle === 'yearly' && plan.id === 'premium' && (
-                <p className="savings">Économisez 2 mois</p>
+                <p className="savings">2 mois offerts</p>
               )}
             </div>
             
@@ -131,7 +130,7 @@ export default function PricingTable() {
                 <button
                   className="btn btn-primary btn-lg"
                   onClick={() => handleUpgrade(plan.id, billingCycle)}
-                  disabled={!PAYMENTS_ENABLED || isCreatingSession === `${plan.id}-${billingCycle}`}
+                  disabled={isCreatingSession === `${plan.id}-${billingCycle}`}
                 >
                   {isCreatingSession === `${plan.id}-${billingCycle}`
                     ? 'Redirection...'

@@ -22,6 +22,13 @@ export default function Settings() {
     age_range_min: 0,
     age_range_max: 20,
   }), [])
+  const defaultRgpdConsents = useMemo(() => ({
+    cgu: true,
+    privacy: true,
+    location: false,
+    breeding: false,
+    messaging: false,
+  }), [])
 
   const { data: settingsData } = useQuery({
     queryKey: ['user-settings'],
@@ -33,6 +40,15 @@ export default function Settings() {
     retry: 1,
     gcTime: 2 * 60 * 1000,
   })
+  const { data: rgpdData } = useQuery({
+    queryKey: ['user-rgpd-consents'],
+    queryFn: () => userApi.getRgpdConsents(),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    refetchOnMount: 'always',
+    retry: 1,
+  })
 
   // Calculer les données du formulaire à partir des données du serveur
   const serverFormData = useMemo(() => {
@@ -42,6 +58,7 @@ export default function Settings() {
   // Utiliser une fonction d'initialisation lazy pour l'état
   const [formData, setFormData] = useState(() => serverFormData)
   const previousServerDataRef = useRef(settingsData?.data)
+  const [rgpdConsents, setRgpdConsents] = useState(() => defaultRgpdConsents)
 
   // Synchroniser l'état local avec les données du serveur uniquement si elles ont changé
   // Utiliser startTransition pour éviter les rendus en cascade
@@ -59,6 +76,17 @@ export default function Settings() {
       })
     }
   }, [settingsData?.data, serverFormData])
+
+  useEffect(() => {
+    if (rgpdData?.data) {
+      setRgpdConsents({
+        ...defaultRgpdConsents,
+        ...rgpdData.data,
+        cgu: true,
+        privacy: true,
+      })
+    }
+  }, [rgpdData?.data, defaultRgpdConsents])
 
   const updateMutation = useMutation({
     mutationFn: userApi.updateSettings,
@@ -100,6 +128,16 @@ export default function Settings() {
       toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour')
     },
   })
+  const updateRgpdMutation = useMutation({
+    mutationFn: userApi.updateRgpdConsents,
+    onSuccess: () => {
+      toast.success('Préférences RGPD mises à jour', { duration: 2000 })
+      queryClient.invalidateQueries({ queryKey: ['user-rgpd-consents'], refetchType: 'active' })
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour RGPD')
+    },
+  })
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -107,9 +145,9 @@ export default function Settings() {
   }
 
   const deleteAccountMutation = useMutation({
-    mutationFn: () => userApi.deleteAccount(),
+    mutationFn: (payload) => userApi.deleteAccount(payload),
     onSuccess: () => {
-      toast.success('Compte désactivé')
+      toast.success('Compte supprimé')
       logout()
       window.location.href = '/login'
     },
@@ -119,8 +157,26 @@ export default function Settings() {
   })
 
   const handleDeleteAccount = () => {
-    if (window.confirm('Êtes-vous sûr de vouloir désactiver votre compte ? Cette action est réversible uniquement par un administrateur.')) {
-      deleteAccountMutation.mutate()
+    if (window.confirm('Êtes-vous sûr de vouloir supprimer définitivement votre compte ? Cette action est irréversible.')) {
+      deleteAccountMutation.mutate({ confirm: 'DELETE_MY_ACCOUNT' })
+    }
+  }
+
+  const handleExportData = async () => {
+    try {
+      const blob = await userApi.exportData()
+      const url = window.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      const dateStamp = new Date().toISOString().split('T')[0]
+      link.href = url
+      link.download = `canimeet-export-${dateStamp}.json`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(url)
+      toast.success('Export prêt', { duration: 2000 })
+    } catch (error) {
+      toast.error(error.response?.data?.error || 'Erreur lors de l\'export des données')
     }
   }
 
@@ -212,6 +268,9 @@ export default function Settings() {
     <div className="settings-page">
       <div className="container">
         <h1>Paramètres</h1>
+        <p className="settings-subtitle">
+          Gérez vos préférences, vos notifications et vos droits RGPD en toute transparence.
+        </p>
 
         <div className="card">
           <form onSubmit={handleSubmit} className="settings-form">
@@ -289,7 +348,7 @@ export default function Settings() {
 
             <div className="form-row">
               <div className="form-group">
-                <label>Âge minimum</label>
+                <label>Âge minimum (ans)</label>
                 <input
                   type="number"
                   value={formData.age_range_min}
@@ -298,7 +357,7 @@ export default function Settings() {
                 />
               </div>
               <div className="form-group">
-                <label>Âge maximum</label>
+                <label>Âge maximum (ans)</label>
                 <input
                   type="number"
                   value={formData.age_range_max}
@@ -442,9 +501,86 @@ export default function Settings() {
               </div>
             </div>
 
+            <div className="rgpd-section">
+              <h2>Données & RGPD</h2>
+              <p className="rgpd-description">
+                Gérez vos consentements et téléchargez vos données personnelles. Vous pouvez modifier ces
+                préférences à tout moment.
+              </p>
+              <p className="rgpd-meta">
+                Vos consentements sont enregistrés dans votre compte et restent modifiables à tout moment.
+              </p>
+
+              <div className="rgpd-consents">
+                <label className="switch-label">
+                  <input type="checkbox" checked={rgpdConsents.cgu && rgpdConsents.privacy} disabled />
+                  <span>
+                    Traitement des données nécessaires au service
+                    <small className="setting-description">Obligatoire - Nécessaire pour utiliser CaniMeet</small>
+                  </span>
+                </label>
+
+                <label className="switch-label">
+                  <input
+                    type="checkbox"
+                    checked={rgpdConsents.location}
+                    onChange={(e) => setRgpdConsents({ ...rgpdConsents, location: e.target.checked })}
+                  />
+                  <span>
+                    Partage de localisation pour le matching
+                    <small className="setting-description">Optionnel - Pour trouver des profils près de chez vous</small>
+                  </span>
+                </label>
+
+                <label className="switch-label">
+                  <input
+                    type="checkbox"
+                    checked={rgpdConsents.breeding}
+                    onChange={(e) => setRgpdConsents({ ...rgpdConsents, breeding: e.target.checked })}
+                  />
+                  <span>
+                    Contact pour la reproduction
+                    <small className="setting-description">Optionnel - Si vous souhaitez recevoir ce type de demandes</small>
+                  </span>
+                </label>
+
+                <label className="switch-label">
+                  <input
+                    type="checkbox"
+                    checked={rgpdConsents.messaging}
+                    onChange={(e) => setRgpdConsents({ ...rgpdConsents, messaging: e.target.checked })}
+                  />
+                  <span>
+                    Messages de la plateforme
+                    <small className="setting-description">Optionnel - Notifications importantes et infos produit</small>
+                  </span>
+                </label>
+              </div>
+
+              <div className="rgpd-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => updateRgpdMutation.mutate({ ...rgpdConsents, cgu: true, privacy: true })}
+                  disabled={updateRgpdMutation.isPending}
+                >
+                  {updateRgpdMutation.isPending ? 'Enregistrement...' : 'Enregistrer mes préférences RGPD'}
+                </button>
+                <button type="button" className="btn btn-outline" onClick={handleExportData}>
+                  Exporter mes données
+                </button>
+                <small className="rgpd-export-hint">
+                  Export JSON lisible, prêt à archiver ou partager.
+                </small>
+                <Link to="/legal/privacy" className="legal-link">
+                  Consulter la Politique de Confidentialité
+                </Link>
+              </div>
+            </div>
+
             <div className="danger-zone">
               <h2>Zone sensible</h2>
-              <p>Vous pouvez désactiver votre compte. Vos données resteront disponibles pour la modération.</p>
+              <p>Supprimez votre compte et vos données personnelles (droit à l'oubli).</p>
               <button
                 type="button"
                 className="btn btn-danger"

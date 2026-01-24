@@ -12,6 +12,8 @@ import { useInstantSync } from '@/hooks/useInstantSync'
 import { usePageSync } from '@/hooks/usePageSync'
 import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import UpgradeModal from '@/components/Subscription/UpgradeModal'
+import ContextualHelp from '@/components/ContextualHelp/ContextualHelp'
+import LightLoader from '@/components/LightLoader/LightLoader'
 import './Likes.scss'
 
 export default function Likes() {
@@ -60,7 +62,7 @@ export default function Likes() {
   // Note: getActivePetSafe() est appelé pour garantir que le store est initialisé
   getActivePetSafe() // Initialiser le store si nécessaire
   
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ['likedPets', activePetId], // Inclure activePetId dans la queryKey pour forcer le refetch
     queryFn: () => likeApi.getSentLikes(),
     enabled: !!activePetId && !!user?.id, // Attendre qu'un chien actif soit défini
@@ -235,11 +237,23 @@ export default function Likes() {
   return (
     <div className="likes-page">
       <div className="container">
+        {isFetching && !isLoading && (
+          <div className="refreshing-indicator" aria-live="polite">
+            <LightLoader size="small" variant="inline" text="Mise à jour des intérêts..." />
+          </div>
+        )}
         <h1>Mes intérêts</h1>
         <ActivePetBadge variant="banner" className="likes-active-pet-badge" />
         <p className="page-subtitle">
           Les chiens qui t'intéressent
         </p>
+
+        <ContextualHelp
+          title="Contexte de l’action"
+          content="Ces intérêts sont liés à ton chien actif. Change-le si tu veux organiser tes rencontres autrement."
+          icon="⭐"
+          variant="info"
+        />
         
         {/* 🔥 NOUVEAU : Explication de la conversion intérêt → match */}
         <div style={{
@@ -274,7 +288,8 @@ export default function Likes() {
           <div className="empty-state">
             <div className="empty-icon">❤️</div>
             <h2>Pas encore d'intérêt marqué</h2>
-            <p>Explore les profils du quartier.</p>
+            <p>Explore les profils du quartier pour déclencher des intérêts.</p>
+            <p className="empty-micro-copy">Ces intérêts sont liés à ton chien actif.</p>
             <Link to="/matching" className="btn btn-primary">
               Explorer les profils
             </Link>
@@ -285,16 +300,31 @@ export default function Likes() {
               if (!like || !like.id) return null
               return (
                 <div key={like.id} className="like-card">
-                  <Link to={`/pets/${like.pet_id || like.id}`} className="like-card-link">
+                  <Link
+                    to={`/pets/${like.pet_id || like.id}`}
+                    className="like-card-link"
+                    title="Ouvrir le profil"
+                    aria-label={`Ouvrir le profil de ${like.pet_name || 'ce chien'}`}
+                  >
                     <div className="like-image">
                       {like.pet_picture && getImageUrl(like.pet_picture) ? (
                         <LazyImage 
                           src={getImageUrl(like.pet_picture)} 
                           alt={like.pet_name || 'Profil'} 
+                          aspectRatio="4/3"
+                          srcSet={`
+                            ${getImageUrl(like.pet_picture)}?w=240 240w,
+                            ${getImageUrl(like.pet_picture)}?w=480 480w,
+                            ${getImageUrl(like.pet_picture)}?w=800 800w
+                          `}
+                          sizes="(max-width: 600px) 100vw, (max-width: 1024px) 50vw, 33vw"
                           placeholder="🐾" 
                         />
                       ) : (
-                        <div className="like-placeholder">🐾</div>
+                        <div className="like-placeholder" aria-hidden="true">
+                          <span className="placeholder-icon">🐾</span>
+                          <span className="placeholder-text">Photo manquante</span>
+                        </div>
                       )}
                       {/* 🔥 NOUVEAU : Badge selon le type de like */}
                       <div className={`like-badge ${like.like_type === 'deferred' ? 'like-badge-deferred' : 'like-badge-realtime'}`}>
