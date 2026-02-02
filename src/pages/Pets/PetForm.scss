@@ -85,7 +85,7 @@
       gap: $spacing-md;
       margin-top: $spacing-xl;
 
-      @media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
         flex-direction: column-reverse;
         
         .btn {
@@ -147,7 +147,7 @@
   }
 
   // Mobile / petits écrans
-  @media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
     h1 {
       font-size: $font-size-2xl;
     }

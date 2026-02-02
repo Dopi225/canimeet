@@ -9,52 +9,68 @@ import './Onboarding.scss'
 const STEPS = [
   {
     id: 'intro',
-    title: 'Bienvenue sur CaniMeet 🐾',
+    title: 'Bienvenue sur INWOOF 🐾',
     description:
-      'On va à l’essentiel : créez le profil de votre animal, activez la localisation et commencez à matcher.',
-    hint: 'Vos données sont protégées et restent sous votre contrôle (RGPD).',
+      '3 actions rapides pour démarrer : créer un animal, définir la ville, installer l’app.',
+    hint: 'Vos données restent sous votre contrôle (RGPD).',
     actions: [
       {
-        label: 'Commencer',
+        label: 'Créer mon animal',
+        to: '/pets/new',
+      },
+      {
+        label: 'Configurer ma ville',
+        to: '/location',
+      },
+      {
+        label: 'Installer l’app (PWA)',
         to: null,
       },
     ],
   },
   {
     id: 'pet',
-    title: '1. Créez le profil de votre animal',
-    description: 'Ajoutez au moins un animal pour débloquer le matching et les activités.',
+    title: 'Créer un animal',
+    description: 'Un animal est requis pour accéder au matching et aux activités.',
     actions: [
       {
         label: 'Créer un animal',
         to: '/pets/new',
       },
       {
-        label: 'J’ai déjà un animal',
-        to: null,
+        label: 'Aller au matching',
+        to: '/matching',
       },
     ],
   },
   {
     id: 'location',
-    title: '2. Activez votre localisation',
-    description: 'Indispensable pour trouver des profils et activités autour de vous.',
+    title: 'Configurer la ville',
+    description: 'La ville est obligatoire pour voir des profils à matcher.',
     actions: [
       {
-        label: 'Configurer la localisation',
+        label: 'Définir ma ville',
         to: '/location',
+      },
+      {
+        label: 'Voir les activités',
+        to: '/activities',
       },
     ],
   },
   {
-    id: 'done',
-    title: 'Vous êtes prêt à utiliser CaniMeet 🎉',
-    description:
-      'Vous pouvez maintenant explorer les profils et rejoindre des activités.',
+    id: 'pwa',
+    title: 'Installer l’app (PWA)',
+    description: 'Ajoutez INWOOF à l’écran d’accueil pour une expérience fluide.',
+    hint: 'Sur iPhone : Partager → “Sur l’écran d’accueil”. Sur Android/Chrome : “Installer l’app”.',
     actions: [
       {
-        label: 'Retour à l\'accueil',
+        label: 'J’ai installé l’app',
         to: '/',
+      },
+      {
+        label: 'Revenir au matching',
+        to: '/matching',
       },
     ],
   },
@@ -92,35 +108,32 @@ export default function Onboarding() {
       setStepIndex(stepIndex + 1)
       return
     }
-    
-    // Validation finale : vérifier que le profil est suffisamment complet
+
     const missingItems = []
     if (!hasPets) {
-      missingItems.push('au moins un animal')
+      missingItems.push('un animal')
     }
     if (!hasLocation) {
-      missingItems.push('une localisation')
+      missingItems.push('une ville')
     }
-    
+
     if (missingItems.length > 0) {
       toast(
-        `Pour des suggestions plus pertinentes, pensez à ajouter : ${missingItems.join(' et ')}.`,
+        `Pour accéder au matching, ajoutez : ${missingItems.join(' et ')}.`,
         { icon: 'ℹ️', duration: 6000 }
       )
     } else {
-      toast.success('Parfait — votre profil est prêt.', {
+      toast.success('Parfait — tout est prêt.', {
         duration: 4000
       })
     }
-    
-    // 🔥 FIX AUDIT : Unifier en une seule clé pour éviter incohérences
+
     try {
       localStorage.setItem('onboardingCompleted', 'true')
-      // Nettoyer les anciennes clés pour migration
       localStorage.removeItem('hasSeenOnboarding')
       localStorage.removeItem('hasAcceptedSecurityRules')
     } catch {
-      // Ignorer les erreurs de stockage
+      // ignore
     }
     navigate('/')
   }
@@ -128,9 +141,9 @@ export default function Onboarding() {
   const handleActionClick = (action) => {
     if (action.to) {
       navigate(action.to)
-    } else {
-      goNext()
+      return
     }
+    goNext()
   }
 
   const progress = Math.round(((stepIndex + 1) / STEPS.length) * 100)
@@ -139,9 +152,9 @@ export default function Onboarding() {
     <div className="onboarding-page">
       <div className="container">
         <div className="onboarding-header">
-          <h1>Guide de prise en main</h1>
+          <h1>Démarrage rapide</h1>
           <p className="subtitle">
-            4 étapes simples pour démarrer rapidement.
+            Simple, clair, efficace.
           </p>
         </div>
 
@@ -159,6 +172,62 @@ export default function Onboarding() {
             <h2>{currentStep.title}</h2>
             <p className="description">{currentStep.description}</p>
             {currentStep.hint && <p className="hint">{currentStep.hint}</p>}
+            {currentStep.id === 'pwa' && (
+              <div className="pwa-visual">
+                <div className="pwa-device-card">
+                  <div className="device-header">
+                    <span className="device-icon" aria-hidden="true">🍎</span>
+                    <div>
+                      <h3>iPhone (Safari)</h3>
+                      <p>Ajout rapide en 3 gestes.</p>
+                    </div>
+                  </div>
+                  <ol className="pwa-steps">
+                    <li>
+                      <span className="step-icon" aria-hidden="true">⬆️</span>
+                      Touchez <strong>Partager</strong>
+                    </li>
+                    <li>
+                      <span className="step-icon" aria-hidden="true">➕</span>
+                      Choisissez <strong>Sur l’écran d’accueil</strong>
+                    </li>
+                    <li>
+                      <span className="step-icon" aria-hidden="true">✅</span>
+                      Confirmez l’ajout
+                    </li>
+                  </ol>
+                </div>
+
+                <div className="pwa-device-card">
+                  <div className="device-header">
+                    <span className="device-icon" aria-hidden="true">🤖</span>
+                    <div>
+                      <h3>Android (Chrome)</h3>
+                      <p>Installation en 2 clics.</p>
+                    </div>
+                  </div>
+                  <ol className="pwa-steps">
+                    <li>
+                      <span className="step-icon" aria-hidden="true">⋮</span>
+                      Ouvrez le menu <strong>Options</strong>
+                    </li>
+                    <li>
+                      <span className="step-icon" aria-hidden="true">📲</span>
+                      Appuyez sur <strong>Installer l’app</strong>
+                    </li>
+                    <li>
+                      <span className="step-icon" aria-hidden="true">✨</span>
+                      Lancez INWOOF depuis l’écran d’accueil
+                    </li>
+                  </ol>
+                </div>
+
+                <div className="pwa-note">
+                  <span aria-hidden="true">💡</span>
+                  L’app s’ouvre plus vite et garde votre session active.
+                </div>
+              </div>
+            )}
 
             <div className="onboarding-actions">
               {currentStep.actions.map((action) => (
@@ -171,15 +240,6 @@ export default function Onboarding() {
                   {action.label}
                 </button>
               ))}
-              {stepIndex < STEPS.length - 1 && (
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={goNext}
-                >
-                  Étape suivante
-                </button>
-              )}
             </div>
           </div>
 
@@ -188,10 +248,8 @@ export default function Onboarding() {
               type="button"
               className="link-button"
               onClick={() => {
-                // 🔥 FIX AUDIT : Unifier en une seule clé pour éviter incohérences
                 try {
                   localStorage.setItem('onboardingCompleted', 'true')
-                  // Nettoyer les anciennes clés pour migration
                   localStorage.removeItem('hasSeenOnboarding')
                   localStorage.removeItem('hasAcceptedSecurityRules')
                 } catch {
@@ -200,7 +258,7 @@ export default function Onboarding() {
                 navigate('/')
               }}
             >
-              Passer le tutoriel et revenir à l'accueil
+              Passer et aller à l’accueil
             </button>
             <span className="help-text">
               Vous pourrez rouvrir ce guide à tout moment depuis le menu « Profil / Tutoriel ».
@@ -209,7 +267,7 @@ export default function Onboarding() {
         </div>
 
         <div className="onboarding-shortcuts">
-          <h3>Accès rapide</h3>
+          <h3>Accès direct</h3>
           <div className="shortcuts-grid">
             <Link to="/pets/new" className="shortcut-card">
               <span className="icon">🐶</span>
@@ -226,6 +284,10 @@ export default function Onboarding() {
             <Link to="/activities" className="shortcut-card">
               <span className="icon">📍</span>
               <span>Voir les activités</span>
+            </Link>
+            <Link to="/" className="shortcut-card">
+              <span className="icon">🏠</span>
+              <span>Retour à l’accueil</span>
             </Link>
           </div>
         </div>

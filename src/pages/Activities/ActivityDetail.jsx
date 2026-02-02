@@ -5,7 +5,7 @@ import { activityApi, petApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { useActivityParticipationStore } from '@/store/activityParticipationStore'
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
-import { defaultMapOptions, tileLayerOptions, osmTileUrl, createCaniMeetIcon } from '@/lib/leafletConfig'
+import { defaultMapOptions, tileLayerOptions, osmTileUrl, createInwoofIcon } from '@/lib/leafletConfig'
 import 'leaflet/dist/leaflet.css'
 import { useActivityActions } from '@/hooks/useActivityActions'
 import toast from 'react-hot-toast'
@@ -353,7 +353,7 @@ export default function ActivityDetail() {
     // IMPORTANT: on partage l’URL OG (backend) pour avoir un aperçu riche sur Facebook/WhatsApp.
     // Cette page redirige ensuite vers la SPA /activities/:id pour les humains.
     const url = getAbsoluteUrl(`/api/share/activity/${activity.id}`)
-    const title = activity?.title ? `CaniMeet — ${activity.title}` : 'CaniMeet — Activité'
+    const title = activity?.title ? `INWOOF — ${activity.title}` : 'INWOOF — Activité'
     const when = activity?.activity_date ? new Date(activity.activity_date).toLocaleString('fr-FR') : ''
     const where = activity?.location_name ? activity.location_name : ''
     const text = [activity?.title, when, where].filter(Boolean).join(' — ')
@@ -574,7 +574,7 @@ export default function ActivityDetail() {
                   />
                   <Marker
                     position={[lat, lon]}
-                    icon={createCaniMeetIcon('#FF6B35')}
+                    icon={createInwoofIcon('#E46A4E')}
                   >
                     <Popup>
                       <strong>{activity.title}</strong>

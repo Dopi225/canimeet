@@ -273,7 +273,7 @@ class AuthController {
             
             $user = $this->db->fetchOne(
                 "SELECT id, email, password_hash, first_name, last_name, city, profile_picture_url, user_type, role, is_active, 
-                        is_banned, is_suspended, suspended_until, suspension_reason, ban_reason
+                        is_banned, is_suspended, suspended_until, suspension_reason, ban_reason, is_verified
                  FROM users WHERE email = ?",
                 [$email]
             );
@@ -425,6 +425,90 @@ class AuthController {
 
             // Générer le token JWT (expiration courte - 15 minutes)
             $token = $this->jwt->encode(['user_id' => $user['id'], 'email' => $user['email']]);
+
+            // Envoyer un email de vérification si le compte n'est pas vérifié (sans bloquer la connexion)
+            if (empty($user['is_verified']) || (int)$user['is_verified'] !== 1) {
+                try {
+                    // Nettoyer les tokens expirés ou déjà utilisés
+                    $this->db->query(
+                        "DELETE FROM email_verification_tokens 
+                         WHERE user_id = ? AND (used_at IS NOT NULL OR expires_at < NOW())",
+                        [$user['id']]
+                    );
+
+                    // Anti-spam: ne pas renvoyer si un token récent existe déjà (<10 min)
+                    $recentToken = $this->db->fetchOne(
+                        "SELECT created_at 
+                         FROM email_verification_tokens 
+                         WHERE user_id = ? AND used_at IS NULL AND expires_at > NOW()
+                         ORDER BY created_at DESC LIMIT 1",
+                        [$user['id']]
+                    );
+
+                    $cooldownSeconds = 600;
+                    $shouldSend = true;
+                    if ($recentToken && !empty($recentToken['created_at'])) {
+                        $ageSeconds = time() - strtotime($recentToken['created_at']);
+                        if ($ageSeconds < $cooldownSeconds) {
+                            $shouldSend = false;
+                        }
+                    }
+
+                    if ($shouldSend) {
+                        $verificationToken = bin2hex(random_bytes(32));
+                        $expiresAt = date('Y-m-d H:i:s', time() + 86400); // 24 heures
+
+                        // Supprimer les anciens tokens non utilisés
+                        $this->db->query(
+                            "DELETE FROM email_verification_tokens 
+                             WHERE user_id = ? AND used_at IS NULL",
+                            [$user['id']]
+                        );
+
+                        // Enregistrer le token (hashé)
+                        $this->db->query(
+                            "INSERT INTO email_verification_tokens (user_id, token, expires_at) 
+                             VALUES (?, ?, ?)",
+                            [$user['id'], password_hash($verificationToken, PASSWORD_DEFAULT), $expiresAt]
+                        );
+
+                        $config = require __DIR__ . '/../config/config.php';
+                        $frontendUrl = $config['frontend_url'] ?? null;
+
+                        $verifyUrl = null;
+                        if (!empty($frontendUrl)) {
+                            $verifyUrl = rtrim($frontendUrl, '/') . '/verify-email?token=' . urlencode($verificationToken) . '&email=' . urlencode($email);
+                        } else {
+                            $scheme = (
+                                (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') ||
+                                (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') ||
+                                (!empty($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443)
+                            ) ? 'https' : 'http';
+                            $host = $_SERVER['HTTP_HOST'] ?? '';
+                            $baseUrl = $host ? ($scheme . '://' . $host) : '';
+                            $verifyUrl = $baseUrl . '/verify-email?token=' . urlencode($verificationToken) . '&email=' . urlencode($email);
+                        }
+
+                        if (!empty($verifyUrl)) {
+                            require_once __DIR__ . '/../core/EmailService.php';
+                            $emailService = new EmailService();
+                            $userName = trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''));
+                            $emailSent = $emailService->sendEmailVerification($user['email'], $userName, $verifyUrl);
+
+                            if (!$emailSent) {
+                                Logger::warning('AuthController::login - Failed to send verification email', [
+                                    'user_id' => $user['id']
+                                ]);
+                            }
+                        }
+                    }
+                } catch (Exception $e) {
+                    Logger::warning('AuthController::login - Verification email error', [
+                        'user_id' => $user['id'],
+                        'error' => $e->getMessage()
+                    ]);
+                }
+            }
 
             unset($user['password_hash']);
 
@@ -722,7 +806,7 @@ class AuthController {
 
                 // Construire l'URL de réinitialisation
                 $config = require __DIR__ . '/../config/config.php';
-                $frontendUrl = $config['frontend_url'] ?? 'https://canimeet.com';
+                $frontendUrl = $config['frontend_url'] ?? 'https://inwoof.com';
                 $resetUrl = $frontendUrl . '/reset-password?token=' . urlencode($token) . '&email=' . urlencode($email);
 
                 // Envoyer l'email
@@ -764,6 +848,104 @@ class AuthController {
     }
 
     /**
+     * Vérifie l'email d'un compte
+     * GET /api/auth/verify-email?token=...&email=...
+     */
+    public function verifyEmail($params = []) {
+        $acceptHeader = $_SERVER['HTTP_ACCEPT'] ?? '';
+        $wantsHtml = (strpos($acceptHeader, 'text/html') !== false);
+
+        $config = require __DIR__ . '/../config/config.php';
+        $frontendUrl = $config['frontend_url'] ?? null;
+
+        $respond = function($ok, $message, $statusCode = 200) use ($wantsHtml, $frontendUrl) {
+            if ($wantsHtml && !empty($frontendUrl)) {
+                $status = $ok ? 'success' : 'error';
+                $redirectUrl = rtrim($frontendUrl, '/') . '/verify-email?status=' . urlencode($status);
+                header('Location: ' . $redirectUrl, true, 302);
+                exit;
+            }
+
+            if ($wantsHtml) {
+                http_response_code($statusCode);
+                header('Content-Type: text/html; charset=utf-8');
+                $title = $ok ? 'Vérification réussie' : 'Vérification impossible';
+                $status = $ok ? '✅' : '⚠️';
+                echo '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>'
+                    . htmlspecialchars($title)
+                    . '</title></head><body style="font-family: Arial, sans-serif; padding: 24px; color:#212121;">'
+                    . '<h1>' . $status . ' ' . htmlspecialchars($title) . '</h1>'
+                    . '<p>' . htmlspecialchars($message) . '</p>'
+                    . '</body></html>';
+                exit;
+            }
+
+            if ($ok) {
+                Response::success(null, $message, $statusCode);
+            } else {
+                Response::error($message, $statusCode);
+            }
+        };
+
+        try {
+            $token = trim($_GET['token'] ?? '');
+            $email = strtolower(trim($_GET['email'] ?? ''));
+
+            if (empty($token) || empty($email)) {
+                $respond(false, 'Token et email requis', 400);
+            }
+
+            $user = $this->db->fetchOne(
+                "SELECT id, email, is_verified FROM users WHERE email = ?",
+                [$email]
+            );
+
+            if (!$user) {
+                $respond(false, 'Lien de vérification invalide ou expiré', 400);
+            }
+
+            if (!empty($user['is_verified']) && (int)$user['is_verified'] === 1) {
+                $respond(true, 'Votre compte est déjà vérifié.');
+            }
+
+            $tokens = $this->db->fetchAll(
+                "SELECT id, token 
+                 FROM email_verification_tokens 
+                 WHERE user_id = ? AND used_at IS NULL AND expires_at > NOW()",
+                [$user['id']]
+            );
+
+            if (!$tokens) {
+                $respond(false, 'Lien de vérification invalide ou expiré', 400);
+            }
+
+            $matchedTokenId = null;
+            foreach ($tokens as $row) {
+                if (!empty($row['token']) && password_verify($token, $row['token'])) {
+                    $matchedTokenId = $row['id'];
+                    break;
+                }
+            }
+
+            if (!$matchedTokenId) {
+                $respond(false, 'Lien de vérification invalide ou expiré', 400);
+            }
+
+            $this->db->query("UPDATE users SET is_verified = 1 WHERE id = ?", [$user['id']]);
+            $this->db->query("UPDATE email_verification_tokens SET used_at = NOW() WHERE id = ?", [$matchedTokenId]);
+            $this->db->query("DELETE FROM email_verification_tokens WHERE user_id = ? AND used_at IS NULL", [$user['id']]);
+
+            $respond(true, 'Votre compte est maintenant vérifié.');
+        } catch (Exception $e) {
+            Logger::error('AuthController::verifyEmail - Exception', [
+                'message' => $e->getMessage(),
+                'email' => $email ?? null
+            ]);
+            $respond(false, 'Une erreur est survenue. Veuillez réessayer plus tard.', 500);
+        }
+    }
+
+    /**
      * Réinitialise le mot de passe avec un token
      * POST /api/auth/reset-password
      */
@@ -780,8 +962,11 @@ class AuthController {
             $password = $data['password'];
 
             // Valider le mot de passe
-            if (strlen($password) < 6) {
-                Response::error('Le mot de passe doit contenir au moins 6 caractères', 400);
+            if (strlen($password) < 8) {
+                Response::error('Le mot de passe doit contenir au moins 8 caractères', 400);
+            }
+            if (!preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password) || !preg_match('/[0-9]/', $password)) {
+                Response::error('Le mot de passe doit contenir au moins une majuscule, une minuscule et un chiffre', 400);
             }
 
             // Récupérer l'utilisateur
@@ -873,8 +1058,11 @@ class AuthController {
             }
 
             // Valider le nouveau mot de passe
-            if (strlen($newPassword) < 6) {
-                Response::error('Le nouveau mot de passe doit contenir au moins 6 caractères', 400);
+            if (strlen($newPassword) < 8) {
+                Response::error('Le nouveau mot de passe doit contenir au moins 8 caractères', 400);
+            }
+            if (!preg_match('/[A-Z]/', $newPassword) || !preg_match('/[a-z]/', $newPassword) || !preg_match('/[0-9]/', $newPassword)) {
+                Response::error('Le nouveau mot de passe doit contenir au moins une majuscule, une minuscule et un chiffre', 400);
             }
 
             // Récupérer l'utilisateur avec son mot de passe

@@ -115,7 +115,7 @@ if (empty($errors)) {
     echo "1. Vérifier les logs PHP/Apache directement\n";
     echo "2. Tester un endpoint et surveiller les logs en temps réel:\n";
     echo "   tail -f backend/logs/" . date('Y-m-d') . ".log &\n";
-    echo "   curl https://mattingmatch.simacogroup.com/api/healthz\n";
+    echo "   curl https://www.inwoof.app/api/healthz\n";
     echo "3. Vérifier la configuration de logging dans Logger.php\n";
     echo "4. Activer le mode debug temporairement pour voir les erreurs\n";
 } else {

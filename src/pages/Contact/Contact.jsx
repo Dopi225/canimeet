@@ -18,7 +18,7 @@ export default function Contact() {
         <section>
           <h2>Besoin d&apos;aide ?</h2>
           <p>
-            Nous sommes là pour vous aider ! CaniMeet est un projet indépendant, donc nous répondons 
+            Nous sommes là pour vous aider ! INWOOF est un projet indépendant, donc nous répondons 
             personnellement à chaque message. Votre patience est appréciée.
           </p>
         </section>
@@ -29,8 +29,8 @@ export default function Contact() {
             Pour toute question, suggestion, ou problème technique, vous pouvez nous contacter à :
           </p>
           <div className="contact-email">
-            <a href="mailto:contact@canimeet.fr" className="email-link">
-              contact@canimeet.fr
+            <a href="mailto:contact@inwoof.fr" className="email-link">
+              contact@inwoof.fr
             </a>
           </div>
           <p className="contact-note">
@@ -77,7 +77,7 @@ export default function Contact() {
             <div className="request-type">
               <h3>Retours et suggestions</h3>
               <p>
-                Vous avez une idée pour améliorer CaniMeet ? Nous adorons recevoir vos suggestions ! 
+                Vous avez une idée pour améliorer INWOOF ? Nous adorons recevoir vos suggestions ! 
                 Utilisez le Feedback dans l&apos;app ou envoyez-nous un email.
               </p>
             </div>
@@ -123,7 +123,7 @@ export default function Contact() {
           </p>
           <ul>
             <li>
-              <Link to="/about">À propos de CaniMeet</Link> - En savoir plus sur le projet
+              <Link to="/about">À propos de INWOOF</Link> - En savoir plus sur le projet
             </li>
             <li>
               <Link to="/legal/cgu">Conditions Générales d&apos;Utilisation</Link> - Règles et fonctionnement
@@ -140,12 +140,12 @@ export default function Contact() {
         <section>
           <h2>🤝 Merci de votre compréhension</h2>
           <p>
-            CaniMeet est un projet passion, développé par une seule personne. Nous faisons de notre mieux 
+            INWOOF est un projet passion, développé par une seule personne. Nous faisons de notre mieux 
             pour offrir un support de qualité, mais nous apprécions votre patience et votre compréhension 
             si les délais sont parfois un peu plus longs que prévu.
           </p>
           <p>
-            Votre feedback et vos retours sont essentiels pour faire évoluer CaniMeet. Merci de faire partie 
+            Votre feedback et vos retours sont essentiels pour faire évoluer INWOOF. Merci de faire partie 
             de cette aventure ! 🐾
           </p>
         </section>

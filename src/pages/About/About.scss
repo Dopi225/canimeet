@@ -2,6 +2,9 @@
 
 .about-page {
   min-height: 100vh;
+  min-height: 100dvh;
+  min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   padding: 0;
   background: var(--bg-primary, #f8f9fa);
 
@@ -85,7 +88,7 @@
     }
   }
 
-  @media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
     padding: 1rem 0;
 
     h1 {

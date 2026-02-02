@@ -14,22 +14,16 @@ export default function ResetPassword() {
   })
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
-  const [token, setToken] = useState('')
-  const [email, setEmail] = useState('')
+  const token = searchParams.get('token') || ''
+  const email = searchParams.get('email') || ''
+  const hasValidParams = Boolean(token && email)
 
   useEffect(() => {
-    const tokenParam = searchParams.get('token')
-    const emailParam = searchParams.get('email')
-    
-    if (!tokenParam || !emailParam) {
+    if (!hasValidParams) {
       toast.error('Lien de réinitialisation invalide')
       navigate('/forgot-password')
-      return
     }
-
-    setToken(tokenParam)
-    setEmail(emailParam)
-  }, [searchParams, navigate])
+  }, [hasValidParams, navigate])
 
   const resetPasswordMutation = useMutation({
     mutationFn: authApi.resetPassword,
@@ -55,8 +49,12 @@ export default function ResetPassword() {
     return
   }
     
-    if (formData.password.length < 6) {
-      toast.error('Le mot de passe doit contenir au moins 6 caractères')
+    if (formData.password.length < 8) {
+      toast.error('Le mot de passe doit contenir au moins 8 caractères')
+      return
+    }
+    if (!/[A-Z]/.test(formData.password) || !/[a-z]/.test(formData.password) || !/[0-9]/.test(formData.password)) {
+      toast.error('Le mot de passe doit contenir au moins une majuscule, une minuscule et un chiffre')
       return
     }
 
@@ -65,7 +63,7 @@ export default function ResetPassword() {
       return
     }
 
-    if (!token || !email) {
+    if (!hasValidParams) {
       toast.error('Lien de réinitialisation invalide')
       return
     }
@@ -77,7 +75,7 @@ export default function ResetPassword() {
     })
   }
 
-  if (!token || !email) {
+  if (!hasValidParams) {
     return (
       <div className="auth-page">
         <div className="auth-container">
@@ -111,8 +109,9 @@ export default function ResetPassword() {
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                   required
                   disabled={resetPasswordMutation.isPending}
-                  minLength={6}
-                  placeholder="Minimum 6 caractères"
+                  minLength={8}
+                  placeholder="Minimum 8 caractères"
+                  autoComplete="new-password"
                 />
                 <button
                   type="button"
@@ -135,8 +134,9 @@ export default function ResetPassword() {
                   onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
                   required
                   disabled={resetPasswordMutation.isPending}
-                  minLength={6}
+                  minLength={8}
                   placeholder="Répétez le mot de passe"
+                  autoComplete="new-password"
                 />
                 <button
                   type="button"

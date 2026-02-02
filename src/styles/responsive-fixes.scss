@@ -1,8 +1,10 @@
+@import './variables.scss';
+
 // 🔧 Corrections responsive globales pour mobile/tablette
 // Ce fichier corrige les problèmes de taille et d'espacement sur mobile/tablette
 
 // Réduction des tailles de police sur mobile
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   h1 {
     font-size: 1.5rem !important;
     line-height: 1.2 !important;
@@ -25,7 +27,7 @@
 }
 
 // Réduction des espacements sur mobile
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .card,
   .section,
   section {
@@ -46,7 +48,7 @@
 }
 
 // Correction des modals sur mobile
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .modal-content {
     max-width: calc(100vw - 2rem) !important;
     max-height: calc(50vh - 2rem) !important;
@@ -56,7 +58,7 @@
 }
 
 // Correction des cartes sur mobile
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .card {
     border-radius: 0.75rem !important;
     padding: 1rem !important;
@@ -68,7 +70,7 @@
 }
 
 // Correction des inputs et formulaires
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   input,
   textarea,
   select {
@@ -79,7 +81,7 @@
 }
 
 // Correction des listes
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   ul,
   ol {
     padding-left: 1.25rem !important;
@@ -91,7 +93,7 @@
 }
 
 // Correction des tableaux
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   table {
     font-size: 0.875rem !important;
   }
@@ -103,7 +105,7 @@
 }
 
 // Correction des badges et tags
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .badge,
   .tag {
     font-size: 0.75rem !important;
@@ -112,7 +114,7 @@
 }
 
 // Correction des icônes
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .icon {
     font-size: 1.25rem !important;
   }
@@ -123,7 +125,7 @@
 }
 
 // Correction des espacements entre sections
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .section + .section,
   section + section {
     margin-top: 1.5rem !important;
@@ -131,7 +133,7 @@
 }
 
 // Correction des grilles
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .grid {
     grid-template-columns: 1fr !important;
     gap: 1rem !important;
@@ -160,7 +162,7 @@
 }
 
 // Correction des tooltips (masquer sur mobile)
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   [data-tooltip]::before,
   [data-tooltip]::after {
     display: none !important;
@@ -168,7 +170,7 @@
 }
 
 // Correction des dropdowns
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .dropdown {
     font-size: 0.875rem !important;
   }
@@ -180,7 +182,7 @@
 }
 
 // Correction des onglets
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .tabs {
     font-size: 0.875rem !important;
   }
@@ -192,7 +194,7 @@
 }
 
 // Correction des espacements dans les formulaires
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .form-group {
     margin-bottom: 1rem !important;
   }
@@ -204,7 +206,7 @@
 }
 
 // Correction des boutons dans les groupes
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .btn-group {
     flex-direction: column !important;
     width: 100% !important;
@@ -217,7 +219,7 @@
 }
 
 // Correction des alertes et notifications
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .alert,
   .notification {
     padding: 0.75rem 1rem !important;
@@ -227,7 +229,7 @@
 }
 
 // Correction des paginations
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .pagination {
     font-size: 0.875rem !important;
     gap: 0.25rem !important;
@@ -241,7 +243,7 @@
 }
 
 // Correction des images
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   img {
     max-width: 100% !important;
     // height: auto !important;
@@ -249,7 +251,7 @@
 }
 
 // Correction des vidéos
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   video {
     max-width: 100% !important;
     height: auto !important;
@@ -257,7 +259,7 @@
 }
 
 // Correction des iframes
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   iframe {
     max-width: 100% !important;
     height: auto !important;

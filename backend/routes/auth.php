@@ -5,6 +5,7 @@ $router->post('/auth/login', 'AuthController@login', ['Middleware::rateLimit']);
 $router->post('/auth/refresh', 'AuthController@refresh', ['Middleware::rateLimit']);
 $router->post('/auth/logout', 'AuthController@logout', ['Middleware::auth']);
 $router->get('/auth/me', 'AuthController@me', ['Middleware::auth']);
+$router->get('/auth/verify-email', 'AuthController@verifyEmail');
 
 // Mot de passe oublié et réinitialisation
 $router->post('/auth/forgot-password', 'AuthController@forgotPassword', ['Middleware::rateLimit']);

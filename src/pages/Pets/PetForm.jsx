@@ -429,7 +429,7 @@ export default function PetForm() {
             {/* UX AMÉLIORÉ : Section informations de base avec guidance */}
             <div className="form-section">
               <h3 className="form-section-title">
-                <span className="section-number">1</span>
+                <span className="section-number">1</span>- 
                 Informations de base
               </h3>
               <p className="form-section-hint">
@@ -439,7 +439,7 @@ export default function PetForm() {
             <div className="form-row">
               <div className="form-group">
                   <label htmlFor="pet-name">
-                    Nom de l'animal
+                    Nom de l'animal<br />
                     <span className="field-hint">Comment vous l'appelez au quotidien</span>
                   </label>
                 <input
@@ -454,7 +454,7 @@ export default function PetForm() {
 
               <div className="form-group">
                   <label htmlFor="pet-type">
-                    Type d'animal
+                    Type d'animal<br />
                     <span className="field-hint">Chien, chat ou autre</span>
                   </label>
                 <select
@@ -471,7 +471,7 @@ export default function PetForm() {
 
               <div className="form-group">
                   <label htmlFor="pet-gender">
-                    Sexe (optionnel)
+                    Sexe (optionnel)<br />
                     <span className="field-hint">Important pour le matching et la reproduction</span>
                   </label>
                 <select
@@ -490,7 +490,7 @@ export default function PetForm() {
             {/* UX AMÉLIORÉ : Section détails avec guidance */}
             <div className="form-section">
               <h3 className="form-section-title">
-                <span className="section-number">2</span>
+                <span className="section-number">2</span>- 
                 Détails physiques
               </h3>
               <p className="form-section-hint">
@@ -500,7 +500,7 @@ export default function PetForm() {
             <div className="form-row">
               <div className="form-group">
                   <label htmlFor="pet-breed">
-                    Race (optionnel)
+                    Race (optionnel) <br />
                     <span className="field-hint">ex: Labrador, Persan, Berger Allemand...</span>
                   </label>
                 <input
@@ -514,7 +514,7 @@ export default function PetForm() {
 
               <div className="form-group">
                   <label htmlFor="pet-age">
-                    Âge (optionnel)
+                    Âge (optionnel) <br />
                     <span className="field-hint">ex: 3 ans, 18 mois, 5 ans...</span>
                   </label>
                 <input
@@ -530,7 +530,7 @@ export default function PetForm() {
             <div className="form-row">
               <div className="form-group">
                   <label htmlFor="pet-weight">
-                    Poids (kg, optionnel)
+                    Poids (kg, optionnel) <br />
                     <span className="field-hint">Utile pour le matching de taille</span>
                   </label>
                 <input
@@ -545,7 +545,7 @@ export default function PetForm() {
 
               <div className="form-group">
                   <label htmlFor="pet-height">
-                    Taille (cm, optionnel)
+                    Taille (cm, optionnel) <br />
                     <span className="field-hint">Hauteur au garrot</span>
                   </label>
                 <input
@@ -561,7 +561,7 @@ export default function PetForm() {
 
             <div className="form-group">
                 <label htmlFor="pet-color">
-                  Couleur (optionnel)
+                    Couleur (optionnel)<br />
                   <span className="field-hint">ex: Noir et blanc, Roux, Tricolore...</span>
                 </label>
               <input
@@ -575,7 +575,7 @@ export default function PetForm() {
 
             <div className="form-group">
                 <label htmlFor="pet-description">
-                  Description (optionnel)
+                  Description (optionnel)<br />
                   <span className="field-hint">
                     Décrivez le caractère, les habitudes, ce qui rend votre animal unique. 
                     {formData.description && formData.description.length > 0 && (
@@ -604,7 +604,7 @@ export default function PetForm() {
             {/* UX AMÉLIORÉ : Section santé et statut avec explications */}
             <div className="form-section">
               <h3 className="form-section-title">
-                <span className="section-number">3</span>
+                <span className="section-number">3</span>- 
                 Santé et statut
               </h3>
               <p className="form-section-hint">
@@ -667,7 +667,7 @@ export default function PetForm() {
                 {/* UX AMÉLIORÉ : Section photos avec guidance claire */}
                 <div className="form-section">
                   <h3 className="form-section-title">
-                    <span className="section-number">4</span>
+                    <span className="section-number">4</span>- 
                     Photos de votre animal
                   </h3>
                   <p className="form-section-hint">
@@ -680,7 +680,7 @@ export default function PetForm() {
                   
                 <div className="form-group">
                     <label htmlFor="pet-images">
-                      Photos (obligatoire)
+                      Photos (obligatoire)<br />
                       <span className="field-hint">
                         Formats acceptés : JPG, PNG, WebP (max 15 Mo par photo)
                       </span>
@@ -716,7 +716,7 @@ export default function PetForm() {
                 {/* UX AMÉLIORÉ : Section préférences avec guidance */}
                 <div className="form-section preferences-section">
                   <h3 className="form-section-title">
-                    <span className="section-number">5</span>
+                    <span className="section-number">5</span>- 
                     Préférences de matching
                   </h3>
                   <p className="form-section-hint">
@@ -726,7 +726,9 @@ export default function PetForm() {
 
                   <div className="form-row">
                     <div className="form-group">
-                      <label>Taille préférée</label>
+                      <label>Taille préférée<br />
+                        <span className="field-hint">ex: Moyenne, Grande, Petite...</span>
+                      </label>
                       <select
                         value={preferences.preferred_size}
                         onChange={(e) => setPreferences({ ...preferences, preferred_size: e.target.value })}
@@ -739,7 +741,9 @@ export default function PetForm() {
                     </div>
 
                     <div className="form-group">
-                      <label>Type préféré</label>
+                      <label>Type préféré<br />
+                        <span className="field-hint">ex: Chien, Chat, Autre...</span>
+                      </label>
                       <select
                         value={preferences.preferred_type}
                         onChange={(e) => setPreferences({ ...preferences, preferred_type: e.target.value })}
@@ -753,7 +757,9 @@ export default function PetForm() {
                   </div>
 
                   <div className="form-group">
-                    <label>Sexe préféré</label>
+                    <label>Sexe préféré<br />
+                      <span className="field-hint">ex: Mâle, Femelle...</span>
+                    </label>
                     <select
                       value={preferences.preferred_gender}
                       onChange={(e) => setPreferences({ ...preferences, preferred_gender: e.target.value })}
@@ -767,7 +773,9 @@ export default function PetForm() {
 
                   <div className="form-row">
                     <div className="form-group">
-                      <label>Âge minimum (années)</label>
+                      <label>Âge minimum (années)<br />
+                        <span className="field-hint">ex: 1 an, 2 ans, 3 ans...</span>
+                      </label>
                       <input
                         type="number"
                         min="0"
@@ -778,7 +786,9 @@ export default function PetForm() {
                     </div>
 
                     <div className="form-group">
-                      <label>Âge maximum (années)</label>
+                      <label>Âge maximum (années)<br />
+                        <span className="field-hint">ex: 10 ans, 15 ans, 20 ans...</span>
+                      </label>
                       <input
                         type="number"
                         min="0"
@@ -790,7 +800,9 @@ export default function PetForm() {
                   </div>
 
                   <div className="form-group">
-                    <label>Activités recherchées</label>
+                    <label>Activités recherchées<br />
+                      <span className="field-hint">ex: Promenade en groupe, Compagnon de jeu, Reproduction, Socialisation, Activités sportives, Rencontre de propriétaires, Éducation / renforcement comportemental...</span>
+                    </label>
                     <div className="activities-checkboxes">
                       {activitiesOptions.map((activity) => (
                         <label key={activity.value} className="checkbox-label">

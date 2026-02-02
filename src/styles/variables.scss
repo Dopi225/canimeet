@@ -1,23 +1,23 @@
-// Variables SCSS - CaniMeet Design System
-// 🎨 Palette CaniMeet - Version moderne, ludique et engageante (Refonte UX/UI 2025)
+// Variables SCSS - INWOOF Design System
+// 🎨 Palette INWOOF - Chaleureuse, douce et accessible
 // 
-// PRINCIPE : Orange vif comme primaire (énergie, action) + Jaune solaire comme secondaire (joie, optimisme)
+// PRINCIPE : Corail doux comme primaire (chaleur) + Rose tendre en secondaire (bienveillance)
 // 
-$primary-color: #FF6B35; // Orange vif - Énergie, action, engagement
-$primary-dark: #E55A2B;
-$primary-light: #FF8C5A;
-$primary-ultra-light: #FFF7ED; // Background très clair
+$primary-color: #E46A4E; // Woof Coral - Amour, chaleur, énergie douce
+$primary-dark: #D35B42;
+$primary-light: #F08A73;
+$primary-ultra-light: #FFF3F0; // Background très clair
 
-$secondary-color: #FFD700; // Jaune solaire - Joie, optimisme, chaleur
-$secondary-dark: #FFC700;
-$secondary-light: #FFE44D;
+$secondary-color: #F4A6A0; // Soft Pink - Affection, émotion, bienveillance
+$secondary-dark: #E9908A;
+$secondary-light: #F8C1BD;
 
-// Gradients modernes et engageants
-$gradient-primary: linear-gradient(135deg, #FF6B35 0%, #FFD700 100%);
-$gradient-primary-soft: linear-gradient(135deg, rgba(255, 107, 53, 0.12) 0%, rgba(255, 215, 0, 0.12) 100%);
-$gradient-primary-hover: linear-gradient(135deg, #E55A2B 0%, #FFC700 100%);
-$gradient-sunset: linear-gradient(135deg, #FF6B35 0%, #FFD700 50%, #32CD32 100%);
-$gradient-ocean: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+// Gradients doux et rassurants
+$gradient-primary: linear-gradient(135deg, #E46A4E 0%, #F4A6A0 100%);
+$gradient-primary-soft: linear-gradient(135deg, rgba(228, 106, 78, 0.12) 0%, rgba(244, 166, 160, 0.12) 100%);
+$gradient-primary-hover: linear-gradient(135deg, #D35B42 0%, #E9908A 100%);
+$gradient-sunset: linear-gradient(135deg, #E46A4E 0%, #F4A6A0 100%);
+$gradient-ocean: linear-gradient(135deg, #F4A6A0 0%, #E46A4E 100%);
 $gradient-success: linear-gradient(135deg, #10B981 0%, #059669 100%);
 $gradient-success-soft: linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(5, 150, 105, 0.1) 100%);
 $gradient-warm: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
@@ -26,32 +26,32 @@ $gradient-warm: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
 $primary: $primary-color;
 $secondary: $secondary-color;
 
-$accent-color: #10B981; // Vert émeraude - Succès, nature, positivité
-$accent-dark: #059669;
-$accent-light: #34D399;
+$accent-color: #F4A6A0; // Accent doux pour éléments émotionnels
+$accent-dark: #E9908A;
+$accent-light: #F8C1BD;
 
 $success-color: #10B981; // Vert émeraude (cohérent avec accent)
 $warning-color: #F59E0B; // Ambre - Attention mais pas alarmant
 $error-color: #EF4444; // Rouge moderne - Erreur claire
 $info-color: #3B82F6; // Bleu moderne - Information
 
-$text-primary: #1F2937; // Gris foncé moderne (meilleur contraste)
-$text-secondary: #6B7280; // Gris moyen
-$text-light: #9CA3AF; // Gris clair
+$text-primary: #4A4A48; // Dark Woof - lisibilité, confiance
+$text-secondary: #7A7A78; // Texte secondaire
+$text-light: #A6A6A3; // Texte discret
 $text-inverse: #FFFFFF; // Blanc pour fonds colorés
 
 $bg-primary: #FFFFFF; // Blanc pur
-$bg-secondary: #F9FAFB; // Gris très clair (plus moderne que bleu pastel)
-$bg-tertiary: #FFF7ED; // Orange très clair (accent doux)
+$bg-secondary: #FAFAF9; // Fond alternatif
+$bg-tertiary: #FFF3F0; // Corail très clair (accent doux)
 $bg-dark: #111827; // Noir pour dark mode (futur)
 $bg-overlay: rgba(0, 0, 0, 0.5); // Overlay pour modals
 
 // Alias utilisé par certains anciens styles
 $bg-body: $bg-secondary;
 
-$border-color: #e5e7eb;
+$border-color: #ECEBE8;
 $border-radius-sm: 6px; // Petit arrondi pour badges et petits éléments
-$border-radius: 12px; // Arrondi CaniMeet (joyeux, friendly)
+$border-radius: 12px; // Arrondi INWOOF (doux, friendly)
 $border-radius-lg: 16px;
 // Utilisés par certaines nouvelles pages (ex: Landing)
 $border-radius-xl: 20px;
@@ -66,9 +66,9 @@ $shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 
 $shadow-2xl: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
 
 // Ombres colorées pour éléments interactifs
-$shadow-colored: 0 8px 24px rgba(255, 107, 53, 0.25);
-$shadow-colored-hover: 0 12px 32px rgba(255, 107, 53, 0.35);
-$shadow-colored-active: 0 4px 12px rgba(255, 107, 53, 0.2);
+$shadow-colored: 0 8px 24px rgba(228, 106, 78, 0.25);
+$shadow-colored-hover: 0 12px 32px rgba(228, 106, 78, 0.35);
+$shadow-colored-active: 0 4px 12px rgba(228, 106, 78, 0.2);
 $shadow-success: 0 8px 24px rgba(16, 185, 129, 0.25);
 $shadow-success-hover: 0 12px 32px rgba(16, 185, 129, 0.35);
 
@@ -114,4 +114,7 @@ $breakpoint-sm: 640px;
 $breakpoint-md: 768px;
 $breakpoint-lg: 1024px;
 $breakpoint-xl: 1280px;
+
+// Containers
+$container-narrow: 520px;
 

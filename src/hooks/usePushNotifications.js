@@ -15,10 +15,11 @@ export function usePushNotifications() {
   const [isSubscribed, setIsSubscribed] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [permission, setPermission] = useState('default')
+  const [isPermissionDenied, setIsPermissionDenied] = useState(false)
 
   // Vérifier le support et l'état initial
   // 🔥 FIX : Ne pas initialiser automatiquement au montage pour éviter la violation de permission
-  // L'initialisation se fera de manière lazy lors du premier appel à subscribe()
+  // L'initialisation se fera de manière  lazy lors du premier appel à subscribe()
   useEffect(() => {
     const checkSupport = async () => {
       setIsSupported(pushNotificationService.isSupported)
@@ -32,6 +33,7 @@ export function usePushNotifications() {
       if ('Notification' in window) {
         currentPermission = Notification.permission
         setPermission(currentPermission)
+        setIsPermissionDenied(currentPermission === 'denied')
       }
 
       // 🔥 FIX : Vérifier l'état d'abonnement seulement si la permission est déjà accordée
@@ -80,9 +82,17 @@ export function usePushNotifications() {
       }
 
       // Demander la permission si nécessaire (seulement lors d'un geste utilisateur)
+      if (permission === 'denied') {
+        toast.error('Notifications bloquées. Activez-les dans les paramètres du navigateur.')
+        setIsPermissionDenied(true)
+        setIsLoading(false)
+        return false
+      }
+
       if (permission === 'default') {
         const newPermission = await Notification.requestPermission()
         setPermission(newPermission)
+        setIsPermissionDenied(newPermission === 'denied')
 
         if (newPermission !== 'granted') {
           toast.error('Permission refusée. Activez les notifications dans les paramètres de votre navigateur.')
@@ -146,6 +156,7 @@ export function usePushNotifications() {
     isSubscribed,
     isLoading,
     permission,
+    isPermissionDenied,
     subscribe,
     unsubscribe,
   }

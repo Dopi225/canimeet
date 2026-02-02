@@ -43,7 +43,7 @@ export default function LegalDisclaimer({ type = 'general', onDismiss, expireDay
       content: (
         <>
           <p>
-            <strong>CaniMeet n'organise pas les rencontres entre animaux.</strong> La plateforme agit uniquement 
+            <strong>INWOOF n'organise pas les rencontres entre animaux.</strong> La plateforme agit uniquement 
             comme intermédiaire technique pour la mise en relation.
           </p>
           <p>
@@ -57,7 +57,7 @@ export default function LegalDisclaimer({ type = 'general', onDismiss, expireDay
             <li>De souscrire une assurance responsabilité civile adaptée</li>
           </ul>
           <p>
-            <strong>CaniMeet décline toute responsabilité</strong> concernant les incidents, blessures, 
+            <strong>INWOOF décline toute responsabilité</strong> concernant les incidents, blessures, 
             dommages ou litiges survenus lors de rencontres organisées via la plateforme.
           </p>
         </>
@@ -68,7 +68,7 @@ export default function LegalDisclaimer({ type = 'general', onDismiss, expireDay
       content: (
         <>
           <p>
-            <strong>CaniMeet n'est pas un service vétérinaire.</strong> Les informations concernant la reproduction 
+            <strong>INWOOF n'est pas un service vétérinaire.</strong> Les informations concernant la reproduction 
             sont à titre informatif uniquement.
           </p>
           <p>
@@ -81,7 +81,7 @@ export default function LegalDisclaimer({ type = 'general', onDismiss, expireDay
             <li>Respecter les réglementations locales sur l'élevage</li>
           </ul>
           <p>
-            <strong>CaniMeet décline toute responsabilité</strong> concernant la santé des animaux, des portées, 
+            <strong>INWOOF décline toute responsabilité</strong> concernant la santé des animaux, des portées, 
             les accords financiers, les litiges entre propriétaires, et les conséquences médicales ou légales des saillies.
           </p>
         </>
@@ -92,7 +92,7 @@ export default function LegalDisclaimer({ type = 'general', onDismiss, expireDay
       content: (
         <>
           <p>
-            La messagerie CaniMeet est destinée à la communication entre utilisateurs dans le cadre de la plateforme.
+            La messagerie INWOOF est destinée à la communication entre utilisateurs dans le cadre de la plateforme.
           </p>
           <p>
             <strong>Interdictions strictes :</strong>
@@ -104,7 +104,7 @@ export default function LegalDisclaimer({ type = 'general', onDismiss, expireDay
             <li>Organisation d'activités frauduleuses</li>
           </ul>
           <p>
-            <strong>CaniMeet se réserve le droit</strong> de modérer les conversations et de suspendre ou bannir 
+            <strong>INWOOF se réserve le droit</strong> de modérer les conversations et de suspendre ou bannir 
             les utilisateurs violant ces règles.
           </p>
         </>
@@ -115,7 +115,7 @@ export default function LegalDisclaimer({ type = 'general', onDismiss, expireDay
       content: (
         <>
           <p>
-            <strong>CaniMeet est une plateforme de mise en relation.</strong> Nous ne garantissons pas la qualité, 
+            <strong>INWOOF est une plateforme de mise en relation.</strong> Nous ne garantissons pas la qualité, 
             la sécurité ou la légalité des rencontres, saillies ou activités organisées entre utilisateurs.
           </p>
           <p>

@@ -33,7 +33,7 @@ export default function UpgradeModal({ isOpen, onClose, error }) {
       // Paiements désactivés : expérience non bloquante
       toast.dismiss()
       toast(
-        "Le paiement est momentanément indisponible.\nVous pouvez continuer à utiliser CaniMeet et découvrir les avantages Premium.",
+        "Le paiement est momentanément indisponible.\nVous pouvez continuer à utiliser INWOOF et découvrir les avantages Premium.",
         {
           icon: '💳',
           duration: 5000,

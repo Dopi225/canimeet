@@ -125,6 +125,6 @@ echo "2. Problème dans un contrôleur spécifique\n";
 echo "3. Problème dans un middleware\n";
 echo "4. Problème de configuration Apache/Nginx\n";
 echo "\nTester un endpoint directement:\n";
-echo "  curl -v https://mattingmatch.simacogroup.com/api/healthz\n";
+echo "  curl -v https://www.inwoof.app/api/healthz\n";
 echo "=========================================\n";
 

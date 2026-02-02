@@ -8,6 +8,17 @@ import logger from './logger.js'
 let Sentry = null
 let isInitialized = false
 
+const SENSITIVE_KEYS = ['password', 'token', 'access_token', 'refresh_token', 'email', 'authorization']
+
+function sanitizeContext(context = {}) {
+  if (!context || typeof context !== 'object') return {}
+  const sanitized = { ...context }
+  SENSITIVE_KEYS.forEach((key) => {
+    if (key in sanitized) sanitized[key] = '[REDACTED]'
+  })
+  return sanitized
+}
+
 /**
  * Initialise le monitoring (Sentry, etc.)
  */
@@ -22,15 +33,16 @@ export async function initMonitoring() {
  * @param {object} context - Contexte additionnel
  */
 export function captureException(error, context = {}) {
-  logger.error('[Monitoring] Exception capturée:', error, context)
+  const safeContext = sanitizeContext(context)
+  logger.error('[Monitoring] Exception capturée:', error, safeContext)
   
   // Envoyer à Sentry si initialisé
   if (isInitialized && Sentry) {
     try {
       Sentry.captureException(error, {
-        contexts: { custom: context },
+        contexts: { custom: safeContext },
         tags: {
-          component: context.component || 'unknown',
+          component: safeContext.component || 'unknown',
         },
       })
     } catch (e) {
@@ -46,14 +58,15 @@ export function captureException(error, context = {}) {
  * @param {object} context - Contexte additionnel
  */
 export function captureMessage(message, level = 'info', context = {}) {
-  logger[level]('[Monitoring]', message, context)
+  const safeContext = sanitizeContext(context)
+  logger[level]('[Monitoring]', message, safeContext)
   
   // Envoyer à Sentry si initialisé (seulement pour warnings et errors)
   if (isInitialized && Sentry && (level === 'warning' || level === 'error')) {
     try {
       Sentry.captureMessage(message, {
         level: level === 'warning' ? 'warning' : 'error',
-        contexts: { custom: context },
+        contexts: { custom: safeContext },
       })
     } catch (e) {
       logger.warn('[Monitoring] Erreur lors de l\'envoi à Sentry:', e)

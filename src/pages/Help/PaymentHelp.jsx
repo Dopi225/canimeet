@@ -7,7 +7,7 @@ export default function PaymentHelp() {
       <div className="container">
         <h1>Aide aux Paiements</h1>
         <p className="page-subtitle">
-          Tout ce que vous devez savoir sur les paiements CaniMeet
+          Tout ce que vous devez savoir sur les paiements INWOOF
         </p>
 
         <div className="help-content">

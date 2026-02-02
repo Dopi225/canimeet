@@ -100,9 +100,9 @@ class AlertingService {
      */
     private function sendEmailAlert($alert) {
         try {
-            $subject = "[{$alert['severity']}] {$alert['title']} - CaniMeet";
+            $subject = "[{$alert['severity']}] {$alert['title']} - INWOOF";
             
-            $body = "Alerte système CaniMeet\n\n";
+            $body = "Alerte système INWOOF\n\n";
             $body .= "Type: {$alert['type']}\n";
             $body .= "Sévérité: {$alert['severity']}\n";
             $body .= "Titre: {$alert['title']}\n";
@@ -116,7 +116,7 @@ class AlertingService {
             }
             
             $headers = [
-                'From: ' . ($_ENV['EMAIL_FROM'] ?? 'noreply@canimeet.com'),
+                'From: ' . ($_ENV['EMAIL_FROM'] ?? 'noreply@inwoof.com'),
                 'Content-Type: text/plain; charset=UTF-8',
                 'X-Priority: 1',
             ];

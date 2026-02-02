@@ -151,12 +151,12 @@ export const getWalkCompletionMessage = (duration, distance = null) => {
  */
 export const getPWAInstallMessage = (walkCount = 0) => {
   if (walkCount >= 3) {
-    return 'Installez CaniMeet pour démarrer une balade en 1 clic depuis votre écran d\'accueil ! 📱'
+  return 'Installez INWOOF pour rencontrer des copains en 1 clic depuis votre écran d\'accueil ! 📱'
   }
   if (walkCount >= 2) {
-    return 'Vous aimez CaniMeet ? Installez l\'app pour un accès encore plus rapide ! ⚡'
+  return 'Vous aimez INWOOF ? Installez l\'app pour un accès encore plus rapide ! ⚡'
   }
-  return 'Ajoutez CaniMeet à votre écran d\'accueil pour un accès instantané ! 🚀'
+  return 'Ajoutez INWOOF à votre écran d\'accueil pour un accès instantané ! 🚀'
 }
 
 /**
@@ -164,8 +164,7 @@ export const getPWAInstallMessage = (walkCount = 0) => {
  */
 export const getPushNotificationMessage = () => {
   const messages = [
-    'Soyez alerté quand quelqu\'un est en balade près de chez vous ! 🔔',
-    'Recevez des notifications quand vos amis sortent en balade ! 💬',
+    'Soyez alerté quand quelqu\'un est intéressé par votre chien près de chez vous ! 🔔',
     'Ne manquez plus aucune opportunité de rencontre ! 🐾',
     'Activez les notifications pour rester connecté ! 📱'
   ]
@@ -177,7 +176,7 @@ export const getPushNotificationMessage = () => {
  * Retourne un message d'encouragement pour première balade
  */
 export const getFirstWalkEncouragement = () => {
-  return '🎉 Prêt pour votre première balade avec CaniMeet ? C\'est parti !'
+  return '🎉 Prêt pour votre première rencontre avec INWOOF ? C\'est parti !'
 }
 
 /**
@@ -188,7 +187,7 @@ export const getMilestoneMessage = (walkCount) => {
     return '🎊 Première balade ! Bienvenue dans la communauté !'
   }
   if (walkCount === 5) {
-    return '🌟 5 balades ! Vous prenez le rythme !'
+    return '🌟 5 rencontres ! Vous prenez le rythme !'
   }
   if (walkCount === 10) {
     return '🏆 10 balades ! Vous êtes un habitué !'

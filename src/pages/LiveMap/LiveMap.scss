@@ -11,24 +11,27 @@
   bottom: calc(64px + env(safe-area-inset-bottom, 0)); // Hauteur du bottom-nav + safe-area-bottom
   width: 100vw;
   height: calc(100vh - 56px - 64px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0)); // Hauteur totale moins les navigations et safe-areas
+  height: calc(100dvh - 56px - 64px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   overflow: hidden;
   background: #f5f5f5; // Fond clair et désaturé
   display: flex;
   flex-direction: column;
   z-index: 1;
   
-  @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
     // Sur mobile, le topbar et bottom-nav sont visibles
     top: calc(56px + env(safe-area-inset-top, 0));
     bottom: calc(64px + env(safe-area-inset-bottom, 0));
     height: calc(100vh - 56px - 64px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+    height: calc(100dvh - 56px - 64px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   }
   
-  @media (min-width: 769px) {
+  @media (min-width: #{$breakpoint-md + 1px}) {
     // Sur desktop, pas de bottom-nav, mais on garde l'espace pour le topbar
     top: calc(56px + env(safe-area-inset-top, 0));
     bottom: 0;
     height: calc(100vh - 56px - env(safe-area-inset-top, 0));
+    height: calc(100dvh - 56px - env(safe-area-inset-top, 0));
   }
   
   // 🎨 UX POLISH : Header avec chien actif - FIXE ET STABLE
@@ -81,7 +84,7 @@
       animation: contextual-help-slide-down 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
     }
     
-    @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
       // Sur mobile, positionné juste en dessous du header ou en haut si pas de header
       top: calc(env(safe-area-inset-top, 0px) + 4rem);
       width: calc(100% - 1rem);
@@ -133,7 +136,7 @@
     overflow: hidden;
     
     // 🎯 MOBILE : Ajuster pour laisser l'espace au topbar et bottom-nav
-    @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
       // Le topbar fait environ 56px, le bottom-nav fait environ 64px + safe-area
       // La carte prend tout l'espace entre les deux
     }
@@ -243,7 +246,7 @@
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
     padding: 1.125rem 2.5rem; // Plus grand pour thumb-friendly
-    background: linear-gradient(135deg, #FF6B35 0%, #F7931E 100%);
+    background: linear-gradient(135deg, $primary-color 0%, $secondary-color 100%);
     color: white;
     border: none;
     border-radius: 50px;
@@ -280,7 +283,7 @@
       position: absolute;
       inset: -4px;
       border-radius: 50px;
-      background: linear-gradient(135deg, #FF6B35 0%, #F7931E 100%);
+      background: linear-gradient(135deg, $primary-color 0%, $secondary-color 100%);
       opacity: 0;
       z-index: -1;
       animation: pulse-slow 3s ease-in-out infinite;
@@ -365,7 +368,7 @@
     .arrow-icon {
       font-size: 1.25rem;
       font-weight: 700;
-      color: #FF6B35;
+      color: $primary-color;
       transition: transform 0.3s ease;
       flex-shrink: 0;
     }
@@ -381,7 +384,7 @@
     .toggle-badge {
       position: absolute;
       top: -8px;
-      background: linear-gradient(135deg, #FF6B35 0%, #F7931E 100%);
+      background: linear-gradient(135deg, $primary-color 0%, $secondary-color 100%);
       color: white;
       font-size: 0.75rem;
       font-weight: 700;
@@ -614,7 +617,7 @@
   }
 
   // 📱 RESPONSIVE : Ajustements pour mobile
-  @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
     .side-drawer {
       width: 100vw;
       max-width: 100vw;
@@ -661,19 +664,19 @@
   }
 
   // 🎨 FOND DE CARTE CLAIR ET DÉSATURÉ : Override Leaflet
-  :global(.leaflet-container) {
+  .leaflet-container {
     background: #f8f9fa; // Fond encore plus clair et rassurant
     z-index: 100; // 🔥 FIX : Z-index plus élevé pour que la carte soit cliquable
     position: relative; // 🔥 FIX : S'assurer que le z-index fonctionne
 
     // Désaturer les tuiles pour un rendu calme et lisible
-    :global(.leaflet-tile-pane) {
+    .leaflet-tile-pane {
       filter: grayscale(30%) brightness(1.15) contrast(0.95);
       transition: filter 0.3s ease;
     }
 
     // Popups optimisées avec design moderne
-    :global(.leaflet-popup-content-wrapper) {
+    .leaflet-popup-content-wrapper {
       border-radius: 20px !important;
       box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15) !important;
       border: 1px solid rgba(0, 0, 0, 0.06) !important;
@@ -681,7 +684,7 @@
       background: rgba(255, 255, 255, 0.98) !important;
     }
 
-    :global(.leaflet-popup-content) {
+    .leaflet-popup-content {
       margin: 0 !important;
       padding: 1.25rem !important;
       font-size: 0.9375rem;
@@ -691,13 +694,13 @@
     }
     
     // Flèche de popup plus douce
-    :global(.leaflet-popup-tip) {
+    .leaflet-popup-tip {
       background: rgba(255, 255, 255, 0.98) !important;
       border: 1px solid rgba(0, 0, 0, 0.06) !important;
     }
     
     // Popup des zones de densité - style spécial
-    :global(.density-zone-popup) {
+    .density-zone-popup {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
       
       // Animation d'apparition
@@ -718,7 +721,7 @@
   }
 
   // 🎯 ZONES D'ACTIVITÉ : Cercles avec animations pulse subtiles (<300ms)
-  :global(.leaflet-interactive) {
+  .leaflet-interactive {
     // 🔥 OPTIMISATION GPU : Utiliser transform3d pour forcer l'accélération GPU
     transform: translate3d(0, 0, 0);
     -webkit-transform: translate3d(0, 0, 0);
@@ -741,7 +744,7 @@
   }
 
   // 🎨 ZONES DE DENSITÉ : Animation d'apparition avec fade-in progressif
-  :global(.density-zone-circle) {
+  .density-zone-circle {
     // Animation d'apparition au chargement
     animation: zone-fade-in 0.4s ease-out forwards, zone-pulse-subtle 4s ease-in-out 0.4s infinite;
     opacity: 0; // Commence invisible, l'animation le rend visible
@@ -761,9 +764,9 @@
   }
 
   // 🎨 MARQUEURS : Animations légères
-  .canimeet-walking-marker,
-  .canimeet-available-marker,
-  .canimeet-planned-marker {
+  .inwoof-walking-marker,
+  .inwoof-available-marker,
+  .inwoof-planned-marker {
     background: transparent !important;
     border: none !important;
 
@@ -775,7 +778,7 @@
 }
 
 // 📱 RESPONSIVE : Tablette (split view)
-@media (min-width: 768px) and (max-width: 1023px) {
+@media (min-width: $breakpoint-md) and (max-width: #{$breakpoint-lg - 1px}) {
   .live-map-page {
     .map-bottom-sheet {
       max-width: 400px;
@@ -800,6 +803,9 @@
       width: 400px;
       max-width: 400px;
       max-height: 100vh;
+      max-height: 100dvh;
+      max-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+      max-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
       transform: translateX(0);
       border-top-left-radius: 24px;
       border-top-right-radius: 0;
@@ -937,7 +943,7 @@
 }
 
 // 🎨 Marqueur utilisateur - style personnalisé pour le rendre très visible
-:global(.canimeet-user-marker) {
+:global(.inwoof-user-marker) {
   z-index: 1003 !important; // Au-dessus de tout
   
   > div {
@@ -1027,7 +1033,7 @@
   max-width: calc(100% - 3rem); // 🎯 MOBILE : Marges pour ne pas toucher les bords
   width: auto;
   
-  @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
     max-width: calc(100% - 2rem);
     left: calc(50% + env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) !important;
     padding: 1.5rem;
@@ -1042,8 +1048,8 @@
     width: 48px;
     height: 48px;
     border: 4px solid rgba(255, 107, 53, 0.2);
-    border-top-color: #FF6B35;
-    border-right-color: #F7931E;
+    border-top-color: $primary-color;
+    border-right-color: $secondary-color;
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
   }
@@ -1174,7 +1180,7 @@
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   
-  @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
     width: calc(100vw - 2rem);
     left: calc(50% + env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) !important;
   }
@@ -1231,7 +1237,7 @@
       line-height: 1.5;
       
       strong {
-        color: #FF6B35;
+        color: $primary-color;
         font-weight: 700;
       }
     }
@@ -1241,7 +1247,7 @@
   .btn-start-walk-hero {
     width: 100%;
     padding: 1rem 1.5rem;
-    background: linear-gradient(135deg, #FF6B35 0%, #F7931E 100%);
+    background: linear-gradient(135deg, $primary-color 0%, $secondary-color 100%);
     color: white;
     border: none;
     border-radius: 16px;
@@ -1282,7 +1288,7 @@
   pointer-events: auto !important;
   
   // 🎯 MOBILE : Marges pour ne pas toucher les bords
-  @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
     max-width: calc(100% - 3rem) !important;
     left: calc(50% + env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) !important;
   }
@@ -1301,7 +1307,7 @@
   pointer-events: auto !important;
   
   // 🎯 MOBILE : Marges pour ne pas toucher les bords
-  @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
     max-width: calc(100% - 3rem) !important;
     left: calc(50% + env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) !important;
   }
@@ -1577,13 +1583,13 @@
 
     .pet-selector-arrow {
       font-size: 1.5rem;
-      color: #FF6B35;
+      color: $primary-color;
       flex-shrink: 0;
     }
   }
 
   // 📱 RESPONSIVE : Ajustements pour mobile
-  @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
     padding: 0.75rem;
     max-width: calc(100% - 2rem);
 
@@ -1657,7 +1663,7 @@
   -webkit-backface-visibility: hidden;
 
   .likes-count {
-    background: linear-gradient(135deg, #FF6B35 0%, #F7931E 100%);
+    background: linear-gradient(135deg, $primary-color 0%, $secondary-color 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;

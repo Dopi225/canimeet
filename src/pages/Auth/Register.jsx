@@ -100,6 +100,7 @@ export default function Register() {
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 required
                 disabled={registerMutation.isPending}
+                autoComplete="email"
               />
             </div>
 
@@ -118,6 +119,7 @@ export default function Register() {
                   minLength={6}
                   disabled={registerMutation.isPending}
                   placeholder="Choisissez un mot de passe sécurisé"
+                  autoComplete="new-password"
                 />
                 <button
                   type="button"
@@ -146,6 +148,7 @@ export default function Register() {
                 required
                 disabled={registerMutation.isPending}
                 placeholder="Votre prénom"
+                autoComplete="given-name"
               />
             </div>
 
@@ -162,6 +165,7 @@ export default function Register() {
                 required
                 disabled={registerMutation.isPending}
                 placeholder="Votre nom"
+                autoComplete="family-name"
               />
             </div>
 
@@ -178,6 +182,7 @@ export default function Register() {
                 required
                 max={maxBirthDate}
                 disabled={registerMutation.isPending}
+                autoComplete="bday"
               />
               {formData.birth_date && !isMajor && (
                 <small className="form-hint error">⚠️ Vous devez avoir 18 ans minimum</small>

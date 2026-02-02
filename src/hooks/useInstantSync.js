@@ -211,6 +211,9 @@ export const useInstantSync = () => {
   // 🔥 INSTANTANÉ : Polling intelligent pour données temps réel (10s)
   useEffect(() => {
     const interval = setInterval(() => {
+      if (document.visibilityState === 'hidden') return
+      if (window.__realtimeConnected) return
+
       // Invalider les données temps réel pour refetch automatique
       const realtimeQueries = [
         'walk-status',   // Statuts de balade (qui est en balade maintenant)

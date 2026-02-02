@@ -2,6 +2,9 @@
 
 .landing-page {
   min-height: 100vh;
+  min-height: 100dvh;
+  min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   display: flex;
   flex-direction: column;
   background: linear-gradient(180deg, $bg-secondary 0%, rgba($bg-secondary, 0.5) 100%);
@@ -38,7 +41,7 @@
       justify-content: space-between;
       gap: $spacing-md;
 
-      @media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
         flex-wrap: wrap;
         gap: $spacing-sm;
       }
@@ -52,10 +55,6 @@
     .landing-logo {
       display: flex;
       align-items: center;
-      gap: $spacing-sm;
-      font-family: 'Baloo 2', sans-serif;
-      font-weight: 700;
-      font-size: $font-size-xl;
       text-decoration: none;
       transition: transform 0.2s;
 
@@ -63,26 +62,24 @@
         transform: scale(1.05);
       }
 
-      .logo-icon {
-        font-size: 2rem;
-        animation: bounce 2s infinite;
-
-        @media (max-width: 768px) {
-          font-size: 1.5rem;
-        }
+      .landing-logo-image {
+        height: 40px;
+        width: 100%;
+        display: block;
       }
+    }
 
-      .logo-text {
-        letter-spacing: 0.03em;
-        background: linear-gradient(135deg, $primary-color, $secondary-color);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
+    .inline-logo {
+      display: inline-flex;
+      align-items: center;
+      vertical-align: middle;
+      margin-right: $spacing-xs;
+    }
 
-        @media (max-width: 768px) {
-          font-size: $font-size-lg;
-        }
-      }
+    .inline-logo-image {
+      height: 18px;
+      width: auto;
+      display: block;
     }
 
     .landing-nav {
@@ -90,7 +87,7 @@
       align-items: center;
       gap: $spacing-md;
 
-      @media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
         gap: $spacing-xs;
         flex-wrap: wrap;
       }
@@ -111,7 +108,7 @@
         font-weight: 500;
         white-space: nowrap;
 
-        @media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
           font-size: $font-size-sm;
           padding: $spacing-xs;
         }
@@ -127,7 +124,7 @@
       }
 
       .btn {
-        @media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
           font-size: $font-size-sm;
           padding: $spacing-xs $spacing-sm;
         }
@@ -630,7 +627,7 @@
       grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
       gap: $spacing-xl;
 
-      @media (min-width: 768px) and (max-width: 1024px) {
+      @media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {
         grid-template-columns: repeat(2, 1fr);
         gap: $spacing-lg;
       }
@@ -887,7 +884,7 @@
       grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
       gap: $spacing-lg;
 
-      @media (min-width: 768px) and (max-width: 1024px) {
+      @media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {
         grid-template-columns: repeat(2, 1fr);
       }
 
@@ -949,7 +946,7 @@
       gap: $spacing-xl;
       margin-bottom: $spacing-xl;
 
-      @media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
         grid-template-columns: 1fr;
         gap: $spacing-lg;
       }
@@ -993,7 +990,7 @@
     }
   }
 
-  // Transparency Section (Ce que CaniMeet n'est PAS)
+  // Transparency Section (Ce que INWOOF n'est PAS)
   .transparency-section {
     padding: $spacing-2xl 0;
     background: linear-gradient(135deg, rgba(#ff6b6b, 0.05), rgba(#ffa500, 0.05));
@@ -1040,7 +1037,7 @@
       grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
       gap: $spacing-xl;
 
-      @media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
         grid-template-columns: repeat(2, 1fr);
         gap: $spacing-lg;
       }
@@ -1095,7 +1092,7 @@
         transition: transform 0.3s;
         filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
 
-        @media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
           font-size: 2.5rem;
         }
       }
@@ -1161,7 +1158,7 @@
       box-shadow: $shadow;
       line-height: 1.8;
 
-      @media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
         padding: $spacing-xl;
       }
 

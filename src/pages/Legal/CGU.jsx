@@ -10,18 +10,18 @@ export default function CGU() {
         <section>
           <h2>1. Objet et acceptation</h2>
           <p>
-            Les présentes Conditions Générales d'Utilisation (ci-après "CGU") régissent l'utilisation de la plateforme CaniMeet (ci-après "la Plateforme"), 
+            Les présentes Conditions Générales d'Utilisation (ci-après "CGU") régissent l'utilisation de la plateforme INWOOF (ci-après "la Plateforme"), 
             une application de mise en relation entre propriétaires d'animaux pour saillies, activités, promenades et matching.
           </p>
           <p>
-            En accédant et en utilisant CaniMeet, vous reconnaissez avoir lu, compris et accepté sans réserve les présentes CGU. 
+            En accédant et en utilisant INWOOF, vous reconnaissez avoir lu, compris et accepté sans réserve les présentes CGU. 
             Si vous n'acceptez pas ces conditions, vous ne devez pas utiliser la Plateforme.
           </p>
         </section>
 
         <section>
           <h2>2. Description du service</h2>
-          <p>CaniMeet est une plateforme numérique permettant :</p>
+          <p>INWOOF est une plateforme numérique permettant :</p>
           <ul>
             <li>La mise en relation entre propriétaires d'animaux pour des saillies</li>
             <li>L'organisation et la participation à des activités (promenades, rencontres, etc.)</li>
@@ -29,7 +29,7 @@ export default function CGU() {
             <li>La communication entre utilisateurs via un système de messagerie</li>
           </ul>
           <p>
-            CaniMeet agit uniquement comme intermédiaire technique. La Plateforme ne garantit pas la qualité, 
+            INWOOF agit uniquement comme intermédiaire technique. La Plateforme ne garantit pas la qualité, 
             la sécurité ou la légalité des rencontres, saillies ou activités organisées entre utilisateurs.
           </p>
         </section>
@@ -37,7 +37,7 @@ export default function CGU() {
         <section>
           <h2>3. Inscription et compte utilisateur</h2>
           <h3>3.1 Conditions d'inscription</h3>
-          <p>Pour utiliser CaniMeet, vous devez :</p>
+          <p>Pour utiliser INWOOF, vous devez :</p>
           <ul>
             <li>Être âgé d'au moins 18 ans</li>
             <li>Être propriétaire légal d'au moins un animal</li>
@@ -48,14 +48,14 @@ export default function CGU() {
           <h3>3.2 Responsabilité du compte</h3>
           <p>
             Vous êtes seul responsable de toutes les activités effectuées sous votre compte. 
-            Vous devez immédiatement notifier CaniMeet de toute utilisation non autorisée de votre compte.
+            Vous devez immédiatement notifier INWOOF de toute utilisation non autorisée de votre compte.
           </p>
         </section>
 
         <section>
           <h2>4. Utilisation de la Plateforme</h2>
           <h3>4.1 Utilisation autorisée</h3>
-          <p>Vous vous engagez à utiliser CaniMeet conformément à la loi et aux présentes CGU, notamment pour :</p>
+          <p>Vous vous engagez à utiliser INWOOF conformément à la loi et aux présentes CGU, notamment pour :</p>
           <ul>
             <li>Créer des profils animaux authentiques et à jour</li>
             <li>Respecter les autres utilisateurs et leurs animaux</li>
@@ -96,7 +96,7 @@ export default function CGU() {
 
           <h3>5.2 Responsabilité des rencontres</h3>
           <p>
-            Vous êtes entièrement responsable de toutes les rencontres organisées via CaniMeet. 
+            Vous êtes entièrement responsable de toutes les rencontres organisées via INWOOF. 
             Vous devez vous assurer que :
           </p>
           <ul>
@@ -113,7 +113,7 @@ export default function CGU() {
           <div className="warning-box">
             <h3>⚠️ Avertissement Médical et Légal Important</h3>
             <p>
-              <strong>CaniMeet n'est pas un service vétérinaire.</strong> La plateforme ne fournit aucun conseil 
+              <strong>INWOOF n'est pas un service vétérinaire.</strong> La plateforme ne fournit aucun conseil 
               médical, vétérinaire ou reproductif. Toutes les informations concernant la reproduction sont à titre 
               informatif uniquement et ne remplacent en aucun cas l'avis d'un professionnel de santé animale qualifié.
             </p>
@@ -131,7 +131,7 @@ export default function CGU() {
 
           <h3>6.1 Consentement et responsabilité</h3>
           <p>
-            Pour toute saillie organisée via CaniMeet, vous devez :
+            Pour toute saillie organisée via INWOOF, vous devez :
           </p>
           <ul>
             <li>Obtenir le consentement explicite écrit de tous les propriétaires concernés</li>
@@ -144,7 +144,7 @@ export default function CGU() {
 
           <h3>6.2 Limitation de responsabilité</h3>
           <p>
-            <strong>CaniMeet n'intervient pas dans les négociations, accords ou transactions liés aux saillies.</strong> 
+            <strong>INWOOF n'intervient pas dans les négociations, accords ou transactions liés aux saillies.</strong> 
             La Plateforme agit uniquement comme intermédiaire technique et décline toute responsabilité concernant :
           </p>
           <ul>
@@ -158,7 +158,7 @@ export default function CGU() {
           </ul>
           <p>
             <strong>Vous êtes seul responsable</strong> de toutes les décisions et actions liées à la reproduction 
-            de votre animal. CaniMeet ne peut être tenu responsable d'aucun dommage, perte ou préjudice résultant 
+            de votre animal. INWOOF ne peut être tenu responsable d'aucun dommage, perte ou préjudice résultant 
             d'une saillie organisée via la Plateforme.
           </p>
         </section>
@@ -166,8 +166,8 @@ export default function CGU() {
         <section>
           <h2>7. Activités et événements</h2>
           <p>
-            Les activités organisées via CaniMeet (promenades, rencontres, etc.) sont sous la responsabilité 
-            exclusive des organisateurs. CaniMeet ne garantit pas :
+            Les activités organisées via INWOOF (promenades, rencontres, etc.) sont sous la responsabilité 
+            exclusive des organisateurs. INWOOF ne garantit pas :
           </p>
           <ul>
             <li>La sécurité des lieux ou des activités</li>
@@ -184,7 +184,7 @@ export default function CGU() {
         <section>
           <h2>8. Messagerie et communication</h2>
           <p>
-            La messagerie CaniMeet est destinée à la communication entre utilisateurs dans le cadre de la Plateforme. 
+            La messagerie INWOOF est destinée à la communication entre utilisateurs dans le cadre de la Plateforme. 
             Il est interdit d'utiliser la messagerie pour :
           </p>
           <ul>
@@ -194,7 +194,7 @@ export default function CGU() {
             <li>Organiser des activités en dehors de la Plateforme de manière frauduleuse</li>
           </ul>
           <p>
-            CaniMeet se réserve le droit de modérer les conversations et de suspendre ou bannir 
+            INWOOF se réserve le droit de modérer les conversations et de suspendre ou bannir 
             les utilisateurs violant ces règles.
           </p>
         </section>
@@ -203,7 +203,7 @@ export default function CGU() {
           <h2>9. Modération et sanctions</h2>
           <h3>9.1 Système de modération</h3>
           <p>
-            CaniMeet met en œuvre un système de modération automatique et manuelle pour assurer la sécurité 
+            INWOOF met en œuvre un système de modération automatique et manuelle pour assurer la sécurité 
             et le respect des règles. Les comportements interdits peuvent entraîner :
           </p>
           <ul>
@@ -223,7 +223,7 @@ export default function CGU() {
           <h2>10. Propriété intellectuelle</h2>
           <p>
             Tous les contenus de la Plateforme (textes, images, logos, design, code) sont la propriété 
-            exclusive de CaniMeet ou de ses partenaires. Vous vous engagez à ne pas :
+            exclusive de INWOOF ou de ses partenaires. Vous vous engagez à ne pas :
           </p>
           <ul>
             <li>Reproduire, copier ou utiliser les contenus sans autorisation</li>
@@ -231,7 +231,7 @@ export default function CGU() {
             <li>Utiliser les contenus à des fins commerciales</li>
           </ul>
           <p>
-            En publiant du contenu sur CaniMeet, vous accordez à CaniMeet une licence non exclusive, 
+            En publiant du contenu sur INWOOF, vous accordez à INWOOF une licence non exclusive, 
             mondiale et gratuite pour utiliser, afficher et distribuer ce contenu dans le cadre de la Plateforme.
           </p>
         </section>
@@ -250,13 +250,13 @@ export default function CGU() {
           <div className="warning-box">
             <h3>⚠️ Décharge de Responsabilité Globale</h3>
             <p>
-              <strong>CaniMeet est fourni "en l'état" sans garantie d'aucune sorte, expresse ou implicite.</strong> 
+              <strong>INWOOF est fourni "en l'état" sans garantie d'aucune sorte, expresse ou implicite.</strong> 
               En utilisant la Plateforme, vous reconnaissez et acceptez que :
             </p>
             <ul>
-              <li>CaniMeet <strong>n'organise pas, ne supervise pas et ne garantit pas</strong> les rencontres, saillies ou activités</li>
+              <li>INWOOF <strong>n'organise pas, ne supervise pas et ne garantit pas</strong> les rencontres, saillies ou activités</li>
               <li>Vous êtes <strong>seul responsable</strong> de toutes les rencontres et activités organisées via la Plateforme</li>
-              <li>CaniMeet <strong>n'est pas responsable</strong> des dommages causés par votre animal ou par d'autres animaux</li>
+              <li>INWOOF <strong>n'est pas responsable</strong> des dommages causés par votre animal ou par d'autres animaux</li>
               <li>Vous devez <strong>souscrire une assurance responsabilité civile</strong> adaptée</li>
             </ul>
           </div>
@@ -276,11 +276,11 @@ export default function CGU() {
             <li><strong>Conformité légale</strong> : respect des réglementations locales, nationales ou internationales</li>
           </ul>
           <p>
-            <strong>Dans la mesure permise par la loi, la responsabilité totale de CaniMeet est limitée au montant 
+            <strong>Dans la mesure permise par la loi, la responsabilité totale de INWOOF est limitée au montant 
             que vous avez payé pour utiliser la Plateforme au cours des 12 derniers mois, ou à 0€ si l'utilisation est gratuite.</strong>
           </p>
           <p>
-            Cette limitation de responsabilité s'applique même si CaniMeet a été informé de la possibilité de tels dommages.
+            Cette limitation de responsabilité s'applique même si INWOOF a été informé de la possibilité de tels dommages.
           </p>
         </section>
 
@@ -293,9 +293,9 @@ export default function CGU() {
             conformément à notre Politique de Confidentialité.
           </p>
 
-          <h3>13.2 Résiliation par CaniMeet</h3>
+          <h3>13.2 Résiliation par INWOOF</h3>
           <p>
-            CaniMeet se réserve le droit de suspendre ou résilier votre compte à tout moment, 
+            INWOOF se réserve le droit de suspendre ou résilier votre compte à tout moment, 
             sans préavis, en cas de violation des présentes CGU ou de comportement inapproprié.
           </p>
         </section>
@@ -303,9 +303,9 @@ export default function CGU() {
         <section>
           <h2>14. Modifications des CGU</h2>
           <p>
-            CaniMeet se réserve le droit de modifier les présentes CGU à tout moment. 
+            INWOOF se réserve le droit de modifier les présentes CGU à tout moment. 
             Les modifications entrent en vigueur dès leur publication sur la Plateforme. 
-            Votre utilisation continue de CaniMeet après modification vaut acceptation des nouvelles CGU.
+            Votre utilisation continue de INWOOF après modification vaut acceptation des nouvelles CGU.
           </p>
         </section>
 

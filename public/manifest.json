@@ -1,13 +1,13 @@
 {
-  "name": "CaniMeet - Rencontre pour animaux",
-  "short_name": "CaniMeet",
-  "description": "L'application ludique et fun pour rencontrer d'autres propriétaires d'animaux. Saillies, promenades, rencontres sociales et chat.",
+  "name": "INWOOF - Rencontre pour chiens",
+  "short_name": "INWOOF",
+  "description": "L'application de rencontre pour chiens, pensée pour leurs humains. Matchs, promenades, rencontres sociales et chat.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui", "fullscreen"],
-  "background_color": "#E0F7FA",
-  "theme_color": "#FFD700",
+  "background_color": "#FFFFFF",
+  "theme_color": "#E46A4E",
   "orientation": "any",
   "prefer_related_applications": false,
   "icons": [

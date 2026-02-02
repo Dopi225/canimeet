@@ -7,6 +7,7 @@
   padding-left: calc($spacing-xl + env(safe-area-inset-left, 0));
   padding-right: calc($spacing-xl + env(safe-area-inset-right, 0));
   min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
 
   h1 {
     font-size: $font-size-3xl;

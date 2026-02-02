@@ -1,5 +1,5 @@
 <?php
-// Configuration de l'application CaniMeet
+// Configuration de l'application INWOOF
 // Copiez ce fichier vers config.php et remplissez vos valeurs
 
 return [
@@ -18,7 +18,7 @@ return [
     // Ici on documente simplement les variables possibles.
     'database' => [
         'host' => $_ENV['DB_HOST'] ?? 'localhost', // Exemple Hostinger: mysql.hostinger.com
-        'dbname' => $_ENV['DB_NAME'] ?? 'canimeet', // Votre nom de base de données
+        'dbname' => $_ENV['DB_NAME'] ?? 'inwoof', // Votre nom de base de données
         'username' => $_ENV['DB_USER'] ?? 'root', // Votre nom d'utilisateur MySQL
         'password' => $_ENV['DB_PASS'] ?? '', // Votre mot de passe MySQL
         'charset' => 'utf8mb4'
@@ -49,7 +49,7 @@ return [
         'smtp_username' => $_ENV['SMTP_USERNAME'] ?? 'noreply@votre-domaine.com', // Email d'envoi
         'smtp_password' => $_ENV['SMTP_PASSWORD'] ?? '', // Mot de passe SMTP
         'sender_email' => $_ENV['SENDER_EMAIL'] ?? 'noreply@votre-domaine.com', // Email expéditeur
-        'sender_name' => $_ENV['SENDER_NAME'] ?? 'CaniMeet' // Nom de l'expéditeur
+        'sender_name' => $_ENV['SENDER_NAME'] ?? 'INWOOF' // Nom de l'expéditeur
     ],
     'rate_limit' => [
         'enabled' => true,

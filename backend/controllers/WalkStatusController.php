@@ -2544,7 +2544,7 @@ class WalkStatusController {
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_USERAGENT, 'CaniMeet/1.0');
+        curl_setopt($ch, CURLOPT_USERAGENT, 'INWOOF/1.0');
         curl_setopt($ch, CURLOPT_TIMEOUT, 5);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
 
@@ -2660,7 +2660,7 @@ class WalkStatusController {
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_USERAGENT, 'CaniMeet/1.0');
+        curl_setopt($ch, CURLOPT_USERAGENT, 'INWOOF/1.0');
         curl_setopt($ch, CURLOPT_TIMEOUT, 5);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
         

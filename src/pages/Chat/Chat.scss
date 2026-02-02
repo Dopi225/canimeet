@@ -4,6 +4,7 @@
   padding-left: calc(env(safe-area-inset-left, 0) + 1rem);
   padding-right: calc(env(safe-area-inset-right, 0) + 1rem);
   min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   
   // HOTFIX 2025-12-11: Responsive padding
   @media (max-width: $breakpoint-md) {
@@ -511,7 +512,7 @@
         z-index: 15; // Au-dessus de tout
         flex-shrink: 0;
 
-        @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
           right: $spacing-sm;
         }
 
@@ -531,7 +532,7 @@
           transition: all 0.2s ease;
           backdrop-filter: blur(4px);
 
-          @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
             width: 36px;
             height: 36px;
             min-width: 36px;
@@ -556,7 +557,7 @@
             transform: rotate(90deg);
             display: inline-block;
 
-            @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
               font-size: 20px;
             }
           }
@@ -585,7 +586,7 @@
             }
           }
 
-          @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
             min-width: 160px;
             right: -8px;
           }
@@ -654,7 +655,7 @@
         backdrop-filter: blur(4px);
 
         // Mobile: réduire l'espacement
-        @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
           gap: 4px;
           right: $spacing-sm;
           padding: 2px;
@@ -687,7 +688,7 @@
         z-index: 11;
 
         // Mobile: boutons légèrement plus petits mais toujours tactiles
-        @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
           width: 40px;
           height: 40px;
           min-width: 40px;

@@ -18,7 +18,7 @@ export async function reverseGeocode(latitude, longitude) {
       `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&addressdetails=1&accept-language=fr`,
       {
         headers: {
-          'User-Agent': 'CaniMeet/1.0' // Requis par Nominatim
+          'User-Agent': 'INWOOF/1.0' // Requis par Nominatim
         }
       }
     )
@@ -87,7 +87,7 @@ export async function geocodeCity(city, country = 'FR') {
       `https://nominatim.openstreetmap.org/search?format=json&q=${encodedQuery}&limit=5&addressdetails=1&countrycodes=${countryCode}&accept-language=fr`,
       {
         headers: {
-          'User-Agent': 'CaniMeet/1.0' // Requis par Nominatim
+          'User-Agent': 'INWOOF/1.0' // Requis par Nominatim
         }
       }
     )
@@ -179,7 +179,7 @@ export async function suggestCities(query, country = 'FR', limit = 6) {
       `https://nominatim.openstreetmap.org/search?format=json&q=${encodedQuery}&limit=${limit}&addressdetails=1&countrycodes=${countryCode}&accept-language=fr`,
       {
         headers: {
-          'User-Agent': 'CaniMeet/1.0',
+          'User-Agent': 'INWOOF/1.0',
         },
       }
     )

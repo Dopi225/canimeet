@@ -1,10 +1,11 @@
-import { Suspense, lazy } from 'react'
+import { Suspense, lazy, useEffect } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuthStore } from './store/authStore'
 import { useSyncStores } from './hooks/useSyncStores'
 import Layout from './components/Layout/Layout'
 import ErrorBoundary from './components/ErrorBoundary/ErrorBoundary'
 import ScrollToTop from './components/ScrollToTop/ScrollToTop'
+import { prefetchCriticalRoutes, prefetchOnIdle } from './lib/routePrefetch'
 import './App.scss'
 
 // Lazy loading des pages pour optimiser le code splitting
@@ -12,6 +13,7 @@ const Login = lazy(() => import('./pages/Auth/Login'))
 const Register = lazy(() => import('./pages/Auth/Register'))
 const ForgotPassword = lazy(() => import('./pages/Auth/ForgotPassword'))
 const ResetPassword = lazy(() => import('./pages/Auth/ResetPassword'))
+const VerifyEmail = lazy(() => import('./pages/Auth/VerifyEmail'))
 // const Home = lazy(() => import('./pages/Home/Home'))
 const Landing = lazy(() => import('./pages/Landing/Landing'))
 const Profile = lazy(() => import('./pages/Profile/Profile'))
@@ -59,7 +61,7 @@ const LoadingFallback = () => (
     display: 'flex', 
     justifyContent: 'center', 
     alignItems: 'center', 
-    minHeight: '100vh',
+    minHeight: '100dvh',
     flexDirection: 'column',
     gap: '1rem'
   }}>
@@ -87,16 +89,22 @@ function App() {
   // Synchroniser les stores avec React Query
   useSyncStores()
 
+  useEffect(() => {
+    prefetchOnIdle(() => prefetchCriticalRoutes(isAuthenticated))
+  }, [isAuthenticated])
+
   return (
     <ErrorBoundary>
       <ScrollToTop />
       <Suspense fallback={<LoadingFallback />}>
-        <Routes>
+        <main id="app-main" role="main">
+          <Routes>
         <Route path="/" element={!isAuthenticated ? <Landing /> : <Navigate to="/matching" replace />} />
         <Route path="/login" element={!isAuthenticated ? <Login /> : <Navigate to="/matching" replace />} />
         <Route path="/register" element={!isAuthenticated ? <Register /> : <Navigate to="/matching" replace />} />
         <Route path="/forgot-password" element={!isAuthenticated ? <ForgotPassword /> : <Navigate to="/matching" replace />} />
         <Route path="/reset-password" element={!isAuthenticated ? <ResetPassword /> : <Navigate to="/matching" replace />} />
+        <Route path="/verify-email" element={!isAuthenticated ? <VerifyEmail /> : <Navigate to="/matching" replace />} />
         <Route path="/onboarding" element={isAuthenticated ? <Onboarding /> : <Navigate to="/login" replace />} />
         
         {/* Pages publiques - accessibles sans authentification */}
@@ -145,7 +153,8 @@ function App() {
         </Route>
 
         <Route path="*" element={<Navigate to={isAuthenticated ? '/home' : '/'} replace />} />
-        </Routes>
+          </Routes>
+        </main>
       </Suspense>
     </ErrorBoundary>
   )

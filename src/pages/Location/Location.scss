@@ -193,7 +193,7 @@
   }
 
   // Mobile / petits écrans
-  @media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
     .card {
       padding: $spacing-lg;
     }
@@ -375,7 +375,7 @@
   }
 
   // Mobile
-  @media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
     .address-modal {
       width: 95%;
       padding: $spacing-lg;

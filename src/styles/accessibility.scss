@@ -5,7 +5,7 @@
 
 // Focus visible pour navigation clavier
 *:focus-visible {
-  outline: 3px solid #FF6B35;
+  outline: 3px solid $primary-color;
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -44,7 +44,7 @@ a:not(.btn) {
   }
   
   &:focus-visible {
-    outline: 3px solid #FF6B35;
+    outline: 3px solid $primary-color;
     outline-offset: 2px;
   }
 }
@@ -52,7 +52,7 @@ a:not(.btn) {
 // Amélioration du contraste pour les boutons
 button, .btn {
   &:focus-visible {
-    outline: 3px solid #FF6B35;
+    outline: 3px solid $primary-color;
     outline-offset: 2px;
   }
 }

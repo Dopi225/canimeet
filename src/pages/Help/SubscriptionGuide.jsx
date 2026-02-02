@@ -10,7 +10,7 @@ export default function SubscriptionGuide() {
       <div className="container">
         <h1>Guide des Abonnements</h1>
         <p className="page-subtitle">
-          Tout ce que vous devez savoir sur les abonnements CaniMeet
+          Tout ce que vous devez savoir sur les abonnements INWOOF
         </p>
 
         <div className="help-content">

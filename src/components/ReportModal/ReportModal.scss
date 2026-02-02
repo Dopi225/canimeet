@@ -1,3 +1,5 @@
+@import '@/styles/variables.scss';
+
 // 🔥 FIX : Styles pour garantir la visibilité du modal
 .modal {
   position: fixed !important;
@@ -10,6 +12,10 @@
   align-items: center !important;
   justify-content: center !important;
   z-index: 10000 !important; // Z-index élevé pour être au-dessus de tout
+  padding-top: env(safe-area-inset-top, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding-left: env(safe-area-inset-left, 0);
+  padding-right: env(safe-area-inset-right, 0);
   // HOTFIX 2025-12-11: Animation désactivée sur mobile/tablette
   @media (min-width: $breakpoint-lg) {
     animation: fadeIn 0.1s ease-in-out;
@@ -20,12 +26,15 @@
 }
 
 .modal-content {
-  background-color: #ffffff !important;
+  background-color: $bg-primary !important;
   border-radius: 8px !important;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2) !important;
   max-width: 500px !important;
   width: 90% !important;
   max-height: 90vh !important;
+  max-height: 90dvh !important;
+  max-height: calc(90vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0)) !important;
+  max-height: calc(90dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0)) !important;
   overflow-y: auto !important;
   padding: 2rem !important;
   position: relative !important;
@@ -41,7 +50,7 @@
   h2 {
     font-size: 1.5rem;
     font-weight: 600;
-    color: #1f2937;
+    color: $text-primary;
     margin-bottom: 1.5rem;
   }
 }
@@ -60,10 +69,12 @@
   background: transparent;
   border: none;
   font-size: 1.5rem;
-  color: #6b7280;
+  color: $text-secondary;
   cursor: pointer;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -72,12 +83,12 @@
   z-index: 1;
 
   &:hover {
-    background-color: rgba(0, 0, 0, 0.05);
-    color: #374151;
+    background-color: rgba($text-primary, 0.08);
+    color: $text-primary;
   }
 
-  &:focus {
-    outline: 2px solid #3b82f6;
+  &:focus-visible {
+    outline: 2px solid $info-color;
     outline-offset: 2px;
   }
 }
@@ -89,7 +100,7 @@
     display: block;
     margin-bottom: 0.5rem;
     font-weight: 500;
-    color: #374151;
+    color: $text-primary;
     font-size: 0.875rem;
   }
 
@@ -97,7 +108,7 @@
   textarea {
     width: 100%;
     padding: 0.75rem;
-    border: 1px solid #d1d5db;
+    border: 1px solid $border-color;
     border-radius: 6px;
     font-size: 1rem;
     font-family: inherit;
@@ -105,7 +116,7 @@
 
     &:focus {
       outline: none;
-      border-color: #3b82f6;
+      border-color: $info-color;
     }
   }
 
@@ -117,7 +128,7 @@
   small {
     display: block;
     margin-top: 0.25rem;
-    color: #6b7280;
+    color: $text-secondary;
     font-size: 0.875rem;
   }
 }

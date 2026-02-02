@@ -1,10 +1,16 @@
+@import '@/styles/variables.scss';
+
 .admin-container {
   max-width: 1600px;
   margin: 0 auto;
   padding: 2rem;
   min-height: calc(100vh - 200px);
+  min-height: calc(100dvh - 200px);
   background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
   min-height: 100vh;
+  min-height: 100dvh;
+  min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
 
   .admin-header {
     margin-bottom: 3rem;
@@ -698,7 +704,7 @@
 }
 
 // Responsive pour tablettes
-@media (min-width: 768px) and (max-width: 1024px) {
+@media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {
   .admin-container {
     padding: $spacing-lg;
     padding-top: calc($spacing-lg + env(safe-area-inset-top, 0));
@@ -755,7 +761,7 @@
 }
 
 // Responsive Mobile + PWA
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .admin-container {
     padding: 1rem;
     padding-top: calc(1rem + env(safe-area-inset-top, 0));
@@ -763,6 +769,7 @@
     padding-left: calc(1rem + env(safe-area-inset-left, 0));
     padding-right: calc(1rem + env(safe-area-inset-right, 0));
     min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+    min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
 
     .admin-header {
       padding: 1.5rem 1rem;
@@ -972,7 +979,7 @@
   gap: 1rem;
   margin-bottom: 1.5rem;
 
-  @media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
     grid-template-columns: 1fr;
   }
 

@@ -307,6 +307,13 @@ api.interceptors.response.use(
       const errorCode = error.response?.data?.error_code;
       // const errorMessage = error.response?.data?.error || 'Unauthorized'; // Réservé pour usage futur
       
+      // Ne pas forcer la déconnexion sur les endpoints d'auth (login/register/forgot/reset)
+      const authEndpoints = ['/auth/login', '/auth/register', '/auth/forgot-password', '/auth/reset-password'];
+      const requestUrl = originalRequest?.url || '';
+      if (authEndpoints.some(endpoint => requestUrl.includes(endpoint))) {
+        return Promise.reject(error);
+      }
+      
       // Ignorer les requêtes de refresh elles-mêmes
       if (originalRequest.url?.includes('/auth/refresh')) {
         // Le refresh a échoué, déconnecter

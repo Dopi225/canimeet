@@ -1,4 +1,4 @@
-﻿# ============================================
+# ============================================
 # Configuration .htaccess pour MattingMatch
 # Production - Optimisé pour Hostinger
 # ============================================
@@ -123,7 +123,7 @@ Options -Indexes
     # car les scripts sont dans des fichiers séparés (pas inline) en production
     # unsafe-inline pour styles est nécessaire pour les styles inline dans index.html
     # unsafe-eval est retiré car non nécessaire en production
-    Header set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https: blob:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https: wss: ws:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;"
+    Header set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; font-src 'self' data:; connect-src 'self' https: wss: ws:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;"
     
     # HTTP Strict Transport Security (HSTS) - Protection MITM
     Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
@@ -142,6 +142,12 @@ Options -Indexes
         Header set Pragma "no-cache"
         Header set Expires "0"
     </FilesMatch>
+    
+    # SSE: éviter la compression et le buffering
+    SetEnvIfNoCase Request_URI "^/api/realtime/events" SSE=1
+    SetEnvIfNoCase Request_URI "^/backend/public/realtime/events" SSE=1
+    Header set Cache-Control "no-cache, no-transform" env=SSE
+    Header set X-Accel-Buffering "no" env=SSE
 </IfModule>
 
 # ============================================
@@ -165,6 +171,9 @@ Options -Indexes
     AddOutputFilterByType BROTLI_COMPRESS font/otf
     AddOutputFilterByType BROTLI_COMPRESS font/woff
     AddOutputFilterByType BROTLI_COMPRESS font/woff2
+    # Désactiver Brotli pour SSE
+    SetEnvIfNoCase Request_URI "^/api/realtime/events" no-brotli=1
+    SetEnvIfNoCase Request_URI "^/backend/public/realtime/events" no-brotli=1
 </IfModule>
 
 # ============================================
@@ -188,6 +197,9 @@ Options -Indexes
     AddOutputFilterByType DEFLATE font/otf
     AddOutputFilterByType DEFLATE font/woff
     AddOutputFilterByType DEFLATE font/woff2
+    # Désactiver GZIP pour SSE
+    SetEnvIfNoCase Request_URI "^/api/realtime/events" no-gzip=1
+    SetEnvIfNoCase Request_URI "^/backend/public/realtime/events" no-gzip=1
 </IfModule>
 
 # ============================================

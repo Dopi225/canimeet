@@ -273,11 +273,9 @@ export default function Likes() {
               <strong>💝 Intérêt enregistré</strong> : Tu seras notifié si c'est réciproque.
             </p>
             <p style={{ margin: '0 0 0.5rem 0' }}>
-              <strong>❤️ Intérêt en balade</strong> : Si c'est réciproque, vous pourrez échanger tout de suite.
+              <strong>❤️ Intérêt partagé</strong> : Si c'est réciproque, vous pourrez échanger tout de suite.
             </p>
-            <p style={{ margin: '0 0 0.5rem 0', fontWeight: 600, color: '#FF6B35' }}>
-              🚶 Quand tu sors en balade, tes intérêts deviennent actifs automatiquement.
-            </p>
+            
             <p style={{ margin: 0, fontSize: '0.8125rem', color: '#6B7280', fontStyle: 'italic', paddingTop: '0.5rem', borderTop: '1px solid rgba(255, 107, 53, 0.1)' }}>
               🌍 <strong>Note importante</strong> : Même si vous êtes de villes différentes, l'intérêt mutuel sera créé ! La distance affecte seulement la compatibilité.
             </p>
@@ -355,7 +353,7 @@ export default function Likes() {
                             color: '#065F46',
                             fontWeight: 600
                           }} title="Intérêt en balade - Intérêt mutuel instantané si réciproque">
-                            ❤️ En balade
+                            ❤️ Coup de coeur
                           </span>
                         )}
                       </div>

@@ -604,7 +604,7 @@ export default function Home() {
           {/* Call-to-action engageant */}
           <div className="onboarding-cta">
             <div className="cta-icon">🐾</div>
-            <h2>Rejoignez la communauté Canimeet</h2>
+            <h2>Rejoignez la communauté INWOOF</h2>
             <p>Créez le profil de votre animal pour découvrir des compagnons de balade autour de vous</p>
             <Link to="/pets/new" className="btn btn-primary btn-large">
               <span className="btn-icon">✨</span>

@@ -22,7 +22,7 @@ export default function SubscriptionFAQ() {
       question: "Quelle est la différence entre le plan Gratuit et Premium ?",
       answer: (
         <>
-          <p>Le plan <strong>Gratuit</strong> vous permet d'utiliser CaniMeet avec des limitations :</p>
+          <p>Le plan <strong>Gratuit</strong> vous permet d'utiliser INWOOF avec des limitations :</p>
           <ul>
             <li>10 swipes et 10 likes par jour</li>
             <li>Jusqu’à 2 animaux avec 3 photos chacun</li>
@@ -177,7 +177,7 @@ export default function SubscriptionFAQ() {
       <div className="container">
         <h1>FAQ - Abonnements</h1>
         <p className="page-subtitle">
-          Questions fréquentes sur les abonnements CaniMeet
+          Questions fréquentes sur les abonnements INWOOF
         </p>
 
         <div className="help-content">

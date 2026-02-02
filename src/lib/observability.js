@@ -30,6 +30,8 @@ let visibilityHandler = null
 let clickHandler = null
 let submitHandler = null
 let mutationObserver = null
+let popstateHandler = null
+let historyCleanup = null
 const FLUSH_INTERVAL = 30000 // 🔥 FIX : 30 secondes au lieu de 5 pour éviter le rate limit
 const MAX_QUEUE_SIZE = 100
 const MAX_CONSECUTIVE_ERRORS = 3 // Après 3 erreurs consécutives, désactiver temporairement
@@ -551,11 +553,30 @@ export function initObservability() {
       lastPath = currentPath
     }
   }
-  // 🔥 FIX CRITIQUE : Nettoyer l'interval précédent si existe
-  if (navigationInterval) {
-    clearInterval(navigationInterval)
+
+  const wrapHistory = (method) => {
+    const original = history[method]
+    if (!original) return () => {}
+    history[method] = function (...args) {
+      const result = original.apply(this, args)
+      checkNavigation()
+      return result
+    }
+    return () => {
+      history[method] = original
+    }
   }
-  navigationInterval = setInterval(checkNavigation, 100) // Vérifier toutes les 100ms
+
+  if (historyCleanup) historyCleanup()
+  const restorePush = wrapHistory('pushState')
+  const restoreReplace = wrapHistory('replaceState')
+  historyCleanup = () => {
+    restorePush()
+    restoreReplace()
+  }
+
+  popstateHandler = () => checkNavigation()
+  window.addEventListener('popstate', popstateHandler)
   
   // 🎯 TRACKING AUTOMATIQUE : Détecter les re-renders excessifs (via MutationObserver)
   if (window.MutationObserver && (document.body || document.documentElement)) {
@@ -576,10 +597,11 @@ export function initObservability() {
       lastRenderTime = now
     })
     
-    mutationObserver.observe(document.body || document.documentElement, {
+    const root = document.getElementById('root') || document.body || document.documentElement
+    mutationObserver.observe(root, {
       childList: true,
-      subtree: true,
-      attributes: true,
+      subtree: false,
+      attributes: false,
     })
   }
   
@@ -607,6 +629,16 @@ export function deactivateObservability() {
   if (navigationInterval) {
     clearInterval(navigationInterval)
     navigationInterval = null
+  }
+
+  if (popstateHandler) {
+    window.removeEventListener('popstate', popstateHandler)
+    popstateHandler = null
+  }
+
+  if (historyCleanup) {
+    historyCleanup()
+    historyCleanup = null
   }
   
   if (flushInterval) {

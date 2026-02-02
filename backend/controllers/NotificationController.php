@@ -89,7 +89,8 @@ class NotificationController {
         );
 
         if (!$notification) {
-            Response::error('Notification not found', 404);
+            // Idempotent: si déjà supprimée ou non trouvée, répondre OK
+            Response::success(null, 'Notification déjà marquée comme lue');
         }
 
         $this->db->query(

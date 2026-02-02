@@ -12,25 +12,25 @@ export default function About() {
         </div>
       </header>
       <div className="container">
-        <h1>À propos de CaniMeet</h1>
+        <h1>À propos de INWOOF</h1>
         <p className="last-updated">Dernière mise à jour : {new Date().toLocaleDateString('fr-FR')}</p>
 
         <section>
           <h2>Le projet</h2>
           <p>
-            <strong>CaniMeet</strong> est une application web indépendante créée pour permettre aux propriétaires 
+            <strong>INWOOF</strong> est une application web indépendante créée pour permettre aux propriétaires 
             d&apos;animaux de se rencontrer localement et d&apos;organiser des activités ensemble.
           </p>
           <p>
             Que vous cherchiez un partenaire pour la reproduction de votre animal, des compagnons pour des promenades, 
-            ou simplement une communauté de passionnés, CaniMeet vous offre les outils pour créer ces connexions.
+            ou simplement une communauté de passionnés, INWOOF vous offre les outils pour créer ces connexions.
           </p>
         </section>
 
         <section>
           <h2>Qui sommes-nous ?</h2>
           <p>
-            CaniMeet est un <strong>projet porté par un développeur indépendant</strong>, passionné par les animaux 
+            INWOOF est un <strong>projet porté par un développeur indépendant</strong>, passionné par les animaux 
             et le développement web. Ce n&apos;est pas une startup avec des investisseurs, pas une entreprise avec 
             une équipe marketing. C&apos;est un projet personnel, construit avec soin.
           </p>
@@ -44,7 +44,7 @@ export default function About() {
         <section>
           <h2>Notre vision</h2>
           <p>
-            Nous croyons en une approche <strong>simple et utile</strong>. CaniMeet est conçu pour favoriser des rencontres
+            Nous croyons en une approche <strong>simple et utile</strong>. INWOOF est conçu pour favoriser des rencontres
             pertinentes autour de votre animal, avec une expérience claire et rassurante.
           </p>
           <p>
@@ -56,7 +56,7 @@ export default function About() {
         <section>
           <h2>L&apos;état du produit</h2>
           <p>
-            CaniMeet est actuellement en <strong>amélioration continue</strong>. Les fonctionnalités de base 
+            INWOOF est actuellement en <strong>amélioration continue</strong>. Les fonctionnalités de base 
             sont opérationnelles :
           </p>
           <ul>
@@ -74,9 +74,9 @@ export default function About() {
         </section>
 
         <section>
-          <h2>Comment fonctionne CaniMeet</h2>
+          <h2>Comment fonctionne INWOOF</h2>
           <p>
-            CaniMeet vous aide à faire des rencontres pertinentes autour de votre animal :
+            INWOOF vous aide à faire des rencontres pertinentes autour de votre animal :
           </p>
           <ul>
             <li>📍 Le matching et les activités s’appuient sur la proximité.</li>
@@ -93,7 +93,7 @@ export default function About() {
         <section>
           <h2>Comment contribuer ?</h2>
           <p>
-            Vous pouvez contribuer à faire grandir CaniMeet de plusieurs façons :
+            Vous pouvez contribuer à faire grandir INWOOF de plusieurs façons :
           </p>
           <ul>
             <li><strong>Utilisez la plateforme</strong> : créez des profils complets, participez aux activités</li>

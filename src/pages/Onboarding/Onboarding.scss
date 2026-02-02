@@ -1,3 +1,5 @@
+@import '@/styles/variables.scss';
+
 .onboarding-page {
   padding: 1.5rem 1rem 2rem;
 }
@@ -69,6 +71,94 @@
   font-size: 0.9rem;
   color: #6b7280;
   margin-bottom: 1.1rem;
+}
+
+.pwa-visual {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 1rem 0 1.25rem;
+}
+
+.pwa-device-card {
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  border-radius: 12px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pwa-device-card h3 {
+  font-size: 1rem;
+  margin: 0;
+  color: #111827;
+}
+
+.pwa-device-card p {
+  margin: 0.25rem 0 0;
+  color: #6b7280;
+  font-size: 0.85rem;
+}
+
+.pwa-device-card .device-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.pwa-device-card .device-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #eef2ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+}
+
+.pwa-steps {
+  margin: 0;
+  padding-left: 1.25rem;
+  color: #374151;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.pwa-steps li {
+  margin-bottom: 0.5rem;
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+.pwa-steps .step-icon {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  flex: 0 0 22px;
+  margin-top: 2px;
+}
+
+.pwa-note {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  font-size: 0.9rem;
 }
 
 .onboarding-scrollable-content {
@@ -381,7 +471,7 @@
   background: #eef2ff;
 }
 
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .onboarding-card {
     padding: 1.25rem;
   }
@@ -401,6 +491,14 @@
   .onboarding-actions {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .pwa-visual {
+    grid-template-columns: 1fr;
+  }
+
+  .pwa-device-card {
+    padding: 0.85rem;
   }
 
   .features-content {

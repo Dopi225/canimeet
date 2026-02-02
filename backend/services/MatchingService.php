@@ -1,6 +1,6 @@
 <?php
 /**
- * Service de matching — CaniMeet
+ * Service de matching — INWOOF
  *
  * Ce service calcule un score de compatibilité entre profils d’animaux et applique
  * des règles de proximité et de tri. Les critères exacts et leurs pondérations

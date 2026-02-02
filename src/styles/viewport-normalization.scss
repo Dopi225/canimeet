@@ -84,6 +84,8 @@ body {
   // Support viewport dynamique
   min-height: 100vh;
   min-height: 100dvh;
+  min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   
   // Safe areas pour PWA (notch, barre d'état, etc.)
   padding-top: env(safe-area-inset-top, 0);
@@ -96,5 +98,7 @@ body {
   // Support viewport dynamique
   min-height: 100vh;
   min-height: 100dvh;
+  min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
 }
 

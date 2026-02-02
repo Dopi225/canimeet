@@ -25,9 +25,44 @@ initPerformanceMonitoring()
 // Initialiser le monitoring des erreurs
 initMonitoring()
 
-// Intercepter et supprimer TOUTES les erreurs 404 d'images de la console
+const IMAGE_ERROR_ENDPOINT = import.meta.env.VITE_IMAGE_ERROR_ENDPOINT || ''
+
+// Intercepter et supprimer TOUTES les erreurs 404 d'images de la console 
 // CRITIQUE : Empêcher les erreurs 404 d'images d'apparaître dans la console
 if (typeof window !== 'undefined') {
+  const setupImageErrorFilters = () => {
+  let lastImageErrorSentAt = 0
+  const IMAGE_ERROR_THROTTLE_MS = 30000
+
+  const reportImageError = (details) => {
+    if (!IMAGE_ERROR_ENDPOINT) return
+    const now = Date.now()
+    if (now - lastImageErrorSentAt < IMAGE_ERROR_THROTTLE_MS) return
+    lastImageErrorSentAt = now
+
+    const payload = JSON.stringify({
+      type: 'image404',
+      ts: now,
+      path: window.location.pathname,
+      ...details
+    })
+
+    try {
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(IMAGE_ERROR_ENDPOINT, payload)
+      } else {
+        fetch(IMAGE_ERROR_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: payload,
+          keepalive: true
+        }).catch(() => {})
+      }
+    } catch {
+      // Ne pas perturber l'app si la télémétrie échoue
+    }
+  }
+
   // Fonction pour détecter si une erreur concerne une image
   const isImageError = (message, src, target) => {
     if (!message && !src && !target) return false
@@ -63,6 +98,7 @@ if (typeof window !== 'undefined') {
   console.error = function(...args) {
     const message = args.join(' ')
     if (isImageError(message, null, null)) {
+      reportImageError({ message })
       return // Ne pas afficher ces erreurs
     }
     originalError.apply(console, args)
@@ -73,6 +109,7 @@ if (typeof window !== 'undefined') {
   console.warn = function(...args) {
     const message = args.join(' ')
     if (isImageError(message, null, null)) {
+      reportImageError({ message })
       return
     }
     originalWarn.apply(console, args)
@@ -86,6 +123,7 @@ if (typeof window !== 'undefined') {
     const message = event.message || ''
     
     if (isImageError(message, src, target)) {
+      reportImageError({ message, src })
       event.preventDefault()
       event.stopPropagation()
       event.stopImmediatePropagation()
@@ -99,6 +137,7 @@ if (typeof window !== 'undefined') {
     if (reason && typeof reason === 'object') {
       const message = reason.message || reason.toString() || ''
       if (isImageError(message, null, null)) {
+        reportImageError({ message })
         event.preventDefault()
         return false
       }
@@ -144,11 +183,21 @@ if (typeof window !== 'undefined') {
       subtree: true
     })
   }
+
+  }
+
+  if ('requestIdleCallback' in window) {
+    window.requestIdleCallback(setupImageErrorFilters, { timeout: 2000 })
+  } else {
+    setTimeout(setupImageErrorFilters, 1000)
+  }
 }
 
 // Enregistrer le Service Worker pour la PWA
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
+    let updateToastShown = false
+
     navigator.serviceWorker.register('/sw.js')
       .then((registration) => {
         logger.log('[SW] Service Worker enregistré:', registration.scope)
@@ -156,22 +205,37 @@ if ('serviceWorker' in navigator) {
         // Écouter les mises à jour du Service Worker
         registration.addEventListener('updatefound', () => {
           const newWorker = registration.installing
-          if (newWorker) {
-            newWorker.addEventListener('statechange', () => {
-              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                // Nouvelle version disponible - le SW enverra un message
-                logger.log('[SW] Nouvelle version disponible, en attente d\'activation')
-              }
-            })
-          }
+          if (!newWorker) return
+
+          newWorker.addEventListener('statechange', () => {
+            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              if (updateToastShown) return
+              updateToastShown = true
+              logger.log('[SW] Nouvelle version disponible, en attente d\'activation')
+
+              toast('Nouvelle version disponible !', {
+                icon: 'ℹ️',
+                duration: 10000,
+                action: {
+                  label: 'Mettre à jour',
+                  onClick: () => {
+                    newWorker.postMessage({ type: 'SKIP_WAITING' })
+                  }
+                }
+              })
+            }
+          })
         })
         
         // Vérifier périodiquement les mises à jour (toutes les heures)
-        setInterval(() => {
+        const updateInterval = setInterval(() => {
           registration.update().catch((err) => {
             logger.warn('[SW] Erreur lors de la vérification de mise à jour:', err)
           })
         }, 60 * 60 * 1000) // 1 heure
+
+        const clearUpdateInterval = () => clearInterval(updateInterval)
+        window.addEventListener('pagehide', clearUpdateInterval, { once: true })
       })
       .catch((error) => {
         logger.error('[SW] Erreur lors de l\'enregistrement:', error)
@@ -180,22 +244,6 @@ if ('serviceWorker' in navigator) {
   
   // Écouter les messages du Service Worker (mises à jour)
   navigator.serviceWorker.addEventListener('message', (event) => {
-    if (event.data && event.data.type === 'SW_UPDATE_AVAILABLE') {
-      // Nouvelle version disponible - demander confirmation à l'utilisateur
-      toast('Nouvelle version disponible !', {
-        icon: 'ℹ️',
-        duration: 10000, // Plus long pour laisser le temps à l'utilisateur
-        action: {
-          label: 'Mettre à jour',
-          onClick: () => {
-            // Envoyer un message au SW pour activer la mise à jour
-            if (navigator.serviceWorker.controller) {
-              navigator.serviceWorker.controller.postMessage({ type: 'SKIP_WAITING' })
-            }
-          }
-        }
-      })
-    }
     if (event.data && event.data.type === 'SW_UPDATED') {
       // La mise à jour a été appliquée - recharger la page
       toast.success('Application mise à jour ! Rechargement...', {

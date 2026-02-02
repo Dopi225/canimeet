@@ -70,7 +70,7 @@ class ConfigLoader {
                 'cors' => [
                     'allowed_origins' => !empty($_ENV['CORS_ORIGINS']) 
                         ? explode(',', $_ENV['CORS_ORIGINS']) 
-                        : ['https://mattingmatch.simacogroup.com'],
+                        : ['https://www.inwoof.app'],
                     'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
                     'allowed_headers' => ['Content-Type', 'Authorization', 'X-Requested-With', 'X-CSRF-Token'],
                     'credentials' => true
@@ -93,10 +93,10 @@ class ConfigLoader {
                     'enabled' => true
                 ],
                 'email' => [
-                    'from_email' => $_ENV['EMAIL_FROM'] ?? 'noreply@canimeet.com',
-                    'from_name' => $_ENV['EMAIL_FROM_NAME'] ?? 'CaniMeet'
+                    'from_email' => $_ENV['EMAIL_FROM'] ?? 'noreply@inwoof.com',
+                    'from_name' => $_ENV['EMAIL_FROM_NAME'] ?? 'INWOOF'
                 ],
-                'frontend_url' => $_ENV['FRONTEND_URL'] ?? 'https://canimeet.com',
+                'frontend_url' => $_ENV['FRONTEND_URL'] ?? 'https://inwoof.com',
                 'environment' => $_ENV['APP_ENV'] ?? 'production'
             ];
             

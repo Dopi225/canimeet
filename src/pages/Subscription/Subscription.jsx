@@ -203,7 +203,7 @@ export default function Subscription() {
             <section className="subscription-why">
               <h2>Pourquoi passer Premium ?</h2>
               <p>
-                CaniMeet reste utilisable gratuitement, mais le mode Premium est pensé pour les utilisateurs qui souhaitent
+                INWOOF reste utilisable gratuitement, mais le mode Premium est pensé pour les utilisateurs qui souhaitent
                 optimiser réellement leurs chances de match, suivre la visibilité de leurs profils et gérer plusieurs animaux
                 de façon professionnelle.
               </p>

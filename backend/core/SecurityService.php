@@ -101,7 +101,7 @@ class SecurityService {
                 // Si config.php échoue, utiliser des valeurs par défaut
                 $allowedOrigins = !empty($_ENV['CORS_ORIGINS']) 
                     ? explode(',', $_ENV['CORS_ORIGINS']) 
-                    : ['https://mattingmatch.simacogroup.com'];
+                    : ['https://www.inwoof.app'];
             }
             
             // Extraire le host depuis l'origine

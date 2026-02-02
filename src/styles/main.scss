@@ -7,16 +7,73 @@
 @import './ux-polish.scss';
 @import './anti-flicker.scss';
 
+// Polices auto-hébergées (locales)
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/Inter-400-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/Inter-400-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/Inter-400-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/Inter-400-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/Poppins-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/Poppins-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/Poppins-600.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/Poppins-700.woff2') format('woff2');
+}
+
 * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
+  font-family: 'Poppins', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif !important;
 }
 
-// Import des polices CaniMeet avec font-display: swap (déjà dans l'URL)
-// font-display: swap permet d'afficher le texte immédiatement avec une police de fallback
-// puis de remplacer par la police personnalisée une fois chargée
-@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&family=Nunito:wght@300;400;500;600;700&display=swap');
+
+// Polices externes retirées : fallback système uniquement
 
 // Optimisation supplémentaire : définir font-display pour les polices système
 // Note: @font-face nécessite 'src' pour être valide, mais on utilise les polices système
@@ -27,11 +84,11 @@
 // }
 
 body {
-  font-family: 'Nunito', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  font-family: 'Poppins', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   line-height: 1.6;
   color: $text-primary;
-  // 🎨 Background moderne avec gradient doux et cohérent
-  background: linear-gradient(135deg, #F9FAFB 0%, #FFF7ED 50%, #FEF3C7 100%);
+  // 🎨 Background clair et doux, cohérent avec la charte INWOOF
+  background: linear-gradient(180deg, $bg-primary 0%, $bg-secondary 100%);
   background-attachment: fixed; // Fixe pour effet parallaxe subtil
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -77,17 +134,19 @@ canvas {
   }
 }
 
-// Typographies CaniMeet
+// Typographies INWOOF
 h1, h2, h3, h4, h5, h6,
 .btn-primary, .btn-secondary,
 .card-title {
-  font-family: 'Baloo 2', system-ui, sans-serif;
+  font-family: 'Poppins', 'Inter', system-ui, sans-serif;
   font-weight: 600;
 }
 
 #root {
   min-height: 100vh;
+  min-height: 100dvh;
   min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   padding-top: env(safe-area-inset-top, 0);
   padding-bottom: env(safe-area-inset-bottom, 0);
   padding-left: env(safe-area-inset-left, 0);
@@ -239,7 +298,7 @@ input, textarea, select {
 }
 
 // Empêcher le zoom sur les inputs sur mobile
-@media screen and (max-width: 768px) {
+@media screen and (max-width: $breakpoint-md) {
   input[type="text"],
   input[type="email"],
   input[type="password"],
@@ -261,7 +320,7 @@ input, textarea, select {
   padding-right: calc($spacing-md + env(safe-area-inset-right, 0));
 
   // Tablette (768px - 1024px)
-  @media (min-width: 768px) and (max-width: 1024px) {
+  @media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {
     max-width: 900px;
     padding: 0 $spacing-lg;
     padding-left: calc($spacing-lg + env(safe-area-inset-left, 0));
@@ -321,7 +380,7 @@ input, textarea, select {
   }
 
   // CTA agrandis pour tablette
-  @media (min-width: 768px) and (max-width: 1024px) {
+  @media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {
     padding: $spacing-md $spacing-xl;
     font-size: $font-size-lg;
     min-height: 48px; // Taille tactile optimale

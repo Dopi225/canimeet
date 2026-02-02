@@ -51,6 +51,7 @@ img {
   @media (max-width: $breakpoint-md) {
     max-width: calc(100vw - 2rem - env(safe-area-inset-left, 0) - env(safe-area-inset-right, 0));
     max-height: calc(100vh - 2rem - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+    max-height: calc(100dvh - 2rem - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
     margin: 0;
     border-radius: $border-radius-lg;
   }
@@ -272,7 +273,6 @@ form {
 .scroll-container {
   @media (max-width: $breakpoint-md) {
     -webkit-overflow-scrolling: touch;
-    overflow-scrolling: touch;
     // ✅ PERFORMANCE: Accélération GPU
     transform: translateZ(0);
     will-change: scroll-position;

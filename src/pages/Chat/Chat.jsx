@@ -287,7 +287,7 @@ const ConversationItem = memo(function ConversationItem({
         </div>
 
         {/* 🔥 FIX : Menu 3 points pour actions rapides */}
-        <div className="conversation-menu-wrapper" ref={menuRef}>
+        {/* <div className="conversation-menu-wrapper" ref={menuRef}>
           <button
             type="button"
             className="conversation-menu-trigger"
@@ -387,7 +387,7 @@ const ConversationItem = memo(function ConversationItem({
             title="Supprimer la conversation"
             aria-label="Supprimer la conversation"
           >🗑️</button>
-        </div>
+        </div> */}
 
         {conversation.unread_count > 0 && <div className="unread-badge">{conversation.unread_count}</div>}
       </Link>

@@ -1,5 +1,8 @@
 .subscription-cancel-page {
   min-height: 100vh;
+  min-height: 100dvh;
+  min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -52,7 +55,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .subscription-cancel-page {
     padding: 1rem;
     

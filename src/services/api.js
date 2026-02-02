@@ -24,6 +24,10 @@ export const authApi = {
     const response = await api.post('/auth/reset-password', data);
     return response.data;
   },
+  verifyEmail: async (params) => {
+    const response = await api.get('/auth/verify-email', { params });
+    return response.data;
+  },
   changePassword: async (data) => {
     const response = await api.post('/auth/change-password', data);
     return response.data;

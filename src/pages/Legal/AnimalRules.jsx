@@ -49,7 +49,7 @@ export default function AnimalRules() {
           <h2>2. Consentement et responsabilité pour les saillies</h2>
           <h3>2.1 Consentement explicite</h3>
           <p>
-            Toute saillie organisée via CaniMeet nécessite :
+            Toute saillie organisée via INWOOF nécessite :
           </p>
           <ul>
             <li>Le <strong>consentement écrit</strong> de tous les propriétaires concernés</li>
@@ -73,7 +73,7 @@ export default function AnimalRules() {
 
           <h3>2.3 Responsabilité</h3>
           <p>
-            <strong>Important :</strong> CaniMeet n'intervient pas dans les négociations, 
+            <strong>Important :</strong> INWOOF n'intervient pas dans les négociations, 
             accords ou transactions liés aux saillies. Vous êtes entièrement responsable de :
           </p>
           <ul>
@@ -227,10 +227,10 @@ export default function AnimalRules() {
             <li>Les dommages causés aux personnes</li>
             <li>Les dommages causés aux autres animaux</li>
             <li>Les dommages matériels</li>
-            <li>Les activités organisées via CaniMeet</li>
+            <li>Les activités organisées via INWOOF</li>
           </ul>
           <p>
-            CaniMeet décline toute responsabilité concernant les dommages survenus lors de rencontres 
+            INWOOF décline toute responsabilité concernant les dommages survenus lors de rencontres 
             ou activités organisées via la Plateforme.
           </p>
         </section>
@@ -238,7 +238,7 @@ export default function AnimalRules() {
         <section>
           <h2>8. Conseils vétérinaires</h2>
           <p className="disclaimer">
-            <strong>Disclaimer :</strong> Les informations fournies sur CaniMeet concernant la santé, 
+            <strong>Disclaimer :</strong> Les informations fournies sur INWOOF concernant la santé, 
             le bien-être ou la reproduction des animaux sont à titre informatif uniquement. 
             Elles ne constituent pas des conseils vétérinaires professionnels.
           </p>
@@ -283,7 +283,7 @@ export default function AnimalRules() {
             <li><strong>Sécurisez la situation</strong> : séparez les animaux si nécessaire</li>
             <li><strong>Appelez un vétérinaire d'urgence</strong> : gardez les numéros à portée de main</li>
             <li><strong>Contactez les services d'urgence</strong> : si des personnes sont blessées</li>
-            <li><strong>Signalez l'incident</strong> : via le système de signalement CaniMeet</li>
+            <li><strong>Signalez l'incident</strong> : via le système de signalement INWOOF</li>
           </ol>
         </section>
 

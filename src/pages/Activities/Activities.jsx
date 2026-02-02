@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { activityApi, petApi, locationApi, walkStatusApi } from '@/services/api'
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
-import { defaultMapOptions, tileLayerOptions, osmTileUrl, createCaniMeetIcon, createUserIcon, createWalkingNowIcon } from '@/lib/leafletConfig'
+import { defaultMapOptions, tileLayerOptions, osmTileUrl, createInwoofIcon, createUserIcon, createWalkingNowIcon } from '@/lib/leafletConfig'
 import { geocodeCity } from '@/lib/geocoding'
 import 'leaflet/dist/leaflet.css'
 import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
@@ -95,7 +95,7 @@ function MapBounds({ activities, userLocation, activitiesGeocodedCoords }) {
 
 const ACTIVITY_MAX_RADIUS = 200
 const ACTIVITY_RADIUS_STEP = 5
-const ACTIVITY_SLIDER_TRACK = '#FF6B35'
+const ACTIVITY_SLIDER_TRACK = '#E46A4E'
 const ACTIVITY_SLIDER_BG = '#E5E7EB'
 
 const buildActivitySliderStyle = (value) => {
@@ -882,7 +882,7 @@ export default function Activities() {
                     <Marker
                       key={activity.id}
                       position={[lat, lon]} // Leaflet utilise [latitude, longitude] - NE PAS INVERSER
-                      icon={createCaniMeetIcon('#FF6B35')}
+                      icon={createInwoofIcon('#E46A4E')}
                     >
                       <Popup>
                         <strong>{activity.title}</strong>

@@ -5,6 +5,12 @@
 
 import logger from './logger.js'
 
+const PERF_ENDPOINT = import.meta.env.VITE_PERF_ENDPOINT || ''
+const PERF_SAMPLE_RATE = Math.min(
+  Math.max(parseFloat(import.meta.env.VITE_PERF_SAMPLE_RATE || '1'), 0),
+  1
+)
+ 
 /**
  * Mesure et envoie les Web Vitals
  */
@@ -91,14 +97,30 @@ function sendMetric(name, value) {
     logger.debug(`[Performance] ${name}: ${value}ms`)
   }
 
-  // En production, on pourrait envoyer au backend pour analytics
-  // Pour l'instant, on log juste
-  if (import.meta.env.PROD && value > 0) {
-    // Optionnel : envoyer à un service d'analytics
-    // fetch('/api/analytics/performance', {
-    //   method: 'POST',
-    //   body: JSON.stringify({ metric: name, value, timestamp: Date.now() })
-    // }).catch(() => {})
+  if (!import.meta.env.PROD || value <= 0) return
+  if (!PERF_ENDPOINT) return
+  if (Math.random() > PERF_SAMPLE_RATE) return
+
+  const payload = JSON.stringify({
+    metric: name,
+    value,
+    ts: Date.now(),
+    path: window.location.pathname
+  })
+
+  try {
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(PERF_ENDPOINT, payload)
+    } else {
+      fetch(PERF_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true
+      }).catch(() => {})
+    }
+  } catch {
+    // Ne pas interrompre l'app si la télémétrie échoue
   }
 }
 

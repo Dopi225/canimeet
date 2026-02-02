@@ -37,7 +37,7 @@
     margin-bottom: $spacing-2xl;
 
     // Tablette: 2 colonnes
-    @media (min-width: 768px) and (max-width: 1024px) {
+    @media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {
       grid-template-columns: repeat(2, 1fr);
       gap: $spacing-md;
     }
@@ -194,7 +194,7 @@
       margin-bottom: $spacing-lg;
 
       // Tablette: 2 colonnes
-      @media (min-width: 768px) and (max-width: 1024px) {
+      @media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {
         grid-template-columns: repeat(2, 1fr);
         gap: $spacing-md;
       }
@@ -584,7 +584,7 @@
 
       &.suggestion-highlight {
         background: linear-gradient(135deg, rgba(255, 215, 0, 0.1), rgba(255, 165, 0, 0.1));
-        border-color: #FFD700;
+        border-color: $secondary-color;
       }
 
       .suggestion-icon {
@@ -1253,3 +1253,4 @@
     }
   }
 }
+

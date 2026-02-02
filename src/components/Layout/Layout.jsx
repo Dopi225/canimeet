@@ -17,6 +17,7 @@ import Phase1LaunchBanner from '@/components/Phase1LaunchBanner/Phase1LaunchBann
 import Phase1Modals from '@/components/Phase1Modals/Phase1Modals'
 import { PHASE_1 } from '@/config/phase1'
 import { trackingApi } from '@/services/api'
+import logo from '@/assets/logo.png'
 import './Layout.scss'
 
 export default function Layout() {
@@ -598,8 +599,8 @@ export default function Layout() {
       <div className={`layout ${isOffline ? 'has-offline-banner' : ''}`}>
         <aside className="sidebar">
         <div className="sidebar-top">
-          <NavLink to="/" className="sidebar-logo">
-            🐾
+          <NavLink to="/" className="sidebar-logo" aria-label="INWOOF">
+            <img src={logo} alt="INWOOF" className="sidebar-logo-image" />
           </NavLink>
           <nav className="sidebar-nav">
             {/* <NavLink to="/" className="sidebar-link" title="Accueil">
@@ -702,10 +703,10 @@ export default function Layout() {
             <span className="icon">⚙️</span>
             <span className="label">Paramètres</span>
           </NavLink>
-          <NavLink to="/feedback" className="sidebar-link" title="Mes feedbacks">
+          {/* <NavLink to="/feedback" className="sidebar-link" title="Mes feedbacks">
             <span className="icon">📝</span>
             <span className="label">Mes feedbacks</span>
-          </NavLink>
+          </NavLink> */}
           <button onClick={handleLogout} className="sidebar-link sidebar-logout" title="Déconnexion">
             <span className="icon">↩</span>
             <span className="label">Déconnexion</span>
@@ -724,9 +725,8 @@ export default function Layout() {
               >
                 <span className={mobileMenuOpen ? 'open' : ''}>☰</span>
               </button>
-              <Link to="/" className="topbar-logo-link">
-                <span className="topbar-logo-icon">🐾</span>
-                <span className="topbar-logo-text">CaniMeet</span>
+              <Link to="/" className="topbar-logo-link" aria-label="INWOOF">
+                <img src={logo} alt="INWOOF" className="topbar-logo-image" />
               </Link>
             </div>
             
@@ -906,7 +906,9 @@ export default function Layout() {
           <div className="mobile-menu-overlay" onClick={() => setMobileMenuOpen(false)}>
             <nav className="mobile-menu" onClick={(e) => e.stopPropagation()}>
               <div className="mobile-menu-header">
-                <span className="mobile-menu-logo">🐾 CaniMeet</span>
+                <span className="mobile-menu-logo">
+                  <img src={logo} alt="INWOOF" className="mobile-menu-logo-image" />
+                </span>
                 <button 
                   className="mobile-menu-close"
                   onClick={() => setMobileMenuOpen(false)}
@@ -941,6 +943,10 @@ export default function Layout() {
                 <NavLink to="/matches" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
                   <span className="icon">❤️</span>
                   <span className="label">Matches</span>
+                </NavLink>
+                <NavLink to="/likes" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
+                  <span className="icon">💖</span>
+                  <span className="label">Mes likes</span>
                 </NavLink>
                 <NavLink to="/location" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
                   <span className="icon">🧭</span>
@@ -1016,10 +1022,7 @@ export default function Layout() {
                   <span className="icon">⚙️</span>
                   <span className="label">Paramètres</span>
                 </NavLink>
-                <NavLink to="/feedback" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">📝</span>
-                  <span className="label">Mes feedbacks</span>
-                </NavLink>
+                
                 <button 
                   onClick={() => {
                     setMobileMenuOpen(false)
@@ -1075,7 +1078,7 @@ export default function Layout() {
 
       <footer className="footer">
         <div className="footer-content">
-          <p>&copy; {new Date().getFullYear()} CaniMeet. Tous droits réservés.</p>
+          <p>&copy; {new Date().getFullYear()} INWOOF. Tous droits réservés.</p>
           <nav className="footer-links">
             <Link to="/about">À propos</Link>
             <Link to="/contact">Contact</Link>

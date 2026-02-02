@@ -1,4 +1,4 @@
-// 🎨 Bibliothèque d'Animations CaniMeet
+// 🎨 Bibliothèque d'Animations INWOOF
 // Animations modernes, ludiques et performantes
 
 // ============================================
@@ -388,7 +388,7 @@
 }
 
 // Mixin pour barre de progression
-@mixin progress-bar-top($color: #FF6B35) {
+@mixin progress-bar-top($color: $primary-color) {
   position: relative;
   
   &::before {

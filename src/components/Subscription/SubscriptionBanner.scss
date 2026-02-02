@@ -1,5 +1,5 @@
 .subscription-banner {
-  background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%);
+  background: linear-gradient(135deg, $secondary-color 0%, $primary-color 100%);
   border-radius: 12px;
   padding: 1.5rem;
   margin: 1rem 0;
@@ -53,7 +53,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .subscription-banner {
     padding: 1rem;
     

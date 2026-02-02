@@ -127,8 +127,8 @@ class BusinessAnalyticsService {
                     ROUND(COUNT(DISTINCT m.id) * 100.0 / NULLIF(COUNT(DISTINCT l.id), 0), 2) as match_rate
                 FROM likes l
                 LEFT JOIN matches m ON (
-                    (m.pet1_id = l.pet_id AND m.pet2_id = l.liked_pet_id) OR
-                    (m.pet2_id = l.pet_id AND m.pet1_id = l.liked_pet_id)
+                    (m.pet1_id = l.from_pet_id AND m.pet2_id = l.to_pet_id) OR
+                    (m.pet2_id = l.from_pet_id AND m.pet1_id = l.to_pet_id)
                 )
                 {$dateFilter}
             ", $params);
@@ -162,27 +162,18 @@ class BusinessAnalyticsService {
                 $params = [$startDate, $endDate];
             }
             
+            $dateFilter = '';
+            $params = [];
+            if ($startDate && $endDate) {
+                $dateFilter = "WHERE created_at BETWEEN ? AND ?";
+                $params = [$startDate, $endDate];
+            }
+
             $result = $this->db->fetchOne("
                 SELECT 
-                    COUNT(DISTINCT m.sender_id) as active_users,
-                    COUNT(m.id) as total_messages,
-                    AVG(message_count) as avg_messages_per_user
-                FROM (
-                    SELECT sender_id, COUNT(*) as message_count
-                    FROM messages m
-                    {$dateFilter}
-                    GROUP BY sender_id
-                ) as user_messages
-                CROSS JOIN messages m
-                {$dateFilter}
-            ", $params);
-            
-            // Version simplifiée
-            $result = $this->db->fetchOne("
-                SELECT 
-                    COUNT(DISTINCT sender_id) as active_users,
+                    COUNT(DISTINCT sender_user_id) as active_users,
                     COUNT(*) as total_messages,
-                    ROUND(COUNT(*) / NULLIF(COUNT(DISTINCT sender_id), 0), 2) as avg_messages_per_user
+                    ROUND(COUNT(*) / NULLIF(COUNT(DISTINCT sender_user_id), 0), 2) as avg_messages_per_user
                 FROM messages
                 {$dateFilter}
             ", $params);

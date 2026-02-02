@@ -39,7 +39,7 @@ class WebPushService {
             /** @var mixed $webPushInstance */
             $webPushInstance = new Minishlink\WebPush\WebPush([
                 'VAPID' => [
-                    'subject' => $_ENV['VAPID_SUBJECT'] ?? 'mailto:contact@canimeet.com',
+                    'subject' => $_ENV['VAPID_SUBJECT'] ?? 'mailto:contact@inwoof.com',
                     'publicKey' => $this->vapidPublicKey,
                     'privateKey' => $this->vapidPrivateKey,
                 ],
@@ -80,7 +80,7 @@ class WebPushService {
             'body' => $body,
             'icon' => '/icon-192.png',
             'badge' => '/icon-192.png',
-            'tag' => 'canimeet-notification',
+            'tag' => 'inwoof-notification',
             'data' => array_merge($data, ['url' => $url]),
         ]);
 

@@ -111,10 +111,11 @@ class RealtimeController {
         }
         
         // Configurer les headers pour SSE
-        header('Content-Type: text/event-stream');
-        header('Cache-Control: no-cache');
+        header('Content-Type: text/event-stream; charset=utf-8');
+        header('Cache-Control: no-cache, no-transform');
         header('Connection: keep-alive');
         header('X-Accel-Buffering: no'); // Désactiver le buffering nginx
+        header('Content-Encoding: identity');
 
         // Réduire au maximum le buffering PHP pour un vrai "temps réel"
         @ini_set('zlib.output_compression', '0');
@@ -146,6 +147,11 @@ class RealtimeController {
             flush();
         };
         
+        // Demander une reconnexion côté client en cas de rupture
+        echo "retry: 5000\n";
+        ob_flush();
+        flush();
+
         // Envoyer un événement de connexion
         $sendEvent(0, 'connected', ['message' => 'Connected to realtime stream']);
         

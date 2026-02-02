@@ -31,7 +31,7 @@ import './Matching.scss'
 
 const MATCHING_MAX_RADIUS = 200
 const MATCHING_RADIUS_STEP = 5
-const MATCHING_SLIDER_TRACK = '#FF6B35'
+const MATCHING_SLIDER_TRACK = '#E46A4E'
 const MATCHING_SLIDER_BG = '#E5E7EB'
 const INITIAL_LIMIT = 50
 
@@ -610,7 +610,7 @@ const handleRadiusSliderChange = useCallback((e) => {
             <div className="empty-icon">✨</div>
             <h2>Définis les préférences de ton animal</h2>
             <p>
-              Pour proposer des profils pertinents, CaniMeet a besoin des préférences de{' '}
+              Pour proposer des profils pertinents, INWOOF a besoin des préférences de{' '}
               {mainPet.name || 'ton animal'}.
             </p>
             <Link to={`/pets/${mainPet.id}/preferences`} className="btn btn-primary">
@@ -748,9 +748,9 @@ const handleRadiusSliderChange = useCallback((e) => {
               <Link to="/activities/new" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
                 🎯 Créer une activité
               </Link>
-              <Link to="/home" className="btn btn-secondary" style={{ width: '100%', justifyContent: 'center' }}>
+              {/* <Link to="/home" className="btn btn-secondary" style={{ width: '100%', justifyContent: 'center' }}>
                 🚶 Planifier une balade
-              </Link>
+              </Link> */}
             </div>
           </div>
           <div className="empty-state-suggestions" style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid rgba(0,0,0,0.1)' }}>
@@ -804,19 +804,19 @@ const handleRadiusSliderChange = useCallback((e) => {
         )}
       </div>
       <div className="empty-state-suggestions" style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid rgba(0,0,0,0.1)' }}>
-        <p className="empty-micro-copy" style={{ marginBottom: '0.75rem', fontWeight: 600, color: 'var(--color-primary, #FF6B35)' }}>
+        <p className="empty-micro-copy" style={{ marginBottom: '0.75rem', fontWeight: 600, color: 'var(--color-primary, #E46A4E)' }}>
           💡 Rencontre plus de profils en étant actif !
         </p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
           <Link to="/activities/new" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
             🎯 Créer une activité
           </Link>
-          <Link to="/home" className="btn btn-secondary" style={{ width: '100%', justifyContent: 'center' }}>
+          {/* <Link to="/home" className="btn btn-secondary" style={{ width: '100%', justifyContent: 'center' }}>
             🚶 Planifier une balade
-          </Link>
+          </Link> */}
         </div>
         <p className="empty-micro-copy" style={{ marginTop: '0.75rem', fontSize: '0.875rem', opacity: 0.8 }}>
-          Les activités et balades augmentent ta visibilité et permettent aux autres propriétaires de te découvrir.
+          Les activités augmentent ta visibilité et permettent aux autres propriétaires de te découvrir.
         </p>
       </div>
     </div>

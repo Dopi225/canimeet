@@ -1,8 +1,8 @@
-# Screenshots PWA — CaniMeet
+# Screenshots PWA — INWOOF
 
 ## 📸 Instructions
 
-Ce dossier contient les screenshots pour la PWA CaniMeet.
+Ce dossier contient les screenshots pour la PWA INWOOF.
 
 ### Structure
 - `web/` - Screenshots pour le web manifest (format landscape et portrait)

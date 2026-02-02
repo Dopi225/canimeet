@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import logo from '@/assets/logo.png'
 import ScrollToTop from '@/components/ScrollToTop/ScrollToTop'
 import './Landing.scss'
 
@@ -8,9 +9,8 @@ export default function Landing() {
       <ScrollToTop />
       <header className="landing-header">
         <div className="landing-header-inner container">
-          <Link to="/" className="landing-logo">
-            <span className="logo-icon">🐾</span>
-            <span className="logo-text">CaniMeet</span>
+          <Link to="/" className="landing-logo" aria-label="INWOOF">
+            <img src={logo} alt="INWOOF" className="landing-logo-image" />
           </Link>
           <nav className="landing-nav">
             <Link to="/login" className="nav-link">
@@ -47,7 +47,7 @@ export default function Landing() {
                 les <span className="highlight">meilleurs amis</span> de vos animaux
               </h1>
               <p className="hero-subtitle">
-                <strong>CaniMeet</strong> est l'application ludique et fun pour rencontrer d'autres propriétaires d'animaux.
+                <strong>INWOOF</strong> est l'application de rencontre pour chiens, pensée pour leurs humains.
                 <br />
                 <strong>Saillies, promenades, rencontres sociales et chat</strong> - Tout au même endroit, en toute sécurité !
               </p>
@@ -143,7 +143,7 @@ export default function Landing() {
         <section className="features-preview-section">
           <div className="container">
             <div className="section-header">
-              <h2 className="section-title">Pourquoi choisir CaniMeet ?</h2>
+              <h2 className="section-title">Pourquoi choisir INWOOF ?</h2>
               <p className="section-subtitle">
                 Une expérience pensée pour les propriétaires d&apos;animaux, simple, sécurisée et bienveillante.
               </p>
@@ -218,11 +218,11 @@ export default function Landing() {
         </section>
 
 
-        {/* What CaniMeet is NOT Section */}
+        {/* What INWOOF is NOT Section */}
         <section className="transparency-section">
           <div className="container">
             <div className="section-header">
-              <h2 className="section-title">Ce que CaniMeet n&apos;est PAS</h2>
+              <h2 className="section-title">Ce que INWOOF n&apos;est PAS</h2>
               <p className="section-subtitle">
                 Pour être transparent, voici ce que vous ne trouverez pas ici
               </p>
@@ -231,7 +231,7 @@ export default function Landing() {
               <div className="transparency-card">
                 <div className="transparency-icon">❌</div>
                 <h3>Pas une marketplace</h3>
-                <p>CaniMeet n&apos;est pas une plateforme de vente ou d&apos;achat d&apos;animaux. Nous mettons en relation des propriétaires, point.</p>
+                <p>INWOOF n&apos;est pas une plateforme de vente ou d&apos;achat d&apos;animaux. Nous mettons en relation des propriétaires, point.</p>
               </div>
               <div className="transparency-card">
                 <div className="transparency-icon">❌</div>
@@ -252,18 +252,18 @@ export default function Landing() {
           </div>
         </section>
 
-        {/* Why CaniMeet Exists Section */}
+        {/* Why INWOOF Exists Section */}
         <section className="why-section">
           <div className="container">
             <div className="section-header">
-              <h2 className="section-title">Pourquoi CaniMeet existe</h2>
+              <h2 className="section-title">Pourquoi INWOOF existe</h2>
               <p className="section-subtitle">
                 Une vision simple et honnête
               </p>
             </div>
             <div className="why-content">
               <p>
-                CaniMeet est né d&apos;un constat simple : il manquait un outil simple, local et bienveillant 
+                INWOOF est né d&apos;un constat simple : il manquait un outil simple, local et bienveillant 
                 pour permettre aux propriétaires d&apos;animaux de se rencontrer et d&apos;organiser des activités ensemble.
               </p>
               <p>
@@ -290,7 +290,7 @@ export default function Landing() {
             <div className="cta-content">
               <h2>Prêt à faire de belles rencontres pour votre animal ?</h2>
               <p>
-                Rejoignez la communauté CaniMeet et créez des connexions inoubliables. 
+                Rejoignez la communauté INWOOF et créez des connexions inoubliables. 
                 Inscription gratuite en moins de 2 minutes, sans engagement !
               </p>
               <div className="cta-features">
@@ -325,7 +325,7 @@ export default function Landing() {
             <Link to="/legal/moderation">Modération</Link>
             <Link to="/legal/animal-rules">Règles animales</Link>
           </div>
-          <span>&copy; {new Date().getFullYear()} CaniMeet. Tous droits réservés.</span>
+          <span>&copy; {new Date().getFullYear()} INWOOF. Tous droits réservés.</span>
           <span className="footer-note">Conçu avec amour pour les animaux et leurs humains 🐾</span>
           <span className="footer-note">
             Projet indépendant en développement ·{' '}

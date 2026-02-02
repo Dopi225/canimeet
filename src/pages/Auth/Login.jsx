@@ -126,6 +126,7 @@ export default function Login() {
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 required
                 disabled={loginMutation.isPending}
+                autoComplete="email"
               />
             </div>
 
@@ -139,6 +140,7 @@ export default function Login() {
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                   required
                   disabled={loginMutation.isPending}
+                  autoComplete="current-password"
                 />
                 <button
                   type="button"

@@ -92,6 +92,12 @@ export default function LazyImage({
       variants.push(imageSrc + '.png' + queryString)
     }
     
+    // Si des paramètres existent (ex: ?w=960), ajouter des variantes sans query en fallback
+    if (queryString) {
+      const variantsWithoutQuery = variants.map((variant) => variant.split('?')[0])
+      variants.push(...variantsWithoutQuery)
+    }
+
     // Supprimer les doublons tout en préservant l'ordre
     return [...new Set(variants)]
   }

@@ -1,8 +1,8 @@
-// Overrides Leaflet pour CaniMeet
+// Overrides Leaflet pour INWOOF
 // Styles personnalisés pour les cartes
 
 .leaflet-container {
-  font-family: 'Nunito', sans-serif;
+  font-family: 'Poppins', 'Inter', sans-serif;
   border-radius: $border-radius;
 }
 
@@ -18,7 +18,7 @@
   line-height: 1.5;
 
   strong {
-    font-family: 'Baloo 2', sans-serif;
+    font-family: 'Poppins', 'Inter', sans-serif;
     color: $text-primary;
     font-weight: 600;
   }
@@ -47,9 +47,9 @@
   }
 }
 
-// Styles pour les marqueurs personnalisés CaniMeet
-.canimeet-marker,
-.canimeet-user-marker {
+// Styles pour les marqueurs personnalisés INWOOF
+.inwoof-marker,
+.inwoof-user-marker {
   background: transparent !important;
   border: none !important;
 }

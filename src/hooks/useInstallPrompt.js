@@ -11,7 +11,9 @@ export function useInstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState(null)
   const [isInstallable, setIsInstallable] = useState(false)
   const [isInstalled, setIsInstalled] = useState(false)
-  const autoPromptTimeoutRef = useRef(null)
+  const promptRef = useRef(null)
+  const interactionCountRef = useRef(0)
+  const autoPromptedRef = useRef(false)
 
   useEffect(() => {
     // Vérifier si l'app est déjà installée
@@ -31,53 +33,11 @@ export function useInstallPrompt() {
       
       // Stocker l'événement pour l'utiliser plus tard
       setDeferredPrompt(e)
+      promptRef.current = e
       setIsInstallable(true)
       logger.log('[InstallPrompt] App installable, prompt stocké')
       
-      // 🔥 FIX : Empêcher le prompt par défaut seulement si on va le montrer rapidement
-      // Sinon, laisser le navigateur gérer le prompt automatiquement
-      // On va montrer le prompt automatiquement après 30 secondes si l'utilisateur n'a pas interagi
       e.preventDefault()
-      
-      // 🔥 FIX : Montrer le prompt automatiquement après 30 secondes si pas encore montré
-      // Cela évite l'avertissement du navigateur "preventDefault() called but prompt() never called"
-      if (autoPromptTimeoutRef.current) {
-        clearTimeout(autoPromptTimeoutRef.current)
-      }
-      
-      autoPromptTimeoutRef.current = setTimeout(() => {
-        // Vérifier si le prompt est toujours disponible et que l'app n'est pas installée
-        setDeferredPrompt(currentPrompt => {
-          if (currentPrompt && !window.matchMedia('(display-mode: standalone)').matches) {
-            logger.log('[InstallPrompt] Affichage automatique du prompt après 30s')
-            try {
-              const prompt = currentPrompt
-              prompt.prompt()
-              prompt.userChoice.then(({ outcome }) => {
-                logger.log('[InstallPrompt] Résultat prompt automatique:', outcome)
-                if (outcome === 'accepted') {
-                  setIsInstalled(true)
-                }
-                setDeferredPrompt(null)
-                setIsInstallable(false)
-                // Nettoyer le timeout
-                if (autoPromptTimeoutRef.current) {
-                  clearTimeout(autoPromptTimeoutRef.current)
-                  autoPromptTimeoutRef.current = null
-                }
-              }).catch(err => {
-                logger.error('[InstallPrompt] Erreur prompt automatique:', err)
-                setDeferredPrompt(null)
-                setIsInstallable(false)
-              })
-            } catch (error) {
-              logger.error('[InstallPrompt] Erreur lors du prompt automatique:', error)
-              // En cas d'erreur, ne pas réinitialiser le prompt pour permettre un retry
-            }
-          }
-          return currentPrompt
-        })
-      }, 30000) // 30 secondes
     }
 
     // Écouter l'événement appinstalled
@@ -88,17 +48,49 @@ export function useInstallPrompt() {
       logger.log('[InstallPrompt] App installée')
     }
 
+    const tryAutoPrompt = () => {
+      if (autoPromptedRef.current) return
+      if (!promptRef.current) return
+      if (window.matchMedia('(display-mode: standalone)').matches) return
+
+      autoPromptedRef.current = true
+      try {
+        promptRef.current.prompt()
+        promptRef.current.userChoice.then(({ outcome }) => {
+          logger.log('[InstallPrompt] Résultat prompt auto:', outcome)
+          if (outcome === 'accepted') {
+            setIsInstalled(true)
+          }
+          setDeferredPrompt(null)
+          promptRef.current = null
+          setIsInstallable(false)
+        }).catch(err => {
+          logger.error('[InstallPrompt] Erreur prompt auto:', err)
+        })
+      } catch (error) {
+        logger.error('[InstallPrompt] Erreur lors du prompt auto:', error)
+      }
+    }
+
+    const handleInteraction = () => {
+      interactionCountRef.current += 1
+      if (interactionCountRef.current >= 3) {
+        tryAutoPrompt()
+      }
+    }
+
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
     window.addEventListener('appinstalled', handleAppInstalled)
+    window.addEventListener('click', handleInteraction, { passive: true })
+    window.addEventListener('touchstart', handleInteraction, { passive: true })
+    window.addEventListener('scroll', handleInteraction, { passive: true })
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
       window.removeEventListener('appinstalled', handleAppInstalled)
-      // Nettoyer le timeout si le composant est démonté
-      if (autoPromptTimeoutRef.current) {
-        clearTimeout(autoPromptTimeoutRef.current)
-        autoPromptTimeoutRef.current = null
-      }
+      window.removeEventListener('click', handleInteraction)
+      window.removeEventListener('touchstart', handleInteraction)
+      window.removeEventListener('scroll', handleInteraction)
     }
   }, [])
 
@@ -113,12 +105,6 @@ export function useInstallPrompt() {
     }
 
     try {
-      // 🔥 FIX : Annuler le timeout automatique si l'utilisateur déclenche manuellement
-      if (autoPromptTimeoutRef.current) {
-        clearTimeout(autoPromptTimeoutRef.current)
-        autoPromptTimeoutRef.current = null
-      }
-      
       // Afficher le prompt d'installation
       deferredPrompt.prompt()
       
@@ -129,6 +115,7 @@ export function useInstallPrompt() {
       
       // Réinitialiser le prompt
       setDeferredPrompt(null)
+      promptRef.current = null
       setIsInstallable(false)
       
       return outcome === 'accepted'

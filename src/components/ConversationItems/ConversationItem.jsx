@@ -1,6 +1,6 @@
 import React, { memo, useCallback } from "react";
-import { formatDistanceToNow } from "date-fns";
-import { fr } from "date-fns/locale";
+import formatDistanceToNow from "date-fns/formatDistanceToNow";
+import fr from "date-fns/locale/fr";
 import { EllipsisVertical, Trash2, User, Image as ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {

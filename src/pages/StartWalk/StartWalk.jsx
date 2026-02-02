@@ -347,7 +347,7 @@ export default function StartWalk() {
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        minHeight: '100vh',
+        minHeight: '100dvh',
         gap: '16px',
       }}>
         <div style={{ fontSize: '48px' }}>🚶</div>
@@ -371,7 +371,7 @@ export default function StartWalk() {
       flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
-      minHeight: '100vh',
+      minHeight: '100dvh',
       gap: '16px',
     }}>
       <div style={{ fontSize: '48px' }}>🚶</div>

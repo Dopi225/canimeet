@@ -1,3 +1,5 @@
+@import './variables.scss';
+
 // 🔥 FEEDBACK INSTANTANÉ - Styles pour rendre chaque action immédiatement visible
 // Principe : Toute action doit avoir une réaction visuelle dans < 100ms
 
@@ -169,7 +171,7 @@ button,
 // 7. FEEDBACK HOVER (Desktop uniquement)
 // ============================================
 
-@media (min-width: 768px) and (hover: hover) {
+@media (min-width: $breakpoint-md) and (hover: hover) {
   button,
   .btn,
   .clickable {

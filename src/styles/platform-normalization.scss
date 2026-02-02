@@ -1,3 +1,5 @@
+@import './variables.scss';
+
 // 🔧 NORMALISATION PLATEFORME : Harmonisation Android/iOS
 // Ce fichier garantit que l'application a la même apparence et le même comportement
 // sur Android et iOS en normalisant les différences entre les navigateurs
@@ -258,7 +260,7 @@ a {
 // Normaliser pour une performance cohérente
 
 // Désactiver les animations coûteuses sur mobile
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   *,
   *::before,
   *::after {
@@ -520,7 +522,7 @@ ul, ol {
 }
 
 // Normaliser les tooltips (masquer sur mobile)
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   [data-tooltip]::before,
   [data-tooltip]::after {
     display: none !important;
@@ -544,7 +546,7 @@ ul, ol {
   display: grid;
   gap: 1rem;
   
-  @media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
     grid-template-columns: 1fr !important;
   }
 }

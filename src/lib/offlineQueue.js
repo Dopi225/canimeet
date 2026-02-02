@@ -8,7 +8,7 @@ import logger from './logger.js'
 
 const QUEUE_KEY = 'offline_queue'
 const MAX_QUEUE_SIZE = 100
-const DB_NAME = 'canimeet-offline-queue'
+const DB_NAME = 'inwoof-offline-queue'
 const DB_VERSION = 1
 const STORE_NAME = 'actions'
 
@@ -109,6 +109,18 @@ export async function queueOfflineAction(action) {
       navigator.serviceWorker.controller.postMessage({
         type: 'SYNC_OFFLINE_QUEUE'
       })
+    }
+
+    // Enregistrer un background sync si supporté (best effort)
+    if ('serviceWorker' in navigator) {
+      try {
+        const registration = await navigator.serviceWorker.ready
+        if (registration?.sync) {
+          registration.sync.register('offline-queue-sync').catch(() => {})
+        }
+      } catch { 
+        // Ignore si non supporté
+      }
     }
     
     return true
@@ -414,12 +426,19 @@ export function setupOfflineSync() {
         
         // Optionnel: afficher une notification à l'utilisateur
         if (successful > 0 && 'Notification' in window && Notification.permission === 'granted') {
-          new Notification('CaniMeet', {
+          new Notification('INWOOF', {
             body: `${successful} action(s) synchronisée(s) avec succès`,
             icon: '/icon-192.png',
             tag: 'offline-sync'
           })
         }
+      }
+
+      if (event.data && event.data.type === 'SYNC_OFFLINE_QUEUE') {
+        // Synchronisation demandée par le Service Worker (best effort)
+        syncOfflineQueue().catch((error) => {
+          logger.error('[OfflineQueue] Erreur sync via SW:', error)
+        })
       }
     }
     

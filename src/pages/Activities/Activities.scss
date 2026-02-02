@@ -10,7 +10,7 @@
     flex-wrap: wrap;
 
     .page-header-main {
-      max-width: 520px;
+      max-width: $container-narrow;
 
       h1 {
         margin-bottom: $spacing-xs;
@@ -388,7 +388,7 @@
       border-radius: $border-radius;
       border: 1px solid $border-color;
 
-      @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
         grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
         gap: $spacing-sm;
       }
@@ -1691,7 +1691,7 @@
               border-radius: $border-radius;
               border: 1px solid $border-color;
 
-              @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
                 grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
                 gap: $spacing-sm;
               }
@@ -1919,7 +1919,7 @@
   }
 
   // Tablette: grille 2 colonnes
-  @media (min-width: 768px) and (max-width: 1024px) {
+  @media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {
     .activities-grid {
       grid-template-columns: repeat(2, 1fr);
       gap: $spacing-lg;
@@ -1953,7 +1953,7 @@
     }
   }
 
-  @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
     .page-header {
       flex-direction: column;
       align-items: flex-start;

@@ -10,12 +10,12 @@ export default function Privacy() {
         <section>
           <h2>1. Introduction</h2>
           <p>
-            La présente Politique de Confidentialité décrit comment CaniMeet collecte, utilise, 
+            La présente Politique de Confidentialité décrit comment INWOOF collecte, utilise, 
             stocke et protège vos données personnelles conformément au Règlement Général sur la Protection 
             des Données (RGPD) et à la loi Informatique et Libertés.
           </p>
           <p>
-            En utilisant CaniMeet, vous acceptez les pratiques décrites dans cette politique. 
+            En utilisant INWOOF, vous acceptez les pratiques décrites dans cette politique. 
             Si vous n'acceptez pas cette politique, veuillez ne pas utiliser la Plateforme.
           </p>
         </section>
@@ -23,7 +23,7 @@ export default function Privacy() {
         <section>
           <h2>2. Responsable du traitement</h2>
           <p>
-            Le responsable du traitement des données personnelles est CaniMeet. 
+            Le responsable du traitement des données personnelles est INWOOF. 
             Pour toute question concernant vos données, consultez nos 
             <a href="/legal/mentions">Mentions Légales</a> pour les coordonnées de contact.
           </p>
@@ -55,7 +55,7 @@ export default function Privacy() {
           <h3>3.3 Données de communication</h3>
           <p>Nous collectons et stockons :</p>
           <ul>
-            <li>Les messages échangés via la messagerie CaniMeet</li>
+            <li>Les messages échangés via la messagerie INWOOF</li>
             <li>Les images partagées dans les conversations</li>
             <li>Les signalements et rapports de modération</li>
           </ul>
@@ -250,7 +250,7 @@ export default function Privacy() {
         <section>
           <h2>12. Données des mineurs</h2>
           <p>
-            CaniMeet est réservé aux personnes majeures (18 ans et plus). 
+            INWOOF est réservé aux personnes majeures (18 ans et plus). 
             Nous ne collectons pas sciemment de données personnelles de mineurs. 
             Si nous découvrons qu'un mineur a fourni des données, nous les supprimerons immédiatement.
           </p>
@@ -261,7 +261,7 @@ export default function Privacy() {
           <p>
             Nous pouvons modifier cette Politique de Confidentialité à tout moment. 
             Les modifications seront publiées sur cette page avec une date de mise à jour. 
-            Votre utilisation continue de CaniMeet après modification vaut acceptation de la nouvelle politique.
+            Votre utilisation continue de INWOOF après modification vaut acceptation de la nouvelle politique.
           </p>
         </section>
 

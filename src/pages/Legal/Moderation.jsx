@@ -10,7 +10,7 @@ export default function Moderation() {
         <section>
           <h2>1. Introduction</h2>
           <p>
-            La présente Politique de Modération & Sécurité définit les règles de comportement sur CaniMeet, 
+            La présente Politique de Modération & Sécurité définit les règles de comportement sur INWOOF, 
             les sanctions applicables et les procédures de signalement. Elle vise à assurer un environnement 
             sûr, respectueux et agréable pour tous les utilisateurs et leurs animaux.
           </p>
@@ -121,7 +121,7 @@ export default function Moderation() {
         <section>
           <h2>5. Système d'avertissements</h2>
           <p>
-            Pour les infractions mineures, CaniMeet applique un système d'avertissements progressifs :
+            Pour les infractions mineures, INWOOF applique un système d'avertissements progressifs :
           </p>
           <ul>
             <li><strong>1er avertissement</strong> : notification et rappel des règles</li>
@@ -136,7 +136,7 @@ export default function Moderation() {
         <section>
           <h2>6. Modération automatique</h2>
           <p>
-            CaniMeet utilise un système de modération automatique qui :
+            INWOOF utilise un système de modération automatique qui :
           </p>
           <ul>
             <li>Détecte automatiquement les messages contenant des insultes, menaces ou contenus inappropriés</li>
@@ -229,9 +229,9 @@ export default function Moderation() {
         </section>
 
         <section>
-          <h2>10. Ce que CaniMeet ne modère pas</h2>
+          <h2>10. Ce que INWOOF ne modère pas</h2>
           <p>
-            CaniMeet ne modère pas et n'intervient pas dans :
+            INWOOF ne modère pas et n'intervient pas dans :
           </p>
           <ul>
             <li>Les conflits privés entre utilisateurs en dehors de la Plateforme</li>
@@ -265,7 +265,7 @@ export default function Moderation() {
         <section>
           <h2>12. Coopération avec les autorités</h2>
           <p>
-            En cas d'activités illégales détectées, CaniMeet :
+            En cas d'activités illégales détectées, INWOOF :
           </p>
           <ul>
             <li>Conserve les données nécessaires pour la modération et la sécurité</li>

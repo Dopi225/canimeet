@@ -1,5 +1,5 @@
 /**
- * Configuration centralisée pour Leaflet - CaniMeet
+ * Configuration centralisée pour Leaflet - INWOOF
  * Optimisations de performance et personnalisation
  */
 import L from 'leaflet'
@@ -12,7 +12,7 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 })
 
-// Configuration par défaut pour toutes les cartes CaniMeet
+// Configuration par défaut pour toutes les cartes INWOOF
 export const defaultMapOptions = {
   zoomControl: true,
   scrollWheelZoom: true,
@@ -43,10 +43,10 @@ export const osmTileUrl = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
 // Fallback alternatif si OpenStreetMap ne répond pas
 export const osmTileUrlFallback = 'https://tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png'
 
-// Créer une icône personnalisée CaniMeet
-export const createCaniMeetIcon = (color = '#FFD700') => {
+// Créer une icône personnalisée INWOOF
+export const createInwoofIcon = (color = '#E46A4E') => {
   return L.divIcon({
-    className: 'canimeet-marker',
+    className: 'inwoof-marker',
     html: `
       <div style="
         background-color: ${color};
@@ -75,15 +75,15 @@ export const createCaniMeetIcon = (color = '#FFD700') => {
 // Créer une icône pour l'utilisateur - très visible pour indiquer clairement sa position
 export const createUserIcon = () => {
   return L.divIcon({
-    className: 'canimeet-user-marker',
+    className: 'inwoof-user-marker',
     html: `
       <div style="
-        background: linear-gradient(135deg, #FF6B35 0%, #F7931E 100%);
+        background: linear-gradient(135deg, #E46A4E 0%, #F4A6A0 100%);
         width: 42px;
         height: 42px;
         border-radius: 50%;
         border: 4px solid white;
-        box-shadow: 0 4px 16px rgba(255, 107, 53, 0.6), 0 0 0 4px rgba(255, 107, 53, 0.2);
+        box-shadow: 0 4px 16px rgba(228, 106, 78, 0.6), 0 0 0 4px rgba(228, 106, 78, 0.2);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -95,11 +95,11 @@ export const createUserIcon = () => {
         @keyframes user-marker-pulse {
           0%, 100% { 
             transform: scale(1);
-            box-shadow: 0 4px 16px rgba(255, 107, 53, 0.6), 0 0 0 4px rgba(255, 107, 53, 0.2);
+            box-shadow: 0 4px 16px rgba(228, 106, 78, 0.6), 0 0 0 4px rgba(228, 106, 78, 0.2);
           }
           50% { 
             transform: scale(1.1);
-            box-shadow: 0 6px 20px rgba(255, 107, 53, 0.8), 0 0 0 6px rgba(255, 107, 53, 0.3);
+            box-shadow: 0 6px 20px rgba(228, 106, 78, 0.8), 0 0 0 6px rgba(228, 106, 78, 0.3);
           }
         }
       </style>
@@ -113,7 +113,7 @@ export const createUserIcon = () => {
 // Phase 2: Créer une icône pour les utilisateurs en balade maintenant
 export const createWalkingNowIcon = () => {
   return L.divIcon({
-    className: 'canimeet-walking-marker',
+    className: 'inwoof-walking-marker',
     html: `
       <div style="
         background-color: #22c55e;

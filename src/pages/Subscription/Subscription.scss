@@ -1,5 +1,8 @@
 .subscription-page {
   min-height: 100vh;
+  min-height: 100dvh;
+  min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   padding: 2rem 0;
   background: #f5f5f5;
   
@@ -284,7 +287,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .subscription-page {
     padding: 1rem 0;
     

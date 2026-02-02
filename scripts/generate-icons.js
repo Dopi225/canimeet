@@ -30,16 +30,19 @@ try {
 }
 
 const svgPath = path.join(__dirname, '../public/icon.svg');
+const logoPngPath = path.join(__dirname, '../src/assets/logo.png');
 const publicDir = path.join(__dirname, '../public');
 
-// Vérifier que le SVG existe
-if (!fs.existsSync(svgPath)) {
-  console.error(`❌ Fichier SVG introuvable: ${svgPath}`);
+// Choisir la source (icon.svg en priorité)
+let sourceBuffer;
+if (fs.existsSync(svgPath)) {
+  sourceBuffer = fs.readFileSync(svgPath);
+} else if (fs.existsSync(logoPngPath)) {
+  sourceBuffer = fs.readFileSync(logoPngPath);
+} else {
+  console.error(`❌ Source introuvable: ${logoPngPath} ou ${svgPath}`);
   process.exit(1);
 }
-
-// Lire le SVG
-const svgBuffer = fs.readFileSync(svgPath);
 
 // Générer les icônes
 async function generateIcons() {
@@ -52,12 +55,12 @@ async function generateIcons() {
 
   for (const { size, filename } of sizes) {
     try {
-      await sharp(svgBuffer)
+      await sharp(sourceBuffer)
         .resize(size, size, {
           fit: 'contain',
-          background: { r: 255, g: 215, b: 0, alpha: 1 } // #FFD700
+          background: { r: 0, g: 0, b: 0, alpha: 0 } // Transparent
         })
-        .png()
+        .png({ quality: 100 })
         .toFile(path.join(publicDir, filename));
       
       console.log(`✅ ${filename} (${size}x${size}) créé`);

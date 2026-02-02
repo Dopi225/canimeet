@@ -1,9 +1,9 @@
-// Service Worker CaniMeet PWA - VERSION ULTRA PERFORMANTE
+// Service Worker INWOOF PWA - VERSION ULTRA PERFORMANTE
 // Bump version pour forcer l'invalidation des anciens caches (API activities ne doit plus être cache-first)
 const CACHE_VERSION = 'v21';
-const CACHE_NAME = `canimeet-${CACHE_VERSION}`;
-const RUNTIME_CACHE = `canimeet-runtime-${CACHE_VERSION}`;
-const OFFLINE_QUEUE = 'canimeet-offline-queue';
+const CACHE_NAME = `inwoof-${CACHE_VERSION}`;
+const RUNTIME_CACHE = `inwoof-runtime-${CACHE_VERSION}`;
+const OFFLINE_QUEUE = 'inwoof-offline-queue';
 
 // Logger conditionnel
 const isProduction = self.location.hostname !== 'localhost';
@@ -37,10 +37,9 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE_NAME)
       .then((cache) => cache.addAll(PRECACHE_ASSETS.map(url => new Request(url, { cache: 'reload' }))))
       .then(() => logger.log('Pré-cache terminé'))
-      // Activer immédiatement la nouvelle version (évite de rester sur un SW ancien après déploiement)
-      .then(() => self.skipWaiting())
+      // Ne pas activer immédiatement pour éviter une rupture utilisateur
       .catch(err => logger.error('Erreur installation:', err))
-  );
+  ); 
 });
 
 // ACTIVATION
@@ -60,11 +59,12 @@ self.addEventListener('activate', (event) => {
     const keys = await caches.keys();
     await Promise.all(
       keys
-        .filter(key => key.startsWith('canimeet-') && key !== CACHE_NAME && key !== RUNTIME_CACHE && key !== OFFLINE_QUEUE)
+        .filter(key => key.startsWith('inwoof-') && key !== CACHE_NAME && key !== RUNTIME_CACHE && key !== OFFLINE_QUEUE)
         .map(key => caches.delete(key).then(() => logger.log('Cache supprimé:', key)))
     );
 
     await self.clients.claim();
+    cleanOldCache().catch(logger.error);
 
     // Notifier les clients que le SW est actif (permet à l'app de recharger si nécessaire)
     try {
@@ -403,7 +403,7 @@ self.addEventListener('fetch', (event) => {
 
 // CLEAN CACHE : taille et ancienneté
 // 🔥 NOUVEAU : Augmenté pour garder plus de cartes, images et données de balade en cache
-const MAX_CACHE_SIZE = 60 * 1024 * 1024; // 60MB (augmenté pour carte vivante)
+const MAX_CACHE_SIZE = 30 * 1024 * 1024; // 30MB (batterie + stockage)
 const MAX_CACHE_AGE = 7 * 24 * 60 * 60 * 1000; // 7 jours
 const MATCHING_CACHE_AGE = 24 * 60 * 60 * 1000; // 1 jour pour les cartes de matching
 const MAP_DATA_CACHE_AGE = 5 * 60 * 1000; // 🔥 NOUVEAU : 5 minutes pour les données de carte (fréquemment mises à jour)
@@ -465,24 +465,61 @@ async function cleanOldCache() {
 }
 
 // Nettoyage périodique
-setInterval(() => cleanOldCache().catch(logger.error), 60 * 60 * 1000);
+setInterval(() => cleanOldCache().catch(logger.error), 2 * 60 * 60 * 1000);
 
 // MESSAGE EVENT : SKIP_WAITING et SYNC offline
 self.addEventListener('message', (event) => {
   if (!event.data) return;
   if (event.data.type === 'SKIP_WAITING') self.skipWaiting().then(() => self.clients.claim());
+  if (event.data.type === 'SYNC_OFFLINE_QUEUE') {
+    event.waitUntil(
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+        clientList.forEach((client) => {
+          try {
+            client.postMessage({ type: 'SYNC_OFFLINE_QUEUE' });
+          } catch {
+            // ignore
+          }
+        });
+      })
+    );
+  }
+});
+
+// BACKGROUND SYNC : tenter une synchronisation offline (best effort)
+self.addEventListener('sync', (event) => {
+  if (event.tag !== 'offline-queue-sync') return;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      clientList.forEach((client) => {
+        try {
+          client.postMessage({ type: 'SYNC_OFFLINE_QUEUE' });
+        } catch {
+          // ignore
+        }
+      });
+    })
+  );
 });
 
 // PUSH NOTIFICATIONS : Recevoir les notifications push même quand l'app est fermée
 self.addEventListener('push', (event) => {
   logger.log('[SW] Push notification reçue', event);
   
+  const getDefaultActions = (type) => {
+    if (type === 'message') return [{ action: 'open', title: 'Ouvrir' }]
+    if (type === 'match') return [{ action: 'view', title: 'Voir' }]
+    if (type === 'walk') return [{ action: 'open', title: 'Ouvrir' }]
+    if (type === 'activity') return [{ action: 'view', title: 'Voir' }]
+    return [{ action: 'open', title: 'Ouvrir' }]
+  };
+
   let notificationData = { 
-    title: 'CaniMeet',
+    title: 'INWOOF',
     body: 'Vous avez une nouvelle notification',
     icon: '/icon-192.png',
     badge: '/icon-192.png',
-    tag: 'canimeet-notification',
+    tag: 'inwoof-notification',
     requireInteraction: false,
     data: {},
     // 🔥 NOUVEAU : Support des types de notifications
@@ -510,6 +547,15 @@ self.addEventListener('push', (event) => {
     }
   }
 
+  const resolvedType = notificationData.type || notificationData.data?.type || null;
+  if (resolvedType) {
+    notificationData.tag = `inwoof-${resolvedType}`;
+  }
+
+  const resolvedActions = notificationData.data?.actions?.length
+    ? notificationData.data.actions
+    : getDefaultActions(resolvedType);
+
   // Afficher la notification
   event.waitUntil(
     self.registration.showNotification(notificationData.title, {
@@ -520,7 +566,7 @@ self.addEventListener('push', (event) => {
       requireInteraction: notificationData.requireInteraction,
       data: notificationData.data,
       vibrate: [200, 100, 200],
-      actions: notificationData.data.actions || [],
+      actions: resolvedActions,
     })
   );
 });

@@ -1,3 +1,5 @@
+@import './variables.scss';
+
 // ⚡ TRANSITIONS INSTANTANÉES - Variables globales
 // Principe : Toutes les transitions doivent être entre 100-150ms pour instantanéité perçue
 
@@ -46,7 +48,7 @@ $ease-in-out-fast: cubic-bezier(0.4, 0, 0.6, 1); // Entrée/sortie rapide
               background-color 0.12s $ease-instant,
               box-shadow 0.12s $ease-instant;
   
-  @media (min-width: 768px) {
+  @media (min-width: $breakpoint-md) {
     &:hover:not(:disabled) {
       transform: translateY(-1px);
     }

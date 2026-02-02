@@ -186,7 +186,7 @@
       gap: $spacing-md;
       margin-top: $spacing-md;
 
-      @media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
         grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
         gap: $spacing-sm;
       }

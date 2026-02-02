@@ -111,7 +111,7 @@
 }
 
 // ✅ MOBILE UX : Désactiver les tooltips sur mobile (trop de conflits avec le touch)
-@media (max-width: 768px) {
+@media (max-width: $breakpoint-md) {
   .tooltip-wrapper {
     cursor: default;
     

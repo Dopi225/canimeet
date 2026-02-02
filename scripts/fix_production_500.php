@@ -154,6 +154,6 @@ echo "PROCHAINES ÉTAPES\n";
 echo "=========================================\n";
 echo "1. Exécuter: php scripts/diagnostic_production_remote.php\n";
 echo "2. Vérifier les logs: tail -f backend/logs/" . date('Y-m-d') . ".log\n";
-echo "3. Tester: curl https://mattingmatch.simacogroup.com/api/healthz\n";
+echo "3. Tester: curl https://www.inwoof.app/api/healthz\n";
 echo "=========================================\n";
 

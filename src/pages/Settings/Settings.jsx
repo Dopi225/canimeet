@@ -169,7 +169,7 @@ export default function Settings() {
       const link = document.createElement('a')
       const dateStamp = new Date().toISOString().split('T')[0]
       link.href = url
-      link.download = `canimeet-export-${dateStamp}.json`
+      link.download = `inwoof-export-${dateStamp}.json`
       document.body.appendChild(link)
       link.click()
       link.remove()
@@ -247,8 +247,16 @@ export default function Settings() {
       return
     }
     
-    if (passwordData.new_password.length < 6) {
-      toast.error('Le nouveau mot de passe doit contenir au moins 6 caractères')
+    if (passwordData.new_password.length < 8) {
+      toast.error('Le nouveau mot de passe doit contenir au moins 8 caractères')
+      return
+    }
+    if (
+      !/[A-Z]/.test(passwordData.new_password) ||
+      !/[a-z]/.test(passwordData.new_password) ||
+      !/[0-9]/.test(passwordData.new_password)
+    ) {
+      toast.error('Le nouveau mot de passe doit contenir au moins une majuscule, une minuscule et un chiffre')
       return
     }
 
@@ -398,7 +406,7 @@ export default function Settings() {
                   Modifier mon mot de passe
                 </button>
               ) : (
-                <form onSubmit={handleChangePassword} className="password-form">
+                <div className="password-form">
                   <div className="form-group">
                     <label>Mot de passe actuel</label>
                     <div className="password-field">
@@ -427,9 +435,9 @@ export default function Settings() {
                         value={passwordData.new_password}
                         onChange={(e) => setPasswordData({ ...passwordData, new_password: e.target.value })}
                         required
-                        minLength={6}
+                        minLength={8}
                         disabled={changePasswordMutation.isPending}
-                        placeholder="Minimum 6 caractères"
+                        placeholder="Minimum 8 caractères"
                       />
                       <button
                         type="button"
@@ -449,7 +457,7 @@ export default function Settings() {
                         value={passwordData.confirm_password}
                         onChange={(e) => setPasswordData({ ...passwordData, confirm_password: e.target.value })}
                         required
-                        minLength={6}
+                        minLength={8}
                         disabled={changePasswordMutation.isPending}
                       />
                       <button
@@ -464,8 +472,9 @@ export default function Settings() {
                   </div>
                   <div className="form-actions">
                     <button
-                      type="submit"
+                      type="button"
                       className="btn btn-primary"
+                      onClick={handleChangePassword}
                       disabled={changePasswordMutation.isPending}
                     >
                       {changePasswordMutation.isPending ? 'Modification...' : 'Modifier le mot de passe'}
@@ -486,7 +495,7 @@ export default function Settings() {
                       Annuler
                     </button>
                   </div>
-                </form>
+                </div>
               )}
             </div>
 
@@ -516,7 +525,7 @@ export default function Settings() {
                   <input type="checkbox" checked={rgpdConsents.cgu && rgpdConsents.privacy} disabled />
                   <span>
                     Traitement des données nécessaires au service
-                    <small className="setting-description">Obligatoire - Nécessaire pour utiliser CaniMeet</small>
+                    <small className="setting-description">Obligatoire - Nécessaire pour utiliser INWOOF</small>
                   </span>
                 </label>
 

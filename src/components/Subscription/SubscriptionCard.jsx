@@ -31,7 +31,7 @@ export default function SubscriptionCard() {
     premium: {
       name: 'Premium',
       badge: '⭐ Premium',
-      color: '#FFD700',
+      color: '#F4A6A0',
     },
   }
   

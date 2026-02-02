@@ -12,16 +12,16 @@ export default function Features() {
         </div>
       </header>
       <div className="container">
-        <h1>Fonctionnalités de CaniMeet</h1>
+        <h1>Fonctionnalités de INWOOF</h1>
         <p className="page-intro">
-          Découvrez toutes les fonctionnalités qui font de CaniMeet l&apos;application idéale 
+          Découvrez toutes les fonctionnalités qui font de INWOOF l&apos;application idéale 
           pour rencontrer d&apos;autres propriétaires d&apos;animaux.
         </p>
 
         {/* Features Section */}
         <section className="features-section">
           <div className="section-header">
-            <h2>Pourquoi choisir CaniMeet ?</h2>
+            <h2>Pourquoi choisir INWOOF ?</h2>
             <p className="section-subtitle">
               Une expérience pensée pour les propriétaires d&apos;animaux, simple, sécurisée et bienveillante.
             </p>
@@ -129,7 +129,7 @@ export default function Features() {
         {/* Benefits Section */}
         <section className="benefits-section">
           <div className="section-header">
-            <h2>Les avantages CaniMeet</h2>
+            <h2>Les avantages INWOOF</h2>
             <p className="section-subtitle">
               Tout ce dont vous avez besoin pour créer des rencontres réussies
             </p>
@@ -173,7 +173,7 @@ export default function Features() {
           <div className="section-header">
             <h2>Pour tous les besoins</h2>
             <p className="section-subtitle">
-              CaniMeet s&apos;adapte à tous vos projets
+              INWOOF s&apos;adapte à tous vos projets
             </p>
           </div>
           <div className="use-cases-grid">
@@ -204,7 +204,7 @@ export default function Features() {
         <section className="features-cta">
           <div className="cta-content">
             <h2>Prêt à commencer ?</h2>
-            <p>Rejoignez CaniMeet et découvrez toutes ces fonctionnalités par vous-même !</p>
+            <p>Rejoignez INWOOF et découvrez toutes ces fonctionnalités par vous-même !</p>
             <div className="cta-actions">
               <Link to="/register" className="btn btn-primary btn-lg">
                 Créer mon compte gratuitement

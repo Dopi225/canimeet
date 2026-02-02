@@ -1,5 +1,5 @@
 // Style pour le toast de rappel de modération
-:global(.moderation-reminder-toast) {
+.moderation-reminder-toast {
   position: relative;
   
   button[aria-label="Fermer"] {
@@ -28,6 +28,7 @@
   padding-left: calc(env(safe-area-inset-left, 0) + 1rem);
   padding-right: calc(env(safe-area-inset-right, 0) + 1rem);
   min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
 
   .chat-header-actions {
     display: flex;
@@ -48,7 +49,7 @@
       align-items: center;
       margin-left: auto;
 
-      @media (max-width: 768px) {
+      @media (max-width: $breakpoint-md) {
         width: 100%;
         margin-left: 0;
         margin-top: $spacing-sm;
@@ -224,11 +225,13 @@
     flex-direction: column;
     // ✅ MOBILE UX: Hauteur adaptative pour mobile
     height: calc(100vh - 200px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+    height: calc(100dvh - 200px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
     min-height: 400px;
     max-height: 800px;
 
     @media (max-width: $breakpoint-md) {
       height: calc(100vh - 180px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+      height: calc(100dvh - 180px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
       min-height: 300px;
       max-height: none;
       border-radius: $border-radius;
@@ -612,6 +615,7 @@
   .chat-conversation-page {
     .chat-container {
       height: calc(100vh - 200px);
+      height: calc(100dvh - 200px);
       max-height: 600px;
     }
 

@@ -1,3 +1,5 @@
+@import '@/styles/variables.scss';
+
 .pricing-table {
   .billing-toggle {
     display: flex;
@@ -16,18 +18,18 @@
       color: $text-secondary;
       
       &.active {
-        border-color: #FFD700;
-        background: #FFD700;
+        border-color: $secondary-color;
+        background: $secondary-color;
         color: #212121;
         font-weight: 600;
       }
       
       &:hover:not(.active) {
-        border-color: #FFD700;
+        border-color: $secondary-color;
       }
       
       .badge {
-        background: #FF6B35;
+        background: $primary-color;
         color: white;
         padding: 0.2rem 0.5rem;
         border-radius: 4px;
@@ -52,11 +54,11 @@
       transition: all 0.3s;
       
       &.popular {
-        border-color: #FFD700;
+        border-color: $secondary-color;
         box-shadow: 0 8px 24px rgba(255, 215, 0, 0.2);
         transform: scale(1.05);
         
-        @media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
           transform: scale(1);
         }
       }
@@ -70,7 +72,7 @@
         top: -12px;
         left: 50%;
         transform: translateX(-50%);
-        background: #FFD700;
+        background: $secondary-color;
         color: #212121;
         padding: 0.5rem 1rem;
         border-radius: 20px;
@@ -146,7 +148,7 @@
   }
 }
 
-@media (max-width: 768px) {
+  @media (max-width: $breakpoint-md) {
   .pricing-table {
     .plans-grid {
       grid-template-columns: 1fr;

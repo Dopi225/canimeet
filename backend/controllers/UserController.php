@@ -649,7 +649,7 @@ class UserController {
             Logger::info('UserController: Export de données demandé', ['user_id' => $userId]);
             
             header('Content-Type: application/json');
-            header('Content-Disposition: attachment; filename="canimeet-export-' . date('Y-m-d') . '.json"');
+            header('Content-Disposition: attachment; filename="inwoof-export-' . date('Y-m-d') . '.json"');
             echo json_encode($export, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
             exit;
         } catch (\Exception $e) {

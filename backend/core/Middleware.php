@@ -53,7 +53,7 @@ class Middleware {
             $cors = [
                 'allowed_origins' => !empty($_ENV['CORS_ORIGINS']) 
                     ? explode(',', $_ENV['CORS_ORIGINS']) 
-                    : ['https://mattingmatch.simacogroup.com'],
+                    : ['https://www.inwoof.app'],
                 'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
                 'allowed_headers' => ['Content-Type', 'Authorization', 'X-Requested-With', 'X-CSRF-Token'],
                 'credentials' => true

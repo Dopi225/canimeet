@@ -2,6 +2,9 @@
 
 .walk-stats-page {
   min-height: 100vh;
+  min-height: 100dvh;
+  min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   background: linear-gradient(135deg, rgba(102, 126, 234, 0.05), rgba(16, 185, 129, 0.05));
   padding: $spacing-xl 0;
 

@@ -61,8 +61,8 @@ class ShareController {
         $shareUrl = $origin . $requestPath;
         $appUrl = $origin . '/activities/' . ($activityId ? $activityId : '');
 
-        $fallbackTitle = 'CaniMeet — Activité';
-        $fallbackDesc = 'Découvrez et rejoignez cette activité sur CaniMeet.';
+        $fallbackTitle = 'INWOOF — Activité';
+        $fallbackDesc = 'Découvrez et rejoignez cette activité sur INWOOF.';
         // Bannière OG dédiée (générée) — fallback sur l’icône si besoin
         $fallbackImage = $activityId
             ? ($origin . $prefix . '/share/activity/' . $activityId . '/og.png')
@@ -79,7 +79,7 @@ class ShareController {
                 $desc = 'Cette activité n’est plus disponible.';
             } else {
                 $rawTitle = trim((string)($activity['title'] ?? ''));
-                $title = $rawTitle !== '' ? ('CaniMeet — ' . $rawTitle) : $fallbackTitle;
+                $title = $rawTitle !== '' ? ('INWOOF — ' . $rawTitle) : $fallbackTitle;
 
                 $rawDesc = trim((string)($activity['description'] ?? ''));
                 if ($rawDesc === '') {
@@ -100,10 +100,10 @@ class ShareController {
             if (!$activityId) {
                 $appUrl = $origin . '/activities';
                 $shareUrl = $origin . $requestPath;
-                $title = 'CaniMeet — Partage';
+                $title = 'INWOOF — Partage';
                 $desc = 'Lien de partage invalide.';
             } else {
-                $title = 'CaniMeet — Activité introuvable';
+                $title = 'INWOOF — Activité introuvable';
                 $desc = 'Cette activité n’existe pas ou n’est plus accessible.';
             }
         }
@@ -133,13 +133,13 @@ class ShareController {
         echo "  <link rel=\"icon\" href=\"/icon-192.png\" />\n";
         echo "  <link rel=\"canonical\" href=\"" . $e($appUrl) . "\" />\n";
         echo "  <meta property=\"og:type\" content=\"website\" />\n";
-        echo "  <meta property=\"og:site_name\" content=\"CaniMeet\" />\n";
+        echo "  <meta property=\"og:site_name\" content=\"INWOOF\" />\n";
         echo "  <meta property=\"og:title\" content=\"" . $e($title) . "\" />\n";
         echo "  <meta property=\"og:description\" content=\"" . $e($desc) . "\" />\n";
         echo "  <meta property=\"og:image\" content=\"" . $e($image) . "\" />\n";
         echo "  <meta property=\"og:image:width\" content=\"1200\" />\n";
         echo "  <meta property=\"og:image:height\" content=\"630\" />\n";
-        echo "  <meta property=\"og:image:alt\" content=\"Bannière activité CaniMeet\" />\n";
+        echo "  <meta property=\"og:image:alt\" content=\"Bannière activité INWOOF\" />\n";
         echo "  <meta property=\"og:url\" content=\"" . $e($shareUrl) . "\" />\n";
         echo "  <meta name=\"twitter:card\" content=\"summary_large_image\" />\n";
         echo "  <meta name=\"twitter:title\" content=\"" . $e($title) . "\" />\n";
@@ -330,7 +330,7 @@ class ShareController {
             $typeLabel = '';
         } else {
             $title = 'Lien de partage invalide';
-            $where = 'CaniMeet';
+            $where = 'INWOOF';
             $typeLabel = '';
         }
 
@@ -357,7 +357,7 @@ class ShareController {
         $drawPaw($logoCx, $logoCy + 4, 92, $white);
 
         // Brand
-        imagestring($im, 5, $cardX + 118, $cardY + 40, 'CaniMeet', $textStrong);
+        imagestring($im, 5, $cardX + 118, $cardY + 40, 'INWOOF', $textStrong);
 
         // Badge type (en haut à droite)
         if ($typeLabel !== '') {
@@ -401,7 +401,7 @@ class ShareController {
         }
 
         // CTA pill
-        $cta = 'Ouvrir dans CaniMeet';
+        $cta = 'Ouvrir dans INWOOF';
         $ctaFont = 4;
         $ctaW = ($strlen($cta) * imagefontwidth($ctaFont)) + 34;
         $ctaH = imagefontheight($ctaFont) + 18;

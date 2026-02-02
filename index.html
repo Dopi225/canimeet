@@ -2,8 +2,9 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <!-- Prévenir le layout shift -->
     <style>
       /* Précharger les dimensions critiques pour éviter le layout shift */
@@ -24,64 +25,52 @@
     </style>
     <meta
       name="description"
-      content="CaniMeet - Plateforme de mise en relation géolocalisée pour propriétaires d’animaux. Rencontres, promenades et activités à proximité."
+      content="INWOOF - Application de rencontre pour chiens, pensée pour leurs humains. Matchs, promenades et activités à proximité."
     />
     <meta
       name="keywords"
-      content="rencontre animaux, saillie chien, saillie chat, promenade chien, activités animaux, matching animaux, CaniMeet"
+      content="rencontre chiens, matching chiens, promenade chien, activités chiens, INWOOF"
     />
-    <meta property="og:title" content="CaniMeet - Rencontre pour animaux" />
-    <meta property="og:description" content="Application de rencontre pour animaux. Mettez en relation vos animaux pour des saillies, promenades et activités locales." />
+    <meta property="og:title" content="INWOOF - Rencontre pour chiens" />
+    <meta property="og:description" content="Application de rencontre pour chiens, pensée pour leurs humains. Matchs, promenades et activités locales." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="CaniMeet - Rencontre pour animaux" />
-    <meta name="twitter:description" content="Plateforme de mise en relation géolocalisée pour propriétaires d’animaux." />
+    <meta name="twitter:title" content="INWOOF - Rencontre pour chiens" />
+    <meta name="twitter:description" content="Application de rencontre pour chiens, pensée pour leurs humains." />
     <meta
       name="author"
-      content="CaniMeet"
+      content="INWOOF"
     />
-    <meta name="theme-color" content="#FFD700" />
+    <meta name="theme-color" content="#E46A4E" />
     <link rel="manifest" href="/manifest.json" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="CaniMeet" />
+    <meta name="apple-mobile-web-app-title" content="INWOOF" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png" />
+    <!-- Préchargement des polices locales -->
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/Inter-400-700.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/Poppins-400.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/Poppins-500.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/Poppins-600.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/Poppins-700.woff2" crossorigin />
     <!-- Splash screens pour iOS -->
     <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2)" href="/icon-512.png" />
     <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)" href="/icon-512.png" />
     <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)" href="/icon-512.png" />
     <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" href="/icon-512.png" />
-    <title>CaniMeet - Rencontre pour animaux | Saillies, promenades, activités locales</title>
-    <!-- Prefetch DNS pour domaines externes (réduit la latence) -->
-    <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
-    <link rel="dns-prefetch" href="https://fonts.gstatic.com" />
-    
-    <!-- Préchargement des ressources critiques -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- Preconnect vers l'API backend pour réduire la latence -->
-    <link rel="preconnect" href="/api" crossorigin />
-    
-    <!-- AUDIT 2025 : Préchargement optimisé des polices CaniMeet -->
-    <!-- Les polices sont aussi chargées dans main.scss, mais on les précharge ici pour performance -->
-    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&family=Nunito:wght@300;400;500;600;700&display=swap" />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&family=Nunito:wght@300;400;500;600;700&display=swap" media="print" id="fonts-stylesheet" />
-    <noscript>
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&family=Nunito:wght@300;400;500;600;700&display=swap" />
-    </noscript>
-    <!-- Script externe pour charger les polices de manière asynchrone (CSP-compliant) -->
-    <script src="/load-fonts.js"></script>
+    <title>INWOOF - Rencontre pour chiens | Matchs, promenades, activités locales</title>
+    <!-- Polices externes retirées (fallback système) -->
     <link rel="preload" as="style" href="/src/styles/main.css" />
     
     <!-- AUDIT 2025 : Critical CSS inline pour éviter FOUC -->
     <style>
       /* Critical CSS - Above the fold */
-      body { margin: 0; font-family: 'Nunito', sans-serif; }
-      .loading-state { display: flex; justify-content: center; align-items: center; min-height: 100vh; }
-      #root { min-height: 100vh; }
+      body { margin: 0; font-family: 'Poppins', 'Inter', sans-serif; }
+      .loading-state { display: flex; justify-content: center; align-items: center; min-height: 100vh; min-height: 100dvh; min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0)); min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0)); }
+      #root { min-height: 100vh; min-height: 100dvh; min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0)); min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0)); }
     </style>
     
     <!-- Prefetch des routes fréquentes (chargement anticipé) -->

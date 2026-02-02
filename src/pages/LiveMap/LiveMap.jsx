@@ -40,7 +40,7 @@ import L from 'leaflet'
 // 🗺️ ZONES D'ACTIVITÉ : Plus de markers individuels, on utilise des zones d'activité
 // const createWalkingNowIcon = () => {
 //   return L.divIcon({
-//     className: 'canimeet-walking-marker',
+//     className: 'inwoof-walking-marker',
 //     html: `
 //       <div style="
 //         background: linear-gradient(135deg, #10B981 0%, #059669 100%);
@@ -1004,9 +1004,8 @@ export default function LiveMap() {
     
     if (!mapVisible) return 30000 // 30 secondes si carte cachée (réduit de 2 minutes)
 
-    // 🔥 FIX CRITIQUE : Réduire polling base à 2s pour données plus fraîches (voir nouveaux utilisateurs rapidement)
-    // Base selon le type de statut (on utilise walking_now comme base)
-    let baseInterval = 2000 // 2s pour walking_now (réduit pour voir nouveaux utilisateurs très rapidement)
+    // 🔥 PERFORMANCE : Polling base réduit pour batterie (5s)
+    let baseInterval = 5000
 
     // Facteur zoom
     let zoomFactor = 1
@@ -1060,7 +1059,7 @@ export default function LiveMap() {
     // Si SSE est connecté, pas de polling (SSE gère tout)
     // Si SSE n'est pas connecté ET qu'on est en balade, polling très agressif (1.5s) pour voir déplacements
     // Le polling continue indéfiniment tant que la query est active (pas de timeout)
-    refetchInterval: isRealtimeConnected ? false : (isWalking ? 1500 : refreshInterval),
+    refetchInterval: isRealtimeConnected ? false : (isWalking ? Math.max(4000, refreshInterval || 4000) : refreshInterval),
     refetchOnWindowFocus: true, // 🔥 INSTANTANÉ PWA : Refetch au focus pour données fraîches quand on revient
     refetchOnReconnect: true,
     refetchOnMount: true, // 🔥 FIX : Utiliser true au lieu de 'always' pour éviter les refetches excessifs
@@ -1729,24 +1728,24 @@ export default function LiveMap() {
 
   // 🔥 FIX BOUCLE : Mémoriser les pathOptions pour éviter les re-renders
   const userLocationHaloOuterOptions = useMemo(() => ({
-    color: '#FF6B35',
-    fillColor: '#FF6B35',
+    color: '#E46A4E',
+    fillColor: '#E46A4E',
     fillOpacity: 0.25,
     weight: 2,
     dashArray: 'none',
   }), [])
 
   const userLocationHaloMiddleOptions = useMemo(() => ({
-    color: '#FF6B35',
-    fillColor: '#FF6B35',
+    color: '#E46A4E',
+    fillColor: '#E46A4E',
     fillOpacity: 0.35,
     weight: 1.5,
     dashArray: 'none',
   }), [])
 
   const userLocationHaloInnerOptions = useMemo(() => ({
-    color: '#FF6B35',
-    fillColor: '#FF6B35',
+    color: '#E46A4E',
+    fillColor: '#E46A4E',
     fillOpacity: 0.45,
     weight: 2,
     dashArray: 'none',
@@ -2391,7 +2390,7 @@ export default function LiveMap() {
               }}
               style={{
                 padding: '0.875rem 1.75rem',
-                backgroundColor: '#FF6B35',
+                backgroundColor: '#E46A4E',
                 color: 'white',
                 border: 'none',
                 borderRadius: '12px',
@@ -2851,7 +2850,7 @@ export default function LiveMap() {
                       • Pas d'intérêt mutuel immédiat<br/>
                       • Moins pressant, plus passif
                     </div>
-                    <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#FF6B35', marginTop: '0.5rem', paddingTop: '0.5rem', borderTop: '1px solid rgba(255, 107, 53, 0.2)' }}>
+                    <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#E46A4E', marginTop: '0.5rem', paddingTop: '0.5rem', borderTop: '1px solid rgba(228, 106, 78, 0.2)' }}>
                       <span aria-hidden="true">💡</span> <strong>Lance une balade</strong> pour marquer ton intérêt en temps réel !
                     </div>
                     <div style={{ fontSize: '0.75rem', color: '#6B7280', marginTop: '0.5rem', paddingTop: '0.5rem', borderTop: '1px solid rgba(255, 107, 53, 0.1)', fontStyle: 'italic' }}>

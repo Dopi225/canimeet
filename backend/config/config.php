@@ -239,7 +239,15 @@ return [
     ],
     'email' => [
         'from_email' => $_ENV['EMAIL_FROM'] ?? 'noreply@canimeet.com',
-        'from_name' => $_ENV['EMAIL_FROM_NAME'] ?? 'CaniMeet'
+        'from_name' => $_ENV['EMAIL_FROM_NAME'] ?? 'CaniMeet',
+        'smtp' => [
+            'enabled' => $_ENV['SMTP_ENABLED'] ?? true,
+            'host' => $_ENV['SMTP_HOST'] ?? null,
+            'port' => $_ENV['SMTP_PORT'] ?? 587,
+            'username' => $_ENV['SMTP_USER'] ?? null,
+            'password' => $_ENV['SMTP_PASS'] ?? null,
+            'encryption' => $_ENV['SMTP_ENCRYPTION'] ?? 'tls'
+        ]
     ],
     'frontend_url' => $_ENV['FRONTEND_URL'] ?? 'https://canimeet.com',
     'environment' => $_ENV['APP_ENV'] ?? 'production'

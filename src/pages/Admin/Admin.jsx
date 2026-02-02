@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../../store/authStore';
 import { adminApi, feedbackApi } from '../../services/api';
-import { format } from 'date-fns';
-import { fr } from 'date-fns/locale';
+import format from 'date-fns/format';
+import fr from 'date-fns/locale/fr';
 import toast from 'react-hot-toast';
 import './Admin.scss';
 
@@ -28,14 +28,14 @@ const Admin = () => {
     limit: 20,
   });
   const [analyticsDateRange, setAnalyticsDateRange] = useState(() => {
-  const now = new Date();
-  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const now = new Date();
+    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
-  return {
-    date_from: thirtyDaysAgo.toISOString().split("T")[0],
-    date_to: now.toISOString().split("T")[0],
-  };
-});
+    return {
+      start_date: thirtyDaysAgo.toISOString().split("T")[0],
+      end_date: now.toISOString().split("T")[0],
+    };
+  });
 
   const [updatingStatusId, setUpdatingStatusId] = useState(null);
   const [selectedFeedback, setSelectedFeedback] = useState(null);
@@ -850,16 +850,16 @@ const Admin = () => {
               Du (date) :
               <input
                 type="date"
-                value={analyticsDateRange.date_from}
-                onChange={(e) => setAnalyticsDateRange({ ...analyticsDateRange, date_from: e.target.value })}
+                value={analyticsDateRange.start_date}
+                onChange={(e) => setAnalyticsDateRange({ ...analyticsDateRange, start_date: e.target.value })}
               />
             </label>
             <label>
               Au (date) :
               <input
                 type="date"
-                value={analyticsDateRange.date_to}
-                onChange={(e) => setAnalyticsDateRange({ ...analyticsDateRange, date_to: e.target.value })}
+                value={analyticsDateRange.end_date}
+                onChange={(e) => setAnalyticsDateRange({ ...analyticsDateRange, end_date: e.target.value })}
               />
             </label>
           </div>

@@ -276,7 +276,7 @@ export function useInstantLike(options = {}) {
               duration: 3000,
               icon: '🎉',
               style: {
-                background: 'linear-gradient(135deg, #FFD700 0%, #FF6B35 100%)',
+                background: 'linear-gradient(135deg, #F4A6A0 0%, #E46A4E 100%)',
                 color: '#fff',
                 padding: '1rem',
               },
