@@ -99,9 +99,24 @@ api.interceptors.request.use(
 
     // Ajouter le token CSRF pour les requêtes modifiantes
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(config.method?.toUpperCase())) {
-      const csrfToken = sessionStorage.getItem('csrf_token');
-      if (csrfToken) {
+      let csrfToken = null;
+      try {
+        csrfToken = sessionStorage.getItem('csrf_token');
+      } catch {
+        // ignore: si le storage n'est pas dispo, on ne casse pas la requête
+        csrfToken = null;
+      }
+
+      // Ne pas propager de valeur invalide (ex: chaîne "undefined" ou "null")
+      if (csrfToken && csrfToken !== 'undefined' && csrfToken !== 'null') {
         config.headers['X-CSRF-Token'] = csrfToken;
+      } else if (csrfToken) {
+        // Nettoyer un éventuel ancien mauvais état sans changer la logique métier
+        try {
+          sessionStorage.removeItem('csrf_token');
+        } catch {
+          // best‑effort uniquement
+        }
       }
     }
 

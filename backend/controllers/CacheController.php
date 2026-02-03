@@ -20,13 +20,13 @@ class CacheController {
             Response::error('Unauthorized', 401);
         }
         
-        // Vérifier les droits admin
+        // Vérifier les droits admin (aligné sur Middleware::admin et reste du backend)
         $user = Database::getInstance()->fetchOne(
-            "SELECT user_type FROM users WHERE id = ?",
+            "SELECT role FROM users WHERE id = ?",
             [$userId]
         );
         
-        if (!$user || $user['user_type'] !== 'admin') {
+        if (!$user || $user['role'] !== 'admin') {
             Response::error('Forbidden - Admin access required', 403);
         }
         

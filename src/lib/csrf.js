@@ -48,10 +48,19 @@ export function resetCsrfToken() {
 export function initCsrf() {
   // Récupérer le token depuis le sessionStorage si disponible
   const stored = sessionStorage.getItem('csrf_token');
-  if (stored) {
+
+  // 🔒 Sécurisation : ne jamais réutiliser une valeur invalide
+  // (anciennes sessions où "undefined" ou "null" ont pu être stockés par erreur)
+  if (stored && stored !== 'undefined' && stored !== 'null') {
     csrfToken = stored;
-  } else {
-    // Sinon, le récupérer du serveur
+  } else if (stored) {
+    // Nettoyer les anciennes valeurs invalides
+    sessionStorage.removeItem('csrf_token');
+    csrfToken = null;
+  }
+
+  // Si aucun token valide en cache, le récupérer du serveur (best‑effort)
+  if (!csrfToken) {
     getCsrfToken();
   }
 }

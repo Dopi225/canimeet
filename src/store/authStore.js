@@ -27,6 +27,9 @@ export const useAuthStore = create((set) => ({
   user: getUserFromStorage(),
   token: getTokenFromStorage(),
   isAuthenticated: !!getTokenFromStorage(),
+  /** En cours de connexion (persiste au remount Strict Mode → évite "cliquer deux fois") */
+  loginPending: false,
+  setLoginPending: (pending) => set({ loginPending: !!pending }),
   setAuth: (user, token) => {
     localStorage.setItem('user', JSON.stringify(user));
     sessionStorage.setItem('token', token); // Utiliser sessionStorage pour le token
@@ -40,8 +43,7 @@ export const useAuthStore = create((set) => ({
   logout: () => {
     localStorage.removeItem('user');
     sessionStorage.removeItem('token'); // Supprimer aussi de sessionStorage
-    // Le refresh_token est dans un cookie HTTP-only, il sera supprimé côté serveur
-    set({ user: null, token: null, isAuthenticated: false });
+    set({ user: null, token: null, isAuthenticated: false, loginPending: false });
   },
   updateUser: (user) => {
     localStorage.setItem('user', JSON.stringify(user));

@@ -151,10 +151,11 @@ export const useActivePetStore = create(
     }),
     {
       name: STORAGE_KEY,
-      // Ne persister que l'ID et le timestamp (les données complètes peuvent être obsolètes)
+      // Persister l'ID, le timestamp et le pet (dont préférences) pour affichage instantané après reload / réseau lent
       partialize: (state) => ({
         activePetId: state.activePetId,
         lastUpdated: state.lastUpdated,
+        ...(state.activePet?.preferences != null ? { activePet: state.activePet } : {}),
       }),
     }
   )

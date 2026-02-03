@@ -4,9 +4,28 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react-swc'
 import path from 'path'
 
+// Plugin : en prod, injecte un preload pour la feuille CSS principale (meilleur LCP)
+function preloadCssPlugin() {
+  return {
+    name: 'preload-css',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        const match = html.match(/<link\s+rel="stylesheet"\s+href="([^"]+\.css)"[^>]*>/)
+        if (match) {
+          const href = match[1]
+          const preload = `    <link rel="preload" href="${href}" as="style">\n    `
+          return html.replace(match[0], preload + match[0])
+        }
+        return html
+      },
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), preloadCssPlugin()],
   resolve: {
     alias: {
       '@': path.resolve(process.cwd(), './src'),

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { petApi } from '@/services/api'
+import { useActivePetStore } from '@/store/activePetStore'
 import toast from 'react-hot-toast'
 import './PetPreferences.scss'
 
@@ -9,6 +10,7 @@ export default function PetPreferences() {
   const { id } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { activePetId, updateActivePet } = useActivePetStore()
 
   const { data: petData } = useQuery({
     queryKey: ['pet', id],
@@ -94,13 +96,18 @@ export default function PetPreferences() {
       
       return { previousPet, previousPets }
     },
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       toast.success('Préférences mises à jour', { duration: 2000 })
-      // Invalider pour synchroniser avec le backend
+      // Synchroniser le store actif pour persistance instantanée (reload / réseau lent)
+      if (activePetId === Number(id)) {
+        const petData = queryClient.getQueryData(['pet', id])
+        if (petData?.data) {
+          updateActivePet({ ...petData.data, preferences: { ...petData.data.preferences, ...variables } })
+        }
+      }
       queryClient.invalidateQueries({ queryKey: ['pet', id], refetchType: 'active' })
       queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active', exact: false })
       queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active', exact: false })
-      // Navigation après un court délai pour laisser le temps au toast de s'afficher
       setTimeout(() => {
         navigate(`/pets/${id}`)
       }, 100)

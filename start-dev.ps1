@@ -50,7 +50,7 @@ if ($port5173) {
 
 Write-Host "OK : Demarrage du serveur PHP (port 8000)..." -ForegroundColor Green
 # Démarrer le serveur PHP dans une nouvelle fenêtre
-$phpCommand = "cd '$scriptDir'; Write-Host 'Serveur PHP Backend (port 8000)' -ForegroundColor Cyan; Write-Host ''; php -S localhost:8000 -t backend/public"
+$phpCommand = "cd '$scriptDir'; Write-Host 'Serveur PHP Backend (port 8000)' -ForegroundColor Cyan; Write-Host ''; php -S localhost:8000 -t backend/public backend/public/router.php"
 Start-Process powershell -ArgumentList "-NoExit", "-Command", $phpCommand
 
 # Attendre que le serveur PHP démarre

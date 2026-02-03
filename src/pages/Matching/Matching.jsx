@@ -116,13 +116,14 @@ export default function Matching() {
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    refetchOnMount: false,
+    refetchOnMount: 'always',
     retry: 1,
     refetchInterval: false,
     gcTime: 10 * 60 * 1000,
   })
   const userLocation = locationData?.data
   const hasLocation = !!(
+    !isLoadingLocation &&
     userLocation &&
     typeof userLocation.city === 'string' &&
     userLocation.city.trim() !== ''
@@ -203,57 +204,45 @@ const handleRadiusSliderChange = useCallback((e) => {
   // userLocation est déjà défini plus haut (ligne 157) pour la vérification de hasLocation
   // Réutiliser la même variable pour éviter les duplications
   
-  // Calculer le chien actif : priorité absolue au store (INSTANTANÉ), puis aux données React Query
+  // Calculer le chien actif : store pour instantané, cache React Query pour données complètes (reload / réseau lent)
+  // Ne pas appeler setActivePet dans le useMemo (interdit : setState pendant le rendu)
   const mainPet = useMemo(() => {
     if (!myPets.length) return null
     
-    // 🔥 CRITIQUE : Priorité absolue au store pour mise à jour INSTANTANÉE
-    // Le store est mis à jour immédiatement dans useSetActiveDog, donc on l'utilise en premier
     if (activePetId && storeActivePet && storeActivePet.id === activePetId) {
-      // Si on a les données du store, les utiliser directement (INSTANTANÉ)
-      // getActivePetSafe() garantit que les données sont normalisées et sûres
-      return { 
-        ...storeActivePet, 
-        is_matching_active: true,
+      const fromQuery = myPets.find((p) => p.id === activePetId)
+      const storeHasPreferences = storeActivePet.preferences != null && typeof storeActivePet.preferences === 'object'
+      const queryHasPreferences = fromQuery?.preferences != null && typeof fromQuery.preferences === 'object'
+      if (fromQuery && queryHasPreferences && !storeHasPreferences) {
+        return { ...fromQuery, is_matching_active: true }
       }
+      return { ...storeActivePet, is_matching_active: true }
     }
     
-    // Si le store n'a pas de données complètes, chercher dans le cache React Query
     if (activePetId) {
-      // Chercher dans le cache React Query avec le flag is_matching_active
       const storePet = myPets.find(pet => pet.id === activePetId && pet.is_matching_active === true)
-      if (storePet) {
-        // Synchroniser le store avec les données React Query pour les prochaines fois
-        setActivePet(storePet.id, storePet)
-        return storePet
-      }
-      
-      // Si pas trouvé avec le flag, utiliser quand même le pet du store (mise à jour optimiste)
+      if (storePet) return storePet
       const petById = myPets.find(pet => pet.id === activePetId)
-      if (petById) {
-        // Mise à jour optimiste : forcer is_matching_active à true si c'est le pet du store
-        // Synchroniser le store avec les données complètes
-        setActivePet(petById.id, petById)
-        return { ...petById, is_matching_active: true }
-      }
-      
-      // Si le pet n'est pas dans myPets mais qu'on a les données du store, utiliser le store
+      if (petById) return { ...petById, is_matching_active: true }
       if (storeActivePet && storeActivePet.id === activePetId) {
         return { ...storeActivePet, is_matching_active: true }
       }
     }
     
-    // Sinon, chercher dans les données React Query
     const activePet = myPets.find(pet => pet.is_matching_active === true)
-    if (activePet) {
-      // Synchroniser le store avec les données React Query
-      setActivePet(activePet.id, activePet)
-      return activePet
-    }
-    
-    // Fallback : premier chien
+    if (activePet) return activePet
     return myPets[0]
-  }, [myPets, activePetId, storeActivePet, setActivePet])
+  }, [myPets, activePetId, storeActivePet])
+
+  // Synchroniser le store avec mainPet (après rendu) pour persistance et prochains rendus
+  useEffect(() => {
+    if (!mainPet?.id || !setActivePet) return
+    const store = getActivePetSafe()
+    const storeHasPrefs = store?.preferences != null && typeof store.preferences === 'object'
+    const mainHasPrefs = mainPet.preferences != null && typeof mainPet.preferences === 'object'
+    if (store?.id === mainPet.id && storeHasPrefs && mainHasPrefs) return
+    setActivePet(mainPet.id, mainPet)
+  }, [mainPet, setActivePet])
   
 
 
@@ -380,17 +369,7 @@ const handleRadiusSliderChange = useCallback((e) => {
         setCurrentIndex(nextIndex)
         return filtered
       })
-      const matchingQueryKey = ['matching', activePetId, matchingDistanceKey, page]
-      queryClient.setQueryData(matchingQueryKey, (oldData) => {
-        if (!oldData) return oldData
-        const petsList = oldData.data?.data || oldData.data || []
-        let filteredPets = petsList.filter(pet => String(pet?.id) !== petKeyToRemove)
-        filteredPets = filterLikedPets(filterPassedPets(filteredPets))
-        return oldData.data?.data ? {
-          ...oldData,
-          data: { data: filteredPets, metadata: oldData.data.metadata || { total_found: filteredPets.length } }
-        } : { ...oldData, data: filteredPets, metadata: oldData.metadata || { total_found: filteredPets.length } }
-      })
+      // Une seule mise à jour du cache (setQueriesData couvre toutes les clés matching)
       queryClient.setQueriesData({ queryKey: ['matching'], exact: false }, (oldData) => {
         if (!oldData) return oldData
         const petsList = oldData.data?.data || oldData.data || []
@@ -602,7 +581,25 @@ const handleRadiusSliderChange = useCallback((e) => {
     )
   }
 
-  if (!mainPet.preferences) {
+  // Ne pas afficher "définir préférences" pendant le chargement : en réseau lent le cache peut ne pas être encore fusionné
+  const mainPetHasPreferences = mainPet.preferences != null && typeof mainPet.preferences === 'object'
+  if (!mainPetHasPreferences) {
+    if (isLoadingPets) {
+      return (
+        <div className="matching-page">
+          <div className="container">
+            <div className="empty-state">
+              <div className="empty-icon">🐾</div>
+              <h2>Chargement...</h2>
+              <p style={{ marginBottom: '1rem', color: '#6B7280' }}>
+                Préparation de ton espace matching.
+              </p>
+              <SkeletonCard />
+            </div>
+          </div>
+        </div>
+      )
+    }
     return (
       <div className="matching-page">
         <div className="container">

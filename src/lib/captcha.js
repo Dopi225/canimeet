@@ -46,28 +46,34 @@ export async function getCaptchaChallenge() {
   return await generateCaptchaChallenge();
 }
 
+// Cache court pour requiresCaptcha : évite 2x GET /api/captcha/check quand plusieurs requêtes partent en parallèle (ex. login)
+let _requiresCaptchaCache = { action: null, result: null, ts: 0 };
+const REQUIRES_CAPTCHA_CACHE_MS = 5000;
+
 /**
  * Vérifie si un captcha est requis pour une action
  */
 export async function requiresCaptcha(action) {
+  const now = Date.now();
+  if (_requiresCaptchaCache.action === action && now - _requiresCaptchaCache.ts < REQUIRES_CAPTCHA_CACHE_MS) {
+    return _requiresCaptchaCache.result;
+  }
   try {
     const response = await fetch(`/api/captcha/check?action=${action}`, {
       method: 'GET',
       credentials: 'include',
     });
-    
     if (response.ok) {
       const data = await response.json();
-      return data.requires_captcha || false;
+      const result = data.requires_captcha || false;
+      _requiresCaptchaCache = { action, result, ts: Date.now() };
+      return result;
     }
   } catch (error) {
-    // Import logger dynamiquement pour éviter les dépendances circulaires
     import('./logger.js').then(({ default: logger }) => {
       logger.error('Erreur vérification captcha:', error);
     });
   }
-  
-  // En cas d'erreur, supposer qu'un captcha est requis pour sécurité
   return true;
 }
 

@@ -168,7 +168,7 @@ export default function Onboarding() {
             </span>
           </div>
 
-          <div className="onboarding-content">
+          <div className="onboarding-content" role="region" aria-label={`Étape ${stepIndex + 1} : ${currentStep.title}`} aria-current="step">
             <h2>{currentStep.title}</h2>
             <p className="description">{currentStep.description}</p>
             {currentStep.hint && <p className="hint">{currentStep.hint}</p>}

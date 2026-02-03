@@ -127,16 +127,13 @@ export default function PetForm() {
       
       const petId = response.petId || response.data?.id
       const petData = response.data
+      const shouldActivate = petId && (!activePetId || petData?.is_matching_active === true)
       
       // 🔥 FIX INSCRIPTION : Si c'est le premier animal ou si aucun animal n'est actif, l'activer automatiquement
       if (petId && petData) {
-        // Vérifier si l'animal créé est actif (is_matching_active = true)
-        // ou si aucun animal n'est actuellement actif
-        const shouldActivate = petData.is_matching_active === true || !activePetId
-        
         if (shouldActivate) {
           logger.debug('[PetForm] Activation automatique du nouvel animal:', petId)
-          setActivePet(petId, petData)
+          setActivePet(petId, { ...petData, is_matching_active: true })
           toast.success('Animal créé et activé ! 🐾', {
             duration: 3000,
           })
@@ -149,12 +146,17 @@ export default function PetForm() {
         toast.success('Animal, photos et préférences créés avec succès')
       }
       
-      // Invalider toutes les queries liées aux pets pour forcer le rechargement
+      // 🔥 FIX : Mise à jour optimiste du cache pour éviter "Aucun animal" après redirection
+      const newPet = { ...petData, id: petId, is_matching_active: !!shouldActivate }
+      queryClient.setQueryData(['pets'], (old) => {
+        const list = old?.data ? [...old.data, newPet] : [newPet]
+        return old ? { ...old, data: list } : { data: list }
+      })
+      
       queryClient.invalidateQueries({ queryKey: ['pets'] })
       queryClient.invalidateQueries({ queryKey: ['matching'] })
       queryClient.invalidateQueries({ refetchType: 'active' })
       
-      // Attendre un peu pour s'assurer que la navigation se fait après l'invalidation
       setTimeout(() => {
         navigate('/pets')
       }, 100)
@@ -619,7 +621,7 @@ export default function PetForm() {
                   onChange={(e) => setFormData({ ...formData, is_sterilized: e.target.checked })}
                 />
                   <div>
-                <span>Stérilisé</span>
+                <span>Stérilisé</span><br />
                     <small className="checkbox-hint">Important pour la reproduction et le matching</small>
                   </div>
               </label>
@@ -631,7 +633,7 @@ export default function PetForm() {
                   onChange={(e) => setFormData({ ...formData, has_vaccines: e.target.checked })}
                 />
                   <div>
-                    <span>Vacciné à jour</span>
+                    <span>Vacciné à jour</span><br />
                     <small className="checkbox-hint">Requis pour participer à des activités</small>
                   </div>
               </label>
@@ -643,7 +645,7 @@ export default function PetForm() {
                   onChange={(e) => setFormData({ ...formData, is_dominant: e.target.checked })}
                 />
                   <div>
-                    <span>Caractère dominant</span>
+                    <span>Caractère dominant</span> <br />
                     <small className="checkbox-hint">Aide à trouver des compagnons compatibles</small>
                   </div>
               </label>
@@ -655,7 +657,7 @@ export default function PetForm() {
                   onChange={(e) => setFormData({ ...formData, is_pedigree: e.target.checked })}
                 />
                   <div>
-                <span>🏆 Pedigree / LOF</span>
+                <span>🏆 Pedigree / LOF</span><br />
                     <small className="checkbox-hint">Certification officielle de race</small>
                   </div>
               </label>

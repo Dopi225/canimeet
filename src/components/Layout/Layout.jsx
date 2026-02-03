@@ -194,9 +194,9 @@ export default function Layout() {
     queryFn: () => chatApi.getConversations(),
     enabled: isAuthenticated && hasToken && location.pathname !== '/login' && location.pathname !== '/register',
     refetchInterval: conversationsInterval,
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    gcTime: 60000, // Garder en cache 60s (correction: cacheTime → gcTime)
+    refetchOnWindowFocus: true,
+    staleTime: 30 * 1000, // 30s : évite double fetch (Strict Mode) et requêtes en rafale
+    gcTime: 60000,
   })
 
   const unreadCount = conversationsData?.data?.reduce((total, conv) => {
@@ -209,9 +209,9 @@ export default function Layout() {
     queryFn: () => notificationApi.getAll({ limit: 50 }),
     enabled: isAuthenticated && hasToken && location.pathname !== '/login' && location.pathname !== '/register' && !shouldDisableQueries,
     refetchInterval: shouldDisableQueries ? false : notificationsInterval,
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    gcTime: 60000, // Garder en cache 60s (correction: cacheTime → gcTime)
+    refetchOnWindowFocus: true,
+    staleTime: 30 * 1000, // 30s : évite double fetch (Strict Mode)
+    gcTime: 60000,
     retry: (failureCount, error) => {
       // Ne pas retry si erreur 401 ou 429 (évite les boucles)
       if (error?.response?.status === 401 || error?.response?.status === 429) {
@@ -241,22 +241,17 @@ export default function Layout() {
     queryFn: () => notificationApi.getUnreadCount(),
     enabled: isAuthenticated && hasToken && location.pathname !== '/login' && location.pathname !== '/register' && !shouldDisableQueries && authErrorsCount < 3,
     refetchInterval: (query) => {
-      // Désactiver complètement le polling si erreur 401 ou trop d'erreurs
-      if (shouldDisableQueries || authErrorsCount >= 3) {
-        return false;
-      }
-      // Désactiver si la dernière requête a échoué avec 401
+      if (shouldDisableQueries || authErrorsCount >= 3) return false
       if (query.state.error?.response?.status === 401) {
-        // Incrémenter le compteur et désactiver
-        authErrorsRef.current += 1;
-        setAuthErrorsCount(authErrorsRef.current);
-        return false;
+        authErrorsRef.current += 1
+        setAuthErrorsCount(authErrorsRef.current)
+        return false
       }
-      return unreadCountInterval;
+      return unreadCountInterval
     },
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    gcTime: 60000, // Garder en cache 60s (correction: cacheTime → gcTime)
+    refetchOnWindowFocus: true,
+    staleTime: 30 * 1000, // 30s : évite double fetch (Strict Mode)
+    gcTime: 60000,
     retry: (failureCount, error) => {
       // Ne pas retry si erreur 401 ou 429 (évite les boucles)
       if (error?.response?.status === 401 || error?.response?.status === 429) {

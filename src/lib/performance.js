@@ -79,8 +79,7 @@ export function initPerformanceMonitoring() {
   window.addEventListener('load', () => {
     const perfData = window.performance.timing
     const pageLoadTime = perfData.loadEventEnd - perfData.navigationStart
-    
-    if (pageLoadTime) {
+    if (pageLoadTime > 0) {
       sendMetric('PageLoad', pageLoadTime)
     }
   })

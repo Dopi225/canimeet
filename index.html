@@ -62,9 +62,6 @@
     <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)" href="/icon-512.png" />
     <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" href="/icon-512.png" />
     <title>INWOOF - Rencontre pour chiens | Matchs, promenades, activités locales</title>
-    <!-- Polices externes retirées (fallback système) -->
-    <link rel="preload" as="style" href="/src/styles/main.css" />
-    
     <!-- AUDIT 2025 : Critical CSS inline pour éviter FOUC -->
     <style>
       /* Critical CSS - Above the fold */
@@ -83,6 +80,12 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <div style="padding: 2rem; font-family: sans-serif; text-align: center;">
+        <p><strong>INWOOF</strong> nécessite JavaScript pour fonctionner.</p>
+        <p>Activez JavaScript dans les paramètres de votre navigateur puis rechargez la page.</p>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

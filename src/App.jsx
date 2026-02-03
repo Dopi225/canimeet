@@ -1,7 +1,6 @@
 import { Suspense, lazy, useEffect } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuthStore } from './store/authStore'
-import { useSyncStores } from './hooks/useSyncStores'
 import Layout from './components/Layout/Layout'
 import ErrorBoundary from './components/ErrorBoundary/ErrorBoundary'
 import ScrollToTop from './components/ScrollToTop/ScrollToTop'
@@ -85,9 +84,8 @@ const LoadingFallback = () => (
 
 function App() {
   const { isAuthenticated } = useAuthStore()
-  
-  // Synchroniser les stores avec React Query
-  useSyncStores()
+
+  // Sync stores (auth + activePet) avec React Query : géré dans main.jsx via <StoreSync />
 
   useEffect(() => {
     prefetchOnIdle(() => prefetchCriticalRoutes(isAuthenticated))
@@ -152,7 +150,7 @@ function App() {
           <Route path="/admin" element={<Admin />} />
         </Route>
 
-        <Route path="*" element={<Navigate to={isAuthenticated ? '/home' : '/'} replace />} />
+        <Route path="*" element={<Navigate to={isAuthenticated ? '/matching' : '/'} replace />} />
           </Routes>
         </main>
       </Suspense>

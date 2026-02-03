@@ -1,16 +1,29 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useAuthStore } from '../../store/authStore';
-import { adminApi, feedbackApi } from '../../services/api';
+import { useAuthStore } from '@/store/authStore';
+import { adminApi, feedbackApi } from '@/services/api';
 import format from 'date-fns/format';
 import fr from 'date-fns/locale/fr';
 import toast from 'react-hot-toast';
 import './Admin.scss';
 
 const Admin = () => {
-  const { user } = useAuthStore();
+  const { user, isAuthenticated } = useAuthStore();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('reports');
+
+  // Redirection si non authentifié ou non admin (sécurité + UX)
+  useEffect(() => {
+    if (!isAuthenticated) {
+      navigate('/login', { replace: true });
+      return;
+    }
+    if (user && user.role !== 'admin') {
+      navigate('/', { replace: true });
+    }
+  }, [isAuthenticated, user?.role, navigate]);
   const [reportFilters, setReportFilters] = useState({
     status: '',
     page: 1,
@@ -322,6 +335,10 @@ const Admin = () => {
   });
 
   const handleFeedbackUpdate = (feedbackId, updates) => {
+    const isStatusChange = updates?.status === 'resolved' || updates?.status === 'rejected';
+    if (isStatusChange && !window.confirm(`Êtes-vous sûr de vouloir marquer ce feedback comme ${updates.status === 'resolved' ? 'résolu' : 'rejeté'} ?`)) {
+      return;
+    }
     feedbackUpdateMutation.mutate({ id: feedbackId, data: updates });
   };
 

@@ -48,18 +48,16 @@ class ErrorBoundary extends React.Component {
       return
     }
 
-    // Logger l'erreur pour le debugging avec plus de détails
+    // Logger l'erreur (en prod : message uniquement ; en dev : détails complets)
     logger.error('ErrorBoundary caught an error:', {
       error: error?.toString(),
       message: error?.message,
-      stack: error?.stack,
-      name: error?.name,
-      componentStack: errorInfo?.componentStack,
-      errorInfo: errorInfo
+      ...(import.meta.env.DEV && {
+        stack: error?.stack,
+        name: error?.name,
+        componentStack: errorInfo?.componentStack
+      })
     })
-    
-    // Aussi logger dans console.error pour le debugging dans la console du navigateur
-    console.error('ErrorBoundary caught an error:', error, errorInfo)
     
     // En production, on pourrait envoyer à un service de monitoring
     if (import.meta.env.PROD) {
@@ -140,15 +138,11 @@ class ErrorBoundary extends React.Component {
               >
                 Réessayer
               </button>
-              <button 
-                onClick={() => {
-                  // Essayer de réinitialiser l'état d'abord
-                  this.handleReset()
-                  // Ne pas recharger automatiquement - laisser l'utilisateur décider
-                }}
+              <button
+                onClick={() => window.location.reload()}
                 className="error-boundary-button error-boundary-button-secondary"
               >
-                Réinitialiser
+                Recharger la page
               </button>
             </div>
           </div>

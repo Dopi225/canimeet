@@ -1,9 +1,12 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
+import { createQueryPersister, PERSIST_MAX_AGE_MS } from './lib/queryPersister.js'
 import { BrowserRouter } from 'react-router-dom'
 import { Toaster, toast } from 'react-hot-toast'
 import { initCsrf } from './lib/csrf.js'
+import  StoreSync  from './lib/StoreSync.jsx'
 import { setupOfflineSync } from './lib/offlineQueue.js'
 import { initPerformanceMonitoring } from './lib/performance.js'
 import { initMonitoring } from './lib/monitoring.js'
@@ -143,47 +146,9 @@ if (typeof window !== 'undefined') {
       }
     }
   })
-  
-  // 5. Intercepter les erreurs au niveau du DOM avant qu'elles ne soient loggées
-  // Utiliser MutationObserver pour intercepter les nouvelles images ajoutées au DOM
-  if (window.MutationObserver) {
-    const observer = new MutationObserver((mutations) => {
-      mutations.forEach((mutation) => {
-        mutation.addedNodes.forEach((node) => {
-          if (node.nodeType === 1) { // Element node
-            // Vérifier si c'est une image
-            if (node.tagName === 'IMG') {
-              node.addEventListener('error', (e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                e.stopImmediatePropagation()
-                return false
-              }, true)
-            }
-            // Vérifier les images dans les enfants
-            const images = node.querySelectorAll && node.querySelectorAll('img')
-            if (images) {
-              images.forEach((img) => {
-                img.addEventListener('error', (e) => {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  e.stopImmediatePropagation()
-                  return false
-                }, true)
-              })
-            }
-          }
-        })
-      })
-    })
-    
-    // Observer tous les changements dans le document
-    observer.observe(document.body || document.documentElement, {
-      childList: true,
-      subtree: true
-    })
-  }
 
+  // Note: pas de MutationObserver sur tout le DOM pour les images — coût batterie/CPU élevé.
+  // Les listeners globaux (error capture + console) suffisent pour les 404 images.
   }
 
   if ('requestIdleCallback' in window) {
@@ -278,7 +243,7 @@ const queryClient = new QueryClient({
         return failureCount < 2 // Retry max 2 fois pour erreurs réseau
       },
       refetchInterval: false, // Pas de polling automatique (géré par realtime SSE)
-      gcTime: 5 * 60 * 1000, // Cache conservé 5 minutes (pour performance)
+      gcTime: PERSIST_MAX_AGE_MS, // Aligné sur la persistance (24h) : cache conservé pour réseau lent / PWA
       // HOTFIX 2025-12-11: Gestion d'erreurs globale pour queries (429 non-fatale)
       // NOTE: onError est appelé pour chaque erreur, même pendant les retries
       onError: (error) => {
@@ -355,17 +320,29 @@ if (!rootElement) {
   throw new Error('Root element not found')
 }
 
+const persister = createQueryPersister()
+const QueryProvider = persister
+  ? (props) => (
+      <PersistQueryClientProvider
+        client={queryClient}
+        persistOptions={{ persister, maxAge: PERSIST_MAX_AGE_MS }}
+        {...props}
+      />
+    )
+  : (props) => <QueryClientProvider client={queryClient} {...props} />
+
 try {
   const root = createRoot(rootElement)
   root.render(
     <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
+      <QueryProvider>
+        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <StoreSync />
           <App />
-          <Toaster 
-            position="top-right" 
+          <Toaster
+            position="top-right"
             toastOptions={{
-              duration: 3000, // 🔥 3 secondes maximum pour toutes les notifications
+              duration: 3000,
               style: {
                 borderRadius: '8px',
                 background: '#fff',
@@ -374,22 +351,16 @@ try {
               },
               success: {
                 duration: 3000,
-                iconTheme: {
-                  primary: '#10b981',
-                  secondary: '#fff',
-                },
+                iconTheme: { primary: '#10b981', secondary: '#fff' },
               },
               error: {
                 duration: 3000,
-                iconTheme: {
-                  primary: '#ef4444',
-                  secondary: '#fff',
-                },
+                iconTheme: { primary: '#ef4444', secondary: '#fff' },
               },
             }}
           />
         </BrowserRouter>
-      </QueryClientProvider>
+      </QueryProvider>
     </StrictMode>,
   )
 } catch (error) {

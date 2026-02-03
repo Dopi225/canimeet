@@ -1,5 +1,38 @@
-// Service Worker INWOOF PWA - VERSION ULTRA PERFORMANTE
-// Bump version pour forcer l'invalidation des anciens caches (API activities ne doit plus être cache-first)
+const IS_DEV = self.location.hostname === 'localhost';
+
+/* ============================================================
+   ⛔ SERVICE WORKER DÉSACTIVÉ EN DEV
+   ============================================================ */
+if (IS_DEV) {
+  self.addEventListener('install', () => {
+    self.skipWaiting();
+  });
+
+  self.addEventListener('activate', (event) => {
+    event.waitUntil(
+      (async () => {
+        try {
+          await self.registration.unregister();
+          // Ne pas appeler client.navigate après unregister : ce SW n'est plus actif → erreur "not the client's active service worker"
+        } catch {
+          // Ignorer (quota, etc.)
+        }
+      })()
+    );
+  });
+
+  // ⛔ Aucun fetch, aucun cache, aucun push en dev
+  self.addEventListener('fetch', () => {});
+  self.addEventListener('push', () => {});
+  self.addEventListener('sync', () => {});
+  self.addEventListener('message', () => {});
+
+/* ============================================================
+   ✅ SERVICE WORKER PROD (LOGIQUE INCHANGÉE)
+   ============================================================ */
+} else {
+  // Service Worker INWOOF PWA - VERSION ULTRA PERFORMANTE
+// ⚠️ À CHAQUE DÉPLOIEMENT : incrémenter CACHE_VERSION ci-dessous pour invalider les caches clients (ex. v21 → v22).
 const CACHE_VERSION = 'v21';
 const CACHE_NAME = `inwoof-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `inwoof-runtime-${CACHE_VERSION}`;
@@ -285,9 +318,21 @@ self.addEventListener('fetch', (event) => {
     if (isMatchingEndpoint || isWalkStatusEndpoint) {
       const noCacheRequest = new Request(request, { cache: 'no-store' });
       event.respondWith(
-        fetch(noCacheRequest)
-          .then(resp => ensureResponse(resp))
-          .catch(() => new Response(JSON.stringify({ success: false, error: 'Hors ligne. Cette fonctionnalité nécessite une connexion.' }), { status: 503, headers: { 'Content-Type': 'application/json' } }))
+        caches.open(RUNTIME_CACHE).then(async (cache) => {
+          try {
+            const networkResp = await fetch(noCacheRequest);
+            if (networkResp && networkResp.status === 200) {
+              cache.put(request, networkResp.clone()).catch(() => {});
+            }
+            return ensureResponse(networkResp);
+          } catch {
+            const cached = await cache.match(request);
+            if (cached) {
+              return cached;
+            }
+            return new Response(JSON.stringify({ success: false, error: 'Hors ligne. Cette fonctionnalité nécessite une connexion.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+          }
+        })
       );
       return;
     }
@@ -354,17 +399,20 @@ self.addEventListener('fetch', (event) => {
       caches.open(RUNTIME_CACHE).then(async (cache) => {
         if (isCritical) {
           try {
-            // IMPORTANT: Bypass HTTP cache pour les endpoints temps réel (messages/conversations/activities)
             const isRealtimeApi =
               url.pathname.includes('/api/activities') ||
               url.pathname.includes('/api/conversations');
             const noCacheRequest = isRealtimeApi
               ? new Request(request, { cache: 'no-store' })
               : request;
-
             const networkResp = await fetch(noCacheRequest);
+            if (networkResp && networkResp.status === 200) {
+              cache.put(request, networkResp.clone()).catch(() => {});
+            }
             return ensureResponse(networkResp);
           } catch {
+            const cached = await cache.match(request);
+            if (cached) return cached;
             return new Response(JSON.stringify({ success: false, error: 'Hors ligne. Cette fonctionnalité nécessite une connexion.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
           }
         }
@@ -464,8 +512,8 @@ async function cleanOldCache() {
   } catch (e) { logger.error(e); }
 }
 
-// Nettoyage périodique
-setInterval(() => cleanOldCache().catch(logger.error), 2 * 60 * 60 * 1000);
+// Nettoyage périodique (6h pour limiter réveils SW / batterie)
+setInterval(() => cleanOldCache().catch(logger.error), 6 * 60 * 60 * 1000);
 
 // MESSAGE EVENT : SKIP_WAITING et SYNC offline
 self.addEventListener('message', (event) => {
@@ -614,3 +662,4 @@ self.addEventListener('notificationclick', (event) => {
     })
   );
 });
+}

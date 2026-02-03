@@ -14,22 +14,21 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [authError, setAuthError] = useState(null)
   const navigate = useNavigate()
-  const { setAuth } = useAuthStore()
+  const { setAuth, loginPending: storeLoginPending, setLoginPending } = useAuthStore()
 
   const loginMutation = useMutation({
     mutationFn: authApi.login,
     onSuccess: (response) => {
       if (response.success && response.data) {
         setAuth(response.data.user, response.data.token)
-        // Le refresh_token est maintenant dans un cookie HTTP-only géré par le backend
-        // Pas besoin de le stocker dans localStorage
+        setLoginPending(false)
         toast.success('Connexion réussie !')
         navigate('/')
       }
     },
     onError: (error) => {
+      setLoginPending(false)
       const errorData = error.response?.data
-      
       // Gérer les erreurs structurées (suspension, bannissement)
       if (errorData && typeof errorData === 'object' && errorData.message) {
         // Afficher une alerte visuelle pour suspendu/banni
@@ -65,8 +64,13 @@ export default function Login() {
 
   const handleSubmit = (e) => {
     e.preventDefault()
+    const pending = loginMutation.isPending || storeLoginPending
+    if (pending) return
+    setLoginPending(true) // retour visuel immédiat (persiste au remount Strict Mode)
     loginMutation.mutate(formData)
   }
+
+  const isPending = loginMutation.isPending || storeLoginPending
 
   return (
     <div className="auth-page">
@@ -125,7 +129,7 @@ export default function Login() {
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 required
-                disabled={loginMutation.isPending}
+                disabled={isPending}
                 autoComplete="email"
               />
             </div>
@@ -139,7 +143,7 @@ export default function Login() {
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                   required
-                  disabled={loginMutation.isPending}
+                  disabled={isPending}
                   autoComplete="current-password"
                 />
                 <button
@@ -159,9 +163,9 @@ export default function Login() {
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={loginMutation.isPending}
+              disabled={isPending}
             >
-              {loginMutation.isPending ? 'Connexion...' : 'Se connecter'}
+              {isPending ? 'Connexion...' : 'Se connecter'}
             </button>
           </form>
 

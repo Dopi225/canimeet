@@ -1,4 +1,4 @@
-import { useState, useEffect, lazy, Suspense, useMemo } from 'react'
+import { useState, useEffect, lazy, Suspense, useMemo, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { locationApi } from '@/services/api'
 import { getCurrentLocationWithAddress, reverseGeocode, geocodeCity, suggestCities } from '@/lib/geocoding'
@@ -27,23 +27,32 @@ export default function Location() {
   const [tempAddress, setTempAddress] = useState('')
   const [citySuggestions, setCitySuggestions] = useState([])
   const [isSuggestingCity, setIsSuggestingCity] = useState(false)
+  const isMountedRef = useRef(true)
 
   const debouncedCitySuggest = useMemo(
     () =>
       debounce(async (value) => {
         const trimmed = value?.trim()
         if (!trimmed || trimmed.length < 2) {
-          setCitySuggestions([])
-          setIsSuggestingCity(false)
+          if (isMountedRef.current) {
+            setCitySuggestions([])
+            setIsSuggestingCity(false)
+          }
           return
         }
-        setIsSuggestingCity(true)
+        if (isMountedRef.current) setIsSuggestingCity(true)
         const results = await suggestCities(trimmed, 'FR', 6)
+        if (!isMountedRef.current) return
         setCitySuggestions(results)
         setIsSuggestingCity(false)
       }, 300),
     []
   )
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => { isMountedRef.current = false }
+  }, [])
 
   const { data: locationData } = useQuery({
     queryKey: ['location'],
@@ -138,11 +147,11 @@ export default function Location() {
       
       return { previousLocation }
     },
-    onSuccess: () => {
+    onSuccess: (response) => {
       toast.success('Localisation mise à jour', { duration: 2000 })
-      // Invalider pour synchroniser avec le backend
-      queryClient.invalidateQueries({ queryKey: ['location'], refetchType: 'active' })
-      // Invalider aussi les matches potentiels car la localisation affecte le matching
+      if (response?.data) {
+        queryClient.setQueryData(['location'], (old) => ({ ...old, data: response.data }))
+      }
       queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active', exact: false })
       queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active', exact: false })
     },

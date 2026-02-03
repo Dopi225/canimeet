@@ -1,78 +1,88 @@
-/**
- * Hook pour synchroniser les stores Zustand avec React Query
- * Garantit que les états sont toujours cohérents
- */
-
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/authStore'
 import { useActivePetStore } from '@/store/activePetStore'
 
-/**
- * Synchronise authStore avec React Query cache
- */
 export function useSyncAuthStore() {
   const queryClient = useQueryClient()
   const { user, updateUser } = useAuthStore()
+  const isSyncingRef = useRef(false)
 
   useEffect(() => {
-    // Synchroniser le user depuis React Query si disponible
     const profileData = queryClient.getQueryData(['profile'])
-    if (profileData?.data && profileData.data.id !== user?.id) {
+
+    if (
+      profileData?.data &&
+      profileData.data.id !== user?.id &&
+      !isSyncingRef.current
+    ) {
+      isSyncingRef.current = true
       updateUser(profileData.data)
+      isSyncingRef.current = false
     }
 
-    // Écouter les mises à jour du profil dans React Query
     const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-      if (event?.query?.queryKey?.[0] === 'profile' && event.type === 'updated') {
-        const profileData = event.query.state.data
-        if (profileData?.data) {
-          updateUser(profileData.data)
-        }
+      if (
+        event?.type !== 'updated' ||
+        event?.query?.queryKey?.[0] !== 'profile' ||
+        !event.query.state.dataUpdatedAt ||
+        isSyncingRef.current
+      ) {
+        return
+      }
+
+      const data = event.query.state.data
+      if (data?.data && data.data.id !== user?.id) {
+        isSyncingRef.current = true
+        updateUser(data.data)
+        isSyncingRef.current = false
       }
     })
 
     return unsubscribe
-  }, [queryClient, user, updateUser])
+  }, [queryClient, user?.id, updateUser])
 }
 
-/**
- * Synchronise activePetStore avec React Query cache
- */
 export function useSyncActivePetStore() {
   const queryClient = useQueryClient()
-  const { activePetId, setActivePet, updateActivePet } = useActivePetStore()
+  const { activePetId, updateActivePet } = useActivePetStore()
+  const isSyncingRef = useRef(false)
 
   useEffect(() => {
     if (!activePetId) return
 
-    // Synchroniser le pet actif depuis React Query
     const petData = queryClient.getQueryData(['pet', activePetId])
-    if (petData?.data) {
+
+    if (petData?.data && !isSyncingRef.current) {
+      isSyncingRef.current = true
       updateActivePet(petData.data)
+      isSyncingRef.current = false
     }
 
-    // Écouter les mises à jour du pet actif dans React Query
     const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-      if (event?.query?.queryKey?.[0] === 'pet' && 
-          event?.query?.queryKey?.[1] === activePetId && 
-          event.type === 'updated') {
-        const petData = event.query.state.data
-        if (petData?.data) {
-          updateActivePet(petData.data)
-        }
+      if (
+        event?.type !== 'updated' ||
+        event?.query?.queryKey?.[0] !== 'pet' ||
+        event?.query?.queryKey?.[1] !== activePetId ||
+        !event.query.state.dataUpdatedAt ||
+        isSyncingRef.current
+      ) {
+        return
+      }
+
+      const data = event.query.state.data
+      if (data?.data) {
+        isSyncingRef.current = true
+        updateActivePet(data.data)
+        isSyncingRef.current = false
       }
     })
 
     return unsubscribe
-  }, [queryClient, activePetId, setActivePet, updateActivePet])
+  }, [queryClient, activePetId, updateActivePet])
 }
 
-/**
- * Hook combiné pour synchroniser tous les stores
- */
 export function useSyncStores() {
   useSyncAuthStore()
   useSyncActivePetStore()
 }
-

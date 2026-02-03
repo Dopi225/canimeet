@@ -6,7 +6,13 @@ import { useAuthStore } from '@/store/authStore'
 import logger from '@/lib/logger.js'
 import { debounce } from '@/lib/utils.js'
 import { PHASE_1 } from '@/config/phase1'
+import { realtimeSseDisabled } from '@/config/env.js'
 import { safeDispatchEvent } from '@/utils/eventLoopProtection'
+
+// Cache setup pour éviter 2x POST /realtime/setup (Strict Mode / double mount) et réduire la charge
+let _lastSetupToken = null
+let _lastSetupTime = 0
+const SETUP_CACHE_MS = 30000
 
 /**
  * Hook pour écouter les événements en temps réel via Server-Sent Events (SSE)
@@ -56,14 +62,20 @@ export function useRealtime() {
 
   useEffect(() => {
     if (!isAuthenticated || !token) {
-      // Fermer la connexion si déconnecté
       if (eventSourceRef.current) {
         eventSourceRef.current.close()
         eventSourceRef.current = null
       }
-      // Reset in-memory state (ne pas effacer le storage : utile si reconnexion rapide)
+      _lastSetupToken = null
+      _lastSetupTime = 0
       lastEventIdRef.current = null
       seenEventIdsRef.current = { order: [], set: new Set() }
+      return
+    }
+
+    // Option env : désactiver complètement la connexion SSE (utile en dev si peu de workers PHP)
+    if (realtimeSseDisabled) {
+      logger.debug('[Realtime] SSE désactivé via VITE_DISABLE_REALTIME_SSE')
       return
     }
 
@@ -136,39 +148,36 @@ export function useRealtime() {
           url += `?lastEventId=${lastEventIdRef.current}`
         }
 
-        // SÉCURITÉ : D'abord, configurer le cookie HTTP-only avec le token
-        // Ce cookie sera utilisé pour SSE au lieu de passer le token dans l'URL
-        // IMPORTANT : Attendre que le cookie soit configuré avant de créer EventSource
-        try {
-          const setupUrl = `${finalBaseUrl}/realtime/setup`
-          logger.debug('[Realtime] Tentative de connexion SSE setup:', setupUrl)
-          const setupResponse = await fetch(setupUrl, {
-            method: 'POST',
-            credentials: 'include', // Important pour envoyer/recevoir les cookies
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Content-Type': 'application/json'
-            }
-          })
-          
-          if (!setupResponse.ok) {
-            const errorData = await setupResponse.text()
-            logger.warn('[Realtime] Erreur lors de la configuration SSE:', {
-              status: setupResponse.status,
-              statusText: setupResponse.statusText,
-              error: errorData
+        // SÉCURITÉ : configurer le cookie HTTP-only (dédupliqué pour éviter 2x POST en double mount)
+        const skipSetup = _lastSetupToken === token && (Date.now() - _lastSetupTime) < SETUP_CACHE_MS
+        if (!skipSetup) {
+          try {
+            const setupUrl = `${finalBaseUrl}/realtime/setup`
+            logger.debug('[Realtime] Tentative de connexion SSE setup:', setupUrl)
+            const setupResponse = await fetch(setupUrl, {
+              method: 'POST',
+              credentials: 'include',
+              headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+              }
             })
-            // Ne pas continuer si la configuration échoue
-            throw new Error(`SSE setup failed: ${setupResponse.status}`)
+            if (!setupResponse.ok) {
+              const errorData = await setupResponse.text()
+              logger.warn('[Realtime] Erreur lors de la configuration SSE:', { status: setupResponse.status, error: errorData })
+              throw new Error(`SSE setup failed: ${setupResponse.status}`)
+            }
+            _lastSetupToken = token
+            _lastSetupTime = Date.now()
+            logger.debug('[Realtime] Cookie SSE configuré avec succès')
+          } catch (err) {
+            logger.error('[Realtime] Erreur lors de la configuration SSE:', err)
+            throw err
           }
-          
-          logger.debug('[Realtime] Cookie SSE configuré avec succès')
-        } catch (err) {
-          logger.error('[Realtime] Erreur lors de la configuration SSE:', err)
-          // Ne pas créer EventSource si la configuration échoue
-          throw err
+        } else {
+          logger.debug('[Realtime] Réutilisation du setup récent, skip POST /realtime/setup')
         }
-        
+
         // Créer la connexion EventSource après avoir configuré le cookie
         // Le cookie HTTP-only sera automatiquement envoyé par le navigateur
         // Plus sécurisé que de passer le token dans l'URL
@@ -1688,28 +1697,87 @@ export function useRealtime() {
       queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
     }
 
-    // 🔥 INSTANTANÉ PWA : Connexion SSE immédiate pour synchronisation temps réel instantanée
-    // Délai minimal (100ms) pour laisser le navigateur terminer le rendu initial
-    // En PWA, la connexion SSE est critique pour la carte vivante et la balade
-    if ('requestIdleCallback' in window) {
-      window.requestIdleCallback(() => {
-        connect().catch(err => {
-          logger.error('[Realtime] Erreur lors de la connexion initiale:', err)
-        })
-      }, { timeout: 100 }) // 🔥 INSTANTANÉ : 100ms au lieu de 2000ms
-    } else {
-      connectTimeout = setTimeout(() => {
-        connect().catch(err => {
-          logger.error('[Realtime] Erreur lors de la connexion initiale:', err)
-        })
-      }, 100) // 🔥 INSTANTANÉ : 100ms au lieu de 1500ms
+    // 🔥 INSTANTANÉ PWA : Connexion SSE après délai pour synchronisation temps réel
+    // Délai pour laisser csrf, login, location, pets, etc. terminer avant la connexion longue (SSE)
+    // En dev (localhost), délai plus long (3s) pour éviter de saturer les workers PHP
+    const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.port === '5173'
+    const SSE_CONNECT_DELAY_MS = isLocalhost ? 3000 : 600
+    let connectScheduledId = null // requestIdleCallback id à annuler au cleanup (évite 2x connexion en Strict Mode)
+    let visibilityReconnectId = null
+
+    const scheduleConnect = () => {
+      if ('requestIdleCallback' in window) {
+        connectScheduledId = window.requestIdleCallback(() => {
+          connect().catch(err => {
+            logger.error('[Realtime] Erreur lors de la connexion initiale:', err)
+          })
+        }, { timeout: SSE_CONNECT_DELAY_MS })
+      } else {
+        connectTimeout = setTimeout(() => {
+          connect().catch(err => {
+            logger.error('[Realtime] Erreur lors de la connexion initiale:', err)
+          })
+        }, SSE_CONNECT_DELAY_MS)
+      }
     }
 
-    // Nettoyage complet pour éviter les memory leaks
+    scheduleConnect()
+
+    // 🔥 BATTERIE : fermer la SSE quand l'onglet est caché, reconnecter à la réaffichage
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (visibilityReconnectId) {
+          clearTimeout(visibilityReconnectId)
+          visibilityReconnectId = null
+        }
+        if (connectTimeout) {
+          clearTimeout(connectTimeout)
+          connectTimeout = null
+        }
+        if (connectScheduledId != null && typeof window.cancelIdleCallback === 'function') {
+          window.cancelIdleCallback(connectScheduledId)
+          connectScheduledId = null
+        }
+        isConnectedRef.current = false
+        window.__realtimeConnected = false
+        if (reconnectTimeoutRef.current) {
+          clearTimeout(reconnectTimeoutRef.current)
+          reconnectTimeoutRef.current = null
+        }
+        if (eventSourceRef.current) {
+          try {
+            eventSourceRef.current.onopen = null
+            eventSourceRef.current.onmessage = null
+            eventSourceRef.current.onerror = null
+            eventSourceRef.current.close()
+          } catch (e) {
+            logger.warn('[Realtime] Fermeture visibility:', e)
+          }
+          eventSourceRef.current = null
+        }
+        logger.debug('[Realtime] SSE fermée (onglet caché)')
+      } else {
+        if (eventSourceRef.current) return
+        visibilityReconnectId = setTimeout(() => {
+          visibilityReconnectId = null
+          scheduleConnect()
+        }, 800)
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    // Nettoyage complet pour éviter les memory leaks (et 2x GET /realtime/events en Strict Mode)
     return () => {
-      // Nettoyer le timeout de connexion si le composant est démonté avant la connexion
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      if (visibilityReconnectId) {
+        clearTimeout(visibilityReconnectId)
+        visibilityReconnectId = null
+      }
       if (connectTimeout) {
         clearTimeout(connectTimeout)
+      }
+      if (connectScheduledId != null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(connectScheduledId)
       }
       // Marquer comme déconnecté
       isConnectedRef.current = false

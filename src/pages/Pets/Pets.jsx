@@ -296,11 +296,11 @@ export default function Pets() {
           {hasMaxPets ? (
             <div
               className="pets-limit-message"
-              title={`Limite de ${currentPetsLimit} animal${currentPetsLimit > 1 ? 's' : ''} atteinte`}
+              title={`Limite de ${currentPetsLimit} ${currentPetsLimit > 1 ? 'animaux' : 'animal'} atteinte`}
             >
               <span className="limit-icon">⚠️</span>
               <span className="limit-text">
-                Limite de {currentPetsLimit} animal{currentPetsLimit > 1 ? 's' : ''} atteinte
+                Limite de {currentPetsLimit} {currentPetsLimit > 1 ? 'animaux' : 'animal'} atteinte
               </span>
             </div>
           ) : (
@@ -331,7 +331,7 @@ export default function Pets() {
                 textAlign: 'center'
               }}>
                 <p style={{ margin: '0 0 0.5rem 0', fontWeight: 600, color: '#856404' }}>
-                  Limite de {currentPetsLimit} animal{currentPetsLimit > 1 ? 's' : ''} atteinte.
+                  Limite de {currentPetsLimit} {currentPetsLimit > 1 ? 'animaux' : 'animal'} atteinte.
                 </p>
                 <p style={{ margin: '0 0 1rem 0', color: '#856404' }}>
                   Premium permet de gérer jusqu'à {premiumPetsLimit} animaux.
@@ -345,7 +345,7 @@ export default function Pets() {
             <p className="limit-info-text">
               Vous avez atteint la limite de{' '}
               <strong>
-                {currentPetsLimit} animal{currentPetsLimit > 1 ? 's' : ''}
+                {currentPetsLimit} {currentPetsLimit > 1 ? 'animaux' : 'animal'}
               </strong>. 
               Supprimez un animal existant pour en ajouter un nouveau.
             </p>
