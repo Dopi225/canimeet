@@ -66,21 +66,12 @@ const ActivePetBadge = memo(function ActivePetBadge({
     // Sinon, utiliser le store même si incomplet (mieux que rien)
     return storeActivePet
   }, [activePetId, storeActivePet, activePetData])
-  
-  // Ne pas afficher si pas de pet actif
-  if (!activePet || !activePetId) {
-    return null
-  }
-  
-  // Garantir que les propriétés essentielles existent
-  const safeName = activePet.name || `Chien ${activePetId}`
-  const safeImageUrl = activePet.profile_picture_url ? getImageUrl(activePet.profile_picture_url) : null
-  
-  const avatarSize = variant === 'compact' ? 32 : variant === 'header' ? 40 : variant === 'banner' ? 48 : 40
-  
-  // 🎨 UX POLISH : Construire le texte informatif complet
+
+  // 🎨 UX POLISH : Construire le texte informatif complet (hook toujours appelé avant tout return)
   const infoText = useMemo(() => {
-    const parts = [safeName]
+    if (!activePet || !activePetId) return ''
+    const name = activePet.name || `Chien ${activePetId}`
+    const parts = [name]
     if (showGender && activePet.gender) {
       parts.push(activePet.gender === 'male' ? 'Mâle' : 'Femelle')
     }
@@ -88,7 +79,17 @@ const ActivePetBadge = memo(function ActivePetBadge({
       parts.push(`${activePet.age} ans`)
     }
     return parts.join(' · ')
-  }, [safeName, showGender, activePet.gender, showAge, activePet.age])
+  }, [activePet, activePetId, showGender, showAge])
+
+  // Ne pas afficher si pas de pet actif
+  if (!activePet || !activePetId) {
+    return null
+  }
+
+  // Garantir que les propriétés essentielles existent
+  const safeName = activePet.name || `Chien ${activePetId}`
+  const safeImageUrl = activePet.profile_picture_url ? getImageUrl(activePet.profile_picture_url) : null
+  const avatarSize = variant === 'compact' ? 32 : variant === 'header' ? 40 : variant === 'banner' ? 48 : 40
 
   return (
     <div 

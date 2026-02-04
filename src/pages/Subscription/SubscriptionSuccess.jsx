@@ -10,7 +10,7 @@ export default function SubscriptionSuccess() {
   const sessionId = searchParams.get('session_id')
   const userId = searchParams.get('user_id')
   const planType = searchParams.get('plan_type')
-  const billingCycle = searchParams.get('billing_cycle')
+  const _billingCycle = searchParams.get('billing_cycle')
   const [isLoading, setIsLoading] = useState(!!(sessionId || userId))
   
   useEffect(() => {

@@ -58,6 +58,16 @@ export const authApi = {
       throw error;
     }
   },
+  /** Envoie l'email de vérification sur demande (depuis le profil). Ne fait rien si déjà vérifié. */
+  sendVerificationEmail: async () => {
+    try {
+      const response = await api.post('/auth/send-verification-email');
+      return response.data;
+    } catch (error) {
+      logger.error('[authApi.sendVerificationEmail] Erreur:', error);
+      throw error;
+    }
+  },
   changePassword: async (data) => {
     try {
       const response = await api.post('/auth/change-password', data);
@@ -208,7 +218,7 @@ export const petApi = {
   },
   create: async (data) => {
     try {
-      const response = await api.post('/pets', data);
+      const response = await api.post('/pets', data, { timeout: 30000 });
       
       // 🔥 SYNCHRONISATION INSTANTANÉE : Dispatcher l'événement
       if (response?.data?.success && response?.data?.pet) {
@@ -463,7 +473,7 @@ export const chatApi = {
 export const locationApi = {
   updateLocation: async (data) => {
     try {
-      const response = await api.post('/location', data);
+      const response = await api.post('/location', data, { timeout: 30000 });
       return response.data;
     } catch (error) {
       logger.error('[locationApi.updateLocation] Erreur:', error);

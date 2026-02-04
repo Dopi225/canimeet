@@ -187,7 +187,7 @@ export default function Activities() {
   }, [isJoining, isLeaving])
 
   const { data: locationData } = useQuery({
-    queryKey: ['location'],
+    queryKey: ['location', user?.id],
     queryFn: () => locationApi.getLocation(),
     staleTime: 5 * 60 * 1000, // 🔥 FIX P2 : 5 minutes (localisation change rarement)
     refetchOnWindowFocus: false, // Ne pas refetch automatiquement

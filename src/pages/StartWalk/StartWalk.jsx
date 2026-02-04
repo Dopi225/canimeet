@@ -40,7 +40,7 @@ export default function StartWalk() {
   
   // 🔥 NOUVEAU : Récupérer la localisation de l'utilisateur (pour fallback ville si GPS indisponible)
   const { data: locationData } = useQuery({
-    queryKey: ['location'],
+    queryKey: ['location', user?.id],
     queryFn: () => locationApi.getLocation(),
     staleTime: 5 * 60 * 1000, // 5 minutes
     refetchOnWindowFocus: false,

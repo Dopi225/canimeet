@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useGeolocation } from './useGeolocation'
 import { walkStatusApi, locationApi } from '@/services/api'
 import logger from '@/lib/logger'
@@ -15,8 +16,9 @@ import logger from '@/lib/logger'
  */
 // 🔥 CARTE VIVANTE : Intervalle réduit pour voir les déplacements en temps réel
 export function useWalkLocationUpdate(isWalking, activeWalks = [], interval = 30000) {
+  const queryClient = useQueryClient()
   const { getCurrentPosition } = useGeolocation({
-    timeout: 10000,
+    timeout: 25000,
     enableHighAccuracy: true,
     maximumAge: 30000, // 30 secondes de cache max
   })
@@ -71,6 +73,8 @@ export function useWalkLocationUpdate(isWalking, activeWalks = [], interval = 30
             latitude: position.latitude,
             longitude: position.longitude,
           })
+          // Synchroniser le cache location dans toute l'app (même logique que page Location)
+          queryClient.invalidateQueries({ queryKey: ['location'], exact: false })
         } catch (locationError) {
           // Si locationApi échoue, logger et arrêter (ne pas mettre à jour walkStatus)
           logger.warn('[useWalkLocationUpdate] Erreur mise à jour location:', locationError)

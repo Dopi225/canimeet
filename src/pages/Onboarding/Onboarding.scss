@@ -67,6 +67,21 @@
   margin-bottom: 0.5rem;
 }
 
+.onboarding-content .onboarding-steps-list {
+  margin: 0.75rem 0 1rem 1.25rem;
+  padding-left: 1.25rem;
+  color: #374151;
+  line-height: 1.5;
+
+  li {
+    margin-bottom: 0.35rem;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+}
+
 .onboarding-content .hint {
   font-size: 0.9rem;
   color: #6b7280;

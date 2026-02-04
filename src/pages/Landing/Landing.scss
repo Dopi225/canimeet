@@ -1405,6 +1405,13 @@
       color: $text-secondary;
       text-align: center;
 
+      .footer-tagline {
+        font-size: $font-size-sm;
+        color: $text-primary;
+        font-weight: 500;
+        margin-bottom: $spacing-xs;
+      }
+
       .footer-links {
         display: flex;
         gap: $spacing-md;

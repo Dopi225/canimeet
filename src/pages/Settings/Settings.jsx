@@ -79,6 +79,8 @@ export default function Settings() {
 
   useEffect(() => {
     if (rgpdData?.data) {
+      // Sync state from API (derived from server data) — disable: hydratation formulaire RGPD
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setRgpdConsents({
         ...defaultRgpdConsents,
         ...rgpdData.data,

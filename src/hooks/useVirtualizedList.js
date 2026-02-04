@@ -36,7 +36,7 @@ export function useVirtualizedList(items = [], itemHeight = 100, containerHeight
   // Handler de scroll
   const handleScroll = useCallback((e) => {
     setScrollTop(e.target.scrollTop)
-  }, [])
+  }, [setScrollTop])
 
   // Fonction pour scroller vers un index
   const scrollToIndex = useCallback((index) => {
@@ -45,17 +45,14 @@ export function useVirtualizedList(items = [], itemHeight = 100, containerHeight
       containerRef.current.scrollTop = targetScrollTop
       setScrollTop(targetScrollTop)
     }
-  }, [itemHeight])
+  }, [itemHeight, setScrollTop])
 
   // Mettre à jour le scroll quand le conteneur change
   useEffect(() => {
-    if (containerRef.current) {
-      containerRef.current.addEventListener('scroll', handleScroll, { passive: true })
-      return () => {
-        if (containerRef.current) {
-          containerRef.current.removeEventListener('scroll', handleScroll)
-        }
-      }
+    const container = containerRef.current
+    if (container) {
+      container.addEventListener('scroll', handleScroll, { passive: true })
+      return () => container.removeEventListener('scroll', handleScroll)
     }
   }, [handleScroll])
 

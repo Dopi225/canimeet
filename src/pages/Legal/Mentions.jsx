@@ -15,7 +15,7 @@ export default function Mentions() {
           </p>
           <p>
             <strong>Contact :</strong><br />
-            Email : contact@inwoof.fr<br />
+            Email : contact@inwoof.app<br />
             (Les coordonnées complètes peuvent être mises à jour selon les besoins)
           </p>
         </section>
@@ -170,7 +170,7 @@ export default function Mentions() {
             Pour toute question concernant les présentes mentions légales, vous pouvez nous contacter :
           </p>
           <p>
-            <strong>Email :</strong> contact@inwoof.fr<br />
+            <strong>Email :</strong> contact@inwoof.app<br />
             <strong>Via la Plateforme :</strong> Section "Contact" ou "Support"
           </p>
         </section>

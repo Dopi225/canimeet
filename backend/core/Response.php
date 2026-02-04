@@ -35,7 +35,7 @@ class Response {
         if ($method === 'GET' && $statusCode === 200) {
             // Détecter si ce sont des données dynamiques (matches, messages, notifications, conversations)
             $requestUri = $_SERVER['REQUEST_URI'] ?? '';
-            $isDynamicData = preg_match('#/api/(matches|messages|notifications|conversations|activities|likes|potential-matches)#', $requestUri);
+            $isDynamicData = preg_match('#/api/(matches|messages|notifications|conversations|activities|likes|potential-matches|location)#', $requestUri);
             
             if ($isDynamicData) {
                 // Pas de cache pour les données dynamiques - toujours fraîches
@@ -75,7 +75,7 @@ class Response {
                 extension_loaded('brotli') && 
                 function_exists('brotli_compress')) {
                 try {
-                    $compressedData = @brotli_compress($json, 4); // Niveau 4 (bon compromis vitesse/compression)
+                    $compressedData = @call_user_func('brotli_compress', $json, 4); // Niveau 4 (bon compromis vitesse/compression)
                     if ($compressedData !== false && strlen($compressedData) > 0 && !headers_sent()) {
                         header('Content-Encoding: br');
                         $json = $compressedData;
@@ -180,7 +180,7 @@ class Response {
                 extension_loaded('brotli') && 
                 function_exists('brotli_compress')) {
                 try {
-                    $compressedData = @brotli_compress($json, 4);
+                    $compressedData = @call_user_func('brotli_compress', $json, 4);
                     if ($compressedData !== false && strlen($compressedData) > 0 && !headers_sent()) {
                         header('Content-Encoding: br');
                         $json = $compressedData;
@@ -321,7 +321,7 @@ class Response {
         if ($method === 'GET') {
             // Détecter si ce sont des données dynamiques
             $requestUri = $_SERVER['REQUEST_URI'] ?? '';
-            $isDynamicData = preg_match('#/api/(matches|messages|notifications|conversations|activities|likes|potential-matches)#', $requestUri);
+            $isDynamicData = preg_match('#/api/(matches|messages|notifications|conversations|activities|likes|potential-matches|location)#', $requestUri);
             
             if ($isDynamicData) {
                 // Pas de cache pour les données dynamiques - toujours fraîches
@@ -359,7 +359,7 @@ class Response {
                 extension_loaded('brotli') && 
                 function_exists('brotli_compress')) {
                 try {
-                    $compressedData = @brotli_compress($json, 4);
+                    $compressedData = @call_user_func('brotli_compress', $json, 4);
                     if ($compressedData !== false && strlen($compressedData) > 0 && !headers_sent()) {
                         header('Content-Encoding: br');
                         $json = $compressedData;

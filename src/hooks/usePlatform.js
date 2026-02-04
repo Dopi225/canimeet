@@ -14,24 +14,14 @@ import { getPlatformInfo, isIOS, isAndroid, isMobile, isPWA, getBrowser } from '
  * }
  */
 export function usePlatform() {
-  const [platformInfo, setPlatformInfo] = useState(() => getPlatformInfo())
+  const [platformInfo, setPlatformInfo] = useState(getPlatformInfo)
 
   useEffect(() => {
-    // Mettre à jour les informations de plateforme
-    setPlatformInfo(getPlatformInfo())
-
-    // Écouter les changements d'orientation (peu probable mais sécurité)
     const handleOrientationChange = () => {
-      setTimeout(() => {
-        setPlatformInfo(getPlatformInfo())
-      }, 100)
+      setTimeout(() => setPlatformInfo(getPlatformInfo()), 100)
     }
-
     window.addEventListener('orientationchange', handleOrientationChange)
-
-    return () => {
-      window.removeEventListener('orientationchange', handleOrientationChange)
-    }
+    return () => window.removeEventListener('orientationchange', handleOrientationChange)
   }, [])
 
   return {

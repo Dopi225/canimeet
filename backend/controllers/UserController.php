@@ -568,29 +568,43 @@ class UserController {
             $this->db->beginTransaction();
             try {
                 $pets = $this->db->fetchAll("SELECT id FROM pets WHERE user_id = ?", [$userId]);
+                $petIds = array_column($pets, 'id');
+
+                // Anonymiser les messages envoyés par l'utilisateur (schéma : message_text, sender_user_id)
+                $senderColumn = $this->db->columnExists('messages', 'sender_user_id') ? 'sender_user_id' : 'sender_id';
+                $contentColumn = $this->db->columnExists('messages', 'message_text') ? 'message_text' : 'content';
+                $this->db->query("UPDATE messages SET {$senderColumn} = NULL, {$contentColumn} = '[Message supprimé]' WHERE {$senderColumn} = ?", [$userId]);
+
+                $this->db->query("DELETE FROM likes WHERE user_id = ?", [$userId]);
+
+                // Supprimer les matches (conversations et messages liés sont supprimés en CASCADE)
+                if (!empty($petIds)) {
+                    $placeholders = implode(',', array_fill(0, count($petIds), '?'));
+                    $params = array_merge($petIds, $petIds);
+                    $this->db->query("DELETE FROM matches WHERE pet1_id IN ({$placeholders}) OR pet2_id IN ({$placeholders})", $params);
+                }
+
+                $this->db->query("DELETE FROM notifications WHERE user_id = ?", [$userId]);
+                $this->db->query("DELETE FROM walk_history WHERE user_id = ?", [$userId]);
+                $this->db->query("DELETE FROM walk_statuses WHERE user_id = ?", [$userId]);
+                $this->db->query("DELETE FROM user_consents WHERE user_id = ?", [$userId]);
+                $this->db->query("DELETE FROM user_settings WHERE user_id = ?", [$userId]);
+                $this->db->query("DELETE FROM locations WHERE user_id = ?", [$userId]);
+
+                // Supprimer les images disque et en BDD (schéma : pet_images.image_url), puis les animaux
+                $uploadsBase = realpath(__DIR__ . '/../public') ?: (__DIR__ . '/../public');
                 foreach ($pets as $pet) {
-                    $images = $this->db->fetchAll("SELECT image_path FROM pet_images WHERE pet_id = ?", [$pet['id']]);
+                    $images = $this->db->fetchAll("SELECT image_url FROM pet_images WHERE pet_id = ?", [$pet['id']]);
                     foreach ($images as $image) {
-                        if (file_exists($image['image_path'])) {
-                            @unlink($image['image_path']);
+                        $path = $uploadsBase . (strpos($image['image_url'] ?? '', '/') === 0 ? $image['image_url'] : '/' . ($image['image_url'] ?? ''));
+                        if ($path !== $uploadsBase && file_exists($path)) {
+                            @unlink($path);
                         }
                     }
                     $this->db->query("DELETE FROM pet_images WHERE pet_id = ?", [$pet['id']]);
                     $this->db->query("DELETE FROM pets WHERE id = ?", [$pet['id']]);
                 }
-                
-                $senderColumn = $this->db->columnExists('messages', 'sender_user_id') ? 'sender_user_id' : 'sender_id';
-                $this->db->query("UPDATE messages SET {$senderColumn} = NULL, content = '[Message supprimé]' WHERE {$senderColumn} = ?", [$userId]);
-                $this->db->query("DELETE FROM likes WHERE user_id = ?", [$userId]);
-                $this->db->query("DELETE FROM matches WHERE pet1_id IN (SELECT id FROM pets WHERE user_id = ?) OR pet2_id IN (SELECT id FROM pets WHERE user_id = ?)", [$userId, $userId]);
-                $this->db->query("DELETE FROM conversations WHERE user1_id = ? OR user2_id = ?", [$userId, $userId]);
-                $this->db->query("DELETE FROM notifications WHERE user_id = ?", [$userId]);
-                $this->db->query("DELETE FROM walk_history WHERE user_id = ?", [$userId]);
-                $this->db->query("DELETE FROM walk_status WHERE user_id = ?", [$userId]);
-                $this->db->query("DELETE FROM walk_statuses WHERE user_id = ?", [$userId]);
-                $this->db->query("DELETE FROM user_consents WHERE user_id = ?", [$userId]);
-                $this->db->query("DELETE FROM user_settings WHERE user_id = ?", [$userId]);
-                $this->db->query("DELETE FROM locations WHERE user_id = ?", [$userId]);
+
                 $this->db->query("DELETE FROM users WHERE id = ?", [$userId]);
                 
                 $this->db->commit();

@@ -370,7 +370,7 @@ export default function Likes() {
                             // Vérifier si l'utilisateur actuel a une ville enregistrée
                             const userCity = user?.city || null
                             if (userCity && like.owner_city && 
-                                userCity.toLowerCase().trim() !== like.owner_city.toLowerCase().trim()) {
+                                String(userCity || '').toLowerCase().trim() !== String(like.owner_city || '').toLowerCase().trim()) {
                               return (
                                 <span style={{
                                   marginLeft: '0.5rem',
@@ -413,7 +413,7 @@ export default function Likes() {
                             // Afficher un message spécial si ville différente
                             const userCity = user?.city || null
                             if (userCity && like.owner_city && 
-                                userCity.toLowerCase().trim() !== like.owner_city.toLowerCase().trim()) {
+                                String(userCity || '').toLowerCase().trim() !== String(like.owner_city || '').toLowerCase().trim()) {
                               return (
                                 <span style={{ display: 'block', marginTop: '0.25rem' }}>
                                   🌍 Même si vous êtes de villes différentes, l'intérêt mutuel sera créé ! La distance affecte seulement la compatibilité.

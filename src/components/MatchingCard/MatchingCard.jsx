@@ -81,9 +81,12 @@ export default function MatchingCard({
   const distanceKm = Number.isFinite(pet?.distance_km) ? Math.round(pet.distance_km) : null
   const distanceLabel = distanceKm !== null ? `≈ ${distanceKm} km` : null
 
+  const NEARBY_KM = 15
+  const isNearby = distanceKm !== null && distanceKm <= NEARBY_KM && !isSameCity && !isDifferentCountry
   const locationLabel = (() => {
     if (isDifferentCountry) return 'Pays différent'
     if (isSameCity) return 'Dans votre ville'
+    if (isNearby) return 'À proximité'
     if (isDifferentCity) return 'Ville différente'
     if (ownerCity) return ownerCity
     if (myCity) return 'Autour de vous'

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useRef, useCallback } from 'react'
+import { useCallback } from 'react'
 
 /**
  * Hook global d'invalidation OPTIMISÉE - AUDIT 2025
@@ -13,7 +13,7 @@ import { useRef, useCallback } from 'react'
  */ 
 let globalInvalidationQueue = new Set()
 let globalThrottleTimeout = null
-let lastInvalidationTime = 0
+let _lastInvalidationTime = 0
 const THROTTLE_DELAY = 0 // 0ms = invalidation immédiate pour instantanéité
 const DEDUP_WINDOW = 100 // 100ms de fenêtre pour déduplication
 let recentInvalidations = new Map() // Map<queryKey, timestamp> pour déduplication
@@ -99,7 +99,7 @@ function processInvalidationQueue(queryClient) {
     }
   })
 
-  lastInvalidationTime = now
+  _lastInvalidationTime = now
   globalThrottleTimeout = null
 }
 
@@ -109,10 +109,7 @@ function processInvalidationQueue(queryClient) {
 export function useGlobalInvalidation() {
   const queryClient = useQueryClient()
 
-  const invalidate = useCallback((queryKey, options = {}) => {
-    const now = Date.now()
-    const timeSinceLastInvalidation = now - lastInvalidationTime
-
+  const invalidate = useCallback((queryKey) => {
     // Ajouter à la queue
     if (Array.isArray(queryKey)) {
       globalInvalidationQueue.add(JSON.stringify(queryKey))

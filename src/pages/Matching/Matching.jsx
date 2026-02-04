@@ -102,7 +102,9 @@ export default function Matching() {
   useEffect(() => {
     try {
       sessionStorage.setItem(SESSION_EXCLUDED_PETS_KEY, JSON.stringify(Array.from(recentlyLikedPets)))
-    } catch {}
+    } catch {
+      // sessionStorage peut être indisponible (mode privé, quota)
+    }
   }, [recentlyLikedPets, SESSION_EXCLUDED_PETS_KEY])
 
   const sanitizedDistanceFilter = Math.min(Math.max(distanceFilter ?? 50, 0), MATCHING_MAX_RADIUS)
@@ -111,38 +113,41 @@ export default function Matching() {
 
   // Queries
   const { data: locationData, isLoading: isLoadingLocation } = useQuery({
-    queryKey: ['location'],
+    queryKey: ['location', user?.id],
     queryFn: () => locationApi.getLocation(),
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    refetchOnMount: 'always',
+    refetchOnMount: true, // true = refetch seulement si stale (après enregistrement location on ne invalide pas → cache frais → ville visible tout de suite)
     retry: 1,
     refetchInterval: false,
     gcTime: 10 * 60 * 1000,
   })
   const userLocation = locationData?.data
+  // Règle métier : pour matcher il faut un animal actif ET une localisation (ville + coords enregistrée)
   const hasLocation = !!(
     !isLoadingLocation &&
     userLocation &&
     typeof userLocation.city === 'string' &&
-    userLocation.city.trim() !== ''
+    userLocation.city.trim() !== '' &&
+    userLocation.latitude != null &&
+    userLocation.longitude != null
   )
   const locationCityLabel =
-    userLocation?.city?.trim() ||
-    userLocation?.region?.trim() ||
-    'Votre ville'
+    hasLocation
+      ? (userLocation?.city?.trim() || userLocation?.region?.trim() || 'Votre ville')
+      : 'Définir ma ville'
 
   useEffect(() => {
     if (!isLoadingLocation && !hasLocation) {
-      navigate('/location', { replace: true })
+      navigate('/location', { replace: true }) // localisation obligatoire pour matcher
     }
   }, [isLoadingLocation, hasLocation, navigate])
 
   const { data: potentialData, isLoading: isLoadingMatches, error: matchesError, refetch } = useQuery({
     queryKey: ['matching', activePetId, matchingDistanceKey, page],
     queryFn: () => matchApi.getPotentialMatches({ limit: INITIAL_LIMIT, page, max_distance: matchingDistanceKey }),
-    enabled: !!activePetId && hasLocation,
+    enabled: !!activePetId && hasLocation, // animal actif + localisation requis pour matcher
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
@@ -165,7 +170,7 @@ export default function Matching() {
     gcTime: 5 * 60 * 1000,
   })
   const matchingMetadata = potentialData?.data?.metadata || null
-const handleRadiusSliderChange = useCallback((e) => {
+const _handleRadiusSliderChange = useCallback((e) => {
     const rawValue = Number(e.target.value)
     const minValue = sliderMinDistance
     const clampedValue = Math.min(Math.max(rawValue, minValue), MATCHING_MAX_RADIUS)
@@ -242,6 +247,8 @@ const handleRadiusSliderChange = useCallback((e) => {
     const mainHasPrefs = mainPet.preferences != null && typeof mainPet.preferences === 'object'
     if (store?.id === mainPet.id && storeHasPrefs && mainHasPrefs) return
     setActivePet(mainPet.id, mainPet)
+    // getActivePetSafe est une référence stable du store Zustand
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mainPet, setActivePet])
   
 
@@ -358,7 +365,11 @@ const handleRadiusSliderChange = useCallback((e) => {
       const petKeyToRemove = String(petIdToRemove)
       setRecentlyLikedPets(prev => {
         const newSet = new Set([...prev, petKeyToRemove])
-        try { sessionStorage.setItem(SESSION_EXCLUDED_PETS_KEY, JSON.stringify(Array.from(newSet))) } catch {}
+        try {
+          sessionStorage.setItem(SESSION_EXCLUDED_PETS_KEY, JSON.stringify(Array.from(newSet)))
+        } catch {
+          // sessionStorage peut être indisponible
+        }
         return newSet
       })
       setAllLoadedPets(prev => {
@@ -460,7 +471,7 @@ const handleRadiusSliderChange = useCallback((e) => {
     }
   }, [location.search, handleRewind, navigate])
 
- const handleResetFilters = useCallback(() => {
+ const _handleResetFilters = useCallback(() => {
     const defaultValue = settingsData?.data?.max_distance ?? 50
     const nextDistance = Math.min(Math.max(defaultValue, sliderMinDistance), MATCHING_MAX_RADIUS)
     setDistanceFilter(nextDistance)
@@ -670,7 +681,7 @@ const handleRadiusSliderChange = useCallback((e) => {
   }
 
   const currentMaxDistance = matchingDistanceKey
-  const sliderTrackStyle = buildMatchingSliderStyle(currentMaxDistance)
+  const _sliderTrackStyle = buildMatchingSliderStyle(currentMaxDistance)
 
   const filteredPetsEmpty = pets.length === 0
   const showNoProfilesEmptyState = !isLoadingMatches && filteredPetsEmpty
@@ -832,13 +843,13 @@ const handleRadiusSliderChange = useCallback((e) => {
       getImageUrl={getMatchingImageUrl}
       showExactDistance={hasExactLocation}
       userCity={userLocation?.city || null}
+      userCountry={userLocation?.country || null}
     />
   )
 
   const renderFiltersCard = () => {
     if (!mainPet) return null
-    const defaultDistanceSetting = settingsData?.data?.max_distance ?? 50
-    const isDistanceDefault = distanceFilter === null || distanceFilter === defaultDistanceSetting
+    const _defaultDistanceSetting = settingsData?.data?.max_distance ?? 50
     // const radiusBadgeLabels = []
     // const premiumRadiusProgression = []
 

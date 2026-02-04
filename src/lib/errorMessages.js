@@ -4,6 +4,8 @@
  * Utilise les stores centralisés (networkStore, gpsStore) pour des messages plus précis
  */
 
+import { useNetworkStore } from '@/store/networkStore'
+
 export const ERROR_MESSAGES = {
   NETWORK_ERROR: {
     title: 'Problème de connexion',
@@ -73,10 +75,9 @@ export function getErrorMessage(error) {
 
   // 🔥 AUDIT 2025 : Utiliser le store réseau centralisé
   try {
-    const { useNetworkStore } = require('@/store/networkStore')
     const networkStatus = useNetworkStore.getState().status
     const isSlow = useNetworkStore.getState().isSlow
-    
+
     if (networkStatus === 'offline') {
       return ERROR_MESSAGES.NETWORK_ERROR
     }

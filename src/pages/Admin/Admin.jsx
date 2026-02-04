@@ -23,7 +23,7 @@ const Admin = () => {
     if (user && user.role !== 'admin') {
       navigate('/', { replace: true });
     }
-  }, [isAuthenticated, user?.role, navigate]);
+  }, [isAuthenticated, user?.role, user, navigate]);
   const [reportFilters, setReportFilters] = useState({
     status: '',
     page: 1,

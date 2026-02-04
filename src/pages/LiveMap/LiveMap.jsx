@@ -1773,7 +1773,7 @@ export default function LiveMap() {
 
   // Récupérer la localisation de l'utilisateur (ville depuis le profil)
   const { data: locationData } = useQuery({
-    queryKey: ['location'],
+    queryKey: ['location', user?.id],
     queryFn: () => locationApi.getLocation(),
     staleTime: 5 * 60 * 1000, // 5 minutes
     refetchOnWindowFocus: false,

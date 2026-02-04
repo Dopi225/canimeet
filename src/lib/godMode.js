@@ -5,7 +5,7 @@
  * pour que l'admin puisse voir TOUT en production
  */
 
-import { observeUserAction, observeNavigation, observeClick, observeFormSubmit } from './observability.js'
+import { observeUserAction, observeNavigation, observeClick } from './observability.js'
 import logger from './logger.js'
 
 let isGodModeActive = false

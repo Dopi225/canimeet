@@ -177,18 +177,14 @@ class LocationController {
             Response::error('Unauthorized', 401);
         }
 
-        // 🔥 FIX : Joindre users.city pour synchroniser avec le profil utilisateur
+        // Récupérer uniquement la ligne locations (pas de RIGHT JOIN qui renverrait une ligne avec l.id NULL)
         $location = $this->db->fetchOne(
-            "SELECT l.id, l.user_id, l.latitude, l.longitude, 
-                    COALESCE(NULLIF(l.city, ''), u.city) as city, 
-                    l.country, l.address, l.address_validated, l.last_updated 
-             FROM locations l
-             RIGHT JOIN users u ON l.user_id = u.id
-             WHERE u.id = ?",
+            "SELECT id, user_id, latitude, longitude, city, country, address, address_validated, last_updated 
+             FROM locations WHERE user_id = ?",
             [$userId]
         );
         
-        // Si pas de location, créer une entrée basée sur users.city
+        // Si pas de ligne locations (nouveau compte), ne pas renvoyer de localisation → l'utilisateur doit la définir
         if (!$location) {
             $user = $this->db->fetchOne("SELECT id, city FROM users WHERE id = ?", [$userId]);
             if ($user && !empty($user['city'])) {
@@ -349,7 +345,7 @@ class LocationController {
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_USERAGENT, 'MattingMatch/1.0');
-        curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 8); // 8s pour éviter timeout client 10s (Nominatim peut être lent)
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
         
         $response = curl_exec($ch);
@@ -399,7 +395,7 @@ class LocationController {
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_USERAGENT, 'MattingMatch/1.0');
-        curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 8); // 8s pour éviter timeout client (Nominatim peut être lent)
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
 
         $response = curl_exec($ch);

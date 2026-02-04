@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { userApi, petApi, activityApi } from '@/services/api'
+import { userApi, petApi, activityApi, authApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { getImageUrl } from '@/lib/imageUtils'
 import { suggestCities } from '@/lib/geocoding'
@@ -304,6 +304,18 @@ export default function Profile() {
     pictureMutation.mutate(file)
   }
 
+  const sendVerificationMutation = useMutation({
+    mutationFn: () => authApi.sendVerificationEmail(),
+    onSuccess: (res) => {
+      toast.success(res?.message || 'Un email de vérification a été envoyé. Consultez votre boîte de réception.')
+      queryClient.invalidateQueries({ queryKey: ['profile', 'user-profile'] })
+      if (user) updateUser({ ...user, is_verified: 0 })
+    },
+    onError: (err) => {
+      toast.error(err.response?.data?.error || err.message || 'Impossible d\'envoyer l\'email.')
+    },
+  })
+
   const profile = profileData?.data || (isViewingOtherProfile ? null : user)
   const stats = statsData?.data
   const isVerified =
@@ -437,6 +449,25 @@ export default function Profile() {
               <p>
                 Une photo claire de vous aide les autres propriétaires à vous identifier et renforce la confiance.
               </p>
+            </div>
+          </div>
+        )}
+
+        {!isViewingOtherProfile && !isVerified && (
+          <div className="card profile-verification-card">
+            <div className="card-body">
+              <h3>Vérification du compte</h3>
+              <p>
+                En demandant la vérification, vous recevrez un email avec un lien pour confirmer votre adresse. Cela renforce la confiance sur votre profil.
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={sendVerificationMutation.isPending}
+                onClick={() => sendVerificationMutation.mutate()}
+              >
+                {sendVerificationMutation.isPending ? 'Envoi...' : 'Demander un email de vérification'}
+              </button>
             </div>
           </div>
         )}

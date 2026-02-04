@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
 /**
@@ -12,40 +12,35 @@ import { useQueryClient } from '@tanstack/react-query'
 export function usePageSync(queryKeys = []) {
   const queryClient = useQueryClient()
   const [forceUpdate, setForceUpdate] = useState(0)
-  
-  // Normaliser queryKeys en tableau
-  const normalizedKeys = Array.isArray(queryKeys) 
-    ? queryKeys 
-    : (typeof queryKeys === 'string' ? [queryKeys] : [])
-  
+
+  const normalizedKeys = useMemo(
+    () => (Array.isArray(queryKeys) ? queryKeys : (typeof queryKeys === 'string' ? [queryKeys] : [])),
+    [queryKeys]
+  )
+  const keysSignature = normalizedKeys.join(',')
+
   useEffect(() => {
     if (normalizedKeys.length === 0) return
-    
+
     const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
       if (event?.type === 'updated' && event?.query) {
         const queryKey = event.query.queryKey
         const baseKey = Array.isArray(queryKey) ? queryKey[0] : queryKey
-        
-        // Vérifier si cette query nous concerne
+
         const shouldUpdate = normalizedKeys.some(key => {
-          if (typeof key === 'string') {
-            return baseKey === key
-          }
-          if (Array.isArray(key)) {
-            return key[0] === baseKey
-          }
+          if (typeof key === 'string') return baseKey === key
+          if (Array.isArray(key)) return key[0] === baseKey
           return false
         })
-        
+
         if (shouldUpdate) {
-          // Forcer le re-render pour que la page se mette à jour
           setForceUpdate(prev => prev + 1)
         }
       }
     })
-    
+
     return () => unsubscribe()
-  }, [queryClient, normalizedKeys.join(',')])
+  }, [queryClient, keysSignature, normalizedKeys])
   
   return forceUpdate
 }

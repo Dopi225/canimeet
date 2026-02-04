@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useAuthStore } from '../store/authStore'
 import api from '../lib/api'
-import { logger } from '../lib/logger'
 
 /**
  * Hook pour prefetch de deck N+M (hotdeck)
@@ -112,27 +111,24 @@ export function useHotdeckPrefetch(petId, options = {}) {
 
   /**
    * Refetch si le buffer est faible
-   * 
    * @param {number} currentIndex Index actuel dans le buffer
    */
   const refetchIfNeeded = (currentIndex = 0) => {
     if (isBufferLow(currentIndex) && !isLoading) {
-      // Refetch en arrière-plan sans bloquer l'UI
-      refetch().catch(() => {
-        // Ignorer les erreurs silencieusement
-      })
+      refetch().catch(() => {})
     }
   }
-  
+
   /**
    * Précharge les prochains profils de manière proactive
-   * Appelé quand l'utilisateur approche de la fin du buffer
    */
   const prefetchNext = useCallback(() => {
     if (!isLoading && !error) {
       refetchIfNeeded()
     }
-  }, [isLoading, error, refetchIfNeeded])
+    // refetchIfNeeded dépend de isBufferLow/prefetchData, volontairement omis pour éviter recréation à chaque render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading, error])
 
   return {
     profiles: prefetchData?.data || [],

@@ -33,8 +33,9 @@ export default function ActivityForm() {
   })
 
   const { data: locationData } = useQuery({
-    queryKey: ['location'],
+    queryKey: ['location', user?.id],
     queryFn: () => locationApi.getLocation(),
+    enabled: !!user?.id,
   })
 
   // Pets disponibles (utilisé dans les updates optimistes pour afficher immédiatement les bons participants)

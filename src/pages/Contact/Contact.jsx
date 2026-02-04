@@ -29,8 +29,8 @@ export default function Contact() {
             Pour toute question, suggestion, ou problème technique, vous pouvez nous contacter à :
           </p>
           <div className="contact-email">
-            <a href="mailto:contact@inwoof.fr" className="email-link">
-              contact@inwoof.fr
+            <a href="mailto:contact@inwoof.app" className="email-link">
+              contact@inwoof.app
             </a>
           </div>
           <p className="contact-note">

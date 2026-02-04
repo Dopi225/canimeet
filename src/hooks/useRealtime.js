@@ -701,8 +701,8 @@ export function useRealtime() {
       queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
     }
 
+    // Réception : SSE = payload serveur → setQueryData (synchro serveur, visible, persistant via cache RQ)
     const handleMessageSent = (data) => {
-      // 🔥 SYNCHRONISATION INSTANTANÉE : Mettre à jour les messages immédiatement
       if (!data?.conversation_id || !data?.message) return
 
       // CRITIQUE: Normaliser l'ID (backend peut renvoyer une string) sinon queryKey mismatch
@@ -853,15 +853,7 @@ export function useRealtime() {
       }))
 
       // 🔥 4️⃣ SÉCURITÉ : SYNCHRO SERVEUR (sans dépendre d’elle)
-      queryClient.invalidateQueries({
-        queryKey: ['messages', conversationId],
-        exact: false
-      })
-
-      queryClient.invalidateQueries({
-        queryKey: ['conversations'],
-        exact: false
-      })
+      // Pas d'invalidate : cache déjà à jour → affichage instantané
     }
 
 

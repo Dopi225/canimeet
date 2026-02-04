@@ -31,7 +31,7 @@ export default function ReportModal({
 
   const reportMutation = useMutation({
     mutationFn: (data) => reportApi.create(data),
-    onSuccess: (response) => {
+    onSuccess: () => {
       toast.success('Signalement envoyé avec succès');
       const reportData = {
         type: type,

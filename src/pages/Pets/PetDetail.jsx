@@ -12,7 +12,7 @@ import './PetDetail.scss'
 
 export default function PetDetail() {
   const { id } = useParams()
-  const location = useLocation()
+  const _location = useLocation()
   const navigate = useNavigate()
   const { user } = useAuthStore()
   const queryClient = useQueryClient()
@@ -444,41 +444,34 @@ export default function PetDetail() {
 
       const previousPet = queryClient.getQueryData(['pet', id])
       const previousPets = queryClient.getQueryData(['pets'])
+      const previousPetsByUser = user?.id ? queryClient.getQueryData(['pets', { user_id: user.id }]) : undefined
 
-      // Mise à jour optimiste : retirer immédiatement l'animal de la liste
-      queryClient.setQueryData(['pets'], (oldData) => {
+      const removePetFromList = (oldData) => {
         if (!oldData?.data) return oldData
         const filtered = oldData.data.filter((p) => p.id !== Number(id))
-        
-        // 🔥 FIX : Si l'animal supprimé était actif, activer automatiquement le premier disponible
         const wasActive = previousPet?.data?.is_matching_active
         if (wasActive && filtered.length > 0) {
-          // Activer le premier animal disponible
-        return {
-          ...oldData,
-            data: filtered.map((p, index) => 
+          return {
+            ...oldData,
+            data: filtered.map((p, index) =>
               index === 0 ? { ...p, is_matching_active: true } : { ...p, is_matching_active: false }
-            )
+            ),
           }
         }
-        
-        return {
-          ...oldData,
-          data: filtered,
-        }
-      })
+        return { ...oldData, data: filtered }
+      }
+      queryClient.setQueryData(['pets'], removePetFromList)
+      if (user?.id) {
+        queryClient.setQueryData(['pets', { user_id: user.id }], removePetFromList)
+      }
 
-      return { previousPet, previousPets }
+      return { previousPet, previousPets, previousPetsByUser }
     },
     onSuccess: () => {
-      toast.success('Animal supprimé', {
-        duration: 3000,
-      })
-      // Invalider pour une synchronisation douce
-      queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active' })
-      setTimeout(() => {
-        navigate('/pets')
-      }, 200)
+      queryClient.removeQueries({ queryKey: ['pet', id] })
+      queryClient.invalidateQueries({ queryKey: ['matching'], exact: false })
+      toast.success('Animal supprimé', { duration: 3000 })
+      navigate('/pets')
     },
     onError: (error, _vars, context) => {
       if (context?.previousPet) {
@@ -486,6 +479,9 @@ export default function PetDetail() {
       }
       if (context?.previousPets) {
         queryClient.setQueryData(['pets'], context.previousPets)
+      }
+      if (context?.previousPetsByUser != null && user?.id) {
+        queryClient.setQueryData(['pets', { user_id: user.id }], context.previousPetsByUser)
       }
       toast.error(error?.response?.data?.error || 'Erreur lors de la suppression de l’animal')
       setIsDeletingPet(false)

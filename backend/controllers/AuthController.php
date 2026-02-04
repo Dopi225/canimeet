@@ -426,89 +426,7 @@ class AuthController {
             // Générer le token JWT (expiration courte - 15 minutes)
             $token = $this->jwt->encode(['user_id' => $user['id'], 'email' => $user['email']]);
 
-            // Envoyer un email de vérification si le compte n'est pas vérifié (sans bloquer la connexion)
-            if (empty($user['is_verified']) || (int)$user['is_verified'] !== 1) {
-                try {
-                    // Nettoyer les tokens expirés ou déjà utilisés
-                    $this->db->query(
-                        "DELETE FROM email_verification_tokens 
-                         WHERE user_id = ? AND (used_at IS NOT NULL OR expires_at < NOW())",
-                        [$user['id']]
-                    );
-
-                    // Anti-spam: ne pas renvoyer si un token récent existe déjà (<10 min)
-                    $recentToken = $this->db->fetchOne(
-                        "SELECT created_at 
-                         FROM email_verification_tokens 
-                         WHERE user_id = ? AND used_at IS NULL AND expires_at > NOW()
-                         ORDER BY created_at DESC LIMIT 1",
-                        [$user['id']]
-                    );
-
-                    $cooldownSeconds = 600;
-                    $shouldSend = true;
-                    if ($recentToken && !empty($recentToken['created_at'])) {
-                        $ageSeconds = time() - strtotime($recentToken['created_at']);
-                        if ($ageSeconds < $cooldownSeconds) {
-                            $shouldSend = false;
-                        }
-                    }
-
-                    if ($shouldSend) {
-                        $verificationToken = bin2hex(random_bytes(32));
-                        $expiresAt = date('Y-m-d H:i:s', time() + 86400); // 24 heures
-
-                        // Supprimer les anciens tokens non utilisés
-                        $this->db->query(
-                            "DELETE FROM email_verification_tokens 
-                             WHERE user_id = ? AND used_at IS NULL",
-                            [$user['id']]
-                        );
-
-                        // Enregistrer le token (hashé)
-                        $this->db->query(
-                            "INSERT INTO email_verification_tokens (user_id, token, expires_at) 
-                             VALUES (?, ?, ?)",
-                            [$user['id'], password_hash($verificationToken, PASSWORD_DEFAULT), $expiresAt]
-                        );
-
-                        $config = require __DIR__ . '/../config/config.php';
-                        $frontendUrl = $config['frontend_url'] ?? null;
-
-                        $verifyUrl = null;
-                        if (!empty($frontendUrl)) {
-                            $verifyUrl = rtrim($frontendUrl, '/') . '/verify-email?token=' . urlencode($verificationToken) . '&email=' . urlencode($email);
-                        } else {
-                            $scheme = (
-                                (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') ||
-                                (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') ||
-                                (!empty($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443)
-                            ) ? 'https' : 'http';
-                            $host = $_SERVER['HTTP_HOST'] ?? '';
-                            $baseUrl = $host ? ($scheme . '://' . $host) : '';
-                            $verifyUrl = $baseUrl . '/verify-email?token=' . urlencode($verificationToken) . '&email=' . urlencode($email);
-                        }
-
-                        if (!empty($verifyUrl)) {
-                            require_once __DIR__ . '/../core/EmailService.php';
-                            $emailService = new EmailService();
-                            $userName = trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''));
-                            $emailSent = $emailService->sendEmailVerification($user['email'], $userName, $verifyUrl);
-
-                            if (!$emailSent) {
-                                Logger::warning('AuthController::login - Failed to send verification email', [
-                                    'user_id' => $user['id']
-                                ]);
-                            }
-                        }
-                    }
-                } catch (Exception $e) {
-                    Logger::warning('AuthController::login - Verification email error', [
-                        'user_id' => $user['id'],
-                        'error' => $e->getMessage()
-                    ]);
-                }
-            }
+            // Ne plus envoyer l'email de vérification à la connexion : envoi uniquement sur demande depuis le profil (sendVerificationEmail).
 
             unset($user['password_hash']);
 
@@ -942,6 +860,92 @@ class AuthController {
                 'email' => $email ?? null
             ]);
             $respond(false, 'Une erreur est survenue. Veuillez réessayer plus tard.', 500);
+        }
+    }
+
+    /**
+     * Envoie l'email de vérification sur demande (depuis le profil).
+     * POST /api/auth/send-verification-email
+     * Requiert une session authentifiée. N'envoie rien si le compte est déjà vérifié.
+     */
+    public function sendVerificationEmail($params = []) {
+        try {
+            $userId = $GLOBALS['current_user_id'] ?? null;
+            if (!$userId) {
+                Response::error('Unauthorized', 401);
+            }
+
+            $user = $this->db->fetchOne(
+                "SELECT id, email, first_name, last_name, is_verified FROM users WHERE id = ?",
+                [$userId]
+            );
+            if (!$user) {
+                Response::error('Utilisateur introuvable', 404);
+            }
+            if (!empty($user['is_verified']) && (int)$user['is_verified'] === 1) {
+                Response::success(null, 'Votre compte est déjà vérifié.');
+            }
+
+            $this->db->query(
+                "DELETE FROM email_verification_tokens 
+                 WHERE user_id = ? AND (used_at IS NOT NULL OR expires_at < NOW())",
+                [$userId]
+            );
+            $recentToken = $this->db->fetchOne(
+                "SELECT created_at FROM email_verification_tokens 
+                 WHERE user_id = ? AND used_at IS NULL AND expires_at > NOW() ORDER BY created_at DESC LIMIT 1",
+                [$userId]
+            );
+            $cooldownSeconds = 600;
+            if ($recentToken && !empty($recentToken['created_at'])) {
+                $ageSeconds = time() - strtotime($recentToken['created_at']);
+                if ($ageSeconds < $cooldownSeconds) {
+                    Response::success(null, 'Un email a déjà été envoyé. Vérifiez votre boîte de réception ou réessayez dans ' . ceil(($cooldownSeconds - $ageSeconds) / 60) . ' minutes.');
+                }
+            }
+
+            $verificationToken = bin2hex(random_bytes(32));
+            $expiresAt = date('Y-m-d H:i:s', time() + 86400);
+            $this->db->query("DELETE FROM email_verification_tokens WHERE user_id = ? AND used_at IS NULL", [$userId]);
+            $this->db->query(
+                "INSERT INTO email_verification_tokens (user_id, token, expires_at) VALUES (?, ?, ?)",
+                [$userId, password_hash($verificationToken, PASSWORD_DEFAULT), $expiresAt]
+            );
+
+            $config = require __DIR__ . '/../config/config.php';
+            $frontendUrl = $config['frontend_url'] ?? null;
+            $verifyUrl = null;
+            if (!empty($frontendUrl)) {
+                $verifyUrl = rtrim($frontendUrl, '/') . '/verify-email?token=' . urlencode($verificationToken) . '&email=' . urlencode($user['email']);
+            } else {
+                $scheme = (
+                    (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') ||
+                    (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') ||
+                    (!empty($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443)
+                ) ? 'https' : 'http';
+                $host = $_SERVER['HTTP_HOST'] ?? '';
+                $baseUrl = $host ? ($scheme . '://' . $host) : '';
+                $verifyUrl = $baseUrl . '/verify-email?token=' . urlencode($verificationToken) . '&email=' . urlencode($user['email']);
+            }
+
+            if (empty($verifyUrl)) {
+                Response::error('Configuration serveur manquante', 500);
+            }
+
+            require_once __DIR__ . '/../core/EmailService.php';
+            $emailService = new EmailService();
+            $userName = trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''));
+            $emailSent = $emailService->sendEmailVerification($user['email'], $userName, $verifyUrl);
+
+            if (!$emailSent) {
+                Logger::warning('AuthController::sendVerificationEmail - Failed to send', ['user_id' => $userId]);
+                Response::error('Impossible d\'envoyer l\'email pour le moment. Réessayez plus tard.', 503);
+            }
+
+            Response::success(null, 'Un email de vérification a été envoyé à votre adresse. Consultez votre boîte de réception.');
+        } catch (Exception $e) {
+            Logger::error('AuthController::sendVerificationEmail - Exception', ['message' => $e->getMessage()]);
+            Response::error('Une erreur est survenue.', 500);
         }
     }
 

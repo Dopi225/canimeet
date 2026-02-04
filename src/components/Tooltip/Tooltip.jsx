@@ -27,30 +27,22 @@ export default function Tooltip({
     }
   }, [])
 
-  // Ajuster la position du tooltip si nécessaire
+  // Ajuster la position du tooltip si nécessaire (sync state from layout)
   useEffect(() => {
-    if (isVisible && tooltipRef.current && wrapperRef.current) {
-      const tooltip = tooltipRef.current
-      const wrapper = wrapperRef.current
-      const rect = wrapper.getBoundingClientRect()
-      const tooltipRect = tooltip.getBoundingClientRect()
-      
-      // Vérifier si le tooltip dépasse de l'écran et ajuster
-      const viewportWidth = window.innerWidth
-      const viewportHeight = window.innerHeight
-      
-      if (position === 'top' && rect.top - tooltipRect.height < 0) {
-        setTooltipPosition('bottom')
-      } else if (position === 'bottom' && rect.bottom + tooltipRect.height > viewportHeight) {
-        setTooltipPosition('top')
-      } else if (position === 'left' && rect.left - tooltipRect.width < 0) {
-        setTooltipPosition('right')
-      } else if (position === 'right' && rect.right + tooltipRect.width > viewportWidth) {
-        setTooltipPosition('left')
-      } else {
-        setTooltipPosition(position)
-      }
-    }
+    if (!isVisible || !tooltipRef.current || !wrapperRef.current) return
+    const tooltip = tooltipRef.current
+    const wrapper = wrapperRef.current
+    const rect = wrapper.getBoundingClientRect()
+    const tooltipRect = tooltip.getBoundingClientRect()
+    const viewportWidth = window.innerWidth
+    const viewportHeight = window.innerHeight
+    let nextPosition = position
+    if (position === 'top' && rect.top - tooltipRect.height < 0) nextPosition = 'bottom'
+    else if (position === 'bottom' && rect.bottom + tooltipRect.height > viewportHeight) nextPosition = 'top'
+    else if (position === 'left' && rect.left - tooltipRect.width < 0) nextPosition = 'right'
+    else if (position === 'right' && rect.right + tooltipRect.width > viewportWidth) nextPosition = 'left'
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- dérivation position depuis layout/viewport
+    setTooltipPosition(nextPosition)
   }, [isVisible, position])
 
   const showTooltip = () => {

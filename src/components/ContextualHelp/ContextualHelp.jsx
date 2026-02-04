@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import './ContextualHelp.scss'
 
 /**
@@ -15,19 +15,13 @@ export default function ContextualHelp({
   onDismiss,
   className = ''
 }) {
-  const [isVisible, setIsVisible] = useState(true)
+  const [isVisible, setIsVisible] = useState(() => {
+    if (typeof window === 'undefined') return true
+    if (!dismissible || !title) return true
+    const dismissedKey = `help-dismissed-${title.replace(/\s+/g, '-').toLowerCase()}`
+    return localStorage.getItem(dismissedKey) !== 'true'
+  })
   const helpRef = useRef(null)
-
-  useEffect(() => {
-    // Vérifier si l'aide a déjà été fermée (localStorage)
-    if (dismissible && title) {
-      const dismissedKey = `help-dismissed-${title.replace(/\s+/g, '-').toLowerCase()}`
-      const wasDismissed = localStorage.getItem(dismissedKey)
-      if (wasDismissed === 'true') {
-        setIsVisible(false)
-      }
-    }
-  }, [title, dismissible])
 
   const handleDismiss = () => {
     setIsVisible(false)

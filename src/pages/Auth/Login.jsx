@@ -1,12 +1,19 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
+import { clearAllDataOnLogout } from '@/lib/clearStorageOnLogout'
 import toast from 'react-hot-toast'
 import './Auth.scss'
 
 export default function Login() {
+  const queryClient = useQueryClient()
+
+  useEffect(() => {
+    clearAllDataOnLogout(queryClient)
+  }, [queryClient])
+
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -20,6 +27,7 @@ export default function Login() {
     mutationFn: authApi.login,
     onSuccess: (response) => {
       if (response.success && response.data) {
+        queryClient.removeQueries({ queryKey: ['location'], exact: false })
         setAuth(response.data.user, response.data.token)
         setLoginPending(false)
         toast.success('Connexion réussie !')

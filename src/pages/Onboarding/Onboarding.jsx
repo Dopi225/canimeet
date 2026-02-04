@@ -9,69 +9,61 @@ import './Onboarding.scss'
 const STEPS = [
   {
     id: 'intro',
-    title: 'Bienvenue sur INWOOF 🐾',
-    description:
-      '3 actions rapides pour démarrer : créer un animal, définir la ville, installer l’app.',
+    title: 'Étape 1 — Bienvenue sur INWOOF 🐾',
+    description: 'Pour démarrer, faites ces 3 actions dans l’ordre :',
+    stepsList: [
+      'Créez un animal (profil avec photo et infos).',
+      'Configurez votre ville (obligatoire pour le matching).',
+      'Installez l’app sur votre téléphone (optionnel mais recommandé).',
+    ],
     hint: 'Vos données restent sous votre contrôle (RGPD).',
     actions: [
-      {
-        label: 'Créer mon animal',
-        to: '/pets/new',
-      },
-      {
-        label: 'Configurer ma ville',
-        to: '/location',
-      },
-      {
-        label: 'Installer l’app (PWA)',
-        to: null,
-      },
+      { label: 'Étape 1 : Créer mon animal', to: '/pets/new' },
+      { label: 'Étape 2 : Configurer ma ville', to: '/location' },
+      { label: 'Étape 3 : Installer l’app (PWA)', to: null },
     ],
   },
   {
     id: 'pet',
-    title: 'Créer un animal',
-    description: 'Un animal est requis pour accéder au matching et aux activités.',
+    title: 'Étape 2 — Créer un animal',
+    description: 'Sans animal, vous ne pouvez pas accéder au matching ni aux activités.',
+    stepsList: [
+      'Cliquez sur « Créer un animal » ci-dessous.',
+      'Renseignez le nom, une photo, l’âge et le tempérament.',
+      'Enregistrez : votre animal apparaîtra dans le matching.',
+    ],
     actions: [
-      {
-        label: 'Créer un animal',
-        to: '/pets/new',
-      },
-      {
-        label: 'Aller au matching',
-        to: '/matching',
-      },
+      { label: 'Créer un animal', to: '/pets/new' },
+      { label: 'Aller au matching', to: '/matching' },
     ],
   },
   {
     id: 'location',
-    title: 'Configurer la ville',
-    description: 'La ville est obligatoire pour voir des profils à matcher.',
+    title: 'Étape 3 — Configurer votre ville',
+    description: 'La ville est obligatoire pour voir des profils à matcher et des activités proches.',
+    stepsList: [
+      'Cliquez sur « Définir ma ville » ci-dessous.',
+      'Saisissez votre ville ou autorisez la détection GPS.',
+      'Validez : le matching et les activités utiliseront cette localisation.',
+    ],
     actions: [
-      {
-        label: 'Définir ma ville',
-        to: '/location',
-      },
-      {
-        label: 'Voir les activités',
-        to: '/activities',
-      },
+      { label: 'Définir ma ville', to: '/location' },
+      { label: 'Voir les activités', to: '/activities' },
     ],
   },
   {
     id: 'pwa',
-    title: 'Installer l’app (PWA)',
-    description: 'Ajoutez INWOOF à l’écran d’accueil pour une expérience fluide.',
-    hint: 'Sur iPhone : Partager → “Sur l’écran d’accueil”. Sur Android/Chrome : “Installer l’app”.',
+    title: 'Étape 4 — Installer l’app (PWA)',
+    description: 'Ajoutez INWOOF à l’écran d’accueil pour ouvrir l’app comme une application.',
+    stepsList: [
+      'iPhone : menu Partager → « Sur l’écran d’accueil » → Ajouter.',
+      'Android / Chrome : menu (⋮) → « Installer l’app » ou « Ajouter à l’écran d’accueil ».',
+      'Ouvrez ensuite INWOOF depuis l’icône sur votre écran.',
+    ],
+    hint: 'L’app se lance plus vite et garde votre session.',
     actions: [
-      {
-        label: 'J’ai installé l’app',
-        to: '/',
-      },
-      {
-        label: 'Revenir au matching',
-        to: '/matching',
-      },
+      { label: 'J’ai installé l’app', to: '/' },
+      { label: 'Revenir au matching', to: '/matching' },
     ],
   },
 ]
@@ -89,16 +81,20 @@ export default function Onboarding() {
   })
 
   const { data: locationData } = useQuery({
-    queryKey: ['location'],
+    queryKey: ['location', user?.id],
     queryFn: () => locationApi.getLocation(),
-    enabled: !!user,
+    enabled: !!user?.id,
   })
 
   const pets = petsData?.data || []
   const hasPets = pets.length > 0
-  const hasLocation = locationData?.data && (
-    (locationData.data.latitude && locationData.data.longitude) ||
-    locationData.data.city
+  // Même règle que Matching : localisation réellement enregistrée (ville + coords)
+  const hasLocation = !!(
+    locationData?.data &&
+    typeof locationData.data.city === 'string' &&
+    locationData.data.city.trim() !== '' &&
+    locationData.data.latitude != null &&
+    locationData.data.longitude != null
   )
 
   const currentStep = STEPS[stepIndex]
@@ -171,6 +167,13 @@ export default function Onboarding() {
           <div className="onboarding-content" role="region" aria-label={`Étape ${stepIndex + 1} : ${currentStep.title}`} aria-current="step">
             <h2>{currentStep.title}</h2>
             <p className="description">{currentStep.description}</p>
+            {currentStep.stepsList && currentStep.stepsList.length > 0 && (
+              <ol className="onboarding-steps-list" aria-label="Instructions détaillées">
+                {currentStep.stepsList.map((step, i) => (
+                  <li key={i}>{step}</li>
+                ))}
+              </ol>
+            )}
             {currentStep.hint && <p className="hint">{currentStep.hint}</p>}
             {currentStep.id === 'pwa' && (
               <div className="pwa-visual">

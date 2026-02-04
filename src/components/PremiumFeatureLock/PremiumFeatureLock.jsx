@@ -7,15 +7,14 @@ import './PremiumFeatureLock.scss'
  * Composant pour verrouiller visuellement une fonctionnalité premium
  * UX douce : blur, badge verrouillé, grisé, sans pop-up agressif
  */
-export default function PremiumFeatureLock({ 
-  children, 
-  feature = 'premium',
+export default function PremiumFeatureLock({
+  children,
   message = 'Fonctionnalité Premium',
   showBlur = true,
   showBadge = true,
   className = '',
   onClick,
-  ctaLabel = 'Découvrir Premium'
+  ctaLabel = 'Découvrir Premium',
 }) {
   const { isPremium } = useSubscriptionLimits()
   const navigate = useNavigate()

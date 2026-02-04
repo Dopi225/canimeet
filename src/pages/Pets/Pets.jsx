@@ -37,7 +37,6 @@ export default function Pets() {
     queryKey: ['pets', { user_id: user?.id }],
     queryFn: async () => {
       if (!user?.id) {
-        // Ne pas throw pour éviter l'ErrorBoundary, retourner une erreur gérée
         logger.warn('User ID not available in Pets query')
         return { data: [], success: false }
       }
@@ -45,10 +44,10 @@ export default function Pets() {
       return response
     },
     enabled: !!user && !!user?.id,
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-    refetchOnMount: 'always', // Toujours refetch au mount
+    refetchOnMount: true, // true = refetch seulement si stale (après création on ne invalide pas → cache frais → pas de refetch qui écrase)
     retry: 1,
     refetchInterval: false,
     gcTime: 2 * 60 * 1000,

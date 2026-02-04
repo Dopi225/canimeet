@@ -74,7 +74,7 @@ export function useRequestCancellation() {
  * Prévent les race conditions en annulant les requêtes obsolètes
  */
 export function useOptimisticMutation(options = {}) {
-  const { createAbortController, cancelQueries } = useRequestCancellation()
+  const { createAbortController, cancelQueries: _cancelQueries } = useRequestCancellation()
   const { queryClient } = useQueryClient()
   const mutationIdRef = useRef(0)
 

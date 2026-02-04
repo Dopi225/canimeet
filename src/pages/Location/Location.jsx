@@ -1,6 +1,7 @@
 import { useState, useEffect, lazy, Suspense, useMemo, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { locationApi } from '@/services/api'
+import { useAuthStore } from '@/store/authStore'
 import { getCurrentLocationWithAddress, reverseGeocode, geocodeCity, suggestCities } from '@/lib/geocoding'
 import { isGeolocationAvailable, checkLocationPermission } from '@/lib/leafletConfig'
 import logger from '@/lib/logger.js'
@@ -13,6 +14,8 @@ const LocationMap = lazy(() => import('./LocationMap'))
 
 export default function Location() {
   const queryClient = useQueryClient()
+  const { user } = useAuthStore()
+  const locationQueryKey = useMemo(() => ['location', user?.id], [user?.id])
   const [location, setLocation] = useState({ 
     latitude: null, 
     longitude: null, 
@@ -55,8 +58,12 @@ export default function Location() {
   }, [])
 
   const { data: locationData } = useQuery({
-    queryKey: ['location'],
+    queryKey: locationQueryKey,
     queryFn: () => locationApi.getLocation(),
+    enabled: !!user?.id,
+    staleTime: 5 * 60 * 1000, // 5 min : éviter qu’un refetch (GET /location en cache serveur) écrase la ville qu’on vient de sauvegarder
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
   })
 
   // CORRECTION UX : Vérifier les permissions au chargement et informer l'utilisateur
@@ -124,23 +131,19 @@ export default function Location() {
     }
   }, [locationData])
 
+  // Localisation : synchro directe serveur, visible partout, persistante (cache RQ + localStorage) → mise à jour immédiate partout (Matching, Onboarding, etc.)
+  // Pas de double saisie ni d’attente : cache mis à jour en onMutate + onSuccess, tout l’app utilise ['location', user?.id]
   const updateMutation = useMutation({
     mutationFn: (data) => locationApi.updateLocation(data),
     onMutate: async (newLocation) => {
-      // Annuler les requêtes en cours
-      await queryClient.cancelQueries({ queryKey: ['location'] })
-      
-      // Snapshot des valeurs précédentes
-      const previousLocation = queryClient.getQueryData(['location'])
-      
-      // CRITIQUE : Mise à jour optimiste IMMÉDIATE pour feedback instantané
-      queryClient.setQueryData(['location'], (oldData) => {
-        if (!oldData?.data) return oldData
-        return {
-          ...oldData,
-          data: { ...oldData.data, ...newLocation }
-        }
-      })
+      await queryClient.cancelQueries({ queryKey: ['location'], exact: false })
+      const previousLocation = queryClient.getQueryData(locationQueryKey)
+      // Mise à jour optimiste même sans anciennes données (première sauvegarde = inscription)
+      const mergeLocation = (oldData) => {
+        const nextData = { ...(oldData?.data || {}), ...newLocation }
+        return { ...(oldData || {}), data: nextData }
+      }
+      queryClient.setQueryData(locationQueryKey, mergeLocation)
       
       // Mettre à jour aussi l'état local immédiatement
       setLocation(prev => ({ ...prev, ...newLocation }))
@@ -149,8 +152,10 @@ export default function Location() {
     },
     onSuccess: (response) => {
       toast.success('Localisation mise à jour', { duration: 2000 })
-      if (response?.data) {
-        queryClient.setQueryData(['location'], (old) => ({ ...old, data: response.data }))
+      // 🔥 INSTANTANÉ : Mettre le cache à jour avec la réponse API (success: true, data: location)
+      const locationFromApi = response?.data ?? response
+      if (locationFromApi && typeof locationFromApi === 'object') {
+        queryClient.setQueryData(locationQueryKey, (old) => ({ ...(old || {}), data: locationFromApi }))
       }
       queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active', exact: false })
       queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active', exact: false })
@@ -158,7 +163,7 @@ export default function Location() {
     onError: (error, variables, context) => {
       // Rollback en cas d'erreur
       if (context?.previousLocation) {
-        queryClient.setQueryData(['location'], context.previousLocation)
+        queryClient.setQueryData(locationQueryKey, context.previousLocation)
         if (locationData?.data) {
           setLocation({
             latitude: locationData.data.latitude || null,

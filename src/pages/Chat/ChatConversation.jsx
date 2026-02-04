@@ -71,29 +71,11 @@ export default function ChatConversation() {
           }
         }
         
-        // 🔥 SYNCHRONISATION INSTANTANÉE : Refetch immédiatement pour les deux types de conversations
-        const conversationTypes = ['match', 'activity']
-        Promise.all(
-          conversationTypes.map((type) => {
-            const queryKey = ['messages', conversationId, type]
-            return queryClient.refetchQueries({ 
-              queryKey,
-              refetchType: 'all' // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
-            }).catch(() => {})
-          })
-        ).catch(() => {})
-        
-        // 🔥 SYNCHRONISATION INSTANTANÉE : Scroll automatique vers le bas après un court délai
-        // Le délai permet au DOM de se mettre à jour avec le nouveau message
-        // 🔥 P1 FIX : Stocker le timeout dans une ref pour pouvoir le nettoyer
-        const timeoutId = setTimeout(() => {
+        requestAnimationFrame(() => {
           if (messagesEndRef.current) {
             messagesEndRef.current.scrollIntoView({ behavior: 'smooth' })
           }
-        }, 100)
-        
-        // Nettoyer le timeout si le composant est démonté
-        return () => clearTimeout(timeoutId)
+        })
       }
     }
     
@@ -113,7 +95,8 @@ export default function ChatConversation() {
   // 🔥 FIX P2 : Désactiver complètement le polling si SSE est connecté
   const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
   // Toujours appeler le hook (règle des hooks React)
-  const adaptiveInterval = useAdaptivePolling(isActive, 2000)
+  // 🔥 INSTANTANÉ SANS SSE : 800ms pour que les nouveaux messages apparaissent quasi instantanément
+  const adaptiveInterval = useAdaptivePolling(isActive, 800)
   // Si SSE est connecté, désactiver complètement le polling
   const messagesInterval = isRealtimeConnected ? false : adaptiveInterval
 
@@ -142,16 +125,17 @@ export default function ChatConversation() {
         throw error
       }
     },
-    enabled: isValidId && !!user?.id, // Ne pas appeler si l'ID est invalide
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
+    enabled: isValidId && !!user?.id,
+    staleTime: 30 * 1000, // 30s : évite refetch trop agressif, sync serveur au focus/mount
+    refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-    refetchOnMount: 'always', // Toujours refetch au mount
+    refetchOnMount: true, // Refetch si stale au mount → sync serveur + persistant
     retry: 1,
-    refetchInterval: messagesInterval, // Utiliser l'intervalle adaptatif ou false si SSE connecté
-    gcTime: 2 * 60 * 1000,
+    refetchInterval: messagesInterval,
+    gcTime: 30 * 60 * 1000, // 30 min : cache conservé pour persistance (reload, switch de conversation)
   })
 
+  // Envoi : optimiste → réponse serveur → setQueryData (synchro serveur, visible, persistant via cache RQ)
   const sendMutation = useMutation({
     mutationFn: async (data) => {
       try {
@@ -322,22 +306,34 @@ export default function ChatConversation() {
           scrollTimeoutRef.current = null
         }, 100)
       }
-      
-      // 🔥 FIX CRITIQUE : Invalider ET refetch immédiatement TOUTES les queries concernées
-      queryClient.invalidateQueries({ queryKey: ['conversations'] })
-      if (isValidId) {
-        queryClient.invalidateQueries({ queryKey: ['messages', conversationId, conversationType] })
-        // 🔥 FIX CRITIQUE : Refetch immédiatement pour afficher les nouveaux messages reçus, même si query inactive
-        queryClient.refetchQueries({ 
-          queryKey: ['messages', conversationId, conversationType],
-          refetchType: 'all' // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
-        }).catch(() => {})
-        // 🔥 FIX CRITIQUE : Refetch conversations pour mettre à jour les badges, même si query inactive
-        queryClient.refetchQueries({ 
-          queryKey: ['conversations'],
-          refetchType: 'all' // 🔥 FIX : 'all' au lieu de 'active' pour forcer même si query inactive
-        }).catch(() => {})
+
+      if (isValidId && response?.data) {
+        const newMessage = response.data
+        queryClient.setQueriesData(
+          { queryKey: ['conversations'], exact: false },
+          (old) => {
+            if (!old) return old
+            const list = Array.isArray(old) ? old : old?.data
+            if (!Array.isArray(list)) return old
+            const updated = list.map((conv) => {
+              if (Number(conv?.id) !== Number(conversationId)) return conv
+              return {
+                ...conv,
+                last_message: newMessage.message_text || '📎 Nouveau message',
+                last_message_at: newMessage.created_at,
+                updated_at: newMessage.created_at,
+              }
+            })
+            return Array.isArray(old) ? updated : { ...old, data: updated }
+          }
+        )
       }
+      // 🔥 INSTANTANÉ SANS SSE : après envoi, resync immédiate pour récupérer d'éventuelles réponses sans attendre le prochain poll
+      if (typeof window !== 'undefined' && window.__realtimeConnected !== true) {
+        refetch().catch(() => {})
+        queryClient.refetchQueries({ queryKey: ['conversations'] }).catch(() => {})
+      }
+      // Pas d'invalidate/refetch quand SSE actif : setQueryData = source serveur, cache RQ persisté
     },
     onError: (error, variables, context) => {
       // 🔥 BUG 3 FIX : Vérifier que l'ID est valide avant de restaurer

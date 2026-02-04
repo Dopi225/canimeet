@@ -132,6 +132,10 @@ if (typeof window !== 'undefined') {
       event.stopImmediatePropagation()
       return false
     }
+    // 🔥 VM5 / TypeError : logger la stack complète pour erreurs non-images (ex: toLowerCase sur undefined)
+    if (event.error?.stack) {
+      logger.error('[Global Error]', message, { filename: event.filename, lineno: event.lineno, colno: event.colno, stack: event.error.stack })
+    }
   }, true) // Capture phase - intercepte avant propagation
   
   // 4. Intercepter les erreurs de ressources (unhandledrejection pour les promesses)

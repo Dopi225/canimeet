@@ -11,7 +11,7 @@ import { useQueryClient } from '@tanstack/react-query'
  * @param {number} options.zoom - Zoom de la carte (optionnel, pour LiveMap)
  * @returns {Function} Fonction pour effectuer l'optimistic update
  */
-export function useOptimisticWalkStart({ user, pets, bounds = null, zoom = null }) {
+export function useOptimisticWalkStart({ user, pets }) {
   const queryClient = useQueryClient()
 
   /**

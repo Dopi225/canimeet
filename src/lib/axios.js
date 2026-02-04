@@ -9,7 +9,7 @@ const api = axios.create({
     'Content-Type': 'application/json',
   },
   withCredentials: true, // Important pour envoyer les cookies HTTP-only
-  timeout: 10000, // 10 secondes de timeout pour éviter les requêtes qui pendent
+  timeout: 25000, // 25 secondes (augmenté pour routes lentes : création pet, géocodage location)
 });
  
 // Routes sensibles à masquer dans la console
@@ -180,9 +180,12 @@ const processQueue = (token, error = null) => {
 
 // Fonction pour déconnecter proprement l'utilisateur
 const logout = async (message = null) => {
-  sessionStorage.removeItem('token');
-  localStorage.removeItem('user');
-  // Le refresh_token est dans un cookie HTTP-only, il sera supprimé côté serveur
+  try {
+    const { clearAllDataOnLogout } = await import('@/lib/clearStorageOnLogout');
+    clearAllDataOnLogout(null); // Vide tout le stockage (cache RQ, localStorage, sessionStorage) pour ne garder aucune donnée d'un autre compte
+  } catch (e) {
+    logger.error('Erreur lors du nettoyage au logout:', e);
+  }
   try {
     const { useAuthStore } = await import('@/store/authStore');
     useAuthStore.getState().logout();

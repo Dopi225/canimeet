@@ -11,7 +11,7 @@ const NotificationItem = memo(function NotificationItem({
   isDeleting 
 }) {
   const navigate = useNavigate()
-  const location = useLocation()
+  const _location = useLocation()
   const { activePetId } = useActivePetStore()
   const [swipeStart, setSwipeStart] = useState(null)
   const [swipeOffset, setSwipeOffset] = useState(0)
@@ -95,9 +95,8 @@ const NotificationItem = memo(function NotificationItem({
     return null
   }
   
-  // 🔥 BUG 2 FIX : Isoler le rendu avec try/catch
-  try {
-    return (
+  // Rendu : les erreurs de rendu sont gérées par le Error Boundary parent
+  return (
     <div
       className={`notification-item notification-${notification.type} ${!notification.is_read ? 'unread' : ''} ${isDeletingLocal || isDeleting ? 'deleting' : ''}`}
       style={{ transform: `translateX(-${swipeOffset}px)` }}
@@ -158,12 +157,7 @@ const NotificationItem = memo(function NotificationItem({
         </div>
       )}
     </div>
-    )
-  } catch (error) {
-    // 🔥 BUG 2 FIX : Si erreur lors du rendu, logger et ne pas afficher
-    console.error('Error rendering notification:', error, notification)
-    return null
-  }
+  )
 }, (prevProps, nextProps) => {
   // AUDIT 2025 : Comparaison personnalisée pour éviter re-renders inutiles
   const prev = prevProps.notification

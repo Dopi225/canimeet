@@ -10,6 +10,7 @@ import { useRealtime } from '@/hooks/useRealtime'
 import { useSyncStoreWithQuery } from '@/hooks/useSyncStoreWithQuery'
 import { useInitializeActivePet } from '@/hooks/useInitializeActivePet'
 import { useActivePetStore } from '@/store/activePetStore'
+import { clearAllDataOnLogout } from '@/lib/clearStorageOnLogout'
 import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import FeedbackModal from '@/components/FeedbackModal/FeedbackModal'
 import NotificationItem from '@/components/NotificationItem/NotificationItem'
@@ -148,7 +149,7 @@ export default function Layout() {
       // Exécuter tous les prefetchs en parallèle (non bloquant)
       Promise.all(prefetchPromises).catch(() => {})
     }
-  }, [isAuthenticated, user, location.pathname, queryClient])
+  }, [isAuthenticated, user, location.pathname, queryClient, activePetId])
   
   // Synchroniser le token du store avec sessionStorage si nécessaire
   useEffect(() => {
@@ -321,7 +322,7 @@ export default function Layout() {
         const readIds = JSON.parse(stored)
         return new Set(readIds)
       }
-    } catch (e) {
+    } catch {
       // Ignorer les erreurs de localStorage
     }
     return new Set()
@@ -397,13 +398,13 @@ export default function Layout() {
           localReadNotifications.push(id)
           localStorage.setItem('notifications_read', JSON.stringify(localReadNotifications))
         }
-      } catch (e) {
+      } catch {
         // Ignorer les erreurs de localStorage
       }
       
       return { previousNotifications, previousUnreadCount }
     },
-    onSuccess: (response, id) => {
+    onSuccess: (response) => {
       // HOTFIX: Si en queue, ne pas invalider (déjà mis à jour localement)
       if (response?.queued) {
         // La sync se fera automatiquement quand online
@@ -476,7 +477,7 @@ export default function Layout() {
           }
         })
         localStorage.setItem('notifications_read', JSON.stringify(localReadNotifications))
-      } catch (e) {
+      } catch {
         // Ignorer les erreurs de localStorage
       }
       
@@ -573,8 +574,10 @@ export default function Layout() {
   }
 
   const handleLogout = () => {
+    clearAllDataOnLogout(queryClient)
+    useActivePetStore.getState().clearActivePet()
     logout()
-    navigate('/login')
+    navigate('/login', { replace: true })
   }
 
   return (

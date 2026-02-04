@@ -1,12 +1,19 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
+import { clearAllDataOnLogout } from '@/lib/clearStorageOnLogout'
 import toast from 'react-hot-toast'
 import './Auth.scss'
 
 export default function Register() {
+  const queryClient = useQueryClient()
+
+  useEffect(() => {
+    clearAllDataOnLogout(queryClient)
+  }, [queryClient])
+
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -50,6 +57,7 @@ export default function Register() {
     mutationFn: authApi.register,
     onSuccess: (response) => {
       if (response.success && response.data) {
+        queryClient.removeQueries({ queryKey: ['location'], exact: false })
         setAuth(response.data.user, response.data.token)
         toast.success('Inscription réussie !')
         navigate('/')

@@ -9,6 +9,7 @@ import { useAuthStore } from '@/store/authStore'
 import { useActivePetStore } from '@/store/activePetStore'
 import { useInstantSync } from '@/hooks/useInstantSync'
 import { usePageSync } from '@/hooks/usePageSync'
+import { useAdaptivePolling } from '@/hooks/useAdaptivePolling'
 import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
 import ContextualHelp from '@/components/ContextualHelp/ContextualHelp'
 import LightLoader from '@/components/LightLoader/LightLoader'
@@ -27,16 +28,11 @@ const ConversationItem = memo(function ConversationItem({
   onDelete,
   onBlock,
   onReport,
-  isDeleting,
-  isBlocking,
-  isReporting,
 }) {
   const [swipeOffset, setSwipeOffset] = useState(0)
   const [isSwiping, setIsSwiping] = useState(false)
   const [showReportModal, setShowReportModal] = useState(false)
   const [swipeAction, setSwipeAction] = useState(null) // 'delete' | 'block' | 'report' | null
-  const [showMenu, setShowMenu] = useState(false) // 🔥 FIX : Menu 3 points
-  const menuRef = useRef(null) // 🔥 FIX : Ref pour fermer le menu au clic extérieur
 
   const itemRef = useRef(null)
   const startXRef = useRef(0)
@@ -466,6 +462,12 @@ export default function Chat() {
   // 🔥 INSTANTANÉ : Écouter les changements dans le cache pour mise à jour immédiate
   usePageSync(['conversations', 'matches'])
 
+  // 🔥 INSTANTANÉ SANS SSE : polling rapide de la liste des conversations quand temps réel coupé
+  const isActive = typeof document !== 'undefined' && !document.hidden
+  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
+  const conversationsPollingInterval = useAdaptivePolling(isActive, 1000)
+  const conversationsRefetchInterval = isRealtimeConnected ? false : conversationsPollingInterval
+
   // UI state
   const [viewMode, setViewMode] = useState('matches') // 'matches' | 'activities'
   const [useVirtualizationForCurrent, setUseVirtualizationForCurrent] = useState(false)
@@ -484,12 +486,13 @@ export default function Chat() {
   const { data, isLoading, error } = useQuery({
     queryKey: ['conversations'],
     queryFn: () => chatApi.getConversations(),
-    staleTime: 0,
+    staleTime: 30 * 1000, // 30s : sync serveur au focus/mount, cache persistant
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-    refetchOnMount: 'always',
+    refetchOnMount: true,
     retry: 1,
-    gcTime: 2 * 60 * 1000,
+    refetchInterval: conversationsRefetchInterval, // 🔥 INSTANTANÉ SANS SSE : ~1s quand temps réel coupé
+    gcTime: 30 * 60 * 1000, // 30 min : cache conservé pour persistance (reload, liste à jour)
   })
   
   // Sauvegarder la position de scroll avant démontage
