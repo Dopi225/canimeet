@@ -157,18 +157,48 @@
       }
     }
 
+    .message-meta {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-top: $spacing-xs;
+    }
+
     .message-time {
       font-size: $font-size-xs;
-      display: block;
-      margin-top: $spacing-xs;
+      opacity: 0.85;
+    }
+
+    .message-status-icons {
+      display: inline-flex;
+      font-size: 12px;
+      opacity: 0.9;
+    }
+
+    .message-status-sent {
+      color: inherit;
+      opacity: 0.85;
+    }
+
+    .message-status-read {
+      color: rgba(255, 255, 255, 0.95);
+    }
+
+    .message-status-sending {
+      font-size: $font-size-xs;
+      font-style: italic;
       opacity: 0.8;
     }
 
     .message-status {
       font-size: $font-size-xs;
       font-style: italic;
-      margin-top: $spacing-xs;
     }
+  }
+
+  &.other .message-content .message-status-read {
+    color: inherit;
   }
 }
 

@@ -31,11 +31,16 @@ export function useActivityActions() {
   const joinMutation = useMutation({
     mutationFn: ({ activityId, petId }) => activityApi.join(activityId, { pet_id: petId }),
     onMutate: async ({ activityId, petId }) => {
-      // Annuler les requêtes en cours
-      await queryClient.cancelQueries({ queryKey: ['activities'] })
-      await queryClient.cancelQueries({ queryKey: ['activity', activityId] })
-      await queryClient.cancelQueries({ queryKey: ['conversations'] })
-      
+      // Annuler les requêtes en cours sans bloquer la mutation (timeout 500ms)
+      await Promise.race([
+        Promise.all([
+          queryClient.cancelQueries({ queryKey: ['activities'] }),
+          queryClient.cancelQueries({ queryKey: ['activity', activityId] }),
+          queryClient.cancelQueries({ queryKey: ['conversations'] }),
+        ]),
+        new Promise((r) => setTimeout(r, 500)),
+      ])
+
       // Snapshot des valeurs précédentes
       const previousActivities = queryClient.getQueryData(['activities'])
       const previousActivity = queryClient.getQueryData(['activity', activityId])
@@ -158,10 +163,6 @@ export function useActivityActions() {
       invalidateActive(['activity', activityId])
       invalidateActive(['userActivities']) // Invalider les activités de l'utilisateur
       
-      // Refetch en arrière-plan sans bloquer (les données sont déjà à jour via optimistic update)
-      queryClient.refetchQueries({ queryKey: ['activities'], exact: false }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['activity', activityId], exact: false }).catch(() => {})
-      
       // Mettre à jour les conversations si une nouvelle a été créée
       if (response.data?.conversation_id) {
         queryClient.setQueryData(['activity', activityId], (oldData) => {
@@ -177,7 +178,6 @@ export function useActivityActions() {
         })
         
         invalidateActive(['conversations'])
-        queryClient.refetchQueries({ queryKey: ['conversations'], exact: false }).catch(() => {})
       }
       
       // Navigation si nécessaire
@@ -242,22 +242,22 @@ export function useActivityActions() {
       if ('vibrate' in navigator) {
         navigator.vibrate([100, 50, 100])
       }
-      
-      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback d'erreur
-      if ('vibrate' in navigator) {
-        navigator.vibrate([100, 50, 100])
-      }
     },
   })
 
   const leaveMutation = useMutation({
     mutationFn: ({ activityId, petId }) => activityApi.leave(activityId, { pet_id: petId }),
     onMutate: async ({ activityId, petId }) => {
-      // Annuler les requêtes en cours
-      await queryClient.cancelQueries({ queryKey: ['activity', activityId] })
-      await queryClient.cancelQueries({ queryKey: ['activities'] })
-      await queryClient.cancelQueries({ queryKey: ['conversations'] })
-      
+      // Annuler les requêtes en cours sans bloquer la mutation (timeout 500ms)
+      await Promise.race([
+        Promise.all([
+          queryClient.cancelQueries({ queryKey: ['activity', activityId] }),
+          queryClient.cancelQueries({ queryKey: ['activities'] }),
+          queryClient.cancelQueries({ queryKey: ['conversations'] }),
+        ]),
+        new Promise((r) => setTimeout(r, 500)),
+      ])
+
       // Snapshot des valeurs précédentes
       const previousActivity = queryClient.getQueryData(['activity', activityId])
       const previousActivities = queryClient.getQueryData(['activities'])
@@ -403,11 +403,6 @@ export function useActivityActions() {
       invalidateActive(['userActivities']) // Invalider les activités de l'utilisateur
       invalidateActive(['conversations'])
       
-      // Refetch en arrière-plan sans bloquer (les données sont déjà à jour via optimistic update)
-      queryClient.refetchQueries({ queryKey: ['activities'], exact: false }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['activity', activityId], exact: false }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false }).catch(() => {})
-      
       // Navigation si nécessaire
       const currentPath = window.location.pathname
       const isOnActivityDetail = currentPath === `/activities/${variables.activityId}`
@@ -502,10 +497,15 @@ export function useActivityActions() {
   const cancelMutation = useMutation({
     mutationFn: (activityId) => activityApi.cancel(activityId),
     onMutate: async (activityId) => {
-      // Annuler les requêtes en cours
-      await queryClient.cancelQueries({ queryKey: ['activity', activityId] })
-      await queryClient.cancelQueries({ queryKey: ['activities'], exact: false })
-      
+      // Annuler les requêtes en cours sans bloquer la mutation (timeout 500ms)
+      await Promise.race([
+        Promise.all([
+          queryClient.cancelQueries({ queryKey: ['activity', activityId] }),
+          queryClient.cancelQueries({ queryKey: ['activities'], exact: false }),
+        ]),
+        new Promise((r) => setTimeout(r, 500)),
+      ])
+
       // Snapshot des valeurs précédentes
       const previousActivity = queryClient.getQueryData(['activity', activityId])
       const previousActivities = queryClient.getQueriesData({ queryKey: ['activities'], exact: false })
@@ -556,10 +556,6 @@ export function useActivityActions() {
       // Invalider en arrière-plan
       invalidateActive(['activities'])
       invalidateActive(['activity', activityId])
-      
-      // Refetch en arrière-plan
-      queryClient.refetchQueries({ queryKey: ['activities'], exact: false }).catch(() => {})
-      queryClient.refetchQueries({ queryKey: ['activity', activityId] }).catch(() => {})
     },
     onError: (error, activityId, context) => {
       // Rollback

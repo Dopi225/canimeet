@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
+require_once __DIR__ . '/../core/SecurityService.php';
 
 class LikeController {
     private $db;
@@ -10,6 +11,33 @@ class LikeController {
     public function __construct() {
         $this->db = Database::getInstance();
         $this->matchingService = new MatchingService();
+    }
+
+    /**
+     * Vérifie que l'utilisateur a une localisation valide (ville + coords).
+     * Retourne [bool $isValid, array|null $location]
+     */
+    private function getValidUserLocation($userId) {
+        if (!$userId) return [false, null];
+        $location = $this->db->fetchOne(
+            "SELECT latitude, longitude, city FROM locations WHERE user_id = ?",
+            [$userId]
+        );
+        if (!$location) return [false, null];
+
+        $city = isset($location['city']) ? trim((string)$location['city']) : '';
+
+        $lat = null;
+        $lng = null;
+        $decLat = SecurityService::decrypt($location['latitude'] ?? null);
+        $decLng = SecurityService::decrypt($location['longitude'] ?? null);
+        if ($decLat !== false && is_numeric($decLat)) $lat = (float)$decLat;
+        elseif (isset($location['latitude']) && is_numeric($location['latitude'])) $lat = (float)$location['latitude'];
+        if ($decLng !== false && is_numeric($decLng)) $lng = (float)$decLng;
+        elseif (isset($location['longitude']) && is_numeric($location['longitude'])) $lng = (float)$location['longitude'];
+
+        $isValid = ($city !== '' && $lat !== null && $lng !== null);
+        return [$isValid, ['city' => $city, 'latitude' => $lat, 'longitude' => $lng]];
     }
 
     /**
@@ -94,31 +122,17 @@ class LikeController {
             }
         }
 
-        // Récupérer l'animal actif pour le matching (is_matching_active = 1)
-        // Un seul animal actif à la fois
-        $fromPet = $this->db->fetchOne(
-            "SELECT id FROM pets 
-             WHERE user_id = ? AND is_active = 1 
-             AND COALESCE(is_matching_active, 0) = 1
-             ORDER BY created_at ASC 
-             LIMIT 1",
-            [$userId]
-        );
-        
-        // Si aucun animal n'est marqué comme actif, prendre le premier animal de l'utilisateur
-        if (!$fromPet) {
-            $fromPet = $this->db->fetchOne(
-                "SELECT id FROM pets 
-                 WHERE user_id = ? AND is_active = 1 
-                 ORDER BY created_at ASC 
-                 LIMIT 1",
-                [$userId]
-            );
+        // Préconditions matching garanties par Middleware::requireMatchingReady
+        $activePetId = $GLOBALS['current_active_pet_id'] ?? null;
+        if (!$activePetId) {
+            Response::error([
+                'message' => 'Aucun animal actif. Activez un profil animal avant de liker.',
+                'action' => 'select_active_pet',
+                'action_label' => 'Choisir un animal actif',
+                'action_url' => '/pets'
+            ], 409);
         }
-
-        if (!$fromPet) {
-            Response::error('Aucun animal trouvé. Créez d\'abord un profil animal.', 404);
-        }
+        $fromPet = ['id' => (int)$activePetId];
         $toPet = $this->db->fetchOne("SELECT id, user_id FROM pets WHERE id = ? AND is_active = 1", [$toPetId]);
         
         if (!$toPet) {

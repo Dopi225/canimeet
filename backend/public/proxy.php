@@ -4,6 +4,15 @@
  * Toutes les requêtes sensibles passent par ce proxy
  */
 
+@require_once __DIR__ . '/../config/load_env.php';
+$proxyEnabled = filter_var($_ENV['ENABLE_PROXY_ENDPOINT'] ?? 'false', FILTER_VALIDATE_BOOLEAN);
+if (!$proxyEnabled) {
+    http_response_code(404);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['success' => false, 'error' => 'Not found']);
+    exit;
+}
+
 require_once __DIR__ . '/../core/Database.php';
 require_once __DIR__ . '/../core/JWT.php';
 require_once __DIR__ . '/../core/Middleware.php';

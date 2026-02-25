@@ -247,197 +247,36 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 🔥 PWA ULTRA-RAPIDE : API avec cache intelligent selon endpoint
+  // 🔥 STRATÉGIE API STRICTE : NetworkOnly pour toutes les données dynamiques
+  // AUCUNE réponse d'API utilisateur n'est servie depuis le cache du Service Worker.
   const isApi = url.pathname.startsWith('/api/') || url.pathname.includes('/backend/public/api/');
   if (isApi) {
-    // Endpoints avec cache agressif (données qui changent peu)
-    const cacheableEndpoints = [
-      '/api/pets', // Liste des pets (change rarement)
-      '/api/user/profile', // Profil utilisateur (change rarement)
-      '/api/location', // Localisation (change rarement)
-    ];
-    const shouldCacheAggressively = cacheableEndpoints.some(endpoint => url.pathname.includes(endpoint));
-    
-    if (shouldCacheAggressively) {
-      event.respondWith(
-        caches.open(RUNTIME_CACHE).then(async (cache) => {
-          // Cache-First pour données stables
-          const cached = await cache.match(request);
-          if (cached) {
-            // Mise à jour en arrière-plan
-            fetch(request)
-              .then(resp => {
-                if (resp && resp.status === 200) {
-                  cache.put(request, resp.clone()).catch(() => {});
-                }
-              })
-              .catch(() => {});
-            return cached;
-          }
-          // Pas de cache : fetch réseau
-          try {
-            const networkResp = await fetch(request);
-            if (networkResp && networkResp.status === 200) {
-              cache.put(request, networkResp.clone()).catch(() => {});
-            }
-            return ensureResponse(networkResp);
-          } catch {
-            return new Response(JSON.stringify({ success: false, error: 'Hors ligne' }), { 
-              status: 503, 
-              headers: { 'Content-Type': 'application/json' } 
-            });
-          }
-        })
-      );
-      return;
-    }
-    // 🔥 NOUVEAU : Endpoints critiques nécessitant toujours une connexion
-    const criticalEndpoints = [
-      '/api/matches/potential', 
-      '/api/likes', 
-      '/api/matching',
-      '/api/walk-status/update', // 🔥 NOUVEAU : Mise à jour de statut de balade
-      '/api/walk-status/end', // 🔥 NOUVEAU : Fin de balade
-      '/api/conversations', // 🔥 NOUVEAU : Conversations
-      '/api/conversations/', // 🔥 NOUVEAU : Messages
-      // Activités doivent être temps réel: ne jamais servir depuis cache SW
-      '/api/activities',
-      '/api/activities/',
-    ];
-    const isCritical = criticalEndpoints.some(ep => url.pathname.includes(ep));
-    
-    // 🔥 NOUVEAU : Endpoints matching (pas de cache)
-    const isMatchingEndpoint = url.pathname.includes('/api/matches/potential') || 
-                                url.pathname.includes('/api/matching') ||
-                                url.pathname.includes('/matches/potential/prefetch');
-
-    // 🔥 NOUVEAU : Endpoints de balade temps réel (pas de cache, toujours réseau)
-    const isWalkStatusEndpoint = url.pathname.includes('/api/walk-status/update') || 
-                                  url.pathname.includes('/api/walk-status/end');
-
-    if (isMatchingEndpoint || isWalkStatusEndpoint) {
-      const noCacheRequest = new Request(request, { cache: 'no-store' });
-      event.respondWith(
-        caches.open(RUNTIME_CACHE).then(async (cache) => {
-          try {
-            const networkResp = await fetch(noCacheRequest);
-            if (networkResp && networkResp.status === 200) {
-              cache.put(request, networkResp.clone()).catch(() => {});
-            }
-            return ensureResponse(networkResp);
-          } catch {
-            const cached = await cache.match(request);
-            if (cached) {
-              return cached;
-            }
-            return new Response(JSON.stringify({ success: false, error: 'Hors ligne. Cette fonctionnalité nécessite une connexion.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
-          }
-        })
-      );
-      return;
-    }
-
-    // 🔥 NOUVEAU : Endpoints de carte vivante (cache court avec stale-while-revalidate)
-    const isMapDataEndpoint = url.pathname.includes('/api/walk-status/map-data');
-    if (isMapDataEndpoint) {
-      event.respondWith(
-        caches.open(RUNTIME_CACHE).then(async (cache) => {
-          const cached = await cache.match(request);
-          
-          // Serve cache immédiatement si disponible (stale-while-revalidate)
-          if (cached) {
-            // Mise à jour asynchrone en arrière-plan
-            fetch(request)
-              .then(resp => {
-                if (resp && resp.status === 200 && resp.type === 'basic') {
-                  cache.put(request, resp.clone()).catch(() => {});
-                }
-              })
-              .catch(() => {});
-            return cached;
-          }
-          
-          // Pas de cache : fetch réseau
-          try {
-            const networkResp = await fetch(request);
-            if (networkResp && networkResp.status === 200 && networkResp.type === 'basic') {
-              cache.put(request, networkResp.clone()).catch(() => {});
-            }
-            return ensureResponse(networkResp);
-          } catch {
-            return new Response(JSON.stringify({ success: false, data: { walking_now: [], available_today: [], planned: [] }, error: 'Hors ligne. Données de carte non disponibles.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
-          }
-        })
-      );
-      return;
-    }
-
-    // 🔥 NOUVEAU : Endpoints de statut de balade (lecture seule, cache court)
-    const isWalkStatusReadEndpoint = url.pathname.includes('/api/walk-status/my') || 
-                                      url.pathname.includes('/api/walk-status/nearby') ||
-                                      url.pathname.includes('/api/walk-status/all');
-    if (isWalkStatusReadEndpoint) {
-      event.respondWith(
-        caches.open(RUNTIME_CACHE).then(async (cache) => {
-          try {
-            const networkResp = await fetch(request);
-            if (networkResp && networkResp.status === 200) {
-              // Cache court pour les données de balade (5 minutes max)
-              cache.put(request, networkResp.clone()).catch(() => {});
-            }
-            return ensureResponse(networkResp);
-          } catch {
-            const cached = await cache.match(request);
-            return cached || new Response(JSON.stringify({ success: false, error: 'Hors ligne. Données de balade non disponibles.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
-          }
-        })
-      );
-      return;
-    }
-
+    const noCacheRequest = new Request(request, { cache: 'no-store' });
     event.respondWith(
-      caches.open(RUNTIME_CACHE).then(async (cache) => {
-        if (isCritical) {
-          try {
-            const isRealtimeApi =
-              url.pathname.includes('/api/activities') ||
-              url.pathname.includes('/api/conversations');
-            const noCacheRequest = isRealtimeApi
-              ? new Request(request, { cache: 'no-store' })
-              : request;
-            const networkResp = await fetch(noCacheRequest);
-            if (networkResp && networkResp.status === 200) {
-              cache.put(request, networkResp.clone()).catch(() => {});
-            }
-            return ensureResponse(networkResp);
-          } catch {
-            const cached = await cache.match(request);
-            if (cached) return cached;
-            return new Response(JSON.stringify({ success: false, error: 'Hors ligne. Cette fonctionnalité nécessite une connexion.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
-          }
-        }
-
+      (async () => {
         try {
-          // IMPORTANT: Ne pas mettre en cache /api/activities (temps réel)
-          const noCacheRequest = (url.pathname.includes('/api/activities') || url.pathname.includes('/api/conversations'))
-            ? new Request(request, { cache: 'no-store' })
-            : request;
-
           const networkResp = await fetch(noCacheRequest);
-          if (networkResp && networkResp.status === 200) {
-            // 🔥 NOUVEAU : Cache des images uploadées et des données d'activités
-            // /uploads: ok cache runtime
-            // /api/activities: NON (temps réel) -> éviter stale caches
-            if (url.pathname.includes('/uploads/')) {
-              cache.put(request, networkResp.clone()).catch(() => {});
-            }
-          }
+          // Ne jamais mettre en cache les réponses d'API
           return ensureResponse(networkResp);
         } catch {
-          const cached = await cache.match(request);
-          return cached || new Response(JSON.stringify({ success: false, error: 'Hors ligne. Données non disponibles.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+          // Réponse offline explicite pour les appels JSON
+          const accept = request.headers.get('accept') || '';
+          if (accept.includes('application/json')) {
+            return new Response(
+              JSON.stringify({
+                success: false,
+                error: 'Hors ligne. Données non disponibles.',
+              }),
+              {
+                status: 503,
+                headers: { 'Content-Type': 'application/json' },
+              }
+            );
+          }
+          // Fallback générique
+          return new Response('Hors ligne. Données non disponibles.', { status: 503 });
         }
-      })
+      })()
     );
     return;
   }
@@ -512,8 +351,8 @@ async function cleanOldCache() {
   } catch (e) { logger.error(e); }
 }
 
-// Nettoyage périodique (6h pour limiter réveils SW / batterie)
-setInterval(() => cleanOldCache().catch(logger.error), 6 * 60 * 60 * 1000);
+// Pas de timer global dans le SW:
+// le nettoyage est déjà fait à l'activation et évite des réveils périodiques inutiles côté batterie.
 
 // MESSAGE EVENT : SKIP_WAITING et SYNC offline
 self.addEventListener('message', (event) => {
@@ -604,17 +443,41 @@ self.addEventListener('push', (event) => {
     ? notificationData.data.actions
     : getDefaultActions(resolvedType);
 
-  // Afficher la notification
   event.waitUntil(
-    self.registration.showNotification(notificationData.title, {
-      body: notificationData.body,
-      icon: notificationData.icon,
-      badge: notificationData.badge,
-      tag: notificationData.tag,
-      requireInteraction: notificationData.requireInteraction,
-      data: notificationData.data,
-      vibrate: [200, 100, 200],
-      actions: resolvedActions,
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      const hasVisibleClient = clientList.some((client) => client.visibilityState === 'visible')
+
+      // App au premier plan: on notifie l'UI et on évite la notif système en doublon.
+      if (hasVisibleClient) {
+        clientList.forEach((client) => {
+          try {
+            client.postMessage({
+              type: 'PUSH_IN_FOREGROUND',
+              payload: {
+                title: notificationData.title,
+                body: notificationData.body,
+                tag: notificationData.tag,
+                type: resolvedType,
+                data: notificationData.data,
+              },
+            })
+          } catch {
+            // ignore
+          }
+        })
+        return Promise.resolve()
+      }
+
+      return self.registration.showNotification(notificationData.title, {
+        body: notificationData.body,
+        icon: notificationData.icon,
+        badge: notificationData.badge,
+        tag: notificationData.tag,
+        requireInteraction: notificationData.requireInteraction,
+        data: notificationData.data,
+        vibrate: [200, 100, 200],
+        actions: resolvedActions,
+      })
     })
   );
 });
@@ -632,7 +495,7 @@ self.addEventListener('notificationclick', (event) => {
   // 🔥 NOUVEAU : Mapping des types de notifications vers les routes
   const notificationType = notificationData.type || notificationData.notificationType;
   if (notificationType === 'walk' || notificationData.walkId) {
-    urlToOpen = '/live-map';
+    urlToOpen = '/matching';
   } else if (notificationType === 'match' || notificationData.matchId) {
     urlToOpen = '/matches';
   } else if (notificationType === 'message' || notificationData.conversationId) {

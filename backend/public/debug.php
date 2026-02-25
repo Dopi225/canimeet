@@ -2,6 +2,15 @@
 /**
  * Fichier de debug pour diagnostiquer les problèmes de routage
  */
+@require_once __DIR__ . '/../config/load_env.php';
+$isProduction = ($_ENV['APP_ENV'] ?? 'production') === 'production';
+if ($isProduction) {
+    http_response_code(404);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['success' => false, 'error' => 'Not found']);
+    exit;
+}
+
 header('Content-Type: application/json');
 
 $debug = [

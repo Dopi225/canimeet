@@ -95,10 +95,14 @@ class MemoryCache {
 
     /**
      * Supprime une clé du cache
+     *
+     * @param string $key Clé à supprimer
+     * @return bool true si la clé existait et a été supprimée, false sinon
      */
     public static function delete($key) {
-        unset(self::$cache[$key]);
-        unset(self::$ttl[$key]);
+        $existed = isset(self::$cache[$key]) || isset(self::$ttl[$key]);
+        unset(self::$cache[$key], self::$ttl[$key]);
+        return $existed;
     }
 
     /**

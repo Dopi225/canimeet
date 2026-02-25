@@ -892,7 +892,7 @@ class ActivityController {
         );
         $participantIds = array_column($participants, 'user_id');
         $participantIds[] = $userId; // Ajouter le créateur
-        
+
         // Récupérer l'activité complète pour l'événement
         $activityData = $this->db->fetchOne(
             "SELECT a.*, 

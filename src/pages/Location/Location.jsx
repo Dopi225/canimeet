@@ -57,6 +57,19 @@ export default function Location() {
     return () => { isMountedRef.current = false }
   }, [])
 
+  // IMPORTANT : remettre à zéro le formulaire et le cache quand l'utilisateur change
+  useEffect(() => {
+    // Réinitialiser complètement l'état local
+    setLocation({
+      latitude: null,
+      longitude: null,
+      city: '',
+      address: '',
+    })
+    // Supprimer toute ancienne localisation mise en cache (ancien compte sur le même appareil)
+    queryClient.removeQueries({ queryKey: ['location'], exact: false })
+  }, [user?.id, queryClient])
+
   const { data: locationData } = useQuery({
     queryKey: locationQueryKey,
     queryFn: () => locationApi.getLocation(),
@@ -135,45 +148,34 @@ export default function Location() {
   // Pas de double saisie ni d’attente : cache mis à jour en onMutate + onSuccess, tout l’app utilise ['location', user?.id]
   const updateMutation = useMutation({
     mutationFn: (data) => locationApi.updateLocation(data),
-    onMutate: async (newLocation) => {
-      await queryClient.cancelQueries({ queryKey: ['location'], exact: false })
-      const previousLocation = queryClient.getQueryData(locationQueryKey)
-      // Mise à jour optimiste même sans anciennes données (première sauvegarde = inscription)
-      const mergeLocation = (oldData) => {
-        const nextData = { ...(oldData?.data || {}), ...newLocation }
-        return { ...(oldData || {}), data: nextData }
-      }
-      queryClient.setQueryData(locationQueryKey, mergeLocation)
-      
-      // Mettre à jour aussi l'état local immédiatement
-      setLocation(prev => ({ ...prev, ...newLocation }))
-      
-      return { previousLocation }
-    },
     onSuccess: (response) => {
-      toast.success('Localisation mise à jour', { duration: 2000 })
-      // 🔥 INSTANTANÉ : Mettre le cache à jour avec la réponse API (success: true, data: location)
+      // La réponse serveur contient déjà la localisation complète et normalisée (DB = vérité)
       const locationFromApi = response?.data ?? response
+      
       if (locationFromApi && typeof locationFromApi === 'object') {
-        queryClient.setQueryData(locationQueryKey, (old) => ({ ...(old || {}), data: locationFromApi }))
+        // Mettre à jour immédiatement le cache React Query avec la réponse serveur
+        queryClient.setQueryData(locationQueryKey, { success: true, data: locationFromApi })
+        
+        // Mettre à jour l'état local pour l'affichage du formulaire
+        setLocation({
+          latitude: locationFromApi.latitude || null,
+          longitude: locationFromApi.longitude || null,
+          city: locationFromApi.city || '',
+          address: locationFromApi.address || '',
+        })
       }
+      
+      toast.success('Localisation mise à jour', { duration: 2000 })
+      
+      // Invalider les queries qui dépendent de la localisation pour refetch immédiat
       queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active', exact: false })
       queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['activities'], refetchType: 'active', exact: false })
     },
-    onError: (error, variables, context) => {
-      // Rollback en cas d'erreur
-      if (context?.previousLocation) {
-        queryClient.setQueryData(locationQueryKey, context.previousLocation)
-        if (locationData?.data) {
-          setLocation({
-            latitude: locationData.data.latitude || null,
-            longitude: locationData.data.longitude || null,
-            city: locationData.data.city || '',
-            address: locationData.data.address || '',
-          })
-        }
-      }
-      toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour')
+    onError: (error) => {
+      toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour', {
+        duration: 4000,
+      })
     },
   })
 

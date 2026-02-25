@@ -1,134 +1,293 @@
 <?php
 
+require_once __DIR__ . '/../core/Database.php';
+require_once __DIR__ . '/../core/Logger.php';
+require_once __DIR__ . '/AuditService.php';
+
 class ModerationService {
     private $db;
     private $auditService;
+    private $config = [];
 
-    // Liste de mots interdits (insultes, violence, etc.)
-    private $bannedWords = [
-        // Insultes courantes
-        'connard', 'salope', 'pute', 'fdp', 'pd', 'enculé', 'fils de pute',
-        'merde', 'putain', 'bordel', 'con', 'conne', 'salaud', 'salope',
-        // Violence
-        'tuer', 'mort', 'violence', 'agresser', 'frapper', 'battre',
-        // Contenus sexuels inappropriés
-        'sexe', 'baiser', 'niquer', 'foutre', 'branlette', 'masturbation',
-        // Harcèlement
-        'harceler', 'menacer', 'intimider', 'stalker',
+    // Jurons "généraux": jamais BLOCK à eux seuls.
+    private $genericProfanity = [
+        'merde',
+        'putain',
+        'bordel',
+        'con',
+        'conne',
+        'chiant',
+        'relou',
     ];
 
-    // Patterns de détection
-    private $patterns = [
-        'spam' => [
-            '/http[s]?:\/\/[^\s]+/i', // URLs
-            '/[A-Z]{10,}/', // TROP DE MAJUSCULES
-            '/.{100,}/', // Messages très longs
-        ],
-        'harassment' => [
-            '/\b(tu es|vous êtes|tu es un|vous êtes un).*(con|idiot|débile|stupide)/i',
-        ],
+    // Insultes graves, plutôt en WARN sauf ciblage agressif.
+    private $severeInsults = [
+        'connard',
+        'connasse',
+        'encule',
+        'enculee',
+        'salope',
+        'salaud',
+        'fdp',
+        'fils de pute',
+        'batard',
     ];
 
     public function __construct() {
         $this->db = Database::getInstance();
         $this->auditService = new AuditService();
+        $this->config = $this->loadConfig();
+    }
+
+    private function loadConfig() {
+        $warnThreshold = (int)($_ENV['MODERATION_WARN_THRESHOLD'] ?? 45);
+        $blockThreshold = (int)($_ENV['MODERATION_BLOCK_THRESHOLD'] ?? 85);
+        $maxNotifications = (int)($_ENV['MODERATION_SPAM_DUPLICATE_THRESHOLD'] ?? 4);
+
+        return [
+            'warn_threshold' => max(10, min(90, $warnThreshold)),
+            'block_threshold' => max(20, min(99, $blockThreshold)),
+            'allowlist' => [
+                // Explicitement autorisés seuls dans une phrase neutre.
+                'putain',
+                'merde',
+                'bordel',
+            ],
+            'per_context_adjustment' => [
+                'dm' => -5,
+                'activity_chat' => 0,
+                'public' => 5,
+            ],
+            'spam_duplicate_threshold' => max(3, $maxNotifications),
+        ];
+    }
+
+    private function normalizeText($text) {
+        $text = mb_strtolower((string)$text, 'UTF-8');
+        if (function_exists('iconv')) {
+            $ascii = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $text);
+            if ($ascii !== false) {
+                $text = mb_strtolower($ascii, 'UTF-8');
+            }
+        }
+        $text = preg_replace('/\s+/u', ' ', $text);
+        return trim($text);
+    }
+
+    private function hasWord($text, $word) {
+        $escaped = preg_quote($word, '/');
+        return preg_match('/(?<!\p{L})' . $escaped . '(?!\p{L})/u', $text) === 1;
+    }
+
+    private function addRule(&$rules, &$score, $key, $delta) {
+        $rules[] = $key;
+        $score += $delta;
+    }
+
+    public function classifyMessage($messageText, $context = []) {
+        if (empty($messageText)) {
+            return [
+                'decision' => 'allow',
+                'score' => 0,
+                'reason_code' => null,
+                'reason' => null,
+                'reasons' => [],
+                'severity' => 'low',
+                'is_flagged' => false,
+            ];
+        }
+
+        $channel = (string)($context['channel'] ?? 'dm');
+        $normalized = $this->normalizeText($messageText);
+        $score = 0;
+        $rules = [];
+        $hardBlock = false;
+
+        // 1) Détection menaces / violence ciblée.
+        $threatPatterns = [
+            '/\b(je vais te tuer|je vais te buter|je vais t[e\' ]?exploser|je vais t[e\' ]?egorger)\b/u',
+            '/\b(tu vas mourir|on va te retrouver|on sait ou tu habites)\b/u',
+        ];
+        foreach ($threatPatterns as $pattern) {
+            if (preg_match($pattern, $normalized)) {
+                $this->addRule($rules, $score, 'threat_targeted', 95);
+                $hardBlock = true;
+                break;
+            }
+        }
+
+        // 2) Haine ciblée / doxxing.
+        $hardBlockPatterns = [
+            '/\b(sale (arabe|noir|juif|musulman|pd|gouine)|nique ta race)\b/u',
+            '/\b(ton adresse est|voici son numero|je publie ton numero|dox)\b/u',
+            '/\b(enfant de \d+ ans sexy|mineur sexy|pedo)\b/u',
+        ];
+        foreach ($hardBlockPatterns as $pattern) {
+            if (preg_match($pattern, $normalized)) {
+                $this->addRule($rules, $score, 'illegal_or_hate_content', 100);
+                $hardBlock = true;
+                break;
+            }
+        }
+
+        // 3) Jurons génériques (faible poids, jamais blocage direct).
+        $genericCount = 0;
+        foreach ($this->genericProfanity as $word) {
+            if ($this->hasWord($normalized, $word)) {
+                $genericCount++;
+            }
+        }
+        if ($genericCount > 0) {
+            $delta = min(24, $genericCount * 8);
+            $this->addRule($rules, $score, 'generic_profanity', $delta);
+        }
+
+        // 4) Insultes graves.
+        $severeCount = 0;
+        foreach ($this->severeInsults as $word) {
+            if ($this->hasWord($normalized, $word)) {
+                $severeCount++;
+            }
+        }
+        if ($severeCount > 0) {
+            $this->addRule($rules, $score, 'severe_insult', min(55, $severeCount * 24));
+        }
+
+        // 5) Ciblage (tu/vous + insulte).
+        if (preg_match('/\b(tu|toi|vous|ta|ton|tes|sale)\b/u', $normalized) && $severeCount > 0) {
+            $this->addRule($rules, $score, 'targeted_harassment', 30);
+        }
+
+        // 6) Négation / citation: réduction du score.
+        if (preg_match('/\b(ne .* pas|pas envie de|il a dit|elle a dit|citation)\b/u', $normalized)) {
+            $this->addRule($rules, $score, 'negation_or_quote_context', -15);
+        }
+
+        // 7) Spam / répétition.
+        $urlCount = preg_match_all('/https?:\/\/[^\s]+/ui', $normalized, $matches);
+        if ($urlCount >= 2) {
+            $this->addRule($rules, $score, 'spam_links', 40);
+        } elseif ($urlCount === 1) {
+            $this->addRule($rules, $score, 'single_link', 10);
+        }
+
+        if (preg_match('/(.{1,8})\1{3,}/u', $normalized)) {
+            $this->addRule($rules, $score, 'spam_repetition', 25);
+        }
+        if (strlen($normalized) > 1500) {
+            $this->addRule($rules, $score, 'very_long_message', 10);
+        }
+
+        // 8) Ajustement par contexte.
+        $score += (int)($this->config['per_context_adjustment'][$channel] ?? 0);
+        $score = max(0, min(100, $score));
+
+        $decision = 'allow';
+        if ($hardBlock || $score >= (int)$this->config['block_threshold']) {
+            $decision = 'block';
+        } elseif ($score >= (int)$this->config['warn_threshold']) {
+            $decision = 'warn';
+        }
+
+        // Exception produit: juron générique non ciblé => jamais block.
+        if ($decision === 'block' && $severeCount === 0 && !$hardBlock) {
+            $decision = 'warn';
+            $rules[] = 'downgraded_generic_profanity';
+        }
+
+        $severity = 'low';
+        if ($decision === 'warn') {
+            $severity = 'medium';
+        } elseif ($decision === 'block') {
+            $severity = 'high';
+        }
+
+        $reasonCode = null;
+        if ($decision === 'block') {
+            $reasonCode = $hardBlock ? 'SAFETY_HARD_BLOCK' : 'MODERATION_SCORE_BLOCK';
+        } elseif ($decision === 'warn') {
+            $reasonCode = 'MODERATION_WARN';
+        }
+
+        return [
+            'decision' => $decision,
+            'score' => $score,
+            'reason_code' => $reasonCode,
+            'reason' => $reasonCode ? implode(', ', array_unique($rules)) : null,
+            'reasons' => array_values(array_unique($rules)),
+            'severity' => $severity,
+            'is_flagged' => $decision !== 'allow',
+        ];
     }
 
     /**
      * Analyse un message pour détecter les contenus inappropriés
-     * 
+     *
      * @param string $messageText Le texte du message
      * @param int $userId L'ID de l'utilisateur qui envoie le message
-     * @return array ['is_flagged' => bool, 'reason' => string, 'severity' => 'low'|'medium'|'high']
+     * @param array $context Contexte (dm/public/activity_chat, cible)
+     * @return array
      */
-    public function analyzeMessage($messageText, $userId) {
-        if (empty($messageText)) {
-            return ['is_flagged' => false, 'reason' => null, 'severity' => null];
+    public function analyzeMessage($messageText, $userId, $context = []) {
+        $result = $this->classifyMessage($messageText, $context);
+
+        if (($result['decision'] ?? 'allow') !== 'allow') {
+            $this->recordViolation(
+                $userId,
+                'message',
+                $messageText,
+                $result['reason'] ?? 'moderation_flag',
+                $severity,
+                $result
+            );
         }
 
-        $messageTextLower = mb_strtolower($messageText, 'UTF-8');
-        $reasons = [];
-        $maxSeverity = 'low';
+        return $result;
+    }
 
-        // Vérifier les mots interdits
-        foreach ($this->bannedWords as $word) {
-            if (strpos($messageTextLower, $word) !== false) {
-                $reasons[] = "Mot interdit détecté";
-                $maxSeverity = 'high';
-            }
-        }
+    private function hashContent($content) {
+        $salt = (string)($_ENV['MODERATION_HASH_SALT'] ?? ($_ENV['JWT_SECRET'] ?? 'moderation_default_salt'));
+        return hash('sha256', $salt . '|' . $this->normalizeText((string)$content));
+    }
 
-        // Vérifier les patterns de spam
-        foreach ($this->patterns['spam'] as $pattern) {
-            if (preg_match($pattern, $messageText)) {
-                $reasons[] = "Contenu suspecté de spam";
-                if ($maxSeverity === 'low') {
-                    $maxSeverity = 'medium';
-                }
-            }
-        }
-
-        // Vérifier les patterns de harcèlement
-        foreach ($this->patterns['harassment'] as $pattern) {
-            if (preg_match($pattern, $messageText)) {
-                $reasons[] = "Harcèlement potentiel détecté";
-                $maxSeverity = 'high';
-            }
-        }
-
-        // Vérifier la répétition excessive (spam)
-        if (preg_match('/(.{1,10})\1{4,}/', $messageText)) {
-            $reasons[] = "Répétition excessive détectée";
-            if ($maxSeverity === 'low') {
-                $maxSeverity = 'medium';
-            }
-        }
-
-        $isFlagged = !empty($reasons);
-
-        if ($isFlagged) {
-            // Enregistrer la violation
-            $this->recordViolation($userId, 'message', $messageText, implode(', ', $reasons), $maxSeverity);
-        }
-
-        return [
-            'is_flagged' => $isFlagged,
-            'reason' => $isFlagged ? implode(', ', $reasons) : null,
-            'severity' => $maxSeverity
-        ];
+    private function getRecentHighViolations($userId, $days = 30) {
+        $result = $this->db->fetchOne(
+            "SELECT COUNT(*) as count
+             FROM moderation_violations
+             WHERE user_id = ?
+               AND created_at > DATE_SUB(NOW(), INTERVAL ? DAY)
+               AND severity = 'high'",
+            [$userId, $days]
+        );
+        return (int)($result['count'] ?? 0);
     }
 
     /**
      * Enregistre une violation de modération
      */
-    private function recordViolation($userId, $type, $content, $reason, $severity) {
+    private function recordViolation($userId, $type, $content, $reason, $severity, $details = []) {
         try {
-            // Vérifier le nombre de violations récentes
-            $recentViolations = $this->db->fetchOne(
-                "SELECT COUNT(*) as count 
-                 FROM moderation_violations 
-                 WHERE user_id = ? 
-                   AND created_at > DATE_SUB(NOW(), INTERVAL 30 DAY)
-                   AND severity IN ('high', 'medium')",
-                [$userId]
-            )['count'] ?? 0;
+            $contentHash = $this->hashContent($content);
+            $safeContent = '[HASH:' . $contentHash . ']';
 
-            // Enregistrer la violation
             $this->db->query(
-                "INSERT INTO moderation_violations (user_id, type, content, reason, severity) 
+                "INSERT INTO moderation_violations (user_id, type, content, reason, severity)
                  VALUES (?, ?, ?, ?, ?)",
-                [$userId, $type, substr($content, 0, 500), $reason, $severity]
+                [$userId, $type, $safeContent, $reason, $severity]
             );
 
-            // Vérifier si suspension automatique nécessaire
-            $warningCount = $this->getWarningCount($userId);
-            
-            if ($severity === 'high' || $warningCount >= 3) {
-                $this->handleAutomaticSuspension($userId, $reason);
-            } elseif ($severity === 'medium' && $warningCount >= 2) {
+            // Politique plus proportionnée:
+            // - WARN => avertissement léger
+            // - BLOCK répété => suspension
+            $decision = (string)($details['decision'] ?? 'allow');
+            if ($decision === 'warn') {
                 $this->addWarning($userId, $reason);
-            } else {
+            } elseif ($decision === 'block') {
                 $this->addWarning($userId, $reason);
+                $highViolations = $this->getRecentHighViolations($userId, 30);
+                if ($highViolations >= 3) {
+                    $this->handleAutomaticSuspension($userId, $reason);
+                }
             }
 
             // Audit log
@@ -137,17 +296,23 @@ class ModerationService {
                 'type' => $type,
                 'reason' => $reason,
                 'severity' => $severity,
-                'warning_count' => $warningCount
+                'decision' => $details['decision'] ?? 'allow',
+                'score' => (int)($details['score'] ?? 0),
+                'rules' => $details['reasons'] ?? [],
+                'content_hash' => $contentHash,
             ], $userId);
 
-            Logger::warning("Moderation violation detected", [
+            Logger::warning('Moderation violation detected', [
                 'user_id' => $userId,
                 'type' => $type,
                 'reason' => $reason,
-                'severity' => $severity
+                'severity' => $severity,
+                'decision' => $details['decision'] ?? null,
+                'score' => $details['score'] ?? null,
+                'content_hash' => $contentHash,
             ]);
         } catch (Exception $e) {
-            Logger::error("Failed to record moderation violation", [
+            Logger::error('Failed to record moderation violation', [
                 'error' => $e->getMessage(),
                 'user_id' => $userId
             ]);
@@ -160,7 +325,7 @@ class ModerationService {
     private function addWarning($userId, $reason) {
         try {
             $this->db->query(
-                "INSERT INTO user_warnings (user_id, reason, created_at) 
+                "INSERT INTO user_warnings (user_id, reason, created_at)
                  VALUES (?, ?, NOW())",
                 [$userId, $reason]
             );
@@ -217,7 +382,9 @@ class ModerationService {
                 'reason' => $reason
             ], $userId);
         } catch (Exception $e) {
-            $this->db->getConnection()->rollBack();
+            if ($this->db->getConnection()->inTransaction()) {
+                $this->db->getConnection()->rollBack();
+            }
             Logger::error("Failed to suspend user automatically", [
                 'error' => $e->getMessage(),
                 'user_id' => $userId

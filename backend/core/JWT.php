@@ -65,8 +65,8 @@ class JWT {
             Logger::error('JWT::decode - Failed to create JWT instance', [
                 'error' => $e->getMessage()
             ]);
-            // Retourner null au lieu de lancer l'exception pour éviter 500
-            return null;
+            // Remonter une erreur de configuration (pas une erreur d'auth)
+            throw new Exception('JWT_CONFIG_ERROR: ' . $e->getMessage(), 0, $e);
         }
     }
 

@@ -65,14 +65,15 @@ export const useInstantSync = () => {
     // Événement : Nouveau match créé
     const handleMatchCreated = (event) => {
       logger.debug('[useInstantSync] 💕 Nouveau match:', event.detail)
+      // Invalider uniquement les queries actives pour éviter les refetchs inutiles
       queryClient.invalidateQueries({
         queryKey: ['matches'],
-        refetchType: 'all',
+        refetchType: 'active',
         exact: false
       })
       queryClient.invalidateQueries({
         queryKey: ['likes'],
-        refetchType: 'all',
+        refetchType: 'active',
         exact: false
       })
       // Invalider aussi les notifications
@@ -86,9 +87,10 @@ export const useInstantSync = () => {
     // Événement : Action like/dislike
     const handleLikeAction = (event) => {
       logger.debug('[useInstantSync] 👍 Action like:', event.detail)
+      // Garder une invalidation ciblée et limitée aux queries actives
       queryClient.invalidateQueries({
         queryKey: ['likes'],
-        refetchType: 'all',
+        refetchType: 'active',
         exact: false
       })
       queryClient.invalidateQueries({
@@ -103,7 +105,7 @@ export const useInstantSync = () => {
       logger.debug('[useInstantSync] 📍 Changement activité:', event.detail)
       queryClient.invalidateQueries({
         queryKey: ['activities'],
-        refetchType: 'all',
+        refetchType: 'active',
         exact: false
       })
       // Invalider aussi les statuts (activités liées aux balades)
@@ -155,12 +157,12 @@ export const useInstantSync = () => {
       logger.debug('[useInstantSync] 👤 Changement profil:', event.detail)
       queryClient.invalidateQueries({
         queryKey: ['profile'],
-        refetchType: 'all',
+        refetchType: 'active',
         exact: false
       })
       queryClient.invalidateQueries({
         queryKey: ['user'],
-        refetchType: 'all',
+        refetchType: 'active',
         exact: false
       })
     }
@@ -170,12 +172,12 @@ export const useInstantSync = () => {
       logger.debug('[useInstantSync] 🐾 Changement pet:', event.detail)
       queryClient.invalidateQueries({
         queryKey: ['pets'],
-        refetchType: 'all',
+        refetchType: 'active',
         exact: false
       })
       queryClient.invalidateQueries({
         queryKey: ['pet'],
-        refetchType: 'all',
+        refetchType: 'active',
         exact: false
       })
       // Invalider aussi le matching (les pets peuvent affecter les résultats)
@@ -213,6 +215,7 @@ export const useInstantSync = () => {
     const interval = setInterval(() => {
       if (document.visibilityState === 'hidden') return
       if (window.__realtimeConnected) return
+      if (!navigator.onLine) return
 
       // Invalider les données temps réel pour refetch automatique
       const realtimeQueries = [

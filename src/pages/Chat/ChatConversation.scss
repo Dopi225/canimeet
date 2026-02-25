@@ -343,6 +343,14 @@
     }
   }
 
+  .typing-indicator {
+    padding: $spacing-xs $spacing-lg;
+    font-size: $font-size-sm;
+    color: $text-secondary;
+    font-style: italic;
+    min-height: 24px;
+  }
+
   .message-form {
     padding: $spacing-md $spacing-lg;
     padding-bottom: calc($spacing-md + env(safe-area-inset-bottom, 0));

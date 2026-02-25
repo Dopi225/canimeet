@@ -419,7 +419,20 @@ class ChatController {
                 [$conversationId]
             );
         }
-        
+
+        // Notifier l'autre utilisateur en temps réel que ses messages ont été lus (style WhatsApp)
+        $conversationInfo = $result['conversation_info'] ?? null;
+        $otherUserId = isset($conversationInfo['other_user_id']) ? (int)$conversationInfo['other_user_id'] : null;
+        if ($otherUserId > 0) {
+            require_once __DIR__ . '/../services/RealtimeService.php';
+            $realtimeService = RealtimeService::getInstance();
+            $realtimeService->emit($otherUserId, 'messages_read', [
+                'conversation_id' => (int)$conversationId,
+                'conversation_type' => $conversationType,
+                'reader_user_id' => (int)$userId
+            ]);
+        }
+
         // Construire la réponse avec la structure attendue par le frontend
         // Le frontend accède à data.data pour les messages, data.conversation_info, et data.pagination
         $responseData = [
@@ -581,19 +594,27 @@ class ChatController {
         // Modération automatique du message
         $moderationResult = null;
         if ($messageText) {
-            $moderationResult = $this->moderationService->analyzeMessage($messageText, $userId);
-            
-            if ($moderationResult['is_flagged']) {
-                // Message inapproprié détecté
-                if ($moderationResult['severity'] === 'high') {
-                    // Message bloqué complètement
-                    Response::error('Votre message contient du contenu inapproprié et ne peut pas être envoyé. ' . 
-                                  'Raison : ' . $moderationResult['reason'], 400);
-                } else {
-                    // Message masqué mais enregistré (pour suivi)
-                    // On continue mais on marque le message comme modéré
-                    $messageText = '[Message modéré] ' . $messageText;
-                }
+            $moderationResult = $this->moderationService->analyzeMessage($messageText, $userId, [
+                'channel' => $conversationType === 'match' ? 'dm' : 'activity_chat',
+                'conversation_type' => $conversationType,
+                'conversation_id' => $conversationId,
+                'target_user_id' => $otherUserId ?? null,
+            ]);
+
+            if (($moderationResult['decision'] ?? 'allow') === 'block') {
+                Response::error(
+                    'Ton message enfreint les règles de sécurité et ne peut pas être envoyé. Modifie-le puis réessaie.',
+                    422,
+                    [
+                        'moderation' => [
+                            'decision' => 'block',
+                            'reason_code' => $moderationResult['reason_code'] ?? 'MODERATION_BLOCKED',
+                            'reason' => $moderationResult['reason'] ?? null,
+                            'score' => $moderationResult['score'] ?? null,
+                        ]
+                    ],
+                    'MODERATION_BLOCKED'
+                );
             }
         }
 
@@ -623,8 +644,8 @@ class ChatController {
             $messageType = $messageText ? 'text' : 'image'; // Si texte + image, type = text
         }
 
-        // Enregistrer le message (avec flag is_moderated si nécessaire)
-        $isModerated = $moderationResult && $moderationResult['is_flagged'] && $moderationResult['severity'] !== 'high';
+        // Enregistrer le message (flag modéré = WARN côté serveur).
+        $isModerated = $moderationResult && ($moderationResult['decision'] ?? 'allow') === 'warn';
         
         if ($conversationType === 'match') {
             // 🔥 FIX CRITIQUE : Message de match : chiffrer le message avec retry
@@ -691,6 +712,14 @@ class ChatController {
                     }
                 }
                 
+                if ($moderationResult) {
+                    $message['moderation'] = [
+                        'decision' => $moderationResult['decision'] ?? 'allow',
+                        'reason_code' => $moderationResult['reason_code'] ?? null,
+                        'reason' => $moderationResult['reason'] ?? null,
+                        'score' => $moderationResult['score'] ?? null,
+                    ];
+                }
                 Response::success($message, 'Message envoyé', 200);
                 return;
             }
@@ -887,6 +916,15 @@ class ChatController {
                 // Ignorer silencieusement
             }
 
+            if ($moderationResult) {
+                $message['moderation'] = [
+                    'decision' => $moderationResult['decision'] ?? 'allow',
+                    'reason_code' => $moderationResult['reason_code'] ?? null,
+                    'reason' => $moderationResult['reason'] ?? null,
+                    'score' => $moderationResult['score'] ?? null,
+                ];
+            }
+
             Response::success($message, 'Message envoyé', 201);
         } catch (PDOException $e) {
             Logger::error('ChatController::sendMessage - Database error', [
@@ -986,6 +1024,66 @@ class ChatController {
             ]);
             Response::exception($e, 500);
         }
+    }
+
+    /**
+     * Indicateur "est en train d'écrire" (style WhatsApp)
+     * POST /api/conversations/{id}/typing?type=match|activity
+     * Body: { "action": "start" | "stop" }
+     */
+    public function setTyping($params) {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+        $conversationId = ControllerHelper::validateId($params['id'] ?? null, 'conversation_id');
+        $conversationType = $_GET['type'] ?? 'match';
+        $input = json_decode(file_get_contents('php://input'), true) ?: [];
+        $action = isset($input['action']) && in_array($input['action'], ['start', 'stop'], true) ? $input['action'] : null;
+        if (!$action) {
+            Response::error('Action invalide (start ou stop)', 400);
+        }
+
+        $otherUserId = null;
+        $currentUser = $this->db->fetchOne('SELECT first_name FROM users WHERE id = ?', [$userId]);
+        $firstName = $currentUser['first_name'] ?? 'Quelqu\'un';
+
+        if ($conversationType === 'match') {
+            $conversation = $this->db->fetchOne(
+                "SELECT m.user1_id, m.user2_id FROM conversations c
+                 JOIN matches m ON c.match_id = m.id
+                 WHERE c.id = ? AND (m.user1_id = ? OR m.user2_id = ?)",
+                [$conversationId, $userId, $userId]
+            );
+            if ($conversation) {
+                $otherUserId = $conversation['user1_id'] == $userId ? $conversation['user2_id'] : $conversation['user1_id'];
+            }
+        } else {
+            $ac = $this->db->fetchOne(
+                "SELECT creator_user_id, participant_user_id FROM activity_conversations
+                 WHERE id = ? AND (creator_user_id = ? OR participant_user_id = ?)",
+                [$conversationId, $userId, $userId]
+            );
+            if ($ac) {
+                $otherUserId = $ac['creator_user_id'] == $userId ? $ac['participant_user_id'] : $ac['creator_user_id'];
+            }
+        }
+
+        if (!$otherUserId) {
+            Response::error('Conversation not found', 404);
+        }
+
+        require_once __DIR__ . '/../services/RealtimeService.php';
+        $realtimeService = RealtimeService::getInstance();
+        $event = $action === 'start' ? 'typing_start' : 'typing_stop';
+        $realtimeService->emit($otherUserId, $event, [
+            'conversation_id' => (int)$conversationId,
+            'conversation_type' => $conversationType,
+            'user_id' => (int)$userId,
+            'first_name' => $firstName
+        ]);
+
+        Response::success(null);
     }
 }
 

@@ -12,19 +12,11 @@ const MessageBubble = memo(function MessageBubble({
   onImageClick
 }) {
   const messageDate = new Date(message.created_at)
-  const isToday = messageDate.toDateString() === new Date().toDateString()
-  const timeStr = messageDate.toLocaleTimeString('fr-FR', { 
-    hour: '2-digit', 
-    minute: '2-digit' 
+  // Style WhatsApp : heure courte sur la bulle (HH:mm)
+  const timeStr = messageDate.toLocaleTimeString('fr-FR', {
+    hour: '2-digit',
+    minute: '2-digit'
   })
-  const dateStr = isToday 
-    ? `Aujourd'hui à ${timeStr}`
-    : messageDate.toLocaleDateString('fr-FR', { 
-        day: 'numeric', 
-        month: 'short', 
-        hour: '2-digit', 
-        minute: '2-digit' 
-      })
 
   return (
     <div className={`message-bubble ${isOwnMessage ? 'own' : 'other'} ${message.is_temp ? 'temp' : ''}`}>
@@ -64,10 +56,20 @@ const MessageBubble = memo(function MessageBubble({
             />
           </div>
         )}
-        <div className="message-time">{dateStr}</div>
-        {message.is_temp && (
-          <div className="message-status">Envoi en cours...</div>
-        )}
+        <div className="message-meta">
+          <span className="message-time">{timeStr}</span>
+          {isOwnMessage && (
+            <span className="message-status-icons" aria-hidden>
+              {message.is_temp ? (
+                <span className="message-status message-status-sending">Envoi...</span>
+              ) : message.is_read ? (
+                <span className="message-status message-status-read" title="Lu">✓✓</span>
+              ) : (
+                <span className="message-status message-status-sent" title="Envoyé">✓</span>
+              )}
+            </span>
+          )}
+        </div>
       </div>
     </div>
   )

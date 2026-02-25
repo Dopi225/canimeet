@@ -82,45 +82,60 @@ class Middleware {
         $requestPath = $_SERVER['REQUEST_URI'] ?? 'unknown';
         $ipAddress = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
         
-        // Récupérer le token depuis l'en-tête Authorization ou depuis la query string (pour SSE)
+        // Récupérer le token depuis l'en-tête Authorization.
+        // Sécurité P0 : ne plus accepter de token en query string en production.
+        // En dev local uniquement, fallback autorisé pour /realtime/events (debug EventSource).
         $token = null;
         
         // Essayer d'abord depuis l'en-tête Authorization
         if (!empty($authHeader) && preg_match('/Bearer\s+(.*)$/i', $authHeader, $matches)) {
             $token = $matches[1];
         }
-        // Sinon, essayer depuis la query string (pour EventSource/SSE qui ne supporte pas les headers personnalisés)
+        // Sinon, fallback conditionnel depuis query string (dev local + SSE seulement).
         else {
-            // Essayer depuis $_GET d'abord
-            if (isset($_GET['token']) && !empty($_GET['token'])) {
-                $token = $_GET['token'];
-            }
-            // Sinon, extraire directement depuis REQUEST_URI ou QUERY_STRING
-            else {
-                $queryString = $_SERVER['QUERY_STRING'] ?? '';
-                if (empty($queryString) && strpos($requestPath, '?') !== false) {
-                    // Extraire la query string depuis REQUEST_URI si QUERY_STRING n'est pas disponible
-                    $parts = explode('?', $requestPath, 2);
-                    $queryString = $parts[1] ?? '';
-                }
-                
-                if (!empty($queryString)) {
-                    parse_str($queryString, $queryParams);
-                    if (isset($queryParams['token']) && !empty($queryParams['token'])) {
-                        $token = $queryParams['token'];
+            $appEnv = strtolower((string)($_ENV['APP_ENV'] ?? 'production'));
+            $isDev = $appEnv !== 'production';
+            $isRealtimeStream = (strpos($requestPath, '/realtime/events') !== false);
+
+            if ($isDev && $isRealtimeStream) {
+                if (isset($_GET['token']) && !empty($_GET['token'])) {
+                    $token = $_GET['token'];
+                } else {
+                    $queryString = $_SERVER['QUERY_STRING'] ?? '';
+                    if (empty($queryString) && strpos($requestPath, '?') !== false) {
+                        $parts = explode('?', $requestPath, 2);
+                        $queryString = $parts[1] ?? '';
                     }
+
+                    if (!empty($queryString)) {
+                        parse_str($queryString, $queryParams);
+                        if (isset($queryParams['token']) && !empty($queryParams['token'])) {
+                            $token = $queryParams['token'];
+                        }
+                    }
+                }
+
+                if (!empty($token)) {
+                    Logger::warning('Middleware::auth - Query token fallback used (dev only)', [
+                        'path' => $requestPath,
+                        'ip' => $ipAddress
+                    ]);
                 }
             }
         }
         
         // Vérifier si le token est présent
         if (empty($token)) {
+            $safeQueryString = $_SERVER['QUERY_STRING'] ?? 'none';
+            if ($safeQueryString !== 'none') {
+                $safeQueryString = preg_replace('/(^|&)(token)=([^&]*)/i', '$1$2=[REDACTED]', $safeQueryString);
+            }
             Logger::warning('Middleware::auth - No token provided', [
                 'path' => $requestPath,
                 'ip' => $ipAddress,
                 'has_auth_header' => !empty($authHeader),
                 'has_get_token' => isset($_GET['token']),
-                'query_string' => $_SERVER['QUERY_STRING'] ?? 'none'
+                'query_string' => $safeQueryString
             ]);
             http_response_code(401);
             header('Content-Type: application/json');
@@ -168,10 +183,28 @@ class Middleware {
         try {
             $payload = JWT::decode($token);
         } catch (Exception $e) {
+            $errorMessage = $e->getMessage();
+            // Erreur de configuration JWT => service indisponible
+            if (strpos($errorMessage, 'JWT_CONFIG_ERROR') === 0) {
+                Logger::error('Middleware::auth - JWT config error', [
+                    'path' => $requestPath,
+                    'ip' => $ipAddress,
+                    'error' => $errorMessage
+                ]);
+                http_response_code(503);
+                header('Content-Type: application/json');
+                echo json_encode([
+                    'success' => false,
+                    'error' => 'Service temporairement indisponible',
+                    'error_code' => 'AUTH_CONFIG_ERROR'
+                ]);
+                exit;
+            }
+
             Logger::warning('Middleware::auth - Token decode failed', [
                 'path' => $requestPath,
                 'ip' => $ipAddress,
-                'error' => $e->getMessage()
+                'error' => $errorMessage
             ]);
             http_response_code(401);
             header('Content-Type: application/json');
@@ -331,6 +364,115 @@ class Middleware {
         }
         
         return true;
+    }
+
+    /**
+     * Vérifie les prérequis du flow Matching/Chat/Activities :
+     * - Auth valide
+     * - Animal actif (is_matching_active = 1)
+     * - Localisation valide (ville + coords)
+     */
+    public static function requireMatchingReady() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            http_response_code(401);
+            header('Content-Type: application/json');
+            echo json_encode([
+                'success' => false,
+                'error' => 'Unauthorized',
+                'error_code' => 'UNAUTHORIZED'
+            ]);
+            exit;
+        }
+
+        try {
+            $db = Database::getInstance();
+
+            // Animal actif requis
+            $activePet = $db->fetchOne(
+                "SELECT id FROM pets 
+                 WHERE user_id = ? AND is_active = 1 AND COALESCE(is_matching_active, 0) = 1
+                 ORDER BY created_at ASC 
+                 LIMIT 1",
+                [$userId]
+            );
+
+            if (!$activePet || empty($activePet['id'])) {
+                http_response_code(409);
+                header('Content-Type: application/json');
+                echo json_encode([
+                    'success' => false,
+                    'error' => 'Aucun animal actif. Activez un profil animal avant de continuer.',
+                    'error_code' => 'ACTIVE_PET_REQUIRED',
+                    'action' => 'select_active_pet',
+                    'action_label' => 'Choisir un animal actif',
+                    'action_url' => '/pets'
+                ]);
+                exit;
+            }
+
+            // Localisation valide requise
+            $location = $db->fetchOne(
+                "SELECT latitude, longitude, city FROM locations WHERE user_id = ?",
+                [$userId]
+            );
+
+            $city = isset($location['city']) ? trim((string)$location['city']) : '';
+            $lat = null;
+            $lng = null;
+
+            $decLat = SecurityService::decrypt($location['latitude'] ?? null);
+            $decLng = SecurityService::decrypt($location['longitude'] ?? null);
+
+            if ($decLat !== false && is_numeric($decLat)) {
+                $lat = (float)$decLat;
+            } elseif (isset($location['latitude']) && is_numeric($location['latitude'])) {
+                $lat = (float)$location['latitude'];
+            }
+
+            if ($decLng !== false && is_numeric($decLng)) {
+                $lng = (float)$decLng;
+            } elseif (isset($location['longitude']) && is_numeric($location['longitude'])) {
+                $lng = (float)$location['longitude'];
+            }
+
+            if (!$location || $city === '' || $lat === null || $lng === null) {
+                http_response_code(409);
+                header('Content-Type: application/json');
+                echo json_encode([
+                    'success' => false,
+                    'error' => 'Localisation requise. Définissez votre ville pour continuer.',
+                    'error_code' => 'LOCATION_REQUIRED',
+                    'action' => 'set_location',
+                    'action_label' => 'Définir ma localisation',
+                    'action_url' => '/location'
+                ]);
+                exit;
+            }
+
+            // Exposer au reste de la requête pour éviter les re-queries
+            $GLOBALS['current_active_pet_id'] = (int)$activePet['id'];
+            $GLOBALS['current_user_location'] = [
+                'city' => $city,
+                'latitude' => $lat,
+                'longitude' => $lng
+            ];
+
+            return true;
+        } catch (PDOException $e) {
+            Logger::error('Middleware::requireMatchingReady - Database error', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId
+            ]);
+            http_response_code(503);
+            header('Content-Type: application/json');
+            echo json_encode([
+                'success' => false,
+                'error' => 'Service temporairement indisponible',
+                'error_code' => 'SERVICE_UNAVAILABLE'
+            ]);
+            exit;
+        }
     }
 
     /**

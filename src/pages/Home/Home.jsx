@@ -4,12 +4,14 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { petApi, walkStatusApi, walkHistoryApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { useActivePetStore } from '@/store/activePetStore'
+import { useSetActiveDog } from '@/hooks/useSetActiveDog'
 import { getImageUrl, safeImage } from '@/lib/imageUtils'
 import { syncAllWalkQueries } from '@/utils/walkSync'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import { useSmartLoader } from '@/hooks/useSmartLoader'
 import { useInstantSync } from '@/hooks/useInstantSync'
 import { usePageSync } from '@/hooks/usePageSync'
+import { useRealtimeConnectionStatus } from '@/hooks/useRealtimeConnectionStatus'
 import { safeAddEventListener } from '@/utils/eventLoopProtection'
 import logger from '@/lib/logger'
 import toast from 'react-hot-toast'
@@ -133,6 +135,8 @@ function QuickWalkModal({ isOpen, onClose, petId, onStartWalk }) {
 export default function Home() {
   const { user } = useAuthStore()
   const { activePetId, setActivePet } = useActivePetStore()
+  const setActiveMutation = useSetActiveDog()
+  const [processingPetId, setProcessingPetId] = useState(null)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { showLoader, startLoading, stopLoading } = useSmartLoader()
@@ -191,7 +195,7 @@ export default function Home() {
 
   // 🔥 SYNCHRONISATION INSTANTANÉE : Query pour le statut de balade de l'animal actif
   // Note: Utilisé indirectement via WalkQuickActions qui affiche le statut
-  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
+  const isRealtimeConnected = useRealtimeConnectionStatus()
   useQuery({
     queryKey: ['walk-status', 'my', activePetId],
     queryFn: async () => {
@@ -330,6 +334,22 @@ export default function Home() {
     refetchPets()
   }, [refetchPets])
 
+  const handleSelectActivePet = useCallback((pet) => {
+    if (!pet?.id) return
+    if (setActiveMutation.isPending || processingPetId === pet.id) return
+
+    setProcessingPetId(pet.id)
+    setActivePet(pet.id, pet)
+    setActiveMutation.mutate(
+      { petId: pet.id, isActive: true },
+      {
+        onSettled: () => {
+          setProcessingPetId(null)
+        }
+      }
+    )
+  }, [processingPetId, setActiveMutation, setActivePet])
+
   // Afficher l'état de chargement avec loader intelligent
   const hasCachedData = !!petsData
   const queryEnabled = !!user && !!user?.id
@@ -447,7 +467,7 @@ export default function Home() {
                     className={`pet-card ${isActive ? 'active' : ''}`}
                     onClick={() => {
                       // 🔥 FEEDBACK INSTANTANÉ : Mise à jour immédiate avec feedback visuel
-                      setActivePet(pet.id)
+                      handleSelectActivePet(pet)
                       toast.success(`${pet.name} est maintenant ton animal actif`, { 
                         duration: 1000,
                         icon: '✅',

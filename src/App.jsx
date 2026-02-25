@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuthStore } from './store/authStore'
 import Layout from './components/Layout/Layout'
+import RequireSetup from './components/guards/RequireSetup'
 import ErrorBoundary from './components/ErrorBoundary/ErrorBoundary'
 import ScrollToTop from './components/ScrollToTop/ScrollToTop'
 import { prefetchCriticalRoutes, prefetchOnIdle } from './lib/routePrefetch'
@@ -53,6 +54,7 @@ const PremiumRewind = lazy(() => import('./pages/Premium/PremiumRewind'))
 const SubscriptionGuide = lazy(() => import('./pages/Help/SubscriptionGuide'))
 const SubscriptionFAQ = lazy(() => import('./pages/Help/SubscriptionFAQ'))
 const PaymentHelp = lazy(() => import('./pages/Help/PaymentHelp'))
+const NotificationsDebug = lazy(() => import('./pages/Debug/NotificationsDebug'))
 
 // Composant de chargement
 const LoadingFallback = () => (
@@ -128,24 +130,29 @@ function App() {
           <Route path="/pets/:id/edit" element={<PetForm />} />
           <Route path="/pets/:id/preferences" element={<PetPreferences />} />
           <Route path="/pets/:id/heat-period" element={<PetHeatPeriod />} />
-          <Route path="/matching" element={<Matching />} />
-          <Route path="/matches" element={<Matches />} />
-          <Route path="/likes" element={<Likes />} />
-          <Route path="/chat" element={<Chat />} />
-          <Route path="/chat/:id" element={<ChatConversation />} />
+          <Route element={<RequireSetup />}>
+            <Route path="/matching" element={<Matching />} />
+            <Route path="/matches" element={<Matches />} />
+            <Route path="/likes" element={<Likes />} />
+            <Route path="/chat" element={<Chat />} />
+            <Route path="/chat/:id" element={<ChatConversation />} />
+            <Route path="/activities" element={<Activities />} />
+            <Route path="/activities/new" element={<ActivityForm />} />
+            <Route path="/activities/:id" element={<ActivityDetail />} />
+            <Route path="/activities/:id/edit" element={<ActivityForm />} />
+            <Route path="/premium/likes" element={<PremiumLikes />} />
+            <Route path="/premium/filters" element={<PremiumFilters />} />
+            <Route path="/premium/stats" element={<PremiumStats />} />
+            <Route path="/premium/rewind" element={<PremiumRewind />} />
+          </Route>
           <Route path="/settings" element={<Settings />} />
+          {import.meta.env.DEV && (
+            <Route path="/debug/notifications" element={<NotificationsDebug />} />
+          )}
           <Route path="/location" element={<Location />} />
-          <Route path="/activities" element={<Activities />} />
-          <Route path="/activities/new" element={<ActivityForm />} />
-          <Route path="/activities/:id" element={<ActivityDetail />} />
-          <Route path="/activities/:id/edit" element={<ActivityForm />} />
           <Route path="/subscription" element={<Subscription />} />
           <Route path="/subscription/success" element={<SubscriptionSuccess />} />
           <Route path="/subscription/cancel" element={<SubscriptionCancel />} />
-          <Route path="/premium/likes" element={<PremiumLikes />} />
-          <Route path="/premium/filters" element={<PremiumFilters />} />
-          <Route path="/premium/stats" element={<PremiumStats />} />
-          <Route path="/premium/rewind" element={<PremiumRewind />} />
           <Route path="/feedback" element={<Feedback />} />
           <Route path="/admin" element={<Admin />} />
         </Route>

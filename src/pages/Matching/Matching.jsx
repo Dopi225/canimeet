@@ -219,18 +219,18 @@ const _handleRadiusSliderChange = useCallback((e) => {
       const storeHasPreferences = storeActivePet.preferences != null && typeof storeActivePet.preferences === 'object'
       const queryHasPreferences = fromQuery?.preferences != null && typeof fromQuery.preferences === 'object'
       if (fromQuery && queryHasPreferences && !storeHasPreferences) {
-        return { ...fromQuery, is_matching_active: true }
+        return fromQuery
       }
-      return { ...storeActivePet, is_matching_active: true }
+      return storeActivePet
     }
     
     if (activePetId) {
       const storePet = myPets.find(pet => pet.id === activePetId && pet.is_matching_active === true)
       if (storePet) return storePet
       const petById = myPets.find(pet => pet.id === activePetId)
-      if (petById) return { ...petById, is_matching_active: true }
+      if (petById) return petById
       if (storeActivePet && storeActivePet.id === activePetId) {
-        return { ...storeActivePet, is_matching_active: true }
+        return storeActivePet
       }
     }
     
@@ -238,6 +238,8 @@ const _handleRadiusSliderChange = useCallback((e) => {
     if (activePet) return activePet
     return myPets[0]
   }, [myPets, activePetId, storeActivePet])
+
+  const isActiveSelection = !!(activePetId && mainPet?.id === activePetId)
 
   // Synchroniser le store avec mainPet (après rendu) pour persistance et prochains rendus
   useEffect(() => {
@@ -857,7 +859,7 @@ const _handleRadiusSliderChange = useCallback((e) => {
       <div className="matching-filters-card">
         <div className="matching-filters-header">
           <ActivePetBadge variant="default" className="matching-active-pet" />
-          {mainPet.is_matching_active && (
+          {isActiveSelection && (
             <span className="active-indicator" title="Animal actif pour le matching">⭐ Actif</span>
           )}
         </div>
@@ -911,7 +913,7 @@ const _handleRadiusSliderChange = useCallback((e) => {
               className="btn btn-outline btn-sm"
               title="Gérer tes animaux et définir l'animal actif"
             >
-              {mainPet?.is_matching_active ? 'Changer d\'animal actif' : 'Définir un animal actif'}
+              {isActiveSelection ? 'Changer d\'animal actif' : 'Définir un animal actif'}
             </Link>
           </div>
         </div>

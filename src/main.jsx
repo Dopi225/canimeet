@@ -10,6 +10,7 @@ import  StoreSync  from './lib/StoreSync.jsx'
 import { setupOfflineSync } from './lib/offlineQueue.js'
 import { initPerformanceMonitoring } from './lib/performance.js'
 import { initMonitoring } from './lib/monitoring.js'
+import { installNotificationCenterBridge } from './lib/notificationCenter.js'
 import logger from './lib/logger.js'
 import 'leaflet/dist/leaflet.css'
 import './styles/leaflet-overrides.scss'
@@ -27,6 +28,7 @@ initPerformanceMonitoring()
 
 // Initialiser le monitoring des erreurs
 initMonitoring()
+installNotificationCenterBridge()
 
 const IMAGE_ERROR_ENDPOINT = import.meta.env.VITE_IMAGE_ERROR_ENDPOINT || ''
 
@@ -96,26 +98,28 @@ if (typeof window !== 'undefined') {
     return checkStr(message) || checkStr(src) || (target && target.tagName === 'IMG')
   }
 
-  // 1. Intercepter console.error pour filtrer les erreurs 404 d'images
-  const originalError = console.error
-  console.error = function(...args) {
-    const message = args.join(' ')
-    if (isImageError(message, null, null)) {
-      reportImageError({ message })
-      return // Ne pas afficher ces erreurs
+  // 1/2. En dev uniquement, filtrer le bruit console des 404 images.
+  // En production, conserver les logs natifs pour l'observabilité.
+  if (import.meta.env.DEV) {
+    const originalError = console.error
+    console.error = function(...args) {
+      const message = args.join(' ')
+      if (isImageError(message, null, null)) {
+        reportImageError({ message })
+        return // Ne pas afficher ces erreurs
+      }
+      originalError.apply(console, args)
     }
-    originalError.apply(console, args)
-  }
 
-  // 2. Intercepter console.warn pour filtrer les avertissements d'images
-  const originalWarn = console.warn
-  console.warn = function(...args) {
-    const message = args.join(' ')
-    if (isImageError(message, null, null)) {
-      reportImageError({ message })
-      return
+    const originalWarn = console.warn
+    console.warn = function(...args) {
+      const message = args.join(' ')
+      if (isImageError(message, null, null)) {
+        reportImageError({ message })
+        return
+      }
+      originalWarn.apply(console, args)
     }
-    originalWarn.apply(console, args)
   }
 
   // 3. Intercepter TOUTES les erreurs d'événements globaux (erreurs d'images)
@@ -222,6 +226,18 @@ if ('serviceWorker' in navigator) {
         window.location.reload()
       }, 2000)
     }
+
+    if (event.data && event.data.type === 'PUSH_IN_FOREGROUND') {
+      const payload = event.data.payload || {}
+      const title = payload.title || 'Nouvelle notification'
+      const body = payload.body || payload.message || ''
+      const dedupeKey = `push-fg:${payload.tag || payload.type || title}`
+      toast(title + (body ? ` - ${body}` : ''), {
+        icon: '🔔',
+        duration: 4000,
+        id: dedupeKey,
+      })
+    }
   })
 }
 
@@ -253,19 +269,18 @@ const queryClient = new QueryClient({
       onError: (error) => {
         // HOTFIX: Gérer les erreurs 429 de façon non-fatale (ne pas crasher l'UI)
         if (error?.response?.status === 429 || error?.isRateLimit) {
-          // Erreur 429 = non-fatale, ne pas logger comme erreur critique
           const retryAfter = error?.retryAfter || error?.response?.data?.retry_after || 60
           logger.warn('Query rate limit (non-fatale):', {
             path: error?.config?.url,
             retryAfter,
             actionType: error?.actionType || error?.response?.headers?.['x-ratelimit-action-type']
           })
-          // Ne pas afficher de toast pour les queries (pour éviter le spam)
-          // Les composants gèrent leurs propres erreurs
-        } else {
-          // Logger les autres erreurs normalement
-          logger.error('Query error:', error)
+          return
         }
+        // 401 : géré par axios (refresh token), ne pas dupliquer le log
+        if (error?.response?.status === 401) return
+        // Réduire le bruit en dev : une seule ligne par erreur
+        logger.error('Query error:', error?.response?.data?.error || error?.message || error)
       },
     },
     mutations: {
@@ -302,15 +317,13 @@ const queryClient = new QueryClient({
             retryAfter,
             path: error?.config?.url
           })
-        } else {
-          logger.error('Mutation error:', error)
-          
-          // Gérer les autres erreurs
-          if (error?.response?.status >= 500) {
-            toast.error('Erreur serveur. Veuillez réessayer plus tard.', {
-              duration: 5000,
-            })
-          }
+          return
+        }
+        // 401 : géré par axios, ne pas dupliquer le log
+        if (error?.response?.status === 401) return
+        logger.error('Mutation error:', error?.response?.data?.error || error?.message || error)
+        if (error?.response?.status >= 500) {
+          toast.error('Erreur serveur. Veuillez réessayer plus tard.', { duration: 5000 })
         }
       },
       // Les invalidations spécifiques sont gérées dans chaque mutation via useGlobalInvalidation
@@ -340,7 +353,8 @@ try {
   root.render(
     <StrictMode>
       <QueryProvider>
-        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        {/* v7_startTransition: false pour éviter que l'Outlet reste figé (location met à jour en différé) */}
+        <BrowserRouter future={{ v7_startTransition: false, v7_relativeSplatPath: true }}>
           <StoreSync />
           <App />
           <Toaster

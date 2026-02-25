@@ -1,18 +1,28 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState, useEffect } from 'react'
 import { subscriptionApi } from '@/services/api'
+import { useAuthStore } from '@/store/authStore'
 
 export function useSubscriptionLimits() {
   const [upgradeModal, setUpgradeModal] = useState(null)
+  const { isAuthenticated } = useAuthStore()
   
   const { data: limits, isLoading } = useQuery({
     queryKey: ['subscription-limits'],
     queryFn: () => subscriptionApi.getLimits(),
+    enabled: isAuthenticated,
+    staleTime: 60 * 1000,
+    retry: 2,
+    retryDelay: (attemptIndex) => Math.min(1500 * 2 ** attemptIndex, 5000),
   })
   
   const { data: subscription } = useQuery({
     queryKey: ['subscription'],
     queryFn: () => subscriptionApi.getCurrent(),
+    enabled: isAuthenticated,
+    staleTime: 60 * 1000,
+    retry: 2,
+    retryDelay: (attemptIndex) => Math.min(1500 * 2 ** attemptIndex, 5000),
   })
   
   const isPremium = subscription?.data?.subscription?.plan_type === 'premium'
@@ -44,8 +54,13 @@ export function useSubscriptionLimits() {
   const checkLimit = (action) => {
     if (isPremium) return { allowed: true }
     
-    const currentCount = limits?.data?.current?.daily?.[action] || 0
-    const maxLimit = limits?.data?.limits?.[action] || 0
+    const currentCount = limits?.data?.current?.daily?.[action] ?? 0
+    const maxLimit = limits?.data?.limits?.[action]
+    
+    // Si les limites ne sont pas encore disponibles, ne pas bloquer l'action.
+    if (typeof maxLimit !== 'number') {
+      return { allowed: true }
+    }
     
     if (maxLimit === -1) return { allowed: true }
     if (currentCount >= maxLimit) {

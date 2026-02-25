@@ -401,7 +401,7 @@ class AuthController {
             $refreshToken = bin2hex(random_bytes(64));
             
             // Créer la nouvelle session d'appareil (invalide automatiquement les anciennes)
-            $deviceSession = null;
+            // Erreur critique si la table/device session n'est pas disponible
             try {
                 $deviceSession = $this->deviceSessionService->createDeviceSession(
                     $user['id'],
@@ -410,17 +410,11 @@ class AuthController {
                     $userAgent
                 );
             } catch (Exception $e) {
-                Logger::warning('AuthController::login - Error creating device session', [
+                Logger::error('AuthController::login - Device session unavailable', [
                     'error' => $e->getMessage(),
                     'user_id' => $user['id']
                 ]);
-                // Créer une session fallback
-                $config = require __DIR__ . '/../config/config.php';
-                $refreshExpiration = $config['jwt']['refresh_expiration'] ?? 604800;
-                $deviceSession = [
-                    'device_id' => 'fallback',
-                    'expires_at' => date('Y-m-d H:i:s', time() + $refreshExpiration)
-                ];
+                Response::error('Service d\'authentification indisponible', 503, null, 'DEVICE_SESSION_UNAVAILABLE');
             }
 
             // Générer le token JWT (expiration courte - 15 minutes)
@@ -513,7 +507,15 @@ class AuthController {
             }
             
             // Vérifier la session d'appareil
-            $session = $this->deviceSessionService->verifyDeviceSession($refreshToken, $ipAddress, $userAgent);
+            try {
+                $session = $this->deviceSessionService->verifyDeviceSession($refreshToken, $ipAddress, $userAgent);
+            } catch (Exception $e) {
+                Logger::error('AuthController::refresh - Device session check failed', [
+                    'error' => $e->getMessage(),
+                    'ip' => $ipAddress
+                ]);
+                Response::error('Service d\'authentification indisponible', 503, null, 'DEVICE_SESSION_UNAVAILABLE');
+            }
             
             if (!$session) {
                 Logger::warning('AuthController::refresh - Invalid or expired device session', [
@@ -823,7 +825,7 @@ class AuthController {
             }
 
             if (!empty($user['is_verified']) && (int)$user['is_verified'] === 1) {
-                $respond(true, 'Votre compte est déjà vérifié.');
+                $respond(true, 'Votre compte est déjà vérifié.', 200);
             }
 
             $tokens = $this->db->fetchAll(
@@ -853,7 +855,7 @@ class AuthController {
             $this->db->query("UPDATE email_verification_tokens SET used_at = NOW() WHERE id = ?", [$matchedTokenId]);
             $this->db->query("DELETE FROM email_verification_tokens WHERE user_id = ? AND used_at IS NULL", [$user['id']]);
 
-            $respond(true, 'Votre compte est maintenant vérifié.');
+            $respond(true, 'Votre compte est maintenant vérifié.', 200);
         } catch (Exception $e) {
             Logger::error('AuthController::verifyEmail - Exception', [
                 'message' => $e->getMessage(),

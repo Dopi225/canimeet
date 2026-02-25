@@ -15,7 +15,7 @@ export const authApi = {
   },
   login: async (data) => {
     try {
-      const response = await api.post('/auth/login', data);
+      const response = await api.post('/auth/login', data, { timeout: 60000 });
       return response.data;
     } catch (error) {
       logger.error('[authApi.login] Erreur:', error);
@@ -127,7 +127,7 @@ export const userApi = {
   },
   getSettings: async () => {
     try {
-      const response = await api.get('/users/settings', { timeout: 30000 }); // Timeout augmenté pour route lente
+      const response = await api.get('/users/settings', { timeout: 45000 });
       if (!response || !response.data) {
         throw new Error('Réponse invalide du serveur');
       }
@@ -323,7 +323,7 @@ export const petApi = {
 export const matchApi = {
   getPotentialMatches: async (params) => {
     try {
-      const response = await api.get('/matches/potential', { params, timeout: 30000 }); // Timeout augmenté pour route lente
+      const response = await api.get('/matches/potential', { params, timeout: 45000 });
       if (!response || !response.data) {
         throw new Error('Réponse invalide du serveur');
       }
@@ -415,7 +415,7 @@ export const likeApi = {
 export const chatApi = {
   getConversations: async () => {
     try {
-      const response = await api.get('/conversations', { timeout: 30000 }); // Timeout augmenté pour route lente
+      const response = await api.get('/conversations', { timeout: 45000 });
       if (!response || !response.data) {
         throw new Error('Réponse invalide du serveur');
       }
@@ -467,6 +467,15 @@ export const chatApi = {
       throw error;
     }
   },
+  /** Indicateur "est en train d'écrire" (type: 'start' | 'stop') */
+  setTyping: async (conversationId, conversationType, action) => {
+    try {
+      await api.post(`/conversations/${conversationId}/typing?type=${conversationType || 'match'}`, { action });
+    } catch (error) {
+      // Ne pas faire remonter l'erreur pour ne pas gêner l'UX
+      logger.debug('[chatApi.setTyping]', error?.response?.data || error.message);
+    }
+  },
 };
 
 // Location
@@ -511,7 +520,7 @@ export const trackingApi = {
 export const activityApi = {
   getAll: async (params) => {
     try {
-      const response = await api.get('/activities', { params });
+      const response = await api.get('/activities', { params, timeout: 45000 });
       return response.data;
     } catch (error) {
       logger.error('[activityApi.getAll] Erreur:', error);
@@ -623,7 +632,7 @@ export const activityApi = {
 export const notificationApi = {
   getAll: async (params) => {
     try {
-      const response = await api.get('/notifications', { params, timeout: 30000 }); // Timeout augmenté pour route lente
+      const response = await api.get('/notifications', { params, timeout: 45000 });
       if (!response || !response.data) {
         throw new Error('Réponse invalide du serveur');
       }
@@ -635,7 +644,7 @@ export const notificationApi = {
   },
   getUnreadCount: async (params) => {
     try {
-      const response = await api.get('/notifications/unread-count', { params, timeout: 30000 }); // Timeout augmenté pour route lente
+      const response = await api.get('/notifications/unread-count', { params, timeout: 45000 });
       if (!response || !response.data) {
         throw new Error('Réponse invalide du serveur');
       }
@@ -753,7 +762,7 @@ export const blockApi = {
 export const subscriptionApi = {
   getCurrent: async () => {
     try {
-      const response = await api.get('/subscription', { timeout: 30000 }); // Timeout augmenté pour route lente
+      const response = await api.get('/subscription', { timeout: 45000 });
       if (!response || !response.data) {
         throw new Error('Réponse invalide du serveur');
       }
@@ -765,7 +774,7 @@ export const subscriptionApi = {
   },
   getLimits: async () => {
     try {
-      const response = await api.get('/subscription/limits', { timeout: 30000 }); // Timeout augmenté pour route lente
+      const response = await api.get('/subscription/limits', { timeout: 45000 });
       if (!response || !response.data) {
         throw new Error('Réponse invalide du serveur');
       }

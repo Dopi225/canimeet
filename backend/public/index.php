@@ -24,8 +24,23 @@ if ($path !== '/') {
 
 // Déterminer l'environnement de manière sécurisée (sans charger config.php)
 $isProduction = true; // Par défaut en production pour sécurité
-if (file_exists(__DIR__ . '/../config/.env')) {
-    $envContent = @file_get_contents(__DIR__ . '/../config/.env');
+$configDir = __DIR__ . '/../config';
+// En dev local : priorité à .env.dev pour afficher les erreurs
+$envFile = null;
+if (isset($_SERVER['HTTP_HOST']) && (
+    $_SERVER['HTTP_HOST'] === 'localhost' ||
+    strpos($_SERVER['HTTP_HOST'], '127.0.0.1') !== false ||
+    strpos($_SERVER['HTTP_HOST'], 'localhost:') !== false
+)) {
+    if (file_exists($configDir . '/.env.dev')) {
+        $envFile = $configDir . '/.env.dev';
+    }
+}
+if (!$envFile && file_exists($configDir . '/.env')) {
+    $envFile = $configDir . '/.env';
+}
+if ($envFile) {
+    $envContent = @file_get_contents($envFile);
     if ($envContent && preg_match('/APP_ENV\s*=\s*(\w+)/', $envContent, $matches)) {
         $isProduction = strtolower(trim($matches[1])) === 'production';
     }
@@ -111,65 +126,87 @@ if (!$isDiagnosticFile) {
         }
     });
     
-    // 🔥 FIX PROD : Gestionnaire d'erreurs fatales (Error, pas Exception)
+    // 🔥 FIX PROD : Gestionnaire d'erreurs fatales (Error en PHP a $file/$line protégés, non modifiables).
+    // On renvoie directement le JSON avec $errfile/$errline au lieu de créer une Error.
     set_error_handler(function($errno, $errstr, $errfile, $errline) use ($isProduction) {
         // Ne capturer que les erreurs fatales
         if (!in_array($errno, [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR])) {
             return false; // Laisser PHP gérer les autres
         }
-        
-        // Créer une Error pour la traiter comme une exception
-        $error = new Error($errstr, $errno);
-        $error->file = $errfile;
-        $error->line = $errline;
-        
-        // Utiliser le gestionnaire d'exceptions
-        if (class_exists('Response')) {
-            try {
-                Response::exception($error, 500);
-            } catch (Exception $e) {
-                http_response_code(500);
-                header('Content-Type: application/json; charset=utf-8');
-                echo json_encode([
-                    'success' => false,
-                    'error' => $isProduction ? 'Une erreur est survenue' : $errstr
-                ], JSON_UNESCAPED_UNICODE);
-                exit;
-            }
-        } else {
-            http_response_code(500);
-            header('Content-Type: application/json; charset=utf-8');
-            echo json_encode([
-                'success' => false,
-                'error' => $isProduction ? 'Une erreur est survenue' : $errstr,
-                'file' => $isProduction ? null : $errfile,
-                'line' => $isProduction ? null : $errline
-            ], JSON_UNESCAPED_UNICODE);
-            exit;
-        }
+        http_response_code(500);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'success' => false,
+            'error' => $isProduction ? 'Une erreur est survenue' : $errstr,
+            'file' => $isProduction ? null : $errfile,
+            'line' => $isProduction ? null : $errline
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
     });
 }
 
-// PRIORITÉ 1 : Servir directement les fichiers PHP qui existent dans le dossier public
-// Cela permet d'accéder à diagnostic.php, healthz.php, etc. SANS charger les fichiers core
-// CRITIQUE : Faire cela AVANT le chargement des fichiers core pour éviter les erreurs 500
+// PRIORITÉ 1 : Servir DIRECTEMENT uniquement un sous-ensemble strict de scripts publics.
+// Sécurité P0: empêcher l'exposition de scripts de debug/test/diagnostic en production.
 if ($path !== '/') {
-    // Normaliser le chemin pour la recherche de fichier (enlever slash initial)
     $filePath = ltrim($path, '/');
-    
-    // Essayer avec extension .php
-    $phpFile = __DIR__ . '/' . $filePath . '.php';
-    if (file_exists($phpFile) && is_file($phpFile)) {
-        require_once $phpFile;
-        exit;
-    }
-    // Essayer aussi si le chemin se termine déjà par .php
+    $requestedPhp = null;
+
     if (substr($filePath, -4) === '.php') {
-        $phpFile = __DIR__ . '/' . $filePath;
-        if (file_exists($phpFile) && is_file($phpFile)) {
-            require_once $phpFile;
-            exit;
+        $candidate = __DIR__ . '/' . $filePath;
+        if (file_exists($candidate) && is_file($candidate)) {
+            $requestedPhp = $candidate;
         }
+    } else {
+        $candidate = __DIR__ . '/' . $filePath . '.php';
+        if (file_exists($candidate) && is_file($candidate)) {
+            $requestedPhp = $candidate;
+        }
+    }
+
+    if ($requestedPhp) {
+        $publicName = strtolower(basename($requestedPhp, '.php'));
+
+        // Scripts explicitement interdits en production (surface d'attaque inutile).
+        $blockedInProduction = [
+            'debug',
+            'debug_errors',
+            'diagnostic',
+            'minimal-test',
+            'test-backend',
+            'test_api',
+            'check-env',
+            'check-error',
+            'test-api',
+            'proxy'
+        ];
+
+        // Scripts utilitaires explicitement autorisés.
+        $allowedUtilityScripts = [
+            'healthz',
+            'health-check-cron',
+            'maintenance',
+            'metrics'
+        ];
+
+        if ($isProduction) {
+            if (in_array($publicName, $blockedInProduction, true)) {
+                http_response_code(404);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['success' => false, 'error' => 'Not found']);
+                exit;
+            }
+
+            // En production, n'autoriser en direct que les scripts utilitaires listés.
+            if (!in_array($publicName, $allowedUtilityScripts, true)) {
+                http_response_code(404);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['success' => false, 'error' => 'Not found']);
+                exit;
+            }
+        }
+
+        require_once $requestedPhp;
+        exit;
     }
 }
 

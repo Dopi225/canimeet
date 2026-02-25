@@ -13,6 +13,12 @@ export const isProd = env.PROD
 /** URL de base de l'API (optionnel, défaut relatif /api) */
 export const apiUrl = env.VITE_API_URL || ''
 
+/** Préfixe pour les appels API (fetch, etc.) : base URL ou '/api' en relatif */
+export function getApiPathPrefix() {
+  const base = env.VITE_API_URL || ''
+  return base ? base.replace(/\/$/, '') : '/api'
+}
+
 /** Endpoint pour envoyer les métriques Web Vitals (optionnel) */
 export const perfEndpoint = env.VITE_PERF_ENDPOINT || ''
 

@@ -13,7 +13,9 @@ export async function getCsrfToken() {
   }
 
   try {
-    const response = await fetch('/api/csrf/token', {
+    const { getApiPathPrefix } = await import('@/config/env.js');
+    const prefix = getApiPathPrefix();
+    const response = await fetch(`${prefix}/csrf/token`, {
       method: 'GET',
       credentials: 'include',
     });

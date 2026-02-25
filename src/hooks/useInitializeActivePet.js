@@ -82,13 +82,15 @@ export function useInitializeActivePet() {
 
         if (petsData?.data && Array.isArray(petsData.data) && petsData.data.length > 0) {
           if (!activePetId && !initializationRef.current) {
-            const activePet = petsData.data.find(pet => pet.is_matching_active === true) || petsData.data[0]
-            setActivePet(activePet.id, activePet)
-            initializationRef.current = true
-            lastInitializedPetIdRef.current = activePet.id
-            if (fallbackRetryRef.current) {
-              clearTimeout(fallbackRetryRef.current)
-              fallbackRetryRef.current = null
+            const activePet = petsData.data.find(pet => pet.is_matching_active === true)
+            if (activePet) {
+              setActivePet(activePet.id, activePet)
+              initializationRef.current = true
+              lastInitializedPetIdRef.current = activePet.id
+              if (fallbackRetryRef.current) {
+                clearTimeout(fallbackRetryRef.current)
+                fallbackRetryRef.current = null
+              }
             }
           } else if (activePetId) {
             const petExists = petsData.data.find(p => p.id === activePetId)
@@ -97,7 +99,7 @@ export function useInitializeActivePet() {
               initializationRef.current = false
               lastInitializedPetIdRef.current = null
 
-              const activePet = petsData.data.find(pet => pet.is_matching_active === true) || petsData.data[0]
+              const activePet = petsData.data.find(pet => pet.is_matching_active === true)
               if (activePet) {
                 setActivePet(activePet.id, activePet)
                 initializationRef.current = true
@@ -176,7 +178,7 @@ export function useInitializeActivePet() {
 
         if (petsData?.data && Array.isArray(petsData.data) && petsData.data.length > 0) {
           if (!activePetId && !initializationRef.current) {
-            const activePet = petsData.data.find(pet => pet.is_matching_active === true) || petsData.data[0]
+            const activePet = petsData.data.find(pet => pet.is_matching_active === true)
             if (activePet && lastInitializedPetIdRef.current !== activePet.id) {
               setActivePet(activePet.id, activePet)
               initializationRef.current = true
@@ -185,7 +187,7 @@ export function useInitializeActivePet() {
           } else if (activePetId) {
             const petExists = petsData.data.find(p => p.id === activePetId)
             if (!petExists && lastInitializedPetIdRef.current !== activePetId) {
-              const activePet = petsData.data.find(pet => pet.is_matching_active === true) || petsData.data[0]
+              const activePet = petsData.data.find(pet => pet.is_matching_active === true)
               if (activePet) {
                 setActivePet(activePet.id, activePet)
                 lastInitializedPetIdRef.current = activePet.id

@@ -51,7 +51,7 @@ export default function PremiumLikes() {
     if (!isPetsFetched) return
     const pets = petsData?.data || []
     if (!Array.isArray(pets) || pets.length === 0) return
-    const petToActivate = pets.find((p) => p?.is_matching_active === true) || pets[0]
+    const petToActivate = pets.find((p) => p?.is_matching_active === true)
     if (petToActivate?.id) {
       setActivePet(petToActivate.id, petToActivate)
     }

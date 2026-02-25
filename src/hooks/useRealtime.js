@@ -1,4 +1,4 @@
-import { useEffect, useRef, useMemo } from 'react'
+import { useEffect, useRef, useMemo, useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/authStore'
 // 🔥 FIX BOUCLE : Ne plus importer syncAllWalkQueries pour éviter les boucles infinies
@@ -26,8 +26,23 @@ export function useRealtime() {
   const reconnectAttemptsRef = useRef(0)
   const lastEventIdRef = useRef(null)
   const seenEventIdsRef = useRef({ order: [], set: new Set() })
+  const lastLikeSyncRef = useRef({ key: null, at: 0 })
   const isConnectedRef = useRef(false)
   const refetchTimeoutRef = useRef(null)
+
+  const publishConnectionState = useCallback((connected) => {
+    if (isConnectedRef.current === connected) return
+    isConnectedRef.current = connected
+    if (typeof window === 'undefined') return
+    window.__realtimeConnected = connected
+    try {
+      window.dispatchEvent(new CustomEvent('realtime-connection-change', {
+        detail: { connected }
+      }))
+    } catch {
+      // noop
+    }
+  }, [])
 
   const lastEventIdStorageKey = useMemo(() => {
     const userId = user?.id ?? 'anonymous'
@@ -52,13 +67,13 @@ export function useRealtime() {
   useEffect(() => {
     // Mettre à jour la variable globale quand la connexion change
     const updateConnectionStatus = () => {
-      window.__realtimeConnected = isConnectedRef.current
+      publishConnectionState(isConnectedRef.current)
     }
     updateConnectionStatus()
     return () => {
-      window.__realtimeConnected = false
+      publishConnectionState(false)
     }
-  }, [])
+  }, [publishConnectionState])
 
   useEffect(() => {
     if (!isAuthenticated || !token) {
@@ -66,6 +81,7 @@ export function useRealtime() {
         eventSourceRef.current.close()
         eventSourceRef.current = null
       }
+      publishConnectionState(false)
       _lastSetupToken = null
       _lastSetupTime = 0
       lastEventIdRef.current = null
@@ -220,8 +236,7 @@ export function useRealtime() {
         eventSource.onopen = () => {
           logger.log('[Realtime] Connexion établie avec succès')
           reconnectAttemptsRef.current = 0
-          isConnectedRef.current = true
-          window.__realtimeConnected = true
+          publishConnectionState(true)
         }
 
         eventSource.onmessage = (event) => {
@@ -244,8 +259,7 @@ export function useRealtime() {
                   // Si c'est une erreur d'authentification, fermer la connexion
                   if (parsed.error.includes('Token') || parsed.error.includes('Invalid')) {
                     eventSource.close()
-                    isConnectedRef.current = false
-                    window.__realtimeConnected = false
+                    publishConnectionState(false)
                     return
                   }
                 }
@@ -341,6 +355,21 @@ export function useRealtime() {
         eventSource.addEventListener('message_sent', (event) => {
           const data = safeParseEvent(event)
           if (data) handleMessageSent(data)
+        })
+
+        eventSource.addEventListener('messages_read', (event) => {
+          const data = safeParseEvent(event)
+          if (data) handleMessagesRead(data)
+        })
+
+        eventSource.addEventListener('typing_start', (event) => {
+          const data = safeParseEvent(event)
+          if (data) handleTyping(data, true)
+        })
+
+        eventSource.addEventListener('typing_stop', (event) => {
+          const data = safeParseEvent(event)
+          if (data) handleTyping(data, false) 
         })
 
         eventSource.addEventListener('notification_created', (event) => {
@@ -449,8 +478,7 @@ export function useRealtime() {
             }
           }
           
-          isConnectedRef.current = false
-          window.__realtimeConnected = false
+          publishConnectionState(false)
           
           // Fermer proprement la connexion
           if (eventSourceRef.current) {
@@ -509,8 +537,7 @@ export function useRealtime() {
       } catch (error) {
         logger.error('[Realtime] Erreur lors de la création de la connexion:', error)
         // Nettoyer les références en cas d'erreur
-        isConnectedRef.current = false
-        window.__realtimeConnected = false
+        publishConnectionState(false)
         if (eventSourceRef.current) {
           eventSourceRef.current.close()
           eventSourceRef.current = null
@@ -554,6 +581,15 @@ export function useRealtime() {
             break
           case 'message_sent':
             handleMessageSent(data)
+            break
+          case 'messages_read':
+            handleMessagesRead(data)
+            break
+          case 'typing_start':
+            handleTyping(data, true)
+            break
+          case 'typing_stop':
+            handleTyping(data, false)
             break
           case 'notification_created':
             handleNotificationCreated(data)
@@ -602,6 +638,9 @@ export function useRealtime() {
             break
           case 'walk_status_changed':
             handleWalkStatusChanged(data)
+            break
+          case 'location_updated':
+            handleLocationUpdated(data)
             break
         }
       }
@@ -856,6 +895,45 @@ export function useRealtime() {
       // Pas d'invalidate : cache déjà à jour → affichage instantané
     }
 
+    // Indicateurs de lecture type WhatsApp : l'autre a ouvert la conversation → marquer mes messages comme lus
+    const handleMessagesRead = (data) => {
+      const conversationId = data?.conversation_id != null ? Number(data.conversation_id) : null
+      const conversationType = data?.conversation_type === 'activity' ? 'activity' : 'match'
+      if (!conversationId || Number.isNaN(conversationId) || !user?.id) return
+
+      const queryKey = ['messages', conversationId, conversationType]
+      queryClient.setQueryData(queryKey, (old) => {
+        if (!old) return old
+        const nested = Array.isArray(old?.data?.data) ? old.data.data : null
+        const flat = Array.isArray(old?.data) && !old.data?.data ? old.data : null
+        const currentMessages = nested || flat || []
+        const myId = Number(user.id)
+        const updated = currentMessages.map((msg) => {
+          const senderId = Number(msg.sender_user_id ?? msg.sender_id)
+          if (senderId === myId) return { ...msg, is_read: true }
+          return msg
+        })
+        if (nested) return { ...old, data: { ...old.data, data: updated } }
+        if (flat) return { ...old, data: updated }
+        return old
+      })
+      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+    }
+
+    const handleTyping = (data, isTyping) => {
+      const conversationId = data?.conversation_id != null ? Number(data.conversation_id) : null
+      const conversationType = data?.conversation_type === 'activity' ? 'activity' : 'match'
+      const userId = data?.user_id != null ? Number(data.user_id) : null
+      const firstName = data?.first_name || 'Quelqu\'un'
+      if (!conversationId || Number.isNaN(conversationId)) return
+      try {
+        window.dispatchEvent(new CustomEvent('chat-typing', {
+          detail: { conversationId, conversationType, userId, firstName, isTyping }
+        }))
+      } catch {
+        // ignore dispatch errors (e.g. in tests)
+      }
+    }
 
     // HOTFIX 2025-12-11: Traiter chaque notification de façon isolée avec try/catch
     const handleNotificationCreated = (data) => {
@@ -1340,7 +1418,6 @@ export function useRealtime() {
       // Invalider seulement les conversations si une nouvelle a été créée
       if (data.conversation_id) {
         queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
-        queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
       }
       
       // Refetch en arrière-plan après un délai pour garantir la synchronisation finale
@@ -1420,7 +1497,6 @@ export function useRealtime() {
       // On refetch seulement en arrière-plan après un délai pour garantir la synchronisation
       // Invalider seulement les conversations si une a été supprimée
       queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
-      queryClient.refetchQueries({ queryKey: ['conversations'], exact: false })
       
       // Refetch en arrière-plan après un délai pour garantir la synchronisation finale
       // Utiliser debounce pour éviter les refetch multiples en cas de race conditions
@@ -1474,17 +1550,39 @@ export function useRealtime() {
       queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
     }
 
+    // 🔥 INSTANTANÉ : Handler pour création de pet via SSE (synchronisation temps réel)
     const handlePetCreated = (data) => {
-      // Ajouter le nouveau pet au cache
-      queryClient.setQueryData(['pets'], (oldData) => {
-        if (!oldData?.data) return oldData
-        return {
-          ...oldData,
-          data: [data.pet, ...oldData.data]
+      const pet = data?.pet
+      if (!pet || !pet.id) return
+      
+      // Mettre à jour immédiatement toutes les variantes de ['pets'] avec le pet du serveur
+      queryClient.setQueriesData(
+        { queryKey: ['pets'], exact: false },
+        (oldData) => {
+          if (!oldData?.data) {
+            return { ...(oldData || {}), data: [pet] }
+          }
+          const exists = oldData.data.some((p) => p?.id === pet.id)
+          if (exists) {
+            return {
+              ...oldData,
+              data: oldData.data.map((p) => (p?.id === pet.id ? pet : p))
+            }
+          }
+          return {
+            ...oldData,
+            data: [pet, ...oldData.data]
+          }
         }
-      })
-      queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
+      )
+      
+      // Mettre à jour aussi ['pet', id] pour la page de détail
+      queryClient.setQueryData(['pet', pet.id], { success: true, data: pet })
+      
+      // Invalider pour synchroniser toutes les pages
+      queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active', exact: false })
     }
 
     const handlePetDeleted = (data) => {
@@ -1502,6 +1600,13 @@ export function useRealtime() {
     }
 
     const handleLikeCreated = (data) => {
+      const now = Date.now()
+      const likeKey = `like:${data?.like_id || data?.to_pet_id || 'unknown'}:${data?.is_liked !== false ? '1' : '0'}`
+      if (lastLikeSyncRef.current.key === likeKey && (now - lastLikeSyncRef.current.at) < 1500) {
+        return
+      }
+      lastLikeSyncRef.current = { key: likeKey, at: now }
+
       // CRITIQUE : Mettre à jour aussi le cache matching pour retirer le profil liké
       // Mettre à jour TOUS les query keys de matching (avec ou sans distanceFilter)
       queryClient.setQueriesData(
@@ -1535,8 +1640,13 @@ export function useRealtime() {
       if (data?.is_liked) {
         queryClient.invalidateQueries({ queryKey: ['likes'], refetchType: 'active' })
         queryClient.invalidateQueries({ queryKey: ['likedPets'], refetchType: 'active' })
-        queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
-        queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+        // Limiter les invalidations match/chat uniquement quand le payload indique un lien direct.
+        if (data?.match_id || data?.already_matched) {
+          queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
+        }
+        if (data?.conversation_id) {
+          queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+        }
         queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active' })
         queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
       }
@@ -1579,7 +1689,35 @@ export function useRealtime() {
       // L'invalidation ci-dessus suffit pour synchroniser les queries actives
     }
 
+    // 🔥 INSTANTANÉ : Handler pour mise à jour de localisation via SSE
+    const handleLocationUpdated = (data) => {
+      logger.debug('[Realtime] 📍 Localisation mise à jour:', data)
+      
+      const location = data?.location
+      if (!location) return
+      
+      // Mettre à jour immédiatement le cache React Query avec la localisation du serveur
+      queryClient.setQueriesData(
+        { queryKey: ['location'], exact: false },
+        () => {
+          return { success: true, data: location }
+        }
+      )
+      
+      // Invalider les queries qui dépendent de la localisation
+      queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active', exact: false })
+      queryClient.invalidateQueries({ queryKey: ['activities'], refetchType: 'active', exact: false })
+    }
+
     const handleLikeSent = (data) => {
+      const now = Date.now()
+      const likeKey = `like:${data?.like_id || data?.to_pet_id || 'unknown'}:${data?.is_liked !== false ? '1' : '0'}`
+      if (lastLikeSyncRef.current.key === likeKey && (now - lastLikeSyncRef.current.at) < 1500) {
+        return
+      }
+      lastLikeSyncRef.current = { key: likeKey, at: now }
+
       // CRITIQUE : Mettre à jour optimistement les matches potentiels
       // Le profil liké/passé ne devrait plus apparaître dans les suggestions
       // Mettre à jour TOUS les query keys de matching (avec ou sans distanceFilter)
@@ -1681,10 +1819,16 @@ export function useRealtime() {
       }
       
       // OPTIMISATION : Invalider en arrière-plan (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['sent-likes'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['likedPets'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+      if (data?.is_liked !== false) {
+        queryClient.invalidateQueries({ queryKey: ['sent-likes'], refetchType: 'active' })
+        queryClient.invalidateQueries({ queryKey: ['likedPets'], refetchType: 'active' })
+      }
+      if (data?.match_id || data?.already_matched) {
+        queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
+      }
+      if (data?.conversation_id) {
+        queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+      }
       queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active' })
       queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
     }
@@ -1730,8 +1874,7 @@ export function useRealtime() {
           window.cancelIdleCallback(connectScheduledId)
           connectScheduledId = null
         }
-        isConnectedRef.current = false
-        window.__realtimeConnected = false
+        publishConnectionState(false)
         if (reconnectTimeoutRef.current) {
           clearTimeout(reconnectTimeoutRef.current)
           reconnectTimeoutRef.current = null
@@ -1772,8 +1915,7 @@ export function useRealtime() {
         window.cancelIdleCallback(connectScheduledId)
       }
       // Marquer comme déconnecté
-      isConnectedRef.current = false
-      window.__realtimeConnected = false
+      publishConnectionState(false)
       
       // Fermer proprement EventSource
       if (eventSourceRef.current) {
@@ -1807,6 +1949,6 @@ export function useRealtime() {
       // Ne pas reset lastEventId ici : on veut pouvoir reprendre après reconnexion
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, token, queryClient, lastEventIdStorageKey])
+  }, [isAuthenticated, token, queryClient, lastEventIdStorageKey, publishConnectionState])
 }
 

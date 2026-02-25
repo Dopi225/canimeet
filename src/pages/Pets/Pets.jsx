@@ -152,39 +152,18 @@ export default function Pets() {
   // IMPORTANT : Ce hook doit être appelé AVANT les early returns
   const pets = useMemo(() => {
     const petsData = data?.data || []
-    if (!Array.isArray(petsData) || petsData.length === 0) return []
-    
-    // Priorité absolue au store pour mise à jour INSTANTANÉE
-    // Le store est mis à jour AVANT l'appel API dans handleSetActive
-    // CRITIQUE : Utiliser activePetId du store pour forcer la mise à jour immédiate
-    if (activePetId) {
-      return petsData.map(pet => {
-        // Si c'est le chien actif du store, forcer is_matching_active à true INSTANTANÉMENT
-        // Cela garantit que l'UI se met à jour immédiatement même si le cache React Query n'est pas encore à jour
-        if (pet.id === activePetId) {
-          return { ...pet, is_matching_active: true }
-        }
-        // Sinon, s'assurer que les autres ne sont pas actifs
-        // Si un autre pet avait is_matching_active dans les données, on le désactive
-        return { ...pet, is_matching_active: false }
-      })
-    }
-    
-    // Si pas de chien actif dans le store, utiliser les données du cache
-    // Mais s'assurer qu'un seul pet est actif (au cas où)
-    const activePets = petsData.filter(pet => pet.is_matching_active === true)
-    if (activePets.length > 1) {
-      // Si plusieurs pets sont actifs, ne garder que le premier
-      return petsData.map((pet) => {
-        if (pet.id === activePets[0].id) {
-          return { ...pet, is_matching_active: true }
-        }
-        return { ...pet, is_matching_active: false }
-      })
-    }
-    
-    return petsData
-  }, [data?.data, activePetId])
+    return Array.isArray(petsData) ? petsData : []
+  }, [data?.data])
+
+  const activePetSelectionId = useMemo(() => {
+    if (activePetId) return activePetId
+    const activePet = pets.find(pet => pet.is_matching_active === true)
+    return activePet?.id || null
+  }, [activePetId, pets])
+
+  const isPetActiveSelection = useCallback((petId) => {
+    return !!activePetSelectionId && petId === activePetSelectionId
+  }, [activePetSelectionId])
 
   // 🔥 FEEDBACK INSTANTANÉ : État de chargement avec skeleton
   if (isLoading) {
@@ -253,7 +232,7 @@ export default function Pets() {
     const hasPhoto = !!getImageUrl(pet?.profile_picture_url)
     const hasDescription = !!(pet?.description && String(pet.description).trim().length >= 20)
     const hasPreferences = !!(pet?.preferences || pet?.preferred_type || pet?.preferred_size || pet?.preferred_gender) // fallback souple
-    const isActiveForMatching = !!pet?.is_matching_active
+    const isActiveForMatching = isPetActiveSelection(pet?.id) || !!pet?.is_matching_active
     const score = [hasPhoto, hasDescription, hasPreferences, isActiveForMatching].filter(Boolean).length
     return { hasPhoto, hasDescription, hasPreferences, isActiveForMatching, score }
   }
@@ -367,7 +346,7 @@ export default function Pets() {
                           ) : (
                             <div className="pet-placeholder">🐾</div>
                           )}
-                          {pet.is_matching_active && (
+                          {isPetActiveSelection(pet.id) && (
                             <div className="active-badge" title="Animal actif pour le matching">
                               ⭐ Actif
                             </div>
@@ -395,16 +374,16 @@ export default function Pets() {
                       <div className="pet-actions">
                         <div className="pet-actions-row">
                           <Tooltip 
-                            content={pet.is_matching_active 
+                            content={isPetActiveSelection(pet.id) 
                               ? 'Ce chien est actif pour le matching. Désactivez-le pour activer un autre chien.' 
                               : 'Activer ce chien pour le matching. Un seul chien peut être actif à la fois.'}
                             position="top"
                           >
                             <button
-                              className={`btn btn-sm ${pet.is_matching_active ? 'btn-primary' : 'btn-outline'} ${processingPetId === pet.id ? 'active-pet-change' : ''}`}
-                              onClick={() => handleSetActive(pet.id, !pet.is_matching_active)}
+                              className={`btn btn-sm ${isPetActiveSelection(pet.id) ? 'btn-primary' : 'btn-outline'} ${processingPetId === pet.id ? 'active-pet-change' : ''}`}
+                              onClick={() => handleSetActive(pet.id, !isPetActiveSelection(pet.id))}
                               disabled={setActiveMutation.isPending || processingPetId === pet.id}
-                              title={pet.is_matching_active ? 'Désactiver pour le matching' : 'Activer pour le matching'}
+                              title={isPetActiveSelection(pet.id) ? 'Désactiver pour le matching' : 'Activer pour le matching'}
                             >
                               {(setActiveMutation.isPending && processingPetId === pet.id) ? (
                                 <>
@@ -412,7 +391,7 @@ export default function Pets() {
                                   <span>Chargement...</span>
                                 </>
                               ) : (
-                                pet.is_matching_active ? '⭐ Actif' : 'Activer'
+                                isPetActiveSelection(pet.id) ? '⭐ Actif' : 'Activer'
                               )}
                             </button>
                           </Tooltip>

@@ -1,0 +1,23 @@
+============================================================
+RÉINITIALISER LA BASE (TOUT À 0) DANS PHPMYADMIN
+============================================================
+
+1. Ouvre le fichier :  RESET_COMPLET_TOUT.sql  (dans ce dossier database)
+
+2. Si ta base ne s'appelle pas "inwoof" :
+   - Remplace "inwoof" par le nom de ta base (ex: tindog, u403742144_tindog)
+   - Fais "Remplacer tout" (Ctrl+H) : chercher "inwoof", remplacer par ton nom de base
+
+3. Sélectionne tout le contenu du fichier (Ctrl+A), copie (Ctrl+C)
+
+4. Dans phpMyAdmin :
+   - Clique sur ta base dans la liste de gauche (ou crée-la si besoin)
+   - Onglet "SQL"
+   - Colle le script (Ctrl+V)
+   - Clique "Exécuter"
+
+5. Résultat : toutes les tables sont supprimées puis recréées vides.
+   Données = 0, structure intacte.
+
+⚠️ TOUTES LES DONNÉES SERONT SUPPRIMÉES DÉFINITIVEMENT.
+   Fais une sauvegarde (Export) avant si besoin.

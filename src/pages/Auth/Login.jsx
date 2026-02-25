@@ -31,7 +31,10 @@ export default function Login() {
         setAuth(response.data.user, response.data.token)
         setLoginPending(false)
         toast.success('Connexion réussie !')
-        navigate('/')
+        // Court délai pour que le token soit bien en sessionStorage avant les requêtes de la page d'accueil
+        requestAnimationFrame(() => {
+          setTimeout(() => navigate('/'), 80)
+        })
       }
     },
     onError: (error) => {

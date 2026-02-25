@@ -55,6 +55,9 @@ class RealtimeController {
             
             Response::success(['message' => 'SSE token configured']);
         } catch (Exception $e) {
+            if (strpos($e->getMessage(), 'JWT_CONFIG_ERROR') === 0) {
+                Response::error('Service temporairement indisponible', 503);
+            }
             Response::error('Token invalide', 401);
         }
     }
@@ -98,6 +101,11 @@ class RealtimeController {
             
             $GLOBALS['current_user_id'] = $userId;
         } catch (Exception $e) {
+            if (strpos($e->getMessage(), 'JWT_CONFIG_ERROR') === 0) {
+                http_response_code(503);
+                echo "data: " . json_encode(['error' => 'Service unavailable']) . "\n\n";
+                exit;
+            }
             http_response_code(401);
             echo "data: " . json_encode(['error' => 'Invalid token']) . "\n\n";
             exit;

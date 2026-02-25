@@ -15,6 +15,7 @@ import { getImageUrl, safeImage } from '@/lib/imageUtils'
 // ❌ SUPPRIMÉ : MapUserPopup - pas de profils cliquables sur la carte
 import MapUserListItem from '@/components/MapUserListItem/MapUserListItem'
 import { useWalkLocationUpdate } from '@/hooks/useWalkLocationUpdate'
+import { useRealtimeConnectionStatus } from '@/hooks/useRealtimeConnectionStatus'
 // 🎨 OPTIMISATION : Composant mémorisé pour les zones de densité
 import DensityZone from './components/DensityZone'
 import WalkViewCounter from '@/components/WalkViewCounter/WalkViewCounter'
@@ -390,7 +391,7 @@ export default function LiveMap() {
   }, [mapLikesToday])
 
   // 🔥 SYNCHRONISATION INSTANTANÉE : Vérifier si SSE est connecté (défini avant utilisation)
-  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
+  const isRealtimeConnected = useRealtimeConnectionStatus()
 
   // 🔥 NOUVEAU : Query pour récupérer les likes envoyés (pour vérifier si déjà liké dans matching)
   const { data: sentLikesData } = useQuery({

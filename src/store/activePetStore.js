@@ -47,7 +47,8 @@ export const useActivePetStore = create(
           age: petData.age || null,
           type: petData.type || null,
           breed: petData.breed || null,
-          is_matching_active: petData.is_matching_active !== undefined ? petData.is_matching_active : true,
+          // Ne pas supposer que le matching est actif si l'info manque
+          is_matching_active: petData.is_matching_active !== undefined ? petData.is_matching_active : false,
           user_id: petData.user_id || null,
           preferences: petData.preferences || null,
           created_at: petData.created_at || null,
@@ -95,7 +96,7 @@ export const useActivePetStore = create(
             age: petData.age || state.activePet?.age || null,
             type: petData.type || state.activePet?.type || null,
             breed: petData.breed || state.activePet?.breed || null,
-            is_matching_active: petData.is_matching_active !== undefined ? petData.is_matching_active : (state.activePet?.is_matching_active ?? true),
+            is_matching_active: petData.is_matching_active !== undefined ? petData.is_matching_active : (state.activePet?.is_matching_active ?? false),
             user_id: petData.user_id || state.activePet?.user_id || null,
             preferences: petData.preferences || state.activePet?.preferences || null,
             created_at: petData.created_at || state.activePet?.created_at || null,
@@ -143,7 +144,9 @@ export const useActivePetStore = create(
           age: state.activePet?.age || null,
           type: state.activePet?.type || null,
           breed: state.activePet?.breed || null,
-          is_matching_active: true,
+          // Ne jamais supposer que le chien est actif si l'info manque
+          // Évite une valeur par défaut fantôme côté UI
+          is_matching_active: state.activePet?.is_matching_active ?? false,
           user_id: state.activePet?.user_id || null,
           preferences: state.activePet?.preferences || null,
         }

@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:api": "php -S localhost:8000 -t backend/public backend/public/router.php",
     "build": "vite build",
     "lint": "eslint .",
+    "test:moderation-client": "node --test tests/unit/moderationClient.test.mjs",
     "preview": "vite preview",
     "generate-icons": "node scripts/generate-icons.js",
     "analyze": "vite-bundle-visualizer"

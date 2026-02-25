@@ -2,11 +2,12 @@ import { useEffect, useState, useRef, useMemo } from 'react'
 import { Outlet, NavLink, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/authStore'
-import { chatApi, notificationApi, petApi } from '@/services/api'
+import { chatApi, notificationApi, petApi, locationApi } from '@/services/api'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
 import { useAdaptivePolling } from '@/hooks/useAdaptivePolling'
 import { useRealtime } from '@/hooks/useRealtime'
+import { useRealtimeConnectionStatus } from '@/hooks/useRealtimeConnectionStatus'
 import { useSyncStoreWithQuery } from '@/hooks/useSyncStoreWithQuery'
 import { useInitializeActivePet } from '@/hooks/useInitializeActivePet'
 import { useActivePetStore } from '@/store/activePetStore'
@@ -19,6 +20,7 @@ import Phase1Modals from '@/components/Phase1Modals/Phase1Modals'
 import { PHASE_1 } from '@/config/phase1'
 import { trackingApi } from '@/services/api'
 import logo from '@/assets/logo.png'
+import logger from '@/lib/logger'
 import './Layout.scss'
 
 export default function Layout() {
@@ -31,10 +33,20 @@ export default function Layout() {
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false)
   const [authErrorsCount, setAuthErrorsCount] = useState(0)
   const [isOffline, setIsOffline] = useState(!navigator.onLine)
+  const isRealtimeConnected = useRealtimeConnectionStatus()
   const authErrorsRef = useRef(0)
+  const lastPrefetchAtRef = useRef(0)
 
-  // Vérifier que le token existe vraiment (vérifier aussi sessionStorage pour être sûr)
-  const hasToken = !!(token || sessionStorage.getItem('token'))
+  // Vérifier que le token existe vraiment (vérifier aussi sessionStorage pour être sûr).
+  // Protection: certains contextes navigateur peuvent bloquer l'accès au storage.
+  const hasToken = (() => {
+    if (token) return true
+    try {
+      return !!sessionStorage.getItem('token')
+    } catch {
+      return false
+    }
+  })()
   const isActive = !document.hidden && isAuthenticated
   
   // Désactiver les requêtes si trop d'erreurs d'authentification
@@ -109,6 +121,11 @@ export default function Layout() {
   // Prefetching stratégique des pages probables
   useEffect(() => {
     if (isAuthenticated && user) {
+      const now = Date.now()
+      // Éviter de relancer le prefetch à chaque micro-navigation.
+      if (now - lastPrefetchAtRef.current < 15000) return
+      lastPrefetchAtRef.current = now
+
       // Prefetch des données probables en arrière-plan
       const prefetchPromises = []
       
@@ -119,7 +136,7 @@ export default function Layout() {
           queryClient.prefetchQuery({
             queryKey: ['matching', activePetId, null, 1, false],
             queryFn: () => import('@/services/api').then(m => m.matchApi.getPotentialMatches({ limit: 20, page: 1 })),
-            staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+            staleTime: 2 * 60 * 1000,
           }).catch(() => {}) // Ignorer les erreurs de prefetch
         )
       }
@@ -130,7 +147,7 @@ export default function Layout() {
           queryClient.prefetchQuery({
             queryKey: ['conversations'],
             queryFn: () => import('@/services/api').then(m => m.chatApi.getConversations()),
-            staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+            staleTime: 2 * 60 * 1000,
           }).catch(() => {})
         )
       }
@@ -141,7 +158,7 @@ export default function Layout() {
           queryClient.prefetchQuery({
             queryKey: ['matches'],
             queryFn: () => import('@/services/api').then(m => m.matchApi.getMatches()),
-            staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
+            staleTime: 2 * 60 * 1000,
           }).catch(() => {})
         )
       }
@@ -153,7 +170,12 @@ export default function Layout() {
   
   // Synchroniser le token du store avec sessionStorage si nécessaire
   useEffect(() => {
-    const storedToken = sessionStorage.getItem('token');
+    let storedToken = null
+    try {
+      storedToken = sessionStorage.getItem('token')
+    } catch {
+      storedToken = null
+    }
     if (storedToken && storedToken !== token) {
       // Si le token dans sessionStorage est différent, mettre à jour le store
       import('@/store/authStore').then(({ useAuthStore }) => {
@@ -177,15 +199,36 @@ export default function Layout() {
     }
   }, [token])
 
+  // CRITIQUE : Resynchroniser React Router avec l'URL réelle du navigateur.
+  // Si l'URL a changé (ex: clic nav) mais useLocation() n'a pas encore été mis à jour
+  // (possible avec transitions asynchrones), on force navigate() pour que l'Outlet affiche la bonne page.
+  useEffect(() => {
+    const winPath = typeof window !== 'undefined' ? window.location.pathname : location.pathname
+    if (winPath !== location.pathname) {
+      navigate(winPath, { replace: true })
+    }
+  }, [location.pathname, navigate])
+
+  // Fermer automatiquement certains overlays/menus lors d'un changement de route,
+  // pour éviter qu'un overlay plein écran bloque la navigation (ex: depuis ActivityDetail).
+  useEffect(() => {
+    setMobileMenuOpen(false)
+    setNotificationsOpen(false)
+    setFeedbackModalOpen(false)
+    setShowLocationConfirm(false) // Fermer aussi le modal de localisation
+  }, [location.pathname])
+
   // Polling adaptatif basé sur l'activité
   // Désactiver le polling si SSE est connecté (évite les requêtes redondantes)
   // Les hooks doivent être appelés inconditionnellement
   const conversationsIntervalHook = useAdaptivePolling(isActive, 10000)
   const notificationsIntervalHook = useAdaptivePolling(isActive, 12000)
   const unreadCountIntervalHook = useAdaptivePolling(isActive, 8000)
+  const isChatRoute = location.pathname.startsWith('/chat')
   
-  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
-  const conversationsInterval = !isRealtimeConnected ? conversationsIntervalHook : false
+  const conversationsInterval = !isRealtimeConnected
+    ? (isChatRoute ? Math.max(conversationsIntervalHook, 30000) : conversationsIntervalHook)
+    : false
   const notificationsInterval = !isRealtimeConnected ? notificationsIntervalHook : false
   const unreadCountInterval = !isRealtimeConnected ? unreadCountIntervalHook : false
 
@@ -193,11 +236,13 @@ export default function Layout() {
   const { data: conversationsData } = useQuery({
     queryKey: ['conversations'],
     queryFn: () => chatApi.getConversations(),
-    enabled: isAuthenticated && hasToken && location.pathname !== '/login' && location.pathname !== '/register',
+    enabled: isAuthenticated && hasToken && location.pathname !== '/login' && location.pathname !== '/register' && !shouldDisableQueries,
     refetchInterval: conversationsInterval,
-    refetchOnWindowFocus: true,
-    staleTime: 30 * 1000, // 30s : évite double fetch (Strict Mode) et requêtes en rafale
+    refetchOnWindowFocus: false,
+    staleTime: 30 * 1000,
     gcTime: 60000,
+    retry: 2,
+    retryDelay: (attemptIndex) => Math.min(1500 * 2 ** attemptIndex, 5000),
   })
 
   const unreadCount = conversationsData?.data?.reduce((total, conv) => {
@@ -210,17 +255,18 @@ export default function Layout() {
     queryFn: () => notificationApi.getAll({ limit: 50 }),
     enabled: isAuthenticated && hasToken && location.pathname !== '/login' && location.pathname !== '/register' && !shouldDisableQueries,
     refetchInterval: shouldDisableQueries ? false : notificationsInterval,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
     staleTime: 30 * 1000, // 30s : évite double fetch (Strict Mode)
     gcTime: 60000,
     retry: (failureCount, error) => {
-      // Ne pas retry si erreur 401 ou 429 (évite les boucles)
-      if (error?.response?.status === 401 || error?.response?.status === 429) {
+      // Ne pas retry si erreur 401 (auth). Ne pas compter les 429 comme erreurs d'auth.
+      if (error?.response?.status === 401) {
         // Incrémenter le compteur d'erreurs
         authErrorsRef.current += 1;
         setAuthErrorsCount(authErrorsRef.current);
         return false;
       }
+      if (error?.response?.status === 429) return false
       return failureCount < 2; // Retry max 2 fois pour les autres erreurs
     },
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000), // Backoff exponentiel
@@ -250,12 +296,12 @@ export default function Layout() {
       }
       return unreadCountInterval
     },
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
     staleTime: 30 * 1000, // 30s : évite double fetch (Strict Mode)
     gcTime: 60000,
     retry: (failureCount, error) => {
-      // Ne pas retry si erreur 401 ou 429 (évite les boucles)
-      if (error?.response?.status === 401 || error?.response?.status === 429) {
+      // Ne pas retry si erreur 401 (auth). Ne pas compter les 429 comme erreurs d'auth.
+      if (error?.response?.status === 401) {
         // Incrémenter le compteur d'erreurs
         authErrorsRef.current += 1;
         setAuthErrorsCount(authErrorsRef.current);
@@ -265,6 +311,7 @@ export default function Layout() {
         }
         return false;
       }
+      if (error?.response?.status === 429) return false
       return failureCount < 2; // Retry max 2 fois pour les autres erreurs
     },
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000), // Backoff exponentiel
@@ -292,6 +339,45 @@ export default function Layout() {
 
   const notificationsUnreadCount = unreadNotificationsData?.data?.unread_count || 0
   const notifications = useMemo(() => notificationsData?.data || [], [notificationsData?.data])
+
+  // Modal de confirmation de localisation au rechargement
+  const [showLocationConfirm, setShowLocationConfirm] = useState(false)
+  const [locationToConfirm, setLocationToConfirm] = useState(null)
+
+  const { data: userLocationData } = useQuery({
+    queryKey: ['layout-location', user?.id],
+    queryFn: () => locationApi.getLocation(),
+    enabled: !!user?.id,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchOnMount: false,
+  })
+
+  useEffect(() => {
+    if (!user?.id) return
+    const raw = userLocationData
+    const loc =
+      raw && typeof raw === 'object'
+        ? (raw.data && typeof raw.data === 'object' ? raw.data : raw)
+        : null
+
+    const hasCity =
+      loc &&
+      typeof loc.city === 'string' &&
+      loc.city.trim() !== ''
+
+    if (!hasCity) {
+      // Pas de ville → on laisse RequireSetup gérer la redirection vers /location
+      setShowLocationConfirm(false)
+      setLocationToConfirm(null)
+      return
+    }
+
+    const city = loc.city.trim()
+    setLocationToConfirm({ city, country: loc.country ?? 'FR' })
+    setShowLocationConfirm(true)
+  }, [user?.id, userLocationData])
   
   // 🔥 BUG 2 FIX : Filtrer les notifications invalides avant de les utiliser
   const validNotifications = useMemo(() => {
@@ -307,26 +393,18 @@ export default function Layout() {
                typeof n.is_read === 'boolean' &&
                n.created_at
       } catch (error) {
-        console.error('Error validating notification:', error, n)
+        logger.warn('[Layout] Notification invalide ignorée', {
+          id: n?.id,
+          error: error?.message,
+        })
         return false
       }
     })
   }, [notifications])
   
-  // 🔥 BUG 3 FIX : État local pour supprimer immédiatement les notifications lues de l'UI
-  // Charger les notifications déjà lues depuis localStorage au démarrage (persistance après reload)
-  const [hiddenNotificationIds, setHiddenNotificationIds] = useState(() => {
-    try {
-      const stored = localStorage.getItem('notifications_read')
-      if (stored) {
-        const readIds = JSON.parse(stored)
-        return new Set(readIds)
-      }
-    } catch {
-      // Ignorer les erreurs de localStorage
-    }
-    return new Set()
-  })
+  // État transitoire local pour éviter les flashs pendant les mutations.
+  // Ne pas persister ces IDs, sinon des notifs peuvent disparaître définitivement au reload.
+  const [hiddenNotificationIds, setHiddenNotificationIds] = useState(() => new Set())
   
   // Filtrer les notifications pour exclure celles qui sont cachées localement
   // 🔥 BUG 3 FIX : Filtrer aussi les notifications déjà lues (is_read = true) pour éviter qu'elles réapparaissent
@@ -342,6 +420,15 @@ export default function Layout() {
       // TRI : plus récentes en premier pour un affichage cohérent
       .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
   }, [validNotifications, hiddenNotificationIds])
+
+  useEffect(() => {
+    const serverIds = new Set(validNotifications.map((n) => n.id))
+    setHiddenNotificationIds((prev) => {
+      if (prev.size === 0) return prev
+      const cleaned = new Set([...prev].filter((id) => serverIds.has(id)))
+      return cleaned.size === prev.size ? prev : cleaned
+    })
+  }, [validNotifications])
 
   // HOTFIX 2025-12-11: Mutation pour marquer une notification comme lue avec sync PWA
   const markAsReadMutation = useMutation({
@@ -391,17 +478,6 @@ export default function Layout() {
         }
       })
       
-      // HOTFIX: Stocker l'état lu localement (PWA)
-      try {
-        const localReadNotifications = JSON.parse(localStorage.getItem('notifications_read') || '[]')
-        if (!localReadNotifications.includes(id)) {
-          localReadNotifications.push(id)
-          localStorage.setItem('notifications_read', JSON.stringify(localReadNotifications))
-        }
-      } catch {
-        // Ignorer les erreurs de localStorage
-      }
-      
       return { previousNotifications, previousUnreadCount }
     },
     onSuccess: (response) => {
@@ -445,10 +521,23 @@ export default function Layout() {
       // 🔥 BUG 3 FIX : Cacher immédiatement la notification de l'UI
       setHiddenNotificationIds(prev => new Set([...prev, id]))
     },
-    onSuccess: () => {
-      // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
-      queryClient.invalidateQueries({ queryKey: ['notifications'] })
-      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] })
+    onSuccess: (_, id) => {
+      queryClient.setQueryData(['notifications'], (oldData) => {
+        if (!oldData?.data) return oldData
+        return {
+          ...oldData,
+          data: oldData.data.filter((n) => n.id !== id),
+        }
+      })
+      queryClient.setQueryData(['notifications-unread-count'], (oldData) => {
+        const currentCount = oldData?.data?.unread_count || 0
+        return {
+          data: { unread_count: Math.max(0, currentCount - 1) },
+        }
+      })
+
+      queryClient.invalidateQueries({ queryKey: ['notifications'], refetchType: 'active' })
+      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'], refetchType: 'active' })
     },
     onError: (error, variables) => {
       // 🔥 BUG 3 FIX : Restaurer la notification dans l'UI en cas d'erreur
@@ -467,19 +556,6 @@ export default function Layout() {
       // 🔥 BUG 3 FIX : Cacher immédiatement toutes les notifications non lues de l'UI
       const unreadIds = validNotifications.filter(n => !n.is_read).map(n => n.id)
       setHiddenNotificationIds(prev => new Set([...prev, ...unreadIds]))
-      
-      // 🔥 BUG 3 FIX : Stocker aussi dans localStorage pour persistance après reload
-      try {
-        const localReadNotifications = JSON.parse(localStorage.getItem('notifications_read') || '[]')
-        unreadIds.forEach(id => {
-          if (!localReadNotifications.includes(id)) {
-            localReadNotifications.push(id)
-          }
-        })
-        localStorage.setItem('notifications_read', JSON.stringify(localReadNotifications))
-      } catch {
-        // Ignorer les erreurs de localStorage
-      }
       
       // Annuler les requêtes en cours
       await queryClient.cancelQueries({ queryKey: ['notifications'] })
@@ -880,7 +956,6 @@ export default function Layout() {
                             deleteNotificationMutation.mutate(id, {
                               onSettled: () => {
                                 if (onSettled) onSettled()
-                                setNotificationsOpen(false)
                               }
                             })
                           }}
@@ -889,7 +964,10 @@ export default function Layout() {
                       )
                     } catch (error) {
                       // 🔥 BUG 2 FIX : Si erreur, logger et ne pas afficher cette notification
-                      console.error('Error rendering notification item:', error, notification)
+                      logger.error('[Layout] Erreur rendu NotificationItem', {
+                        id: notification?.id,
+                        error: error?.message,
+                      })
                       return null
                     }
                   })
@@ -1039,7 +1117,9 @@ export default function Layout() {
       <main className="main">
         <Phase1LaunchBanner />
         <Phase1Modals />
-        <Outlet />
+        {/* CRITIQUE : Clé = URL réelle du navigateur pour forcer le remount même si
+            useLocation() est en retard (ex. avec v7_startTransition). Évite l'écran figé sur ActivityDetail. */}
+        <Outlet key={typeof window !== 'undefined' ? window.location.pathname : location.pathname} />
       </main>
 
       {/* Barre de navigation en bas pour mobile/PWA */}
@@ -1063,7 +1143,17 @@ export default function Layout() {
             <span className="bottom-nav-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
           )}
         </NavLink>
-        <NavLink to="/pets" className="bottom-nav-item" title="Mes animaux">
+        <NavLink 
+          to="/pets" 
+          className="bottom-nav-item" 
+          title="Mes animaux"
+          onClick={() => {
+            // Forcer la navigation si React Router ne met pas à jour l'écran (fallback)
+            if (location.pathname !== '/pets') {
+              navigate('/pets', { replace: false })
+            }
+          }}
+        >
           <span className="bottom-nav-icon">🐶</span>
           <span className="bottom-nav-label">Mes animaux</span>
         </NavLink>
@@ -1099,6 +1189,77 @@ export default function Layout() {
         isOpen={feedbackModalOpen} 
         onClose={() => setFeedbackModalOpen(false)}
       />
+      {/* Modal de confirmation de localisation au rechargement */}
+      {showLocationConfirm && locationToConfirm && (
+        <div
+          className="location-confirm-modal-overlay"
+          onClick={() => setShowLocationConfirm(false)}
+        >
+          <div
+            className="location-confirm-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="location-confirm-modal-header">
+              <h3>Tu es toujours ici ?</h3>
+              <button
+                type="button"
+                className="location-confirm-modal-close"
+                onClick={() => setShowLocationConfirm(false)}
+                aria-label="Fermer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="location-confirm-modal-content">
+              <p>
+                Nous avons enregistré ta ville comme&nbsp;
+                <strong>{locationToConfirm.city}</strong>.
+              </p>
+              <p>
+                Si tu as déménagé ou que tu es dans une autre ville, mets à jour ta localisation pour
+                que le matching et les activités restent pertinents.
+              </p>
+            </div>
+            <div className="location-confirm-modal-actions">
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => {
+                  if (!user?.id || !locationToConfirm?.city) {
+                    setShowLocationConfirm(false)
+                    return
+                  }
+                  const storageKey = `location:lastConfirm:${user.id}`
+                  try {
+                    localStorage.setItem(
+                      storageKey,
+                      JSON.stringify({
+                        city: locationToConfirm.city,
+                        confirmedAt: Date.now(),
+                      }),
+                    )
+                  } catch {
+                    // ignore
+                  }
+                  setShowLocationConfirm(false)
+                }}
+              >
+                Oui, je suis toujours ici
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setShowLocationConfirm(false)
+                  navigate('/location')
+                }}
+              >
+                Non, mettre à jour ma localisation
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       </div>
     </>
   )

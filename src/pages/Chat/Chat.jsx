@@ -10,6 +10,7 @@ import { useActivePetStore } from '@/store/activePetStore'
 import { useInstantSync } from '@/hooks/useInstantSync'
 import { usePageSync } from '@/hooks/usePageSync'
 import { useAdaptivePolling } from '@/hooks/useAdaptivePolling'
+import { useRealtimeConnectionStatus } from '@/hooks/useRealtimeConnectionStatus'
 import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
 import ContextualHelp from '@/components/ContextualHelp/ContextualHelp'
 import LightLoader from '@/components/LightLoader/LightLoader'
@@ -464,8 +465,8 @@ export default function Chat() {
 
   // 🔥 INSTANTANÉ SANS SSE : polling rapide de la liste des conversations quand temps réel coupé
   const isActive = typeof document !== 'undefined' && !document.hidden
-  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
-  const conversationsPollingInterval = useAdaptivePolling(isActive, 1000)
+  const isRealtimeConnected = useRealtimeConnectionStatus()
+  const conversationsPollingInterval = useAdaptivePolling(isActive, 2500)
   const conversationsRefetchInterval = isRealtimeConnected ? false : conversationsPollingInterval
 
   // UI state
@@ -487,7 +488,7 @@ export default function Chat() {
     queryKey: ['conversations'],
     queryFn: () => chatApi.getConversations(),
     staleTime: 30 * 1000, // 30s : sync serveur au focus/mount, cache persistant
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
     refetchOnMount: true,
     retry: 1,

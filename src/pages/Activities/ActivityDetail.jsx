@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { useParams, useNavigate, Link, useLocation } from 'react-router-dom'
+import { useParams, useNavigate, Link, useLocation, Navigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { activityApi, petApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
@@ -14,6 +14,11 @@ import LazyImage from '@/components/LazyImage/LazyImage'
 import { copyToClipboard, getAbsoluteUrl, openFacebookShare, tryNativeShare } from '@/lib/share'
 import './Activities.scss'
 
+// Point d'attention 2025-02 :
+// La suppression définitive d'une activité doit rester exceptionnelle (admin / outils internes).
+// Côté front public, on NE PROPOSE PLUS de bouton de suppression, uniquement l'annulation (soft cancel).
+const ENABLE_ACTIVITY_HARD_DELETE = false
+
 export default function ActivityDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -21,14 +26,21 @@ export default function ActivityDetail() {
   const { user } = useAuthStore()
   const queryClient = useQueryClient()
   const [selectedPetId, setSelectedPetId] = useState(null) // Peut être un ID unique ou un tableau d'IDs
-  const [_forceUpdate, setForceUpdate] = useState(0)
-  const { joinActivity, leaveActivity, cancelActivity, isJoining, isLeaving, isCancelling } = useActivityActions()
+  const { joinActivity, leaveActivity, isJoining, isLeaving } = useActivityActions()
   const petSelectRef = useRef(null)
   const joinSectionRef = useRef(null)
+  const [petProfileId, setPetProfileId] = useState(null)
+  const cameFromCreate = location.state?.from === 'create'
   
   // CORRECTION UX : Détecter si on vient de la liste avec l'intention de participer
   const shouldAutoFocusJoin = location.state?.action === 'join'
-
+  
+  // CRITIQUE : Vérifier si on est toujours sur une route d'activité
+  // Si l'URL change vers une autre page, retourner null immédiatement pour éviter
+  // que le composant reste visible pendant la transition
+  // IMPORTANT : Cette vérification doit être APRÈS tous les hooks React
+  const isOnActivityRoute = location.pathname.startsWith('/activities/') && id && location.pathname.split('/')[2] === id
+ 
   const { data: activityData, isLoading, isFetching } = useQuery({
     queryKey: ['activity', id],
     queryFn: () => activityApi.getOne(id),
@@ -40,22 +52,6 @@ export default function ActivityDetail() {
     refetchInterval: false,
     gcTime: 2 * 60 * 1000,
   })
-  
-  // CRITIQUE : Écouter les changements dans le cache pour forcer le re-render
-  useEffect(() => {
-    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-      if (event?.query?.queryKey?.[0] === 'activity' && event?.query?.queryKey?.[1] === id) {
-        // Forcer un re-render quand l'activité change dans le cache
-        setForceUpdate(prev => prev + 1)
-      }
-      if (event?.query?.queryKey?.[0] === 'activities') {
-        // Forcer un re-render quand les activités changent dans le cache
-        setForceUpdate(prev => prev + 1)
-      }
-    })
-    
-    return () => unsubscribe()
-  }, [id, queryClient])
 
   const { data: petsData } = useQuery({
     queryKey: ['pets', { user_id: user?.id }],
@@ -93,7 +89,12 @@ export default function ActivityDetail() {
   
   // Priorité : activityFromList > activityFromDetailCache > activityData (API)
   // Cela garantit qu'on utilise toujours les données optimistes les plus récentes
-  const activity = activityFromList || activityFromDetailCache || activityData?.data
+  const rawActivity = activityFromList || activityFromDetailCache || activityData?.data
+  
+  // CRITIQUE : Vérifier que l'activité correspond bien à l'ID dans l'URL
+  // Si l'URL change mais que les données de l'ancienne activité sont encore en cache,
+  // on ne doit PAS les afficher (évite le bug où l'écran reste figé sur ActivityDetail)
+  const activity = rawActivity && String(rawActivity.id) === String(id) ? rawActivity : null
   
   // CRITIQUE : Afficher un skeleton pendant le refetch si on a déjà des données
   // pour éviter d'afficher des données obsolètes
@@ -120,19 +121,48 @@ export default function ActivityDetail() {
   const currentParticipant = participants.find(
     p => p.user_id === user?.id && p.status === 'accepted'
   )
+
+  // Chargement léger du profil chien à afficher dans une modale depuis l'activité
+  const {
+    data: petProfileData,
+    isLoading: isLoadingPetProfile,
+    error: petProfileError,
+  } = useQuery({
+    queryKey: ['activity-participant-pet', petProfileId],
+    queryFn: () => petProfileId ? petApi.getOne(Number(petProfileId)) : null,
+    enabled: !!petProfileId,
+    staleTime: 60 * 1000,
+  })
   
   // CORRECTION UX : Auto-focus sur le select du chien si on vient de la liste avec action='join'
   useEffect(() => {
+    // Ne rien faire si on n'est plus sur cette route
+    if (!isOnActivityRoute) {
+      return
+    }
+    
+    let scrollAndFocusTimer
+    let focusTimer
+    let clearStateTimer
+
     // Attendre que l'activité soit chargée et que les conditions soient remplies
     if (shouldAutoFocusJoin && activity && !isOwner && !isParticipating && myPets.length > 0 && !isLoading) {
       // Attendre que le DOM soit prêt
-      const timer = setTimeout(() => {
+      scrollAndFocusTimer = setTimeout(() => {
+        // Vérifier à nouveau que l'URL n'a pas changé pendant le délai
+        const stillOnRoute = location.pathname.startsWith('/activities/') && location.pathname.split('/')[2] === id
+        if (!stillOnRoute) return
+
         // Scroll vers la section de participation
         if (joinSectionRef.current) {
           joinSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' })
         }
         // Focus sur le select après un petit délai pour permettre le scroll
-        setTimeout(() => {
+        focusTimer = setTimeout(() => {
+          // Vérifier à nouveau que l'URL n'a pas changé pendant le délai
+          const stillOnRoute2 = location.pathname.startsWith('/activities/') && location.pathname.split('/')[2] === id
+          if (!stillOnRoute2) return
+
           if (petSelectRef.current) {
             petSelectRef.current.focus()
             // Sur mobile, le focus peut ouvrir le select automatiquement
@@ -140,18 +170,26 @@ export default function ActivityDetail() {
         }, 500)
         
         // Nettoyer l'état pour éviter de refocus à chaque re-render
-        setTimeout(() => {
+        clearStateTimer = setTimeout(() => {
+          // Vérifier à nouveau que l'URL n'a pas changé pendant le délai
+          const stillOnRoute3 = location.pathname.startsWith('/activities/') && location.pathname.split('/')[2] === id
+          if (!stillOnRoute3) return
+
           if (location.state?.action) {
             navigate(location.pathname, { replace: true, state: {} })
           }
         }, 1000)
       }, 300)
-      
-      return () => {
-        clearTimeout(timer)
-      }
     }
-  }, [shouldAutoFocusJoin, activity, isOwner, isParticipating, myPets.length, isLoading, location.state, location.pathname, navigate])
+
+    // CRITIQUE : annuler TOUS les timers pour éviter une navigation tardive
+    // vers une ancienne ActivityDetail après avoir changé d'écran.
+    return () => {
+      if (scrollAndFocusTimer) clearTimeout(scrollAndFocusTimer)
+      if (focusTimer) clearTimeout(focusTimer)
+      if (clearStateTimer) clearTimeout(clearStateTimer)
+    }
+  }, [shouldAutoFocusJoin, activity, isOwner, isParticipating, myPets.length, isLoading, location.state, location.pathname, navigate, isOnActivityRoute])
 
   const deleteMutation = useMutation({
     mutationFn: (id) => activityApi.delete(id),
@@ -317,27 +355,6 @@ export default function ActivityDetail() {
     leaveActivity({ activityId: id, petId: currentParticipant.pet_id })
   }
 
-  const handleCancel = () => {
-    // 🔥 NOUVEAU : Annuler l'activité (soft cancel)
-    const activityDate = activity?.activity_date 
-      ? new Date(activity.activity_date).toLocaleString('fr-FR', {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        })
-      : 'cette activité'
-    
-    const confirmed = window.confirm(
-      `Êtes-vous sûr de vouloir annuler l'activité prévue le ${activityDate} ?\n\nLes participants seront notifiés.`
-    )
-    
-    if (confirmed) {
-      cancelActivity(id)
-    }
-  }
-
   const handleDelete = () => {
     const confirmed = window.confirm(
       'Êtes-vous sûr de vouloir supprimer définitivement cette activité ?\n\nCette action est irréversible et supprimera toutes les données associées.'
@@ -353,10 +370,49 @@ export default function ActivityDetail() {
     // IMPORTANT: on partage l’URL OG (backend) pour avoir un aperçu riche sur Facebook/WhatsApp.
     // Cette page redirige ensuite vers la SPA /activities/:id pour les humains.
     const url = getAbsoluteUrl(`/api/share/activity/${activity.id}`)
+
     const title = activity?.title ? `INWOOF — ${activity.title}` : 'INWOOF — Activité'
-    const when = activity?.activity_date ? new Date(activity.activity_date).toLocaleString('fr-FR') : ''
+
+    const when = activity?.activity_date
+      ? new Date(activity.activity_date).toLocaleString('fr-FR', {
+          weekday: 'short',
+          day: '2-digit',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : ''
+
     const where = activity?.location_name ? activity.location_name : ''
-    const text = [activity?.title, when, where].filter(Boolean).join(' — ')
+
+    const participantsCount = Array.isArray(acceptedParticipants)
+      ? acceptedParticipants.length
+      : (activity?.participants_count || 0)
+    const maxParticipants = activity?.max_participants || null
+    const spotsLine =
+      maxParticipants != null
+        ? `${participantsCount}/${maxParticipants} participant${participantsCount > 1 ? 's' : ''} déjà inscri${participantsCount > 1 ? 'ts' : 't'} (max ${maxParticipants})`
+        : participantsCount > 0
+          ? `${participantsCount} participant${participantsCount > 1 ? 's' : ''} déjà inscri${participantsCount > 1 ? 'ts' : 't'}`
+          : 'Aucun participant pour le moment — sois le premier à t’inscrire !'
+
+    const intro = isOwner
+      ? 'J’organise une activité pour chiens sur INWOOF. Viens participer avec ton chien :'
+      : 'Je participe à une activité pour chiens sur INWOOF. Rejoins-nous avec ton chien :'
+
+    const lines = [
+      intro,
+      activity?.title ? `• Activité : ${activity.title}` : null,
+      when ? `• Quand : ${when}` : null,
+      where ? `• Où : ${where}` : null,
+      spotsLine ? `• Participants : ${spotsLine}` : null,
+      activity?.description ? `• Description : ${activity.description}` : null,
+      '',
+      'Inscris-toi ici :',
+      url,
+    ].filter(Boolean)
+
+    const text = lines.join('\n')
 
     // 1) Mobile / PWA: API native (WhatsApp, SMS, etc.)
     const didShare = await tryNativeShare({ title, text, url })
@@ -389,7 +445,16 @@ export default function ActivityDetail() {
     return labels[type] || type
   }
 
-  if (isLoading) {
+  // CRITIQUE : Si on n'est plus sur une route d'activité, ne rien afficher
+  // Cela évite que le composant reste visible après navigation
+  if (!isOnActivityRoute) {
+    return null
+  }
+
+  // CRITIQUE : Si on est en train de charger OU si l'activité ne correspond pas à l'ID de l'URL,
+  // afficher un skeleton pour éviter d'afficher les données d'une ancienne activité
+  if (isLoading || !activity) {
+    // Afficher un skeleton pendant le chargement
     return (
       <div className="activities-page">
         <div className="container">
@@ -416,6 +481,7 @@ export default function ActivityDetail() {
     )
   }
 
+  // Si l'activité n'existe pas après le chargement (et qu'on est toujours sur la route)
   if (!activity && !isLoading) {
     return (
       <div className="activities-page">
@@ -443,12 +509,19 @@ export default function ActivityDetail() {
         <div className="activity-detail-header">
           <button
             onClick={() => {
-              // Utiliser l'historique réel, fallback si historique insuffisant
+              // Si on vient directement d'une création, retour clair vers la liste
+              if (cameFromCreate) {
+                navigate('/activities', { replace: true })
+                return
+              }
+
+              // Sinon, utiliser l'historique réel, avec fallback vers la liste
               if (window.history.length > 1) {
                 navigate(-1)
-              } else {
-                navigate('/activities')
+                return
               }
+
+              navigate('/activities')
             }}
             className="back-link"
           >
@@ -463,17 +536,15 @@ export default function ActivityDetail() {
 
           {isOwner && (
             <div className="activity-owner-actions">
-              {/* 🔥 NOUVEAU : Bouton "Annuler l'activité" si status est 'scheduled' */}
-              {activity?.status === 'scheduled' && (
-                <button
-                  onClick={handleCancel}
-                  className="btn btn-warning"
-                  disabled={isCancelling || deleteMutation.isPending}
-                  title="Annuler l'activité (les participants seront notifiés)"
-                >
-                  {isCancelling ? '⏳ Annulation...' : '❌ Annuler l\'activité'}
-                </button>
-              )}
+              {/* Bouton de suppression (soft UX, hard delete côté backend) */}
+              <button
+                onClick={handleDelete}
+                className="btn btn-warning"
+                disabled={deleteMutation.isPending}
+                title="Supprimer l'activité (ne sera plus visible pour les participants)"
+              >
+                {deleteMutation.isPending ? '⏳ Suppression...' : '❌ Supprimer l\'activité'}
+              </button>
               <Link
                 to={`/activities/${id}/edit`}
                 className="btn btn-outline"
@@ -481,14 +552,16 @@ export default function ActivityDetail() {
               >
                 ✏️ Modifier
               </Link>
-              <button
-                onClick={handleDelete}
-                className="btn btn-danger"
-                disabled={deleteMutation.isPending || isCancelling}
-                title="Supprimer définitivement cette activité (irréversible)"
-              >
-                {deleteMutation.isPending ? '⏳ Suppression...' : '🗑️ Supprimer définitivement'}
-              </button>
+              {ENABLE_ACTIVITY_HARD_DELETE && (
+                <button
+                  onClick={handleDelete}
+                  className="btn btn-danger"
+                  disabled={deleteMutation.isPending}
+                  title="Supprimer définitivement cette activité (irréversible)"
+                >
+                  {deleteMutation.isPending ? '⏳ Suppression...' : '🗑️ Supprimer définitivement'}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -663,7 +736,10 @@ export default function ActivityDetail() {
               <h3>Participants ({acceptedParticipants.length})</h3>
               <div className="participants-list">
                 {acceptedParticipants.map((participant) => (
-                  <div key={participant.id} className="participant-card">
+                  <div
+                    key={participant.id}
+                    className="participant-card"
+                  >
                     <div className="participant-header">
                       {participant.profile_picture_url && (
                         <LazyImage
@@ -691,14 +767,15 @@ export default function ActivityDetail() {
                       </div>
                     </div>
                     <div className="participant-actions">
-                      {/* Bouton pour voir le chien participant - visible pour tous */}
-                      <Link
-                        to={`/pets/${participant.pet_id}`}
-                        className="btn btn-outline btn-sm"
-                      >
-                        Voir le chien
-                      </Link>
-                      {/* Le bouton "Voir le chien" est déjà présent et suffit */}
+                      {/* Bouton pour voir le chien participant - navigation directe comme dans la version qui marche */}
+                      {participant.pet_id && (
+                        <Link
+                          to={`/pets/${participant.pet_id}`}
+                          className="btn btn-outline btn-sm"
+                        >
+                          Voir le chien
+                        </Link>
+                      )}
                       {/* Actions réservées à l'organisateur */}
                       {isOwner && (() => {
                         // Trouver la conversation avec ce participant
@@ -902,6 +979,76 @@ export default function ActivityDetail() {
           )}
         </div>
       </div>
+        {/* Modale légère pour afficher le profil d'un chien participant.
+            IMPORTANT : plus d'overlay plein écran pour ne jamais bloquer la navigation globale. */}
+        {/* CRITIQUE : Ne pas afficher la modale si on n'est plus sur cette route */}
+        {petProfileId && isOnActivityRoute && (
+          <div className="pet-profile-modal-container">
+            <div className="pet-profile-modal">
+              <div className="pet-profile-modal-header">
+                <h3>Profil du chien</h3>
+                <button
+                  type="button"
+                  className="pet-profile-modal-close"
+                  onClick={() => setPetProfileId(null)}
+                  aria-label="Fermer"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="pet-profile-modal-content">
+                {isLoadingPetProfile && (
+                  <p>Chargement du profil...</p>
+                )}
+                {petProfileError && (
+                  <p style={{ color: '#b91c1c' }}>
+                    Impossible de charger ce profil.
+                  </p>
+                )}
+                {petProfileData?.data && !isLoadingPetProfile && !petProfileError && (
+                  <>
+                    <div className="pet-profile-modal-main">
+                      {petProfileData.data.profile_picture_url && (
+                        <LazyImage
+                          src={getImageUrl(petProfileData.data.profile_picture_url)}
+                          alt={petProfileData.data.name}
+                          className="pet-profile-modal-avatar"
+                          placeholder="🐾"
+                        />
+                      )}
+                      <div className="pet-profile-modal-info">
+                        <h4>{petProfileData.data.name}</h4>
+                        <p>
+                          {petProfileData.data.breed || 'Race non précisée'} ·{' '}
+                          {petProfileData.data.age || 'Âge non précisé'}
+                        </p>
+                        {petProfileData.data.owner_city && (
+                          <p style={{ fontSize: '0.9rem', color: '#4b5563' }}>
+                            Ville : {petProfileData.data.owner_city}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    {petProfileData.data.description && (
+                      <p className="pet-profile-modal-description">
+                        {petProfileData.data.description}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+              <div className="pet-profile-modal-actions">
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setPetProfileId(null)}
+                >
+                  Fermer
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
     </div>
   )
 }

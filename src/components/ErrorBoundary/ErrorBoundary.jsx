@@ -1,5 +1,6 @@
 import React from 'react'
 import logger from '@/lib/logger.js'
+import { captureException } from '@/lib/monitoring.js'
 import './ErrorBoundary.scss'
 
 /**
@@ -58,13 +59,15 @@ class ErrorBoundary extends React.Component {
         componentStack: errorInfo?.componentStack
       })
     })
-    
-    // En production, on pourrait envoyer à un service de monitoring
-    if (import.meta.env.PROD) {
-      // Optionnel : envoyer à Sentry ou similaire
-      // if (window.Sentry) {
-      //   window.Sentry.captureException(error, { contexts: { react: errorInfo } })
-      // }
+
+    // Remontée vers le monitoring (Sentry si initialisé plus tard dans initMonitoring)
+    try {
+      captureException(error, {
+        component: 'ErrorBoundary',
+        componentStack: errorInfo?.componentStack
+      })
+    } catch (e) {
+      logger.warn('ErrorBoundary: captureException failed', e)
     }
     
     const errorCount = this.state.errorCount + 1

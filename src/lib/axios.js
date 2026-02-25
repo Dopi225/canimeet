@@ -120,19 +120,23 @@ api.interceptors.request.use(
       }
     }
 
-    // Vérifier si un captcha est requis
+    // Vérifier si un captcha est requis (avec timeout global pour ne jamais bloquer la requête)
     if (isSensitiveRoute(config.url) && ['POST', 'PUT', 'PATCH'].includes(config.method?.toUpperCase())) {
-      const action = config.url.split('/')[1] || 'default';
-      const needsCaptcha = await requiresCaptcha(action);
-      
-      if (needsCaptcha) {
-        const challenge = await getCaptchaChallenge();
-        if (challenge) {
-          config.data = {
-            ...config.data,
-            captcha_challenge: challenge
-          };
-        }
+      try {
+        const action = config.url.split('/')[1] || 'default';
+        await Promise.race([
+          (async () => {
+            const needsCaptcha = await requiresCaptcha(action);
+            if (!needsCaptcha) return;
+            const challenge = await getCaptchaChallenge();
+            if (challenge) {
+              config.data = { ...config.data, captcha_challenge: challenge };
+            }
+          })(),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('captcha_timeout')), 8000)),
+        ]).catch(() => { /* continuer sans captcha */ });
+      } catch {
+        // Ne pas bloquer : la requête part sans captcha
       }
     }
 
@@ -217,7 +221,7 @@ api.interceptors.response.use(
     consecutive401Errors = 0;
     
     // Si réponse depuis le cache, indiquer dans les headers
-    if (response.headers.get('X-Served-From-Cache') === 'true') {
+    if (response?.headers?.['x-served-from-cache'] === 'true') {
       logger.debug('[API] Réponse servie depuis le cache')
     }
     
@@ -366,9 +370,15 @@ api.interceptors.response.use(
         return Promise.reject(error);
       }
 
-      // Vérifier si on a trop d'échecs consécutifs
       consecutive401Errors++;
       if (consecutive401Errors >= MAX_CONSECUTIVE_401) {
+        try {
+          const { useAuthStore } = await import('@/store/authStore');
+          if (useAuthStore.getState().isWithinLoginGrace?.()) {
+            logger.warn('Trop de 401 juste après login, pas de déconnexion (grace period)');
+            return Promise.reject(error);
+          }
+        } catch { /* store non dispo */ }
         logger.warn('Trop d\'erreurs 401 consécutives, déconnexion...');
         await logout();
         return Promise.reject(error);
@@ -472,14 +482,14 @@ api.interceptors.response.use(
         sessionStorage.setItem('token', token);
         // Ne PAS stocker le refresh_token (il est dans un cookie HTTP-only)
 
-        // Mettre à jour le store Zustand si disponible
+        // Mettre à jour le store (updateToken pour ne pas réinitialiser lastLoginAt / grace period)
         try {
           const { useAuthStore } = await import('@/store/authStore');
           const store = useAuthStore.getState();
-          if (store.user) {
-            store.setAuth(store.user, token);
-          } else if (store.updateToken) {
+          if (store.updateToken) {
             store.updateToken(token);
+          } else if (store.user) {
+            store.setAuth(store.user, token);
           } else {
             store.token = token;
             store.isAuthenticated = true;
@@ -511,16 +521,22 @@ api.interceptors.response.use(
         processQueue(null, refreshError);
         consecutive401Errors++;
         
-        // Vérifier si c'est une erreur DEVICE_SESSION_INVALIDATED
         const refreshErrorCode = refreshError.response?.data?.error_code;
         if (refreshErrorCode === 'DEVICE_SESSION_INVALIDATED') {
           logger.warn('Session invalidée lors du refresh - Connexion depuis un autre appareil');
           await logout('Vous avez été connecté depuis un autre appareil. Veuillez vous reconnecter.');
-        } else {
-          // Le refresh a échoué, déconnecter
-          logger.warn('Échec du refresh token, déconnexion...', refreshError.response?.data);
-          await logout();
+          return Promise.reject(refreshError);
         }
+        // Période de grâce après login : ne pas déconnecter tout de suite pour éviter la cascade d'échecs
+        try {
+          const { useAuthStore } = await import('@/store/authStore');
+          if (useAuthStore.getState().isWithinLoginGrace?.()) {
+            logger.warn('Échec du refresh juste après login, pas de déconnexion (grace period)');
+            return Promise.reject(refreshError);
+          }
+        } catch { /* store non dispo */ }
+        logger.warn('Échec du refresh token, déconnexion...', refreshError.response?.data);
+        await logout();
         return Promise.reject(refreshError);
       } finally {
         // 🔥 P1 FIX : Réinitialiser les flags et libérer le verrou

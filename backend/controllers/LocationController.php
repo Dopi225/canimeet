@@ -168,6 +168,23 @@ class LocationController {
             $location['geo_precision'] = ($location['address_validated'] ?? false) ? 'exact' : 'city';
         }
 
+        // 🔥 INSTANTANÉ : Émettre événement SSE pour synchronisation temps réel immédiate
+        try {
+            require_once __DIR__ . '/../services/RealtimeService.php';
+            $realtimeService = RealtimeService::getInstance();
+            $realtimeService->emit($userId, 'location_updated', [
+                'user_id' => $userId,
+                'location' => $location,
+                'timestamp' => date('Y-m-d H:i:s')
+            ]);
+        } catch (Exception $e) {
+            // Ne pas bloquer la réponse si l'événement SSE échoue
+            Logger::warning('LocationController::updateLocation - Failed to emit SSE event', [
+                'error' => $e->getMessage(),
+                'user_id' => $userId
+            ]);
+        }
+
         Response::success($location, 'Localisation mise à jour');
     }
 

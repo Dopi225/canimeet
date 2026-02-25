@@ -79,55 +79,17 @@ export default function PetForm() {
     }
   }, [isEdit, petData])
 
+  // 🔥 VERSION LA PLUS INSTANTANÉE : Utilisation directe de la réponse serveur (DB = vérité unique)
+  // Pas de pet temporaire, pas de double requête, juste la réponse API mise immédiatement dans le cache
   const createMutation = useMutation({
-    onMutate: async (variables) => {
-      const { data } = variables || {}
-      await queryClient.cancelQueries({ queryKey: ['pets'], exact: false })
-
-      const previousPets = queryClient.getQueryData(['pets'])
-      const previousPetsByUser = user?.id ? queryClient.getQueryData(['pets', { user_id: user.id }]) : undefined
-
-      const tempId = `temp-${Date.now()}`
-      const optimisticPet = {
-        id: tempId,
-        user_id: user?.id,
-        name: data?.name ?? '',
-        type: data?.type ?? 'dog',
-        gender: data?.gender ?? '',
-        breed: data?.breed ?? '',
-        age: data?.age ?? '',
-        weight: data?.weight ?? null,
-        height: data?.height ?? null,
-        color: data?.color ?? '',
-        description: data?.description ?? '',
-        is_sterilized: data?.is_sterilized ?? false,
-        has_vaccines: data?.has_vaccines ?? false,
-        is_dominant: data?.is_dominant ?? false,
-        is_pedigree: data?.is_pedigree ?? false,
-        profile_picture_url: null,
-        images: [],
-        is_matching_active: !activePetId,
-        __optimistic: true,
-      }
-      const addOptimistic = (old) => {
-        const list = old?.data ? [...old.data, optimisticPet] : [optimisticPet]
-        return old ? { ...old, data: list } : { data: list }
-      }
-      queryClient.setQueryData(['pets'], addOptimistic)
-      if (user?.id) {
-        queryClient.setQueryData(['pets', { user_id: user.id }], addOptimistic)
-      }
-      navigate('/pets', { replace: true })
-      return { previousPets, previousPetsByUser, tempId }
-    },
     mutationFn: async ({ data, images, preferences }) => {
       const response = await petApi.create(data)
-      // Si la création échoue côté API, on lève une erreur pour que onError soit appelé
       if (!response?.success || !response?.data?.id) {
         throw new Error(response?.error || "Impossible de créer l'animal")
       }
 
       const petId = response.data.id
+      let petFromApi = response.data  // Vérité renvoyée par le backend (déjà normalisé)
 
       // Upload des images immédiatement après la création
       if (images && images.length > 0) {
@@ -143,7 +105,7 @@ export default function PetForm() {
         }
       }
 
-      // Créer les préférences immédiatement après la création
+      // Créer / mettre à jour les préférences immédiatement après la création
       if (preferences) {
         try {
           await petApi.updatePreferences(petId, preferences)
@@ -153,55 +115,60 @@ export default function PetForm() {
         }
       }
 
-      // Récupérer le pet complet côté serveur (images, préférences, etc.) pour setQueryData avec réponse API
-      const fullPetResponse = await petApi.getOne(petId)
-      const fullPet = fullPetResponse?.data ?? fullPetResponse
-      return { success: true, data: fullPet, petId }
+      // La réponse de create renvoie déjà un pet complet normalisé côté backend.
+      // On l'utilise directement comme vérité unique (pas besoin de getOne supplémentaire).
+      return { petId, pet: petFromApi }
     },
-    onSuccess: (response, _variables, context) => {
+    onSuccess: ({ petId, pet }) => {
       setIsSubmitting(false)
 
-      const petId = response.petId || response.data?.id
-      const petData = response.data
-      const shouldActivate = petId && (!activePetId || petData?.is_matching_active === true)
-      const tempId = context?.tempId
-      
-      // 🔥 FIX INSCRIPTION : Si c'est le premier animal ou si aucun animal n'est actif, l'activer automatiquement
-      if (petId && petData) {
+      const shouldActivate = petId && (!activePetId || pet?.is_matching_active === true)
+
+      // Activation automatique si premier animal / aucun actif
+      if (petId && pet) {
         if (shouldActivate) {
-          logger.debug('[PetForm] Activation automatique du nouvel animal:', petId)
-          setActivePet(petId, { ...petData, is_matching_active: true })
-          toast.success('Animal créé et activé ! 🐾', {
-            duration: 3000,
-          })
+          logger.debug('[PetForm] Activation automatique du nouvel animal (serveur):', petId)
+          setActivePet(petId, { ...pet, is_matching_active: true })
+          toast.success('Animal créé et activé ! 🐾', { duration: 3000 })
         } else {
-          toast.success('Animal créé avec succès ! 🐾', {
-            duration: 3000,
-          })
+          toast.success('Animal créé avec succès ! 🐾', { duration: 3000 })
         }
       } else {
         toast.success('Animal, photos et préférences créés avec succès')
       }
-      
-      // setQueryData avec réponse API : pet complet serveur (images, préférences) — visibilité immédiate
-      const newPet = { ...petData, id: petId, is_matching_active: !!shouldActivate }
-      const replaceTempWithReal = (old) => {
-        if (!old?.data) return { ...old, data: [newPet] }
-        if (tempId) {
-          const list = old.data.map((p) => (p?.id === tempId ? newPet : p))
-          return { ...old, data: list }
+
+      const newPet = { ...pet, id: petId, is_matching_active: !!shouldActivate }
+
+      // Mettre à jour directement les caches React Query avec le pet renvoyé par l'API (DB = vérité)
+      const upsertPetList = (old) => {
+        if (!old?.data) {
+          return { ...(old || {}), data: [newPet] }
         }
-        const list = old.data.some((p) => p?.id === petId) ? old.data : [...old.data, newPet]
+        const exists = old.data.some((p) => p?.id === petId)
+        const list = exists
+          ? old.data.map((p) => (p?.id === petId ? newPet : p))
+          : [...old.data, newPet]
         return { ...old, data: list }
       }
-      queryClient.setQueryData(['pets'], replaceTempWithReal)
+
+      queryClient.setQueryData(['pets'], upsertPetList)
       if (user?.id) {
-        queryClient.setQueryData(['pets', { user_id: user.id }], replaceTempWithReal)
+        queryClient.setQueryData(['pets', { user_id: user.id }], upsertPetList)
       }
       queryClient.setQueryData(['pet', petId], { success: true, data: newPet })
+
+      // Synchroniser le matching avec ce nouvel animal
       queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active', exact: false })
+      // Forcer un refetch propre des listes de pets en arrière-plan
+      queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active', exact: false })
+
+      // Laisser à React Query / Zustand quelques millisecondes pour propager
+      // puis rediriger automatiquement vers la page des animaux
+      setTimeout(() => {
+        navigate('/pets', { replace: true })
+      }, 150)
     },
-    onError: (error, variables, context) => {
+    onError: (error) => {
       setIsSubmitting(false)
       
       // Gérer les erreurs 403 (limite atteinte)
@@ -219,22 +186,12 @@ export default function PetForm() {
         }
       }
       
-      // 🔥 FEEDBACK INSTANTANÉ : Rollback visuel immédiat
-      if (context?.previousPets) {
-        queryClient.setQueryData(['pets'], context.previousPets)
-      }
-      if (context?.previousPetsByUser != null && user?.id) {
-        queryClient.setQueryData(['pets', { user_id: user.id }], context.previousPetsByUser)
-      }
-      
-      // 🔥 FEEDBACK INSTANTANÉ : Toast d'erreur avec animation
       toast.error(error.response?.data?.error || error.message || 'Erreur lors de la création', {
         duration: 4000,
         icon: '❌',
         className: 'error-feedback',
       })
       
-      // 🔥 FEEDBACK INSTANTANÉ : Haptic feedback d'erreur
       if ('vibrate' in navigator) {
         navigator.vibrate([100, 50, 100])
       }

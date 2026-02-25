@@ -49,7 +49,7 @@ export default function Likes() {
   // Définir un chien actif si aucun n'est défini et qu'on a des pets
   useEffect(() => {
     if (!activePetId && isPetsFetched && petsData?.data && petsData.data.length > 0) {
-      const petToActivate = petsData.data.find(pet => pet.is_matching_active === true) || petsData.data[0]
+      const petToActivate = petsData.data.find(pet => pet.is_matching_active === true)
       if (petToActivate) {
         logger.debug('[Likes] Définition du chien actif:', petToActivate.id)
         setActivePet(petToActivate.id, petToActivate)

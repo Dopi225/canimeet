@@ -19,7 +19,7 @@ const __dirname = path.dirname(__filename);
 let sharp;
 try {
   sharp = (await import('sharp')).default;
-} catch (e) {
+} catch {
   console.error('❌ Erreur: sharp n\'est pas installé.');
   console.log('📦 Installez-le avec: npm install --save-dev sharp');
   console.log('\n💡 Alternative: Utilisez un outil en ligne comme:');

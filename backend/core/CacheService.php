@@ -21,10 +21,13 @@ class CacheService {
     // 🔥 PHASE 3.1 : Cache hiérarchique L1/L2
     // L1 : MemoryCache (mémoire PHP) - rapide mais limité
     // L2 : Redis (si disponible) - plus lent mais persistant
+    /** @var \Redis|false|null */
     private static $l2Cache = null;
     
     /**
      * Initialise le cache L2 (Redis) si disponible
+     *
+     * @return \Redis|false
      */
     private static function initL2Cache() {
         if (self::$l2Cache !== null) {
@@ -32,9 +35,9 @@ class CacheService {
         }
         
         // Vérifier si Redis est disponible
-        if (class_exists('Redis')) {
+        if (class_exists('\Redis')) {
             try {
-                $redis = new Redis();
+                $redis = new \Redis();
                 $redisHost = $_ENV['REDIS_HOST'] ?? '127.0.0.1';
                 $redisPort = $_ENV['REDIS_PORT'] ?? 6379;
                 if ($redis->connect($redisHost, $redisPort)) {
@@ -187,18 +190,52 @@ class CacheService {
      * @return bool true si supprimé
      */
     public static function delete($key) {
-        MemoryCache::delete($key);
-        return true;
+        $deleted = MemoryCache::delete($key);
+        
+        // Supprimer aussi du L2 (Redis) si disponible
+        $l2Cache = self::initL2Cache();
+        if ($l2Cache) {
+            try {
+                $l2Cache->del($key);
+            } catch (Exception $e) {
+                Logger::warning('CacheService::delete - Erreur L2', [
+                    'key' => $key,
+                    'error' => $e->getMessage()
+                ]);
+            }
+        } 
+        
+        return $deleted;
     }
     
     /**
      * Supprime toutes les clés correspondant à un pattern
      * 
-     * @param string $pattern Pattern (ex: "user:profile:*" ou "match:list:123:*")
+     * @param string $pattern Pattern (ex: "user:profile:*" ou "match:list:123:*")  
      * @return int Nombre de clés supprimées
      */
     public static function deleteByPattern($pattern) {
-        return MemoryCache::deleteByPattern($pattern);
+        $count = MemoryCache::deleteByPattern($pattern);
+        
+        // Supprimer aussi du L2 (Redis) si disponible
+        $l2Cache = self::initL2Cache();
+        if ($l2Cache) {
+            try {
+                // Redis utilise des patterns avec *
+                $keys = $l2Cache->keys($pattern);
+                if (!empty($keys)) {
+                    $l2Cache->del($keys);
+                    $count += count($keys);
+                }
+            } catch (Exception $e) {
+                Logger::warning('CacheService::deleteByPattern - Erreur L2', [
+                    'pattern' => $pattern,
+                    'error' => $e->getMessage()
+                ]);
+            }
+        }
+        
+        return $count;
     }
     
     /**

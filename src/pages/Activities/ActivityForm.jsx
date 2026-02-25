@@ -131,8 +131,11 @@ export default function ActivityForm() {
   const createMutation = useMutation({
     mutationFn: (payload) => activityApi.create(payload),
     onMutate: async (payload) => {
-      // Annuler les requêtes en cours
-      await queryClient.cancelQueries({ queryKey: ['activities'], exact: false })
+      // Annuler les requêtes en cours sans bloquer la mutation (timeout 500ms)
+      await Promise.race([
+        queryClient.cancelQueries({ queryKey: ['activities'], exact: false }),
+        new Promise((r) => setTimeout(r, 500)),
+      ])
       
       // Snapshot de toutes les valeurs précédentes (toutes les variantes de queryKey)
       const previousQueries = queryClient.getQueriesData({ queryKey: ['activities'], exact: false })
@@ -242,8 +245,18 @@ export default function ActivityForm() {
       setTimeout(() => {
         queryClient.invalidateQueries({ queryKey: ['activities'], exact: false })
       }, 500)
-      
-      navigate('/activities')
+
+      // Rediriger vers le détail de l'activité fraîchement créée
+      // avec un état permettant au bouton "Retour" de savoir qu'on vient d'une création
+      if (realActivity && realActivity.id) {
+        navigate(`/activities/${realActivity.id}`, {
+          replace: true,
+          state: { from: 'create' },
+        })
+      } else {
+        // Fallback de sécurité : revenir à la liste
+        navigate('/activities')
+      }
     },
     onError: (error, variables, context) => {
       // Gérer les erreurs 403 (limite atteinte)
@@ -301,9 +314,14 @@ export default function ActivityForm() {
       }
     },
     onMutate: async (payload) => {
-      // Annuler les requêtes en cours
-      await queryClient.cancelQueries({ queryKey: ['activities'], exact: false })
-      await queryClient.cancelQueries({ queryKey: ['activity', id] })
+      // Annuler les requêtes en cours sans bloquer la mutation (timeout 500ms)
+      await Promise.race([
+        Promise.all([
+          queryClient.cancelQueries({ queryKey: ['activities'], exact: false }),
+          queryClient.cancelQueries({ queryKey: ['activity', id] }),
+        ]),
+        new Promise((r) => setTimeout(r, 500)),
+      ])
       
       // Snapshot des valeurs précédentes
       const previousQueries = queryClient.getQueriesData({ queryKey: ['activities'], exact: false })

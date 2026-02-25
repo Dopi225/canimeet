@@ -15,6 +15,8 @@ import ReportModal from '@/components/ReportModal/ReportModal'
 import { useAdaptivePolling } from '@/hooks/useAdaptivePolling'
 import { useInstantSync } from '@/hooks/useInstantSync'
 import { usePageSync } from '@/hooks/usePageSync'
+import { useRealtimeConnectionStatus } from '@/hooks/useRealtimeConnectionStatus'
+import { classifyMessage } from '@/lib/moderationClient'
 import toast from 'react-hot-toast'
 import './ChatConversation.scss'
 
@@ -84,19 +86,64 @@ export default function ChatConversation() {
       window.removeEventListener('new-message', handleNewMessage)
     }
   }, [queryClient, conversationId, conversationType, isValidId])
-  
+
   const [message, setMessage] = useState('')
+  const [otherUserTyping, setOtherUserTyping] = useState({ firstName: null, isTyping: false })
   const messagesEndRef = useRef(null)
   const lastSendRef = useRef(0)
   // 🔥 FIX CRITIQUE : Ref pour nettoyer les timeouts de scroll
   const scrollTimeoutRef = useRef(null)
+  const typingStopTimeoutRef = useRef(null)
+
+  // Indicateur "X est en train d'écrire" (style WhatsApp)
+  useEffect(() => {
+    if (!isValidId) return
+    const handleChatTyping = (event) => {
+      const { conversationId: cId, conversationType: cType, firstName: fn, isTyping } = event.detail || {}
+      if (Number(cId) !== conversationId || cType !== conversationType) return
+      setOtherUserTyping({ firstName: fn || null, isTyping: !!isTyping })
+    }
+    window.addEventListener('chat-typing', handleChatTyping)
+    return () => {
+      window.removeEventListener('chat-typing', handleChatTyping)
+      setOtherUserTyping({ firstName: null, isTyping: false })
+    }
+  }, [conversationId, conversationType, isValidId])
+
+  // Envoyer typing_start / typing_stop (debounce)
+  useEffect(() => {
+    if (!isValidId || !user?.id) return
+    if (message.trim()) {
+      chatApi.setTyping(conversationId, conversationType, 'start')
+      if (typingStopTimeoutRef.current) clearTimeout(typingStopTimeoutRef.current)
+      typingStopTimeoutRef.current = setTimeout(() => {
+        chatApi.setTyping(conversationId, conversationType, 'stop')
+        typingStopTimeoutRef.current = null
+      }, 2500)
+    }
+    return () => {
+      if (typingStopTimeoutRef.current) {
+        clearTimeout(typingStopTimeoutRef.current)
+        typingStopTimeoutRef.current = null
+      }
+      if (message.trim()) chatApi.setTyping(conversationId, conversationType, 'stop')
+    }
+  }, [message, conversationId, conversationType, isValidId, user?.id])
+
+  // Au démontage ou changement de conversation, envoyer typing_stop
+  useEffect(() => {
+    return () => {
+      if (typingStopTimeoutRef.current) clearTimeout(typingStopTimeoutRef.current)
+      if (isValidId && user?.id) chatApi.setTyping(conversationId, conversationType, 'stop')
+    }
+  }, [conversationId, conversationType, isValidId, user?.id])
 
   const isActive = !document.hidden
   // 🔥 FIX P2 : Désactiver complètement le polling si SSE est connecté
-  const isRealtimeConnected = typeof window !== 'undefined' && window.__realtimeConnected === true
+  const isRealtimeConnected = useRealtimeConnectionStatus()
   // Toujours appeler le hook (règle des hooks React)
-  // 🔥 INSTANTANÉ SANS SSE : 800ms pour que les nouveaux messages apparaissent quasi instantanément
-  const adaptiveInterval = useAdaptivePolling(isActive, 800)
+  // 🔥 INSTANTANÉ SANS SSE : cadence réduite pour limiter la charge réseau/batterie.
+  const adaptiveInterval = useAdaptivePolling(isActive, 2000)
   // Si SSE est connecté, désactiver complètement le polling
   const messagesInterval = isRealtimeConnected ? false : adaptiveInterval
 
@@ -127,7 +174,7 @@ export default function ChatConversation() {
     },
     enabled: isValidId && !!user?.id,
     staleTime: 30 * 1000, // 30s : évite refetch trop agressif, sync serveur au focus/mount
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
     refetchOnMount: true, // Refetch si stale au mount → sync serveur + persistant
     retry: 1,
@@ -251,6 +298,13 @@ export default function ChatConversation() {
     },
     onSuccess: (response, variables, context) => {
       setMessage('')
+      if (response?.data?.moderation?.decision === 'warn') {
+        toast('Message envoye avec avertissement de moderation', {
+          icon: 'ℹ️',
+          duration: 3500,
+          id: `moderation-warn-${response?.data?.id || Date.now()}`,
+        })
+      }
       
       // Remplacer le message temporaire par le vrai message
       if (response.success && response.data) {
@@ -348,6 +402,13 @@ export default function ChatConversation() {
         toast.success('Message mis en queue. Il sera envoyé dès que la connexion reviendra.', {
           icon: '📤',
           duration: 3000
+        })
+      } else if (error?.response?.data?.error_code === 'MODERATION_BLOCKED') {
+        const moderation = error?.response?.data?.errors?.moderation
+        const reason = moderation?.reason ? ` (${moderation.reason})` : ''
+        toast.error(`Message bloque par moderation${reason}. Modifie-le puis reessaie.`, {
+          duration: 5000,
+          id: 'moderation-blocked',
         })
       } else if (error?.response?.status === 429) {
         toast.error('Trop de messages. Merci de patienter 2s.', { duration: 2000 })
@@ -479,6 +540,7 @@ export default function ChatConversation() {
   const fileInputRef = useRef(null)
   const [lightboxImage, setLightboxImage] = useState(null)
   const progressIntervalRef = useRef(null) // AUDIT 2025: Ref pour nettoyer l'intervalle
+  const lastModerationWarnRef = useRef({ text: '', at: 0 })
 
   // AUDIT 2025: Nettoyer l'intervalle au démontage
   useEffect(() => {
@@ -502,7 +564,28 @@ export default function ChatConversation() {
     if (sendMutation.isPending || now - lastSendRef.current < 400) {
       return
     }
-    if (message.trim() || selectedImage) {
+    const trimmedMessage = message.trim()
+    if (trimmedMessage || selectedImage) {
+      if (trimmedMessage) {
+        const moderationPreview = classifyMessage(trimmedMessage, {
+          channel: conversationType === 'match' ? 'dm' : 'activity_chat',
+        })
+
+        if (moderationPreview.decision === 'warn') {
+          const sameMessageRecently =
+            lastModerationWarnRef.current.text === trimmedMessage &&
+            (now - lastModerationWarnRef.current.at) < 12000
+
+          if (!sameMessageRecently) {
+            const shouldContinue = window.confirm(
+              'Ton message peut etre percu comme agressif. Veux-tu l\'envoyer quand meme ?'
+            )
+            if (!shouldContinue) return
+            lastModerationWarnRef.current = { text: trimmedMessage, at: now }
+          }
+        }
+      }
+
       // Nettoyer l'intervalle précédent s'il existe
       if (progressIntervalRef.current) {
         clearInterval(progressIntervalRef.current)
@@ -526,7 +609,7 @@ export default function ChatConversation() {
 
       sendMutation.mutate(
         { 
-          message_text: message,
+          message_text: trimmedMessage,
           image: selectedImage 
         },
         {
@@ -644,10 +727,10 @@ export default function ChatConversation() {
     queryKey: ['blocks'],
     queryFn: () => blockApi.getAll(),
     enabled: !!otherUserId,
-    staleTime: 0, // 0 = toujours stale, refetch immédiat après invalidation
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
-    refetchOnMount: 'always', // Toujours refetch au mount
+    refetchOnMount: true,
     retry: 1,
     gcTime: 2 * 60 * 1000,
   })
@@ -1031,6 +1114,12 @@ export default function ChatConversation() {
             )}
             <div ref={messagesEndRef} />
           </div>
+
+          {otherUserTyping.isTyping && otherUserTyping.firstName && (
+            <div className="typing-indicator" role="status">
+              {otherUserTyping.firstName} est en train d'écrire…
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="message-form">
             {selectedImage && (

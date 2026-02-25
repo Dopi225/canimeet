@@ -112,10 +112,16 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      // En dev : toutes les requêtes /api/* partent vers le backend (8000).
+      // rewrite : enlever le préfixe /api pour que le backend reçoive /csrf/token, /auth/login, etc.
+      // Lancer le backend avec : npm run dev:api (depuis la racine du projet)
       '/api': {
         target: 'http://localhost:8000',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, '/backend/public'),
+        rewrite: (path) => {
+          const withoutApi = path.replace(/^\/api\/?/, '/') || '/';
+          return withoutApi;
+        },
       },
     },
   },

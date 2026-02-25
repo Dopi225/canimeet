@@ -4,11 +4,17 @@
  * Accessible en production pour diagnostiquer les erreurs 500
  */
 
-// SÉCURITÉ : Désactiver sauf si clé secrète fournie
-$secretKey = $_GET['key'] ?? '';
-$allowedKey = 'mattingmatch_debug_2025'; // ⚠️ Changer cette clé en production
+@require_once __DIR__ . '/../config/load_env.php';
 
-if ($secretKey !== $allowedKey) {
+// SÉCURITÉ P0 :
+// - endpoint désactivé par défaut
+// - activation explicite via ENABLE_DEBUG_ENDPOINTS=true
+// - clé obligatoire via DIAGNOSTIC_ENDPOINT_KEY
+$debugEnabled = filter_var($_ENV['ENABLE_DEBUG_ENDPOINTS'] ?? 'false', FILTER_VALIDATE_BOOLEAN);
+$secretKey = (string)($_GET['key'] ?? '');
+$allowedKey = (string)($_ENV['DIAGNOSTIC_ENDPOINT_KEY'] ?? '');
+
+if (!$debugEnabled || $allowedKey === '' || !hash_equals($allowedKey, $secretKey)) {
     http_response_code(404);
     exit;
 }

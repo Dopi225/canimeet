@@ -4,6 +4,15 @@
  * À supprimer après diagnostic
  */
 
+@require_once __DIR__ . '/../config/load_env.php';
+$isProduction = ($_ENV['APP_ENV'] ?? 'production') === 'production';
+if ($isProduction) {
+    http_response_code(404);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['success' => false, 'error' => 'Not found']);
+    exit;
+}
+
 error_reporting(E_ALL);
 ini_set('display_errors', '1');
 

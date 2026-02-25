@@ -166,7 +166,8 @@ export default function Activities() {
     refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre (activités peuvent changer)
     refetchOnReconnect: true,
     refetchOnMount: 'always',
-    retry: 1,
+    retry: 2,
+    retryDelay: (attemptIndex) => Math.min(1500 * 2 ** attemptIndex, 5000),
     refetchInterval: false,
     gcTime: 5 * 60 * 1000, // Garder en cache 5 minutes
   })

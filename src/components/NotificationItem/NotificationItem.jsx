@@ -1,6 +1,7 @@
 import { useState, memo } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useActivePetStore } from '@/store/activePetStore'
+import logger from '@/lib/logger'
 import './NotificationItem.scss'
 
 // AUDIT 2025 : Mémorisation pour éviter re-renders inutiles
@@ -11,7 +12,6 @@ const NotificationItem = memo(function NotificationItem({
   isDeleting 
 }) {
   const navigate = useNavigate()
-  const _location = useLocation()
   const { activePetId } = useActivePetStore()
   const [swipeStart, setSwipeStart] = useState(null)
   const [swipeOffset, setSwipeOffset] = useState(0)
@@ -28,7 +28,7 @@ const NotificationItem = memo(function NotificationItem({
     try {
       setSwipeStart(e.touches[0].clientX)
     } catch (error) {
-      console.error('Error in handleTouchStart:', error)
+      logger.warn('[NotificationItem] handleTouchStart error', { error: error?.message })
       setHasError(true)
     }
   }
@@ -41,7 +41,7 @@ const NotificationItem = memo(function NotificationItem({
         setSwipeOffset(Math.min(diff, 100))
       }
     } catch (error) {
-      console.error('Error in handleTouchMove:', error)
+      logger.warn('[NotificationItem] handleTouchMove error', { error: error?.message })
       setHasError(true)
     }
   }
@@ -60,7 +60,7 @@ const NotificationItem = memo(function NotificationItem({
         setSwipeStart(null)
       }
     } catch (error) {
-      console.error('Error in handleTouchEnd:', error)
+      logger.warn('[NotificationItem] handleTouchEnd error', { error: error?.message })
       setHasError(true)
     }
   }
@@ -85,7 +85,7 @@ const NotificationItem = memo(function NotificationItem({
         })
       }
     } catch (error) {
-      console.error('Error in handleClick:', error)
+      logger.warn('[NotificationItem] handleClick error', { error: error?.message })
       setHasError(true)
     }
   }

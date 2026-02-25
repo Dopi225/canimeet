@@ -278,6 +278,11 @@ export default function Settings() {
     <div className="settings-page">
       <div className="container">
         <h1>Paramètres</h1>
+        {import.meta.env.DEV && (
+          <p style={{ marginBottom: '1rem' }}>
+            <Link to="/debug/notifications">Ouvrir Notifications Debug</Link>
+          </p>
+        )}
         <p className="settings-subtitle">
           Gérez vos préférences, vos notifications et vos droits RGPD en toute transparence.
         </p>

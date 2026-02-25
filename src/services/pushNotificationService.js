@@ -25,13 +25,9 @@ class PushNotificationService {
     }
 
     try {
-      // Enregistrer le service worker si pas déjà fait
-      if (!navigator.serviceWorker.controller) {
-        const registration = await navigator.serviceWorker.ready
-        this.registration = registration
-      } else {
-        this.registration = await navigator.serviceWorker.getRegistration()
-      }
+      // Récupérer une registration fiable (getRegistration peut être null juste après boot).
+      const existingRegistration = await navigator.serviceWorker.getRegistration()
+      this.registration = existingRegistration || await navigator.serviceWorker.ready
 
       if (!this.registration) {
         logger.warn('[PushNotification] Service Worker non disponible')
@@ -118,15 +114,24 @@ class PushNotificationService {
    * @returns {Promise<boolean>} true si succès
    */
   async unsubscribe(userId) {
-    if (!this.subscription) {
-      return false
-    }
-
     try {
-      const unsubscribed = await this.subscription.unsubscribe()
+      if (!this.registration) {
+        const initialized = await this.initialize()
+        if (!initialized) return false
+      }
+
+      const currentSubscription =
+        this.subscription || await this.registration.pushManager.getSubscription()
+
+      if (!currentSubscription) {
+        await this.removeSubscriptionOnServer(userId)
+        return true
+      }
+
+      const unsubscribed = await currentSubscription.unsubscribe()
       if (unsubscribed) {
         // Supprimer côté serveur
-        await this.removeSubscriptionOnServer(userId)
+        await this.removeSubscriptionOnServer(userId, currentSubscription.endpoint)
         this.subscription = null
         logger.log('[PushNotification] Désabonnement réussi')
         return true
@@ -167,8 +172,9 @@ class PushNotificationService {
    */
   async getVapidPublicKey() {
     try {
-      const baseUrl = import.meta.env.VITE_API_URL || '/backend/public'
-      const response = await fetch(`${baseUrl}/api/push/vapid-public-key`, {
+      const { getApiPathPrefix } = await import('@/config/env.js')
+      const prefix = typeof window !== 'undefined' ? getApiPathPrefix() : '/api'
+      const response = await fetch(`${prefix}/push/vapid-public-key`, {
         credentials: 'include',
       })
       if (!response.ok) {
@@ -197,8 +203,9 @@ class PushNotificationService {
         },
       }
 
-      const baseUrl = import.meta.env.VITE_API_URL || '/backend/public'
-      const response = await fetch(`${baseUrl}/api/push/subscribe`, {
+      const { getApiPathPrefix } = await import('@/config/env.js')
+      const prefix = typeof window !== 'undefined' ? getApiPathPrefix() : '/api'
+      const response = await fetch(`${prefix}/push/subscribe`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -225,10 +232,11 @@ class PushNotificationService {
    * Supprimer l'abonnement côté serveur
    * @param {string} userId - ID de l'utilisateur
    */
-  async removeSubscriptionOnServer(userId) {
+  async removeSubscriptionOnServer(userId, endpoint = null) {
     try {
-      const baseUrl = import.meta.env.VITE_API_URL || '/backend/public'
-      const response = await fetch(`${baseUrl}/api/push/unsubscribe`, {
+      const { getApiPathPrefix } = await import('@/config/env.js')
+      const prefix = typeof window !== 'undefined' ? getApiPathPrefix() : '/api'
+      const response = await fetch(`${prefix}/push/unsubscribe`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -236,6 +244,7 @@ class PushNotificationService {
         credentials: 'include',
         body: JSON.stringify({
           user_id: userId,
+          endpoint,
         }),
       })
 

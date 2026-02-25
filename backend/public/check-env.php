@@ -7,8 +7,8 @@
 
 @require_once __DIR__ . '/../config/load_env.php';
 
-// Détecter l'environnement
-$isProduction = ($_ENV['APP_ENV'] ?? 'development') === 'production';
+// Détecter l'environnement (fail-safe production par défaut)
+$isProduction = ($_ENV['APP_ENV'] ?? 'production') === 'production';
 $isLocal = (
     ($_SERVER['HTTP_HOST'] ?? '') === 'localhost' ||
     strpos($_SERVER['HTTP_HOST'] ?? '', '127.0.0.1') !== false ||

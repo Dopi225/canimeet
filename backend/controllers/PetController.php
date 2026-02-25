@@ -462,6 +462,25 @@ class PetController {
             CacheService::invalidateActivePet($userId);
         }
         
+        // 🔥 INSTANTANÉ : Émettre événement SSE pour synchronisation temps réel immédiate
+        try {
+            require_once __DIR__ . '/../services/RealtimeService.php';
+            $realtimeService = RealtimeService::getInstance();
+            $realtimeService->emit($userId, 'pet_created', [
+                'pet_id' => $pet['id'],
+                'pet' => $pet,
+                'user_id' => $userId,
+                'timestamp' => date('Y-m-d H:i:s')
+            ]);
+        } catch (Exception $e) {
+            // Ne pas bloquer la réponse si l'événement SSE échoue
+            Logger::warning('PetController::create - Failed to emit SSE event', [
+                'error' => $e->getMessage(),
+                'pet_id' => $pet['id'],
+                'user_id' => $userId
+            ]);
+        }
+        
         Response::success($pet, 'Animal créé', 201);
     }
 

@@ -63,21 +63,13 @@ class DeviceSessionService {
                 'expires_at' => $expiresAt
             ];
         } catch (PDOException $e) {
-            // Si la table n'existe pas encore, logger l'erreur et continuer sans device session
-            // Cela permet au système de fonctionner même si la migration n'a pas été exécutée
             Logger::error('DeviceSessionService::createDeviceSession - Database error', [
                 'error' => $e->getMessage(),
                 'user_id' => $userId,
                 'hint' => 'La table device_sessions n\'existe peut-être pas. Exécutez database/add_device_sessions.sql'
             ]);
-            
-            // Retourner quand même une structure valide pour éviter de casser le login
-            $config = require __DIR__ . '/../config/config.php';
-            $refreshExpiration = $config['jwt']['refresh_expiration'] ?? 604800;
-            return [
-                'device_id' => 'fallback',
-                'expires_at' => date('Y-m-d H:i:s', time() + $refreshExpiration)
-            ];
+            // Erreur critique : ne pas continuer avec des valeurs par défaut silencieuses
+            throw $e;
         }
     }
     
@@ -145,12 +137,12 @@ class DeviceSessionService {
             Logger::warning('DeviceSessionService::verifyDeviceSession - No matching session found');
             return null;
         } catch (PDOException $e) {
-            // Si la table n'existe pas, logger et retourner null
             Logger::error('DeviceSessionService::verifyDeviceSession - Database error', [
                 'error' => $e->getMessage(),
                 'hint' => 'La table device_sessions n\'existe peut-être pas. Exécutez database/add_device_sessions.sql'
             ]);
-            return null;
+            // Erreur critique : remonter pour éviter un 401 trompeur
+            throw $e;
         }
     }
     
