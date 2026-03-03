@@ -33,6 +33,20 @@ class SubscriptionController {
     }
     
     /**
+     * Redirection après paiement Stripe réussi (Payment Link).
+     * Si l'URL de succès du Payment Link pointe vers l'API (ex. /api/subscription/success),
+     * on redirige vers la page frontend /subscription/success en conservant les paramètres.
+     */
+    public function successRedirect() {
+        $config = require __DIR__ . '/../config/config.php';
+        $frontendUrl = rtrim($config['frontend_url'] ?? 'https://inwoof.app', '/');
+        $queryString = $_SERVER['QUERY_STRING'] ?? '';
+        $redirectUrl = $frontendUrl . '/subscription/success' . ($queryString ? '?' . $queryString : '');
+        header('Location: ' . $redirectUrl, true, 302);
+        exit;
+    }
+
+    /**
      * Obtenir les limites actuelles
      */
     public function getLimits() {
@@ -120,6 +134,31 @@ class SubscriptionController {
         }
     }
     
+    /**
+     * Consommer un rewind (limite 3/jour pour premium, 0 pour free).
+     * Le frontend appelle cet endpoint avant d'afficher le profil "rewind".
+     */
+    public function useRewind() {
+        $userId = $GLOBALS['current_user_id'] ?? null;
+        if (!$userId) {
+            Response::error('Unauthorized', 401);
+        }
+        
+        $check = $this->subscriptionService->checkAction($userId, 'rewind');
+        if (!$check['allowed']) {
+            $error = $check['error'] ?? [];
+            $message = is_array($error) ? ($error['message'] ?? 'Rewind non disponible') : (string) $error;
+            $upgradeMessage = is_array($error) ? ($error['upgrade_message'] ?? null) : null;
+            Response::error($message, 429, [
+                'upgrade_message' => $upgradeMessage,
+                'upgrade_action' => $check['upgrade_action'] ?? 'upgrade_to_premium',
+            ]);
+        }
+        
+        $this->subscriptionService->incrementDailyCount($userId, 'rewinds');
+        Response::success(['used' => true]);
+    }
+
     /**
      * Annuler un abonnement
      */

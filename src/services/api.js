@@ -826,6 +826,15 @@ export const subscriptionApi = {
       throw error;
     }
   },
+  useRewind: async () => {
+    try {
+      const response = await api.post('/subscription/use-rewind');
+      return response.data;
+    } catch (error) {
+      logger.error('[subscriptionApi.useRewind] Erreur:', error);
+      throw error;
+    }
+  },
 };
 
 export const adminApi = {

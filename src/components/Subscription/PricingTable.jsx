@@ -1,33 +1,37 @@
 import { useState } from 'react'
 import toast from 'react-hot-toast'
+import { subscriptionApi } from '@/services/api'
+import { PAYMENTS_ENABLED } from '@/config/payments'
 import './PricingTable.scss'
-
-// ⚠️ Pour le moment, les paiements sont désactivés en production.
-// Quand tu seras prêt à activer Stripe / Payment Links,
-// passe ce flag à true (ou remplace par une variable d'environnement).
-const PAYMENTS_ENABLED = false
 
 export default function PricingTable() {
   const [billingCycle, setBillingCycle] = useState('monthly')
   const [isCreatingSession, setIsCreatingSession] = useState(null)
-  
-  const handleUpgrade = (planType, cycle = billingCycle) => {
+
+  const handleUpgrade = async (planType, cycle = billingCycle) => {
     if (!PAYMENTS_ENABLED) {
-      // Paiements désactivés : expérience non bloquante
       toast.dismiss()
       toast(
         "Souscription indisponible pour le moment.\nVous pourrez activer ce plan dès que le paiement sera réouvert.",
-        {
-          icon: '💳',
-          duration: 5000,
-        }
+        { icon: '💳', duration: 5000 }
       )
-      setIsCreatingSession(null)
       return
     }
     setIsCreatingSession(`${planType}-${cycle}`)
-    // Ici, quand PAYMENTS_ENABLED passera à true,
-    // on pourra réactiver l'appel API vers subscriptionApi.createCheckoutSession(...)
+    try {
+      const result = await subscriptionApi.createCheckoutSession(planType, cycle)
+      const url = result?.data?.checkout_url
+      if (url) {
+        window.location.href = url
+      } else {
+        toast.error('Erreur de redirection vers le paiement.')
+        setIsCreatingSession(null)
+      }
+    } catch (err) {
+      const msg = err?.response?.data?.error || 'Impossible de lancer le paiement.'
+      toast.error(msg)
+      setIsCreatingSession(null)
+    }
   }
   
   const plans = [
@@ -53,7 +57,7 @@ export default function PricingTable() {
       name: 'Premium',
       price: billingCycle === 'monthly' ? '4.99' : '49.99',
       period: billingCycle === 'monthly' ? '/mois' : '/an',
-      originalPrice: billingCycle === 'yearly' ? '59.88' : null,
+      originalPrice: billingCycle === 'yearly' ? '59.88' : null, // 12 × 4,99 sans réduction
       features: [
         'Swipes illimités',
         'Voir qui vous a liké',
@@ -68,7 +72,7 @@ export default function PricingTable() {
         'Mise en avant régulière',
         'Matching prioritaire sur les profils actifs',
       ],
-      cta: 'Indisponible',
+      cta: PAYMENTS_ENABLED ? 'Choisir Premium' : 'Indisponible',
       popular: true,
     },
   ]
@@ -92,7 +96,7 @@ export default function PricingTable() {
           className={billingCycle === 'yearly' ? 'active' : ''}
           onClick={() => setBillingCycle('yearly')}
         >
-          Annuel <span className="badge">2 mois offerts</span>
+          Annuel <span className="badge">1 mois offert</span>
         </button>
       </div>
       
@@ -116,7 +120,7 @@ export default function PricingTable() {
                 <p className="original-price">€{plan.originalPrice}/an</p>
               )}
               {billingCycle === 'yearly' && plan.id === 'premium' && (
-                <p className="savings">2 mois offerts</p>
+                <p className="savings">1 mois offert</p>
               )}
             </div>
             

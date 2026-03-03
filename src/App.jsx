@@ -5,6 +5,7 @@ import Layout from './components/Layout/Layout'
 import RequireSetup from './components/guards/RequireSetup'
 import ErrorBoundary from './components/ErrorBoundary/ErrorBoundary'
 import ScrollToTop from './components/ScrollToTop/ScrollToTop'
+import CookieConsentBanner from './components/CookieConsentBanner/CookieConsentBanner'
 import { prefetchCriticalRoutes, prefetchOnIdle } from './lib/routePrefetch'
 import './App.scss'
 
@@ -159,6 +160,7 @@ function App() {
 
         <Route path="*" element={<Navigate to={isAuthenticated ? '/matching' : '/'} replace />} />
           </Routes>
+          <CookieConsentBanner />
         </main>
       </Suspense>
     </ErrorBoundary>

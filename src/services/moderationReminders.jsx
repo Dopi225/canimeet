@@ -3,47 +3,42 @@
  * Affiche des rappels contextuels selon les actions de l'utilisateur
  */
 
-/**
- * Service de rappels automatiques de modération
- * Affiche des rappels contextuels selon les actions de l'utilisateur
- */
-
 import React from 'react'
 
 export const moderationReminders = {
   /**
-   * Vérifie si l'utilisateur a désactivé tous les rappels de modération
+   * Vérifie si l'utilisateur a désactivé tous les rappels (session en cours uniquement)
    */
   areAllRemindersDisabled: () => {
-    return localStorage.getItem('moderationRemindersDisabled') === 'true'
+    return sessionStorage.getItem('moderationRemindersDisabled') === 'true'
   },
 
   /**
-   * Désactive tous les rappels de modération
+   * Désactive tous les rappels pour la session en cours
    */
   disableAllReminders: () => {
-    localStorage.setItem('moderationRemindersDisabled', 'true')
+    sessionStorage.setItem('moderationRemindersDisabled', 'true')
   },
 
   /**
-   * Réactive tous les rappels de modération
+   * Réactive tous les rappels pour la session en cours
    */
   enableAllReminders: () => {
-    localStorage.removeItem('moderationRemindersDisabled')
+    sessionStorage.removeItem('moderationRemindersDisabled')
   },
 
   /**
-   * Vérifie si un rappel spécifique a été désactivé
+   * Vérifie si un rappel spécifique a été désactivé (session en cours)
    */
   isReminderDisabled: (reminderKey) => {
-    return localStorage.getItem(`moderationReminder_${reminderKey}_disabled`) === 'true'
+    return sessionStorage.getItem(`moderationReminder_${reminderKey}_disabled`) === 'true'
   },
 
   /**
-   * Désactive un rappel spécifique
+   * Désactive un rappel spécifique pour la session en cours
    */
   disableReminder: (reminderKey) => {
-    localStorage.setItem(`moderationReminder_${reminderKey}_disabled`, 'true')
+    sessionStorage.setItem(`moderationReminder_${reminderKey}_disabled`, 'true')
   },
 
   /**
@@ -95,8 +90,13 @@ export const moderationReminders = {
     // Ne pas afficher si ce rappel spécifique est désactivé
     if (reminder.key && moderationReminders.isReminderDisabled(reminder.key)) return
 
+    const dismissAndDisable = (toastId) => {
+      toast.dismiss(toastId)
+      if (reminder.key) moderationReminders.disableReminder(reminder.key)
+    }
+
     const toastOptions = {
-      duration: 3000, // Fermeture automatique après 3 secondes
+      duration: Infinity,
       position: 'top-right',
       icon: reminder.type === 'warning' ? '⚠️' : 'ℹ️',
       style: { cursor: 'default', maxWidth: '400px' }
@@ -110,9 +110,9 @@ export const moderationReminders = {
             href={reminder.link}
             onClick={(e) => {
               e.preventDefault()
+              dismissAndDisable(t.id)
               if (navigate) navigate(reminder.link)
               else window.location.href = reminder.link
-              toast.dismiss(t.id)
             }}
             style={{ color: '#1a73e8', textDecoration: 'underline', fontSize: '0.9rem' }}
           >
@@ -120,11 +120,8 @@ export const moderationReminders = {
           </a>
         )}
         <button
-          onClick={(e) => {
-            e.stopPropagation()
-            if (reminder.key) moderationReminders.disableReminder(reminder.key)
-            toast.dismiss(t.id)
-          }}
+          type="button"
+          onClick={() => dismissAndDisable(t.id)}
           style={{
             position: 'absolute',
             top: '4px',
@@ -136,12 +133,12 @@ export const moderationReminders = {
             color: '#666',
             padding: '2px 4px',
           }}
-          onMouseEnter={(e) => e.target.style.color = '#333'}
-          onMouseLeave={(e) => e.target.style.color = '#666'}
-          title="Ne plus afficher ce rappel"
-          aria-label="Ne plus afficher ce rappel"
+          onMouseEnter={(e) => { e.target.style.color = '#333' }}
+          onMouseLeave={(e) => { e.target.style.color = '#666' }}
+          title="Fermer"
+          aria-label="Fermer le rappel"
         >
-          ❌
+          ×
         </button>
       </div>
     ), toastOptions)

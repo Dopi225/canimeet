@@ -7,41 +7,29 @@ import './SubscriptionSuccess.scss'
 export default function SubscriptionSuccess() {
   const [searchParams] = useSearchParams()
   const queryClient = useQueryClient()
-  const sessionId = searchParams.get('session_id')
-  const userId = searchParams.get('user_id')
   const planType = searchParams.get('plan_type')
-  const _billingCycle = searchParams.get('billing_cycle')
-  const [isLoading, setIsLoading] = useState(!!(sessionId || userId))
-  
+  const [loadingDone, setLoadingDone] = useState(false)
+
+  // Invalider et refetch immédiatement au montage (retour Stripe)
   useEffect(() => {
-    if (sessionId || userId) {
-      // Invalider le cache pour récupérer le nouvel abonnement
-      queryClient.invalidateQueries({ queryKey: ['subscription'] })
-      queryClient.invalidateQueries({ queryKey: ['subscription-limits'] })
-      
-      // Attendre un peu pour que le webhook Stripe soit traité
-      // (Payment Links peuvent prendre quelques secondes)
-      const timer = setTimeout(() => {
-        setIsLoading(false)
-      }, 3000) // 3 secondes pour Payment Links
-      
-      return () => clearTimeout(timer)
-    }
-  }, [sessionId, userId, queryClient])
-  
-  const { data: subscription } = useQuery({
+    queryClient.invalidateQueries({ queryKey: ['subscription'] })
+    queryClient.invalidateQueries({ queryKey: ['subscription-limits'] })
+    const timer = setTimeout(() => setLoadingDone(true), 2500)
+    return () => clearTimeout(timer)
+  }, [queryClient])
+
+  const { data: subscription, isFetching } = useQuery({
     queryKey: ['subscription'],
     queryFn: () => subscriptionApi.getCurrent(),
-    enabled: !isLoading,
+    refetchOnMount: 'always',
   })
-  
+
   const currentPlanType = subscription?.data?.subscription?.plan_type || planType || 'free'
   const isPremium = currentPlanType === 'premium'
-  
   return (
     <div className="subscription-success-page">
       <div className="container">
-        {isLoading ? (
+        {!loadingDone && isFetching ? (
           <div className="loading-state">
             <div className="spinner"></div>
             <p>Activation de votre abonnement...</p>
@@ -51,9 +39,9 @@ export default function SubscriptionSuccess() {
             <div className="success-icon">✅</div>
             <h1>Abonnement activé avec succès !</h1>
             <p className="success-message">
-              {isPremium 
-                ? `Félicitations ! Votre abonnement Premium est maintenant actif.`
-                : 'Votre paiement a été traité. Votre abonnement sera activé sous peu.'
+              {isPremium
+                ? 'Félicitations ! Votre abonnement Premium est maintenant actif.'
+                : 'Votre paiement a été traité. Votre abonnement sera actif sous quelques instants. Si besoin, rafraîchissez la page ou consultez « Mon abonnement ».'
               }
             </p>
             

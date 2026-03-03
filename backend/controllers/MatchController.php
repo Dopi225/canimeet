@@ -21,6 +21,17 @@ class MatchController {
     }
 
     /**
+     * Indique si le compte utilisateur est récent (pour fallback "éviter matching vide").
+     */
+    private function isNewUser($userId, $days = 7) {
+        if (!$userId) return false;
+        $row = $this->db->fetchOne("SELECT created_at FROM users WHERE id = ?", [$userId]);
+        if (!$row || empty($row['created_at'])) return false;
+        $ageDays = (time() - strtotime($row['created_at'])) / (60 * 60 * 24);
+        return $ageDays < (float) $days;
+    }
+
+    /**
      * Vérifie que l'utilisateur a une localisation valide (ville + coords).
      * Retourne [bool $isValid, array|null $location]
      */
@@ -130,14 +141,33 @@ class MatchController {
                 }
             }
 
-            // Si aucun résultat, renvoyer un état clair (sans évoquer la distance / le rayon)
+            // Fallback nouveau utilisateur : si aucun résultat et compte récent, réessayer avec critères élargis
+            if (empty($matches) && $this->isNewUser($userId)) {
+                $fallbackMaxDistance = self::MAX_SEARCH_RADIUS_KM;
+                $fallbackResult = $this->matchingService->findPotentialMatches(
+                    $pet['id'],
+                    $limit,
+                    $offset,
+                    $cityFilter,
+                    $fallbackMaxDistance,
+                    true,
+                    (defined('PHASE_1') && PHASE_1 === true) ? false : true
+                );
+                $fallbackMatches = is_array($fallbackResult) && isset($fallbackResult['pets']) ? $fallbackResult['pets'] : $fallbackResult;
+                if (!empty($fallbackMatches)) {
+                    $matches = $fallbackMatches;
+                    $metadata = is_array($fallbackResult) && isset($fallbackResult['metadata']) ? $fallbackResult['metadata'] : $metadata;
+                }
+            }
+
+            // Si aucun résultat (après éventuel fallback), renvoyer un état clair
             if (empty($matches)) {
                 $payload = [
                     'success' => true,
                     'data' => [],
                     'empty' => true,
                     // Micro-copy chaleureuse et actionnable (sans mentionner de contrainte distance)
-                    'message' => 'Aucun profil à afficher pour le moment. Essayez de rafraîchir ou d’ajuster vos préférences.',
+                    'message' => 'Aucun profil à afficher pour le moment. Essayez d\'élargir le rayon ou de rafraîchir.',
                     'metadata' => $metadata
                 ];
                 // Upsell doux uniquement quand la logique de distance Free peut expliquer l'absence

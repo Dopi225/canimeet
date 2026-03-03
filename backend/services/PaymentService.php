@@ -209,16 +209,18 @@ class PaymentService {
             ]);
             
             // Essayer de trouver l'utilisateur via le customer email
+            // Avec Payment Links : configurer le webhook Stripe avec expand data.object.customer pour recevoir customer.email
             if ($subscription->customer) {
                 $customerId = is_string($subscription->customer) ? $subscription->customer : ($subscription->customer->id ?? null);
+                $customerEmail = null;
+                if (is_object($subscription->customer)) {
+                    $customerEmail = $subscription->customer->email ?? $subscription->customer->metadata->email ?? null;
+                }
+                if (!$customerEmail && !empty($subscription->customer_email)) {
+                    $customerEmail = $subscription->customer_email;
+                }
                 
-                if ($customerId) {
-                    // SANS SDK : Essayer de récupérer l'email depuis l'objet subscription
-                    // L'email peut être dans customer.email ou dans les métadonnées du webhook
-                    $customerEmail = $subscription->customer->email ?? 
-                                   $subscription->customer_email ?? 
-                                   $subscription->customer->metadata->email ?? 
-                                   null;
+                if ($customerId || $customerEmail) {
                     
                     if ($customerEmail) {
                         $user = $this->db->fetchOne("SELECT id FROM users WHERE email = ?", [$customerEmail]);
@@ -227,6 +229,11 @@ class PaymentService {
                             Logger::info('User found via email (without SDK)', [
                                 'user_id' => $userId,
                                 'email' => $customerEmail,
+                            ]);
+                        } else {
+                            Logger::error('Stripe subscription: email not found in users', [
+                                'subscription_id' => $subscription->id,
+                                'customer_email' => $customerEmail,
                             ]);
                         }
                     }
@@ -266,15 +273,14 @@ class PaymentService {
     
     /**
      * Gérer la suppression d'abonnement
+     * Avec Payment Links sans metadata, on identifie l'abonnement par stripe_subscription_id en base.
      */
     private function handleSubscriptionDeleted($subscription) {
-        $userId = $subscription->metadata->user_id ?? null;
-        
-        if (!$userId) {
+        $stripeSubscriptionId = is_string($subscription->id) ? $subscription->id : ($subscription->id ?? null);
+        if (!$stripeSubscriptionId) {
             return;
         }
-        
-        $this->cancelSubscription($subscription->id);
+        $this->cancelSubscription($stripeSubscriptionId);
     }
     
     /**

@@ -420,10 +420,19 @@ export function useInstantLike(options = {}) {
       )
       
       if (error.response?.status === 429) {
-        const retryAfter = error.response.data?.retry_after || 60
-        toast.error(`Trop de requêtes. Veuillez ralentir et réessayer dans ${retryAfter} secondes.`, {
-          duration: 5000,
-        })
+        const data = error.response?.data || {}
+        const errors = data.errors || {}
+        const hasUpgrade = errors.upgrade_action ?? data.upgrade_action
+        if (hasUpgrade) {
+          window.dispatchEvent(
+            new CustomEvent('subscription-limit-error', { detail: { response: error.response } })
+          )
+        } else {
+          const retryAfter = data.retry_after || 60
+          toast.error(`Trop de requêtes. Veuillez ralentir et réessayer dans ${retryAfter} secondes.`, {
+            duration: 5000,
+          })
+        }
       } else {
         // Erreur silencieuse pour ne pas interrompre le flux
         // On a déjà fait le rollback, l'utilisateur peut continuer

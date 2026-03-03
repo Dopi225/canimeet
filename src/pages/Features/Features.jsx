@@ -137,8 +137,8 @@ export default function Features() {
           <div className="benefits-grid">
             <div className="benefit-card">
               <div className="benefit-icon">🎯</div>
-              <h3>100% Gratuit</h3>
-              <p>Toutes les fonctionnalités essentielles sont gratuites. Pas de frais cachés, pas d&apos;abonnement, jamais.</p>
+              <h3>L&apos;essentiel gratuit</h3>
+              <p>Les fonctionnalités de base sont gratuites. Un Premium optionnel débloque plus de confort (filtres, visibilité, statistiques).</p>
             </div>
             <div className="benefit-card">
               <div className="benefit-icon">⚡</div>

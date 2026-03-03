@@ -1,4 +1,6 @@
-# CaniMeet
+# CaniMeet / INWOOF
+
+> **En production**, l’application est commercialisée sous le nom **INWOOF** (rencontre pour chiens, matchs, promenades, activités).
 
 Plateforme de **mise en relation géolocalisée** pour propriétaires d’animaux. L’application met en avant la **proximité** et la **compatibilité** afin de faciliter des rencontres pertinentes (promenades, socialisation, reproduction), avec messagerie et activités.
 

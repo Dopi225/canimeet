@@ -208,20 +208,67 @@ export default function Privacy() {
           </p>
         </section>
 
-        <section>
+        <section id="cookies">
           <h2>10. Cookies et stockage local</h2>
+          <p>
+            La base légale pour les cookies non strictement nécessaires est votre <strong>consentement</strong>.
+            Vous pouvez retirer votre consentement à tout moment en supprimant le stockage de préférences cookies
+            (bandeau affiché à votre première visite) ou en nous contactant. Les cookies essentiels restent nécessaires au service.
+          </p>
+
           <h3>10.1 Cookies essentiels</h3>
-          <p>Ces cookies sont nécessaires au fonctionnement de la Plateforme :</p>
-          <ul>
-            <li><strong>Cookies de session</strong> : maintien de votre session de connexion</li>
-            <li><strong>Cookies d'authentification</strong> : stockage sécurisé du token JWT</li>
-            <li><strong>Cookies de préférences</strong> : sauvegarde de vos paramètres</li>
-          </ul>
+          <p>Ces cookies sont nécessaires au fonctionnement de la Plateforme et ne nécessitent pas de consentement :</p>
+          <table className="legal-table">
+            <thead>
+              <tr>
+                <th>Nom / type</th>
+                <th>Finalité</th>
+                <th>Durée</th>
+                <th>Éditeur</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Session / authentification</td>
+                <td>Maintien de la session de connexion, token JWT</td>
+                <td>Session ou 7 jours</td>
+                <td>INWOOF</td>
+              </tr>
+              <tr>
+                <td>Préférences techniques</td>
+                <td>Sauvegarde des paramètres (langue, thème, etc.)</td>
+                <td>1 an</td>
+                <td>INWOOF</td>
+              </tr>
+            </tbody>
+          </table>
 
           <h3>10.2 Cookies analytiques</h3>
           <p>
-            Avec votre consentement, nous utilisons des cookies pour analyser l'utilisation de la Plateforme 
-            et améliorer nos services. Vous pouvez refuser ces cookies sans impact sur le fonctionnement de base.
+            Avec votre consentement uniquement, nous pouvons utiliser des cookies pour analyser l&apos;utilisation de la Plateforme
+            et améliorer nos services. Vous pouvez les refuser via le bandeau cookies ou « Tout refuser » sans impact sur le fonctionnement de base.
+          </p>
+          <table className="legal-table">
+            <thead>
+              <tr>
+                <th>Nom / type</th>
+                <th>Finalité</th>
+                <th>Durée</th>
+                <th>Éditeur</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Analytiques (si activés)</td>
+                <td>Statistiques de visite, parcours, amélioration du service</td>
+                <td>13 mois max</td>
+                <td>INWOOF ou prestataire sous contrat</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            Pour modifier vos choix à tout moment : supprimez la clé <code>inwoof_cookie_consent</code> dans le stockage local de votre navigateur
+            puis rechargez la page pour revoir le bandeau, ou contactez-nous via les <a href="/legal/mentions">Mentions Légales</a>.
           </p>
 
           <h3>10.3 Stockage local</h3>

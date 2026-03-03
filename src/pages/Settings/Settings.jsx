@@ -58,23 +58,18 @@ export default function Settings() {
   // Utiliser une fonction d'initialisation lazy pour l'état
   const [formData, setFormData] = useState(() => serverFormData)
   const previousServerDataRef = useRef(settingsData?.data)
+  const isDirtyRef = useRef(false) // true dès que l'utilisateur modifie le formulaire principal
   const [rgpdConsents, setRgpdConsents] = useState(() => defaultRgpdConsents)
 
-  // Synchroniser l'état local avec les données du serveur uniquement si elles ont changé
-  // Utiliser startTransition pour éviter les rendus en cascade
+  // Ne synchroniser formulaire ← serveur que lorsque le formulaire n'est pas "dirty"
+  // (évite d'écraser les modifications non enregistrées lors d'un refetch)
   useEffect(() => {
-    if (settingsData?.data && previousServerDataRef.current !== settingsData.data) {
-      previousServerDataRef.current = settingsData.data
-      startTransition(() => {
-        setFormData(prevData => {
-          // Vérifier si les données ont vraiment changé
-          const hasChanged = Object.keys(serverFormData).some(
-            key => prevData[key] !== serverFormData[key]
-          )
-          return hasChanged ? serverFormData : prevData
-        })
-      })
-    }
+    if (isDirtyRef.current) return
+    if (!settingsData?.data || previousServerDataRef.current === settingsData.data) return
+    previousServerDataRef.current = settingsData.data
+    startTransition(() => {
+      setFormData(serverFormData)
+    })
   }, [settingsData?.data, serverFormData])
 
   useEffect(() => {
@@ -115,6 +110,7 @@ export default function Settings() {
     },
     onSuccess: (response) => {
       if (response.success) {
+        isDirtyRef.current = false
         toast.success('Paramètres mis à jour', { duration: 2000 })
         // Invalider pour synchroniser avec le backend
         queryClient.invalidateQueries({ queryKey: ['user-settings'], refetchType: 'active' })
@@ -122,10 +118,10 @@ export default function Settings() {
       }
     },
     onError: (error, variables, context) => {
-      // Rollback en cas d'erreur
       if (context?.previousSettings) {
         queryClient.setQueryData(['user-settings'], context.previousSettings)
         setFormData(serverFormData)
+        isDirtyRef.current = false
       }
       toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour')
     },
@@ -143,7 +139,13 @@ export default function Settings() {
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    updateMutation.mutate(formData)
+    const payload = {
+      ...formData,
+      max_distance: parseInt(formData.max_distance, 10) || defaultFormData.max_distance,
+      age_range_min: Number(formData.age_range_min) ?? defaultFormData.age_range_min,
+      age_range_max: Number(formData.age_range_max) ?? defaultFormData.age_range_max,
+    }
+    updateMutation.mutate(payload)
   }
 
   const deleteAccountMutation = useMutation({
@@ -294,7 +296,10 @@ export default function Settings() {
               <input
                 type="checkbox"
                 checked={formData.notifications_enabled}
-                onChange={(e) => setFormData({ ...formData, notifications_enabled: e.target.checked })}
+                onChange={(e) => {
+                  isDirtyRef.current = true
+                  setFormData({ ...formData, notifications_enabled: e.target.checked })
+                }}
               />
               <span>Activer les notifications</span>
             </label>
@@ -335,7 +340,10 @@ export default function Settings() {
               <input
                 type="checkbox"
                 checked={formData.location_services_enabled}
-                onChange={(e) => setFormData({ ...formData, location_services_enabled: e.target.checked })}
+                onChange={(e) => {
+                  isDirtyRef.current = true
+                  setFormData({ ...formData, location_services_enabled: e.target.checked })
+                }}
               />
               <span>Activer les services de localisation</span>
             </label>
@@ -345,7 +353,11 @@ export default function Settings() {
               <input
                 type="number"
                 value={formData.max_distance}
-                onChange={(e) => setFormData({ ...formData, max_distance: parseInt(e.target.value) })}
+                onChange={(e) => {
+                  isDirtyRef.current = true
+                  const v = parseInt(e.target.value, 10)
+                  setFormData({ ...formData, max_distance: Number.isNaN(v) ? defaultFormData.max_distance : v })
+                }}
                 min="1"
                 max="100"
               />
@@ -356,7 +368,10 @@ export default function Settings() {
               <input
                 type="checkbox"
                 checked={formData.auto_match_enabled}
-                onChange={(e) => setFormData({ ...formData, auto_match_enabled: e.target.checked })}
+                onChange={(e) => {
+                  isDirtyRef.current = true
+                  setFormData({ ...formData, auto_match_enabled: e.target.checked })
+                }}
               />
               <span>Matching automatique</span>
             </label>
@@ -367,7 +382,11 @@ export default function Settings() {
                 <input
                   type="number"
                   value={formData.age_range_min}
-                  onChange={(e) => setFormData({ ...formData, age_range_min: parseInt(e.target.value) })}
+                  onChange={(e) => {
+                    isDirtyRef.current = true
+                    const v = parseInt(e.target.value, 10)
+                    setFormData({ ...formData, age_range_min: Number.isNaN(v) ? defaultFormData.age_range_min : v })
+                  }}
                   min="0"
                 />
               </div>
@@ -376,7 +395,11 @@ export default function Settings() {
                 <input
                   type="number"
                   value={formData.age_range_max}
-                  onChange={(e) => setFormData({ ...formData, age_range_max: parseInt(e.target.value) })}
+                  onChange={(e) => {
+                    isDirtyRef.current = true
+                    const v = parseInt(e.target.value, 10)
+                    setFormData({ ...formData, age_range_max: Number.isNaN(v) ? defaultFormData.age_range_max : v })
+                  }}
                   min="0"
                 />
               </div>
@@ -387,7 +410,10 @@ export default function Settings() {
               <input
                 type="checkbox"
                 checked={formData.dark_mode_enabled}
-                onChange={(e) => setFormData({ ...formData, dark_mode_enabled: e.target.checked })}
+                onChange={(e) => {
+                  isDirtyRef.current = true
+                  setFormData({ ...formData, dark_mode_enabled: e.target.checked })
+                }}
               />
               <span>Mode sombre</span>
             </label>

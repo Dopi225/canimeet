@@ -4,6 +4,7 @@
  */
 
 import logger from './logger.js'
+import { sentryDsn } from '@/config/env.js'
 
 let Sentry = null
 let isInitialized = false
@@ -20,11 +21,32 @@ function sanitizeContext(context = {}) {
 }
 
 /**
- * Initialise le monitoring (Sentry, etc.)
+ * Initialise le monitoring (Sentry) si VITE_SENTRY_DSN est défini.
+ * À appeler au démarrage de l'app (main.jsx).
  */
-export async function initMonitoring() { 
+export async function initMonitoring() {
   if (typeof window === 'undefined') return
+  if (!sentryDsn) return
 
+  try {
+    const SentrySDK = await import('@sentry/react')
+    Sentry = SentrySDK
+
+    Sentry.init({
+      dsn: sentryDsn,
+      environment: import.meta.env.MODE || 'production',
+      tracesSampleRate: 0.1,
+      // Replay optionnel (décommenter si @sentry/react >= 7.27)
+      // replaysSessionSampleRate: 0.1,
+      // replaysOnErrorSampleRate: 1.0,
+      // integrations: [Sentry.replayIntegration({ maskAllText: true, blockAllMedia: true })],
+    })
+
+    isInitialized = true
+    logger.log('[Monitoring] Sentry initialisé')
+  } catch (e) {
+    logger.warn('[Monitoring] Erreur init Sentry:', e)
+  }
 }
 
 /**

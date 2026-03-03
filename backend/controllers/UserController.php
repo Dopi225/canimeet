@@ -5,6 +5,7 @@ require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
 require_once __DIR__ . '/../core/ControllerHelper.php';
 require_once __DIR__ . '/../services/ConsentService.php';
+require_once __DIR__ . '/../services/SubscriptionService.php';
 
 class UserController {
     private $db;
@@ -479,6 +480,19 @@ class UserController {
         $userId = $GLOBALS['current_user_id'] ?? null;
         if (!$userId) {
             Response::error('Unauthorized', 401);
+        }
+
+        $subscriptionService = new SubscriptionService();
+        $check = $subscriptionService->checkAction($userId, 'see_statistics');
+        if (!$check['allowed']) {
+            Response::error(
+                $check['error']['message'] ?? 'Fonctionnalité Premium',
+                403,
+                [
+                    'upgrade_message' => $check['error']['upgrade_message'] ?? 'Passez Premium pour accéder aux statistiques détaillées.',
+                    'upgrade_action' => $check['upgrade_action'] ?? 'upgrade_to_premium',
+                ]
+            );
         }
 
         // Cache avec TTL court (3 minutes) car les stats changent modérément

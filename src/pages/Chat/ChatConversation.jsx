@@ -432,108 +432,17 @@ export default function ChatConversation() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [data])
 
-  // Afficher le rappel de modération une fois au chargement (avec possibilité de fermer)
-  const reminderToastIdRef = useRef(null)
-  const hasShownReminderRef = useRef(false)
-  
+  // Afficher le rappel de modération une fois au chargement (un seul toast, via le service)
   useEffect(() => {
-    
-    
     const reminder = moderationReminders.reminders?.chatMessage
-
-      if (
-        reminder &&
-        !moderationReminders.areAllRemindersDisabled() &&
-        !moderationReminders.isReminderDisabled(reminder.key)
-      ) {
-        moderationReminders.showReminder(reminder, toast, navigate)
-      }
-    
-    
-    // Ne pas afficher si déjà affiché dans cette session (évite les doublons)
-    if (hasShownReminderRef.current) {
-      return
+    if (
+      reminder &&
+      !moderationReminders.areAllRemindersDisabled() &&
+      !moderationReminders.isReminderDisabled(reminder.key)
+    ) {
+      moderationReminders.showReminder(reminder, toast, navigate)
     }
-    
-      // Créer un message avec bouton de fermeture
-      const message = reminder.link 
-        ? `${reminder.message}\n\n👉 ${reminder.linkText}`
-        : reminder.message
-      
-    const handleClose = () => {
-      toast.dismiss(reminderToastIdRef.current)
-    }
-    
-    const handleDontShowAgain = () => {
-      // Désactiver ce rappel spécifique (utilise localStorage pour persister)
-      moderationReminders.disableReminder(reminder.key)
-      toast.dismiss(reminderToastIdRef.current)
-      hasShownReminderRef.current = true
-    }
-    
-    const toastId = toast(() => (
-      <div style={{ 
-        display: 'flex', 
-        alignItems: 'flex-start', 
-        gap: '12px', 
-        maxWidth: '400px',
-        position: 'relative',
-        paddingRight: '24px'
-      }}>
-        <span style={{ flex: 1, lineHeight: '1.5' }}>{message}</span>
-        <button
-          onClick={(e) => {
-            e.stopPropagation()
-            handleClose()
-          }}
-          style={{
-            position: 'absolute',
-            top: '4px',
-            right: '4px',
-            background: 'none',
-            border: 'none',
-            cursor: 'pointer',
-            fontSize: '16px',
-            padding: '4px',
-            lineHeight: '1',
-            color: '#666',
-            flexShrink: 0,
-            transition: 'color 0.2s'
-          }}
-          onMouseEnter={(e) => e.target.style.color = '#333'}
-          onMouseLeave={(e) => e.target.style.color = '#666'}
-          title="Fermer"
-          aria-label="Fermer"
-        >
-          ❌
-        </button>
-      </div>
-    ), {
-      duration: Infinity, // Ne pas fermer automatiquement - l'utilisateur doit fermer manuellement
-        position: 'top-right',
-        icon: 'ℹ️',
-      style: {
-        cursor: 'default'
-      },
-        action: {
-          label: 'Ne plus afficher',
-        onClick: handleDontShowAgain
-        },
-        onClick: reminder.link ? () => {
-        navigate(reminder.link)
-        } : undefined
-      })
-      
-      reminderToastIdRef.current = toastId
-    hasShownReminderRef.current = true
-    
-    // Nettoyer le toast au démontage
-    return () => {
-      if (reminderToastIdRef.current) {
-        toast.dismiss(reminderToastIdRef.current)
-      }
-    }
-  }, [navigate]) // Se déclencher seulement au montage du composant
+  }, [navigate])
 
   const [selectedImage, setSelectedImage] = useState(null)
   const [uploadProgress, setUploadProgress] = useState(0)

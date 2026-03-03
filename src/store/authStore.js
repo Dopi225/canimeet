@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import logger from '@/lib/logger.js';
+import { setUserContext, clearUserContext } from '@/lib/monitoring.js';
 
 // Fonction helper pour récupérer l'utilisateur depuis localStorage de manière sécurisée
 const getUserFromStorage = () => {
@@ -38,6 +39,7 @@ export const useAuthStore = create((set) => ({
     localStorage.setItem('user', JSON.stringify(user));
     sessionStorage.setItem('token', token);
     set({ user, token, isAuthenticated: true, lastLoginAt: Date.now() });
+    setUserContext({ id: user?.id, username: user?.username ?? user?.name });
   },
   /** Vrai si on est dans la période de grâce après login (évite logout cascade) */
   isWithinLoginGrace: () => {
@@ -53,6 +55,7 @@ export const useAuthStore = create((set) => ({
     localStorage.removeItem('user');
     sessionStorage.removeItem('token'); // Supprimer aussi de sessionStorage
     set({ user: null, token: null, isAuthenticated: false, loginPending: false });
+    clearUserContext();
   },
   updateUser: (user) => {
     localStorage.setItem('user', JSON.stringify(user));

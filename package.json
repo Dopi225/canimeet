@@ -14,6 +14,7 @@
     "analyze": "vite-bundle-visualizer"
   },
   "dependencies": {
+    "@sentry/react": "^10.40.0",
     "@tanstack/query-sync-storage-persister": "^5.90.22",
     "@tanstack/react-query": "^5.62.0",
     "@tanstack/react-query-persist-client": "^5.90.22",

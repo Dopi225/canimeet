@@ -29,19 +29,23 @@ export function useSubscriptionLimits() {
   
   const planType = subscription?.data?.subscription?.plan_type || 'free'
   
-  // Gérer les erreurs 429 (limite atteinte)
+  // Gérer les erreurs 429 (limite atteinte) : message et modal upgrade depuis le backend
   useEffect(() => {
     const handleError = (event) => {
-      const error = event.detail
-      if (error?.response?.status === 429) {
-        const errorData = error.response.data
-        if (errorData?.upgrade_action) {
+      const payload = event.detail
+      const response = payload?.response
+      if (response?.status === 429) {
+        const data = response.data || {}
+        const errors = data.errors || {}
+        const upgradeAction = errors.upgrade_action ?? data.upgrade_action
+        const upgradeMessage = errors.upgrade_message ?? data.upgrade_message
+        if (upgradeAction) {
           setUpgradeModal({
             error: {
-              message: errorData.error || errorData.message || 'Limite atteinte',
-              upgrade_message: errorData.upgrade_message,
+              message: data.error || data.message || 'Limite atteinte',
+              upgrade_message: upgradeMessage,
             },
-            upgradeAction: errorData.upgrade_action,
+            upgradeAction,
           })
         }
       }

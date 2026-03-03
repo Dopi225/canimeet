@@ -35,3 +35,6 @@ export const phase1 = String(env.VITE_PHASE_1 ?? 'false').toLowerCase() === 'tru
 
 /** Désactiver la connexion SSE temps réel (utile en dev si peu de workers PHP) */
 export const realtimeSseDisabled = String(env.VITE_DISABLE_REALTIME_SSE ?? 'false').toLowerCase() === 'true'
+
+/** DSN Sentry (front) — si défini, les erreurs sont envoyées à Sentry */
+export const sentryDsn = env.VITE_SENTRY_DSN || ''

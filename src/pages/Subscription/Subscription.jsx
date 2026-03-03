@@ -1,15 +1,17 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { subscriptionApi } from '@/services/api'
 import PricingTable from '@/components/Subscription/PricingTable'
 import SubscriptionCard from '@/components/Subscription/SubscriptionCard'
+import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import { PHASE_1 } from '@/config/phase1'
 import './Subscription.scss'
 
 export default function Subscription() {
   const queryClient = useQueryClient()
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false)
 
   const { data: currentSubscription } = useQuery({
     queryKey: ['subscription'],
@@ -93,10 +95,17 @@ export default function Subscription() {
           </div>
         )}
         
+        <UpgradeModal
+          isOpen={showUpgradeModal}
+          onClose={() => setShowUpgradeModal(false)}
+        />
+
         <div className="subscription-layout">
           <section className="subscription-main">
             <div className="current-subscription">
-              <SubscriptionCard />
+              <SubscriptionCard
+                onUpgradeClick={isPremium ? undefined : () => setShowUpgradeModal(true)}
+              />
               <div className="subscription-status">
                 <p>
                   <strong>Statut :</strong> {humanStatus}
@@ -121,37 +130,69 @@ export default function Subscription() {
                 )}
 
                 {isPremium && (
-                  <div className="subscription-manage">
-                    <h3>Gérer mon abonnement</h3>
-                    {(status === 'active' || status === 'trial') ? (
-                      <>
-                        <p>
-                          Vous pouvez demander l’annulation ici. L’abonnement sera marqué comme annulé dans l’application.
-                        </p>
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          disabled={cancelSubscription.isPending}
-                          onClick={() => cancelSubscription.mutate()}
-                        >
-                          {cancelSubscription.isPending
-                            ? 'Annulation en cours...'
-                            : 'Annuler mon abonnement'}
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <p>
-                          Votre abonnement est marqué comme annulé / expiré dans l&apos;interface. Pour préparer un retour
-                          Premium, vous pouvez revoir les offres et le comparatif.
-                        </p>
-                        <Link to="/tarifs" className="btn btn-primary btn-sm">
-                          Découvrir les offres pour reprendre
-                        </Link>
-                      </>
-                    )}
+                  <div id="suivi-paiements" className="subscription-payment-tracking">
+                    <h3>Suivi des paiements</h3>
+                    <p className="tracking-desc">
+                      Consultez votre prochain prélèvement, l’historique des factures et gérez votre abonnement.
+                    </p>
+                    <div className="tracking-grid">
+                      <div className="tracking-card">
+                        <span className="tracking-label">Prochain prélèvement</span>
+                        <span className="tracking-value">
+                          {subscription?.expires_at
+                            ? new Date(subscription.expires_at).toLocaleDateString('fr-FR', {
+                                day: 'numeric',
+                                month: 'long',
+                                year: 'numeric',
+                              })
+                            : '—'}
+                        </span>
+                      </div>
+                      <div className="tracking-card">
+                        <span className="tracking-label">Factures</span>
+                        <span className="tracking-value">
+                          {sortedInvoices.length > 0
+                            ? `${sortedInvoices.length} facture(s)`
+                            : 'Aucune facture pour le moment'}
+                        </span>
+                        {sortedInvoices.length > 0 && (
+                          <a href="#historique-factures" className="tracking-link">
+                            Voir l’historique →
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                    <div className="subscription-manage">
+                      <h4>Annuler mon abonnement</h4>
+                      {(status === 'active' || status === 'trial') ? (
+                        <>
+                          <p>
+                            Vous pouvez annuler à tout moment. L’abonnement restera actif jusqu’à la fin de la période déjà payée.
+                          </p>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            disabled={cancelSubscription.isPending}
+                            onClick={() => cancelSubscription.mutate()}
+                          >
+                            {cancelSubscription.isPending
+                              ? 'Annulation en cours...'
+                              : 'Annuler mon abonnement'}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <p>
+                            Votre abonnement est marqué comme annulé ou expiré. Pour repasser Premium, consultez les offres ci-dessous.
+                          </p>
+                          <Link to="/tarifs" className="btn btn-primary btn-sm">
+                            Découvrir les offres pour reprendre
+                          </Link>
+                        </>
+                      )}
+                    </div>
                     <p className="subscription-note">
-                      Besoin d’aide ? Consultez la page <Link to="/help/subscription-faq">FAQ</Link> ou contactez-nous.
+                      Besoin d’aide ? Consultez la <Link to="/help/subscription-faq">FAQ abonnement</Link> ou contactez-nous.
                     </p>
                   </div>
                 )}
@@ -225,8 +266,8 @@ export default function Subscription() {
               <PricingTable />
             </section>
 
-            <section className="subscription-history">
-              <h3>Historique & statut</h3>
+            <section id="historique-factures" className="subscription-history">
+              <h3>Historique des factures</h3>
               {sortedInvoices.length === 0 ? (
                 <p className="history-empty">
                   Vos factures et changements de plan apparaîtront ici lorsque la facturation est activée.

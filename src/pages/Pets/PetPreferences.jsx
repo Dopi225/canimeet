@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { petApi } from '@/services/api'
@@ -27,31 +27,36 @@ export default function PetPreferences() {
     preferred_activities: [],
   })
 
+  const hasHydratedRef = useRef(false)
+
   useEffect(() => {
-    if (petData?.data?.preferences) {
-      const prefs = petData.data.preferences
-      // Utiliser setTimeout pour éviter setState synchrone dans l'effet
-      setTimeout(() => {
-        setFormData({
-          preferred_size: prefs.preferred_size || 'any',
-          preferred_type: prefs.preferred_type || 'any',
-          preferred_gender: prefs.preferred_gender || 'any',
-          preferred_age_min: prefs.preferred_age_min || 0,
-          preferred_age_max: prefs.preferred_age_max || 20,
-          preferred_breeds: prefs.preferred_breeds 
-            ? (typeof prefs.preferred_breeds === 'string' 
-              ? JSON.parse(prefs.preferred_breeds) 
-              : prefs.preferred_breeds)
-            : [],
-          preferred_activities: prefs.preferred_activities
-            ? (typeof prefs.preferred_activities === 'string'
-              ? JSON.parse(prefs.preferred_activities)
-              : prefs.preferred_activities)
-            : [],
-        })
-      }, 0)
+    hasHydratedRef.current = false
+  }, [id])
+
+  useEffect(() => {
+    if (hasHydratedRef.current || !petData?.data || Number(id) !== Number(petData.data.id)) return
+    hasHydratedRef.current = true
+    const prefs = petData.data.preferences
+    if (!prefs) return
+    const next = {
+      preferred_size: prefs.preferred_size || 'any',
+      preferred_type: prefs.preferred_type || 'any',
+      preferred_gender: prefs.preferred_gender || 'any',
+      preferred_age_min: prefs.preferred_age_min ?? 0,
+      preferred_age_max: prefs.preferred_age_max ?? 20,
+      preferred_breeds: prefs.preferred_breeds
+        ? (typeof prefs.preferred_breeds === 'string'
+          ? JSON.parse(prefs.preferred_breeds)
+          : prefs.preferred_breeds)
+        : [],
+      preferred_activities: prefs.preferred_activities
+        ? (typeof prefs.preferred_activities === 'string'
+          ? JSON.parse(prefs.preferred_activities)
+          : prefs.preferred_activities)
+        : [],
     }
-  }, [petData])
+    queueMicrotask(() => setFormData(next))
+  }, [id, petData])
 
   const updateMutation = useMutation({
     mutationFn: (data) => petApi.updatePreferences(Number(id), data),

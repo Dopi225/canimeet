@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
+import { PAYMENTS_ENABLED } from '@/config/payments'
 import './PremiumFeatureLock.scss'
 
 /**
@@ -18,7 +19,6 @@ export default function PremiumFeatureLock({
 }) {
   const { isPremium } = useSubscriptionLimits()
   const navigate = useNavigate()
-  const PAYMENTS_ENABLED = false
 
   if (isPremium) {
     return <>{children}</>

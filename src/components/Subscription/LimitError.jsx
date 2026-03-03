@@ -1,10 +1,10 @@
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
+import { PAYMENTS_ENABLED } from '@/config/payments'
 import './LimitError.scss'
 
 export default function LimitError({ error, upgradeAction }) {
   const navigate = useNavigate()
-  const PAYMENTS_ENABLED = false
   
   if (!error) return null
 

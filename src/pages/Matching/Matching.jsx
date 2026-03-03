@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect, startTransition, useRef } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { matchApi, petApi, locationApi, userApi } from '@/services/api'
+import { matchApi, petApi, locationApi, userApi, subscriptionApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { useActivePetStore } from '@/store/activePetStore'
 
@@ -255,16 +255,19 @@ const _handleRadiusSliderChange = useCallback((e) => {
   
 
 
-  // Init distance filter
+  // Init distance filter (comptes récents : rayon par défaut plus large pour éviter matching vide)
   useEffect(() => {
     if (distanceFilter === null) {
       startTransition(() => {
         const userMax = settingsData?.data?.max_distance
         const fallback = 50
-        setDistanceFilter(Math.min(Math.max(userMax ?? fallback, sliderMinDistance), MATCHING_MAX_RADIUS))
+        const sevenDaysMs = 7 * 24 * 60 * 60 * 1000
+        const isNewAccount = user?.created_at && (Date.now() - new Date(user.created_at).getTime() < sevenDaysMs)
+        const defaultDistance = isNewAccount ? 100 : fallback
+        setDistanceFilter(Math.min(Math.max(userMax ?? defaultDistance, sliderMinDistance), MATCHING_MAX_RADIUS))
       })
     }
-  }, [settingsData?.data?.max_distance, distanceFilter])
+  }, [settingsData?.data?.max_distance, distanceFilter, user?.created_at])
 
   // Reset pagination on filter or activePetId change
   useEffect(() => {
@@ -442,7 +445,7 @@ const _handleRadiusSliderChange = useCallback((e) => {
     }
   }, [currentPet, isLikePending, startLoading, addPassedPet, handlePassAction, rewind])
 
-  const handleRewind = useCallback(() => {
+  const handleRewind = useCallback(async () => {
     if (!isPremium) {
       setUpgradeModal({
         error: { message: 'Rewind est une option Premium', upgrade_message: 'Premium permet de revoir un profil passé récemment.' },
@@ -452,6 +455,12 @@ const _handleRadiusSliderChange = useCallback((e) => {
     }
     const last = rewind.peek()
     if (!last) return
+    try {
+      await subscriptionApi.useRewind()
+    } catch (err) {
+      if (err.response?.status === 429) return
+      throw err
+    }
     rewind.pop()
     removePassedPet(last)
     const idx = allLoadedPets.findIndex(p => p?.id === last)
@@ -728,10 +737,10 @@ const _handleRadiusSliderChange = useCallback((e) => {
           <p className="empty-micro-copy">
             {potentialData?.data?.data?.length === 0 ? (
               <>
-                <strong>Pas encore de profils près de toi.</strong>
+                <strong>Aucun profil dans votre zone pour le moment.</strong>
                 <br />
                 <span style={{ fontSize: '0.9rem', opacity: 0.8, marginTop: '0.5rem', display: 'block' }}>
-                  Crée une activité ou sors en balade pour rencontrer d'autres propriétaires.
+                  {potentialData?.data?.message || 'De nouveaux utilisateurs nous rejoignent chaque jour. Élargissez le rayon ou revenez plus tard.'}
                 </span>
               </>
             ) : (
@@ -746,18 +755,40 @@ const _handleRadiusSliderChange = useCallback((e) => {
           </p>
           <div className="empty-state-actions">
             {potentialData?.data?.data?.length === 0 && (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={strictResetAndReloadSelection}
-              >
-                🔄 Relancer la recherche
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setDistanceFilter(MATCHING_MAX_RADIUS)
+                    userApi.updateSettings({ max_distance: MATCHING_MAX_RADIUS }).then(() => {
+                      queryClient.invalidateQueries({ queryKey: ['user-settings'], exact: false })
+                    }).catch(() => {})
+                    // Le changement de distanceFilter met à jour la queryKey → refetch automatique
+                  }}
+                >
+                  Élargir le rayon (200 km)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={strictResetAndReloadSelection}
+                  style={{ marginTop: '0.5rem' }}
+                >
+                  Relancer la recherche
+                </button>
+              </>
             )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', width: '100%', marginTop: '1rem' }}>
               <Link to="/activities/new" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
                 🎯 Créer une activité
               </Link>
+              <Link to={activePetId ? `/pets/${activePetId}/edit` : '/pets'} className="btn btn-ghost" style={{ width: '100%', justifyContent: 'center' }}>
+                Complétez votre profil
+              </Link>
+              <p className="empty-micro-copy" style={{ marginTop: '0.5rem', fontSize: '0.875rem', opacity: 0.8 }}>
+                Revenez plus tard : de nouveaux profils arrivent régulièrement.
+              </p>
               {/* <Link to="/home" className="btn btn-secondary" style={{ width: '100%', justifyContent: 'center' }}>
                 🚶 Planifier une balade
               </Link> */}

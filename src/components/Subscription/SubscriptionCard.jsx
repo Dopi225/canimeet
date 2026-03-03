@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { subscriptionApi } from '@/services/api'
+import { PAYMENTS_ENABLED } from '@/config/payments'
 import './SubscriptionCard.scss'
 
-export default function SubscriptionCard() {
-  const PAYMENTS_ENABLED = false
+export default function SubscriptionCard({ onUpgradeClick }) {
+  const navigate = useNavigate()
   const { data: subscription, isLoading } = useQuery({
     queryKey: ['subscription'],
     queryFn: () => subscriptionApi.getCurrent(),
@@ -38,12 +39,18 @@ export default function SubscriptionCard() {
   const plan = plans[planType] || plans.free
 
   const handleUpgradeClick = () => {
+    if (onUpgradeClick) {
+      onUpgradeClick()
+      return
+    }
     if (!PAYMENTS_ENABLED) {
       toast.dismiss()
       toast(
         "Souscription indisponible pour le moment.\nVous pourrez activer ce plan dès que le paiement sera réouvert.",
         { icon: '💳', duration: 5000 }
       )
+    } else {
+      navigate('/subscription')
     }
   }
   

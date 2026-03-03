@@ -329,6 +329,7 @@ export default function Landing() {
             <Link to="/contact">Contact</Link>
             <Link to="/legal/cgu">CGU</Link>
             <Link to="/legal/privacy">Confidentialité</Link>
+            <Link to="/legal/privacy#cookies">Cookies</Link>
             <Link to="/legal/mentions">Mentions légales</Link>
             <Link to="/legal/moderation">Modération</Link>
             <Link to="/legal/animal-rules">Règles animales</Link>

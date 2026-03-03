@@ -238,8 +238,8 @@ return [
         'debug' => $_ENV['CACHE_DEBUG'] ?? false // Logs de cache (HIT/MISS)
     ],
     'email' => [
-        'from_email' => $_ENV['EMAIL_FROM'] ?? 'noreply@canimeet.com',
-        'from_name' => $_ENV['EMAIL_FROM_NAME'] ?? 'CaniMeet',
+        'from_email' => $_ENV['EMAIL_FROM'] ?? 'noreply@inwoof.app',
+        'from_name' => $_ENV['EMAIL_FROM_NAME'] ?? 'INWOOF',
         'smtp' => [
             'enabled' => $_ENV['SMTP_ENABLED'] ?? true,
             'host' => $_ENV['SMTP_HOST'] ?? null,
@@ -249,7 +249,7 @@ return [
             'encryption' => $_ENV['SMTP_ENCRYPTION'] ?? 'tls'
         ]
     ],
-    'frontend_url' => $_ENV['FRONTEND_URL'] ?? 'https://canimeet.com',
+    'frontend_url' => $_ENV['FRONTEND_URL'] ?? 'https://inwoof.app',
     'environment' => $_ENV['APP_ENV'] ?? 'production'
 ];
 

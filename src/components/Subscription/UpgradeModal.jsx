@@ -3,12 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { subscriptionApi } from '@/services/api'
+import { PAYMENTS_ENABLED } from '@/config/payments'
 import './UpgradeModal.scss'
-
-// ⚠️ Pour le moment, les paiements sont désactivés en production.
-// Quand tu seras prêt à activer Stripe / Payment Links,
-// passe ce flag à true (ou remplace par une variable d'environnement).
-const PAYMENTS_ENABLED = false
 
 export default function UpgradeModal({ isOpen, onClose, error }) {
   const navigate = useNavigate()
@@ -17,11 +13,18 @@ export default function UpgradeModal({ isOpen, onClose, error }) {
   const createCheckoutSession = useMutation({
     mutationFn: ({ planType, cycle }) => subscriptionApi.createCheckoutSession(planType, cycle),
     onSuccess: (data) => {
-      // Rediriger vers Stripe Checkout
-      window.location.href = data.data.checkout_url
+      const url = data?.data?.checkout_url
+      if (url) {
+        window.location.href = url
+      } else {
+        toast.error('Erreur de redirection vers le paiement. Réessayez ou contactez le support.')
+        setIsCreatingSession(false)
+      }
     },
-    onError: (error) => {
-      console.error('Erreur lors de la création de la session:', error)
+    onError: (err) => {
+      console.error('Erreur lors de la création de la session:', err)
+      const msg = err?.response?.data?.error || err?.response?.data?.message || 'Impossible de lancer le paiement. Réessayez plus tard.'
+      toast.error(msg)
       setIsCreatingSession(false)
     },
   })
@@ -83,13 +86,16 @@ export default function UpgradeModal({ isOpen, onClose, error }) {
           <div className="premium-benefits">
             <h3>Avantages Premium :</h3>
             <ul>
-              <li>✅ Swipes illimités</li>
+              <li>✅ Swipes et likes illimités</li>
               <li>✅ Voir qui vous a liké</li>
               <li>✅ Filtres avancés</li>
               <li>✅ Plus de contrôle et de pertinence</li>
               <li>✅ Jusqu'à 10 photos par animal</li>
               <li>✅ Jusqu'à 4 animaux</li>
+              <li>✅ 5 activités par mois</li>
+              <li>✅ 3 rewinds par jour</li>
               <li>✅ Statistiques détaillées de votre profil</li>
+              <li>✅ Badge Premium visible sur votre profil</li>
               <li>✅ Mise en avant régulière</li>
               <li>✅ Matching prioritaire sur les profils actifs</li>
             </ul>
@@ -100,7 +106,7 @@ export default function UpgradeModal({ isOpen, onClose, error }) {
               <span className="price">€4.99</span>
               <span className="period">/mois</span>
             </div>
-            <p className="price-note">ou €49.99/an (2 mois offerts).</p>
+            <p className="price-note">ou €49.99/an (1 mois offert).</p>
           </div>
         </div>
         

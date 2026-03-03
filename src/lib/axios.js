@@ -244,8 +244,16 @@ api.interceptors.response.use(
 
     // HOTFIX 2025-12-11: Gérer les erreurs 429 (Too Many Requests) de façon non-fatale
     if (error.response?.status === 429) {
-      const retryAfter = parseInt(error.response.headers['retry-after'] || error.response.data?.retry_after || 60, 10)
       const errorData = error.response.data || {}
+      const errors = errorData.errors || {}
+      const upgradeAction = errors.upgrade_action ?? errorData.upgrade_action
+      if (upgradeAction) {
+        window.dispatchEvent(
+          new CustomEvent('subscription-limit-error', { detail: { response: error.response } })
+        )
+      }
+
+      const retryAfter = parseInt(error.response.headers['retry-after'] || errorData.retry_after || 60, 10)
       const actionType = error.response.headers['x-ratelimit-action-type'] || errorData.action_type || 'unknown'
       
       logger.warn('Rate limit atteint:', {

@@ -38,6 +38,7 @@ export default function SubscriptionFAQ() {
             <li>Jusqu'à 4 animaux avec 10 photos chacun</li>
             <li>Meilleure pertinence et contrôle des préférences</li>
             <li>5 activités par mois</li>
+            <li>3 rewinds par jour (revoir un profil passé)</li>
             <li>Statistiques détaillées</li>
           </ul>
         </>

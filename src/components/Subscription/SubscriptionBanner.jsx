@@ -2,11 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { subscriptionApi } from '@/services/api'
+import { PAYMENTS_ENABLED } from '@/config/payments'
 import './SubscriptionBanner.scss'
 
 export default function SubscriptionBanner({ limitType, showAlways = false }) {
   const navigate = useNavigate()
-  const PAYMENTS_ENABLED = false
   
   const { data: limits } = useQuery({
     queryKey: ['subscription-limits'],
