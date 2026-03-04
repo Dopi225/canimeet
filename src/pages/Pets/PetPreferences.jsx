@@ -3,6 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { petApi } from '@/services/api'
 import { useActivePetStore } from '@/store/activePetStore'
+import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
+import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import toast from 'react-hot-toast'
 import './PetPreferences.scss'
 
@@ -11,6 +13,7 @@ export default function PetPreferences() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { activePetId, updateActivePet } = useActivePetStore()
+  const { isPremium, upgradeModal, setUpgradeModal } = useSubscriptionLimits()
 
   const { data: petData } = useQuery({
     queryKey: ['pet', id],
@@ -118,19 +121,29 @@ export default function PetPreferences() {
       }, 100)
     },
     onError: (error, variables, context) => {
-      // Rollback en cas d'erreur
       if (context?.previousPet) {
         queryClient.setQueryData(['pet', id], context.previousPet)
       }
       if (context?.previousPets) {
         queryClient.setQueryData(['pets'], context.previousPets)
       }
-      toast.error(error.response?.data?.error || 'Erreur lors de la mise à jour')
+      const message = error.response?.data?.error ?? error.response?.data?.message ?? error.message ?? 'Erreur lors de la mise à jour'
+      toast.error(message)
     },
   })
 
   const handleSubmit = (e) => {
     e.preventDefault()
+    if (!isPremium) {
+      setUpgradeModal({
+        error: {
+          message: 'Préférences avancées réservées aux Premium',
+          upgrade_message: 'Fonctionnalité Premium : affinez les préférences de recherche (taille, âge, activités).',
+        },
+        upgradeAction: 'upgrade_to_premium',
+      })
+      return
+    }
     updateMutation.mutate(formData)
   }
 
@@ -166,6 +179,30 @@ export default function PetPreferences() {
           Ajustez les critères pour affiner les suggestions. Vous pouvez revenir ici à tout moment.
         </p>
 
+        {!isPremium && (
+          <div className="premium-info-banner" style={{ marginBottom: '1.5rem' }}>
+            <div className="info-icon">🔒</div>
+            <div className="info-content">
+              <h3>Fonctionnalité Premium</h3>
+              <p>Les préférences avancées (taille, âge, activités, etc.) sont réservées aux abonnés Premium.</p>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ marginTop: '0.75rem' }}
+                onClick={() => setUpgradeModal({
+                  error: {
+                    message: 'Préférences avancées réservées aux Premium',
+                    upgrade_message: 'Fonctionnalité Premium : affinez les préférences de recherche (taille, âge, activités).',
+                  },
+                  upgradeAction: 'upgrade_to_premium',
+                })}
+              >
+                Passer Premium
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="card">
           <form onSubmit={handleSubmit} className="preferences-form">
             <div className="form-group">
@@ -173,6 +210,8 @@ export default function PetPreferences() {
               <select
                 value={formData.preferred_size}
                 onChange={(e) => setFormData({ ...formData, preferred_size: e.target.value })}
+                disabled={!isPremium}
+                className={!isPremium ? 'disabled' : ''}
               >
                 <option value="any">Toutes</option>
                 <option value="small">Petite</option>
@@ -186,6 +225,8 @@ export default function PetPreferences() {
               <select
                 value={formData.preferred_type}
                 onChange={(e) => setFormData({ ...formData, preferred_type: e.target.value })}
+                disabled={!isPremium}
+                className={!isPremium ? 'disabled' : ''}
               >
                 <option value="any">Tous</option>
                 <option value="dog">Chien</option>
@@ -211,11 +252,12 @@ export default function PetPreferences() {
               <label>Activités recherchées (optionnel)</label>
               <div className="activities-checkboxes">
                 {activitiesOptions.map((activity) => (
-                  <label key={activity.value} className="checkbox-label">
+                  <label key={activity.value} className={`checkbox-label ${!isPremium ? 'disabled' : ''}`}>
                     <input
                       type="checkbox"
                       checked={formData.preferred_activities.includes(activity.value)}
                       onChange={() => toggleActivity(activity.value)}
+                      disabled={!isPremium}
                     />
                     <span>{activity.label}</span>
                   </label>
@@ -235,6 +277,8 @@ export default function PetPreferences() {
                   max="30"
                   value={formData.preferred_age_min}
                   onChange={(e) => setFormData({ ...formData, preferred_age_min: parseInt(e.target.value) || 0 })}
+                  disabled={!isPremium}
+                  className={!isPremium ? 'disabled' : ''}
                 />
               </div>
 
@@ -246,6 +290,8 @@ export default function PetPreferences() {
                   max="30"
                   value={formData.preferred_age_max}
                   onChange={(e) => setFormData({ ...formData, preferred_age_max: parseInt(e.target.value) || 20 })}
+                  disabled={!isPremium}
+                  className={!isPremium ? 'disabled' : ''}
                 />
               </div>
             </div>
@@ -269,6 +315,13 @@ export default function PetPreferences() {
           </form>
         </div>
       </div>
+
+      <UpgradeModal
+        isOpen={!!upgradeModal}
+        onClose={() => setUpgradeModal(null)}
+        error={upgradeModal?.error}
+        upgradeAction={upgradeModal?.upgradeAction}
+      />
     </div>
   )
 }

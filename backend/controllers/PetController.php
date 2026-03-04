@@ -839,8 +839,15 @@ class PetController {
             Response::error('No file uploaded', 400);
         }
 
-        $fileUpload = new FileUpload();
-        $filepath = $fileUpload->upload($_FILES['image'], 'pets/');
+        try {
+            $fileUpload = new FileUpload();
+            $filepath = $fileUpload->upload($_FILES['image'], 'pets/');
+        } catch (Exception $e) {
+            if (strpos($e->getMessage(), 'Image non conforme') !== false) {
+                Response::error($e->getMessage(), 400);
+            }
+            throw $e;
+        }
 
         $isPrimary = isset($_POST['is_primary']) && $_POST['is_primary'] === 'true';
         

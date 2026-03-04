@@ -1,7 +1,7 @@
-// Style pour le toast de rappel de modération
-.moderation-reminder-toast {
+// Toast de rappel de modération (global pour cibler le composant toast)
+:global(.moderation-reminder-toast) {
   position: relative;
-  
+
   button[aria-label="Fermer"] {
     position: absolute;
     top: 8px;
@@ -15,7 +15,7 @@
     color: #666;
     z-index: 10;
     transition: color 0.2s;
-    
+
     &:hover {
       color: #333;
     }
@@ -23,12 +23,36 @@
 }
 
 .chat-conversation-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
   padding-top: calc(env(safe-area-inset-top, 0) + 1rem);
   padding-bottom: calc(env(safe-area-inset-bottom, 0) + 1rem);
   padding-left: calc(env(safe-area-inset-left, 0) + 1rem);
   padding-right: calc(env(safe-area-inset-right, 0) + 1rem);
   min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
-  min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+
+  .container {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    overflow-x: hidden;
+    max-width: 800px;
+    margin: 0 auto;
+    width: 100%;
+  }
+
+  .chat-header-actions,
+  .conversation-participant-info,
+  .conversation-pet-info {
+    flex-shrink: 0;
+  }
 
   .chat-header-actions {
     display: flex;
@@ -36,9 +60,9 @@
     gap: $spacing-md;
     align-items: center;
     margin-bottom: $spacing-lg;
+    min-width: 0;
 
     .back-link {
-      // Style hérité de main.scss avec surcharge si nécessaire
       margin-bottom: 0;
     }
 
@@ -69,11 +93,9 @@
   }
 
   .back-link {
-    // Style hérité de main.scss avec surcharge si nécessaire
     margin-bottom: $spacing-lg;
   }
 
-  // AFFICHAGE INTERLOCUTEUR : Pour les conversations d'activité
   .conversation-participant-info {
     padding: $spacing-lg;
     margin-bottom: $spacing-lg;
@@ -142,7 +164,6 @@
     }
   }
 
-  // 🔥 AFFICHAGE CHIEN CONCERNÉ : Info sur le chien de la conversation
   .conversation-pet-info {
     display: flex;
     align-items: center;
@@ -218,20 +239,20 @@
   .chat-container {
     max-width: 800px;
     margin: 0 auto;
+    width: 100%;
+    min-width: 0;
     background-color: $bg-primary;
     border-radius: $border-radius-lg;
     box-shadow: $shadow-lg;
     display: flex;
     flex-direction: column;
-    // ✅ MOBILE UX: Hauteur adaptative pour mobile
+    overflow: hidden;
     height: calc(100vh - 200px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
-    height: calc(100dvh - 200px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
     min-height: 400px;
     max-height: 800px;
 
     @media (max-width: $breakpoint-md) {
       height: calc(100vh - 180px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
-      height: calc(100dvh - 180px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
       min-height: 300px;
       max-height: none;
       border-radius: $border-radius;
@@ -242,24 +263,32 @@
   .messages-list {
     flex: 1;
     overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
     padding: $spacing-lg;
     display: flex;
     flex-direction: column;
     gap: $spacing-md;
-    min-height: 0; // Important pour le responsive
+    min-height: 0;
+
+    .message,
+    .message-bubble {
+      max-width: 85%;
+      min-width: 0;
+      box-sizing: border-box;
+    }
 
     .message {
-      max-width: 75%; // ✅ MOBILE UX: Plus large sur mobile
+      max-width: 85%;
       min-width: 0;
       padding: $spacing-md $spacing-lg;
       border-radius: $border-radius-lg;
       word-wrap: break-word;
       overflow-wrap: break-word;
       word-break: break-word;
-      // ✅ MOBILE UX: Optimisations tactiles
       -webkit-tap-highlight-color: transparent;
       touch-action: manipulation;
-      // HOTFIX 2025-12-11: Amélioration design
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
       position: relative;
       display: flex;
@@ -267,7 +296,7 @@
       gap: $spacing-xs;
 
       @media (max-width: $breakpoint-md) {
-        max-width: 85%; // ✅ MOBILE UX: Encore plus large sur mobile
+        max-width: 82%;
         padding: $spacing-sm $spacing-md;
       }
 
@@ -303,9 +332,8 @@
         border-radius: $border-radius;
         margin-bottom: $spacing-xs;
         cursor: pointer;
-        // HOTFIX 2025-12-11: Transition réduite
         transition: transform 0.1s ease, opacity 0.1s ease;
-        
+
         @media (max-width: $breakpoint-lg) {
           transition: opacity 0.05s ease !important;
         }
@@ -336,7 +364,8 @@
       }
     }
 
-    .loading-state, .empty-state {
+    .loading-state,
+    .empty-state {
       text-align: center;
       color: $text-secondary;
       padding: $spacing-xl;
@@ -344,6 +373,7 @@
   }
 
   .typing-indicator {
+    flex-shrink: 0;
     padding: $spacing-xs $spacing-lg;
     font-size: $font-size-sm;
     color: $text-secondary;
@@ -352,18 +382,20 @@
   }
 
   .message-form {
+    flex-shrink: 0;
     padding: $spacing-md $spacing-lg;
     padding-bottom: calc($spacing-md + env(safe-area-inset-bottom, 0));
     border-top: 1px solid $border-color;
     background: rgba(255, 255, 255, 0.98);
-    // ❌ PERFORMANCE: backdrop-filter réduit
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     position: sticky;
     bottom: 0;
     z-index: 10;
-    // ✅ PERFORMANCE: Accélération GPU
     transform: translateZ(0);
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: hidden;
 
     .image-preview {
       position: relative;
@@ -373,6 +405,7 @@
       img {
         max-width: 200px;
         max-height: 200px;
+        max-width: 100%;
         border-radius: $border-radius;
       }
 
@@ -439,30 +472,29 @@
     .input-group {
       display: flex;
       gap: $spacing-sm;
-      align-items: flex-end; // ✅ MOBILE UX: Aligner en bas pour mobile
+      align-items: flex-end;
       flex-wrap: nowrap;
       min-width: 0;
+      max-width: 100%;
 
-      input, textarea {
+      input,
+      textarea {
         flex: 1;
         min-width: 0;
         padding: $spacing-md $spacing-lg;
         border: 2px solid $border-color;
         border-radius: $border-radius-lg;
-        font-size: 16px; // ✅ MOBILE UX: Empêcher le zoom automatique sur iOS
+        font-size: 16px;
         max-width: 100%;
-        min-height: 48px; // ✅ MOBILE UX: Touch target minimum
-        max-height: 120px; // ✅ MOBILE UX: Limiter la hauteur sur mobile
+        min-height: 48px;
+        max-height: 120px;
         word-wrap: break-word;
         overflow-wrap: break-word;
-        resize: none; // ✅ MOBILE UX: Désactiver le resize sur mobile
-        // ✅ MOBILE UX: Optimisations tactiles
+        resize: none;
         -webkit-tap-highlight-color: transparent;
         touch-action: manipulation;
-        // ✅ MOBILE UX: Améliorer le clavier mobile
         -webkit-appearance: none;
         appearance: none;
-        // ❌ PERFORMANCE: Transition simplifiée
         transition: border-color $transition-fast, box-shadow $transition-fast;
 
         &:focus {
@@ -484,13 +516,10 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        // ❌ PERFORMANCE: Transition simplifiée
         transition: transform $transition-fast, background-color $transition-fast;
-        // ✅ MOBILE UX: Optimisations tactiles
         -webkit-tap-highlight-color: transparent;
         touch-action: manipulation;
 
-        // ✅ MOBILE UX: Hover seulement sur desktop
         @media (min-width: $breakpoint-lg) and (hover: hover) {
           &:hover {
             transform: scale3d(1.1, 1.1, 1);
@@ -498,7 +527,6 @@
           }
         }
 
-        // ✅ MOBILE UX: Feedback tactile
         &:active {
           transform: scale3d(0.95, 0.95, 1);
         }
@@ -507,7 +535,7 @@
       .btn {
         padding: $spacing-md $spacing-lg;
         min-width: 56px;
-        min-height: 56px; // ✅ MOBILE UX: Touch target amélioré
+        min-height: 56px;
         flex-shrink: 0;
         white-space: nowrap;
         border-radius: $border-radius-lg;
@@ -533,7 +561,7 @@
   align-items: center;
   justify-content: center;
   z-index: 10000;
-  // HOTFIX 2025-12-11: Animation désactivée sur mobile/tablette
+
   @media (min-width: $breakpoint-lg) {
     animation: fadeIn 0.1s ease-in-out;
   }
@@ -610,8 +638,12 @@
     .messages-list {
       padding: $spacing-lg;
 
-      .message {
+      .message,
+      .message-bubble {
         max-width: 75%;
+      }
+
+      .message {
         padding: $spacing-md;
       }
     }
@@ -621,41 +653,89 @@
 // Responsive pour mobile
 @media (max-width: $breakpoint-md) {
   .chat-conversation-page {
+    padding-top: calc(env(safe-area-inset-top, 0) + 0.5rem);
+    padding-left: calc(env(safe-area-inset-left, 0) + 0.5rem);
+    padding-right: calc(env(safe-area-inset-right, 0) + 0.5rem);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0) + 0.5rem);
+
+    .container {
+      max-width: 100%;
+    }
+
     .chat-container {
-      height: calc(100vh - 200px);
-      height: calc(100dvh - 200px);
+      height: calc(100vh - 200px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
       max-height: 600px;
+    }
+
+    .conversation-participant-info,
+    .conversation-pet-info {
+      padding: $spacing-sm $spacing-md;
+      margin-bottom: $spacing-md;
     }
 
     .messages-list {
       padding: $spacing-md;
 
+      .message,
+      .message-bubble {
+        max-width: 82%;
+      }
+
       .message {
-        max-width: 85%;
         padding: $spacing-sm $spacing-md;
         font-size: $font-size-sm;
       }
     }
 
     .message-form {
-      padding: $spacing-md;
+      padding: $spacing-sm $spacing-md;
+      padding-left: calc($spacing-sm + env(safe-area-inset-left, 0));
+      padding-right: calc($spacing-sm + env(safe-area-inset-right, 0));
+      padding-bottom: calc($spacing-md + env(safe-area-inset-bottom, 0));
+
+      .image-preview img {
+        max-width: 100%;
+        max-height: 120px;
+      }
 
       .input-group {
+        flex-wrap: wrap;
+        gap: $spacing-xs;
+
         input {
-          font-size: $font-size-sm;
+          font-size: 16px;
           padding: $spacing-sm $spacing-md;
+          min-width: 0;
+        }
+
+        .image-upload-btn {
+          min-width: 44px;
+          min-height: 44px;
+          padding: $spacing-sm;
         }
 
         .btn {
           padding: $spacing-sm $spacing-md;
           font-size: $font-size-sm;
+          min-width: 48px;
+          min-height: 48px;
         }
       }
     }
   }
 }
 
-// 🔥 FIX P2 : Spinner harmonisé pour le bouton d'envoi
+// PWA standalone
+@media (max-width: $breakpoint-md) and (display-mode: standalone) {
+  .chat-conversation-page {
+    .chat-container {
+      height: calc(100vh - 200px - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+      min-height: 300px;
+    }
+  }
+}
+
+// Spinner harmonisé pour le bouton d'envoi
 .spinner-small {
   display: inline-block;
   width: 16px;
@@ -669,7 +749,10 @@
 }
 
 @keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
 }
-

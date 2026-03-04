@@ -10,6 +10,7 @@
   word-wrap: break-word;
   overflow-wrap: break-word;
   word-break: break-word;
+  box-sizing: border-box;
 
   &.own {
     align-self: flex-end;
@@ -86,6 +87,8 @@
     overflow-wrap: break-word;
     word-break: break-word;
     min-width: 0;
+    box-sizing: border-box;
+    overflow: hidden;
 
     .message-sender {
       font-weight: 600;
@@ -115,6 +118,10 @@
       max-height: 300px;
       display: block;
       position: relative;
+
+      @media (max-width: $breakpoint-md) {
+        max-height: 220px;
+      }
 
       &:hover {
         transform: scale(1.02);

@@ -284,6 +284,10 @@ class UserController {
                 'error' => $e->getMessage(),
                 'user_id' => $userId ?? null
             ]);
+            // Modération image : retourner 400 avec le message pour affichage utilisateur
+            if (strpos($e->getMessage(), 'Image non conforme') !== false) {
+                Response::error($e->getMessage(), 400);
+            }
             Response::exception($e, 500);
         }
     }

@@ -69,6 +69,14 @@ class FileUpload {
         // Vérifier que ce n'est pas un fichier malveillant
         $this->scanForMaliciousContent($file['tmp_name']);
 
+        // Modération du contenu (NSFW / inapproprié) si activée
+        require_once __DIR__ . '/../services/ImageModerationService.php';
+        $moderation = new ImageModerationService();
+        $moderationResult = $moderation->analyze($file['tmp_name']);
+        if (isset($moderationResult['decision']) && $moderationResult['decision'] === 'block') {
+            throw new Exception('Image non conforme à notre politique. Veuillez choisir une autre photo.');
+        }
+
         // Générer un nom de fichier unique pour éviter les collisions
         // Format : uniqid_timestamp.extension (ex: 5f8a3b2c_1234567890.jpg)
         $extension = pathinfo($file['name'], PATHINFO_EXTENSION);

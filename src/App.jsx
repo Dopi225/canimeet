@@ -57,29 +57,36 @@ const SubscriptionFAQ = lazy(() => import('./pages/Help/SubscriptionFAQ'))
 const PaymentHelp = lazy(() => import('./pages/Help/PaymentHelp'))
 const NotificationsDebug = lazy(() => import('./pages/Debug/NotificationsDebug'))
 
-// Composant de chargement
+// Composant de chargement (fond app pour éviter flash blanc, spinner INWOOF)
 const LoadingFallback = () => (
-  <div style={{ 
-    display: 'flex', 
-    justifyContent: 'center', 
-    alignItems: 'center', 
-    minHeight: '100dvh',
-    flexDirection: 'column',
-    gap: '1rem'
-  }}>
-    <div style={{
-      width: '40px',
-      height: '40px',
-      border: '4px solid #f3f3f3',
-      borderTop: '4px solid #3498db',
-      borderRadius: '50%',
-      animation: 'spin 1s linear infinite'
-    }} />
-    <p style={{ color: '#666' }}>Chargement...</p>
+  <div
+    className="app-loading-fallback"
+    style={{
+      display: 'flex',
+      justifyContent: 'center',
+      alignItems: 'center',
+      minHeight: '100dvh',
+      flexDirection: 'column',
+      gap: '1rem',
+      background: 'linear-gradient(180deg, #FFF3F0 0%, #FAFAF9 100%)',
+      color: '#666',
+    }}
+  >
+    <div
+      className="app-loading-spinner"
+      style={{
+        width: '40px',
+        height: '40px',
+        border: '3px solid rgba(228, 106, 78, 0.2)',
+        borderTopColor: '#E46A4E',
+        borderRadius: '50%',
+        animation: 'app-spin 0.8s linear infinite',
+      }}
+    />
+    <p style={{ margin: 0, fontSize: '0.9rem' }}>Chargement...</p>
     <style>{`
-      @keyframes spin {
-        0% { transform: rotate(0deg); }
-        100% { transform: rotate(360deg); }
+      @keyframes app-spin {
+        to { transform: rotate(360deg); }
       }
     `}</style>
   </div>

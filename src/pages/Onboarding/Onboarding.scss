@@ -290,6 +290,90 @@
   margin: 1rem 0 1.25rem;
 }
 
+// Écran de choix d'appareil (deviceType === null)
+.pwa-device-choice {
+  margin: 1rem 0 1.25rem;
+  padding: 1.25rem;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.pwa-choice-intro {
+  margin: 0 0 1rem;
+  font-size: 0.95rem;
+  color: #374151;
+  line-height: 1.5;
+}
+
+.pwa-choice-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.pwa-choice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.85rem 1.25rem;
+  border-radius: 12px;
+  border: 2px solid #e5e7eb;
+  background: #fff;
+  color: #111827;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+
+  &:hover {
+    border-color: #6366f1;
+    background: #eef2ff;
+    box-shadow: 0 2px 8px rgba(99, 102, 241, 0.2);
+  }
+}
+
+.pwa-choice-icon {
+  font-size: 1.5rem;
+  flex-shrink: 0;
+}
+
+// Carte unique (une seule liste iOS ou Android)
+.pwa-device-card--single {
+  margin: 1rem 0 1.25rem;
+  max-width: 100%;
+}
+
+// Liste d'étapes sans cases à cocher
+.pwa-steps--no-checkbox {
+  li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .step-text {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.pwa-change-device {
+  display: inline-block;
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+  color: #4f46e5;
+  font-weight: 500;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+    color: #4338ca;
+  }
+}
+
 .pwa-device-card {
   border: 1px solid #e5e7eb;
   background: #f9fafb;

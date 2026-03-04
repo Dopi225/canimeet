@@ -45,6 +45,10 @@
 
 .layout {
   display: flex;
+  height: 100dvh;
+  height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  max-height: 100dvh;
+  max-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   min-height: 100vh;
   min-height: 100dvh;
   min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
@@ -448,10 +452,7 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
-  min-height: 100dvh;
-  min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
-  min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  min-height: 0;
   padding-top: env(safe-area-inset-top, 0);
   padding-bottom: env(safe-area-inset-bottom, 0);
   padding-left: env(safe-area-inset-left, 0);
@@ -1094,6 +1095,8 @@
 
 .main {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   padding: $spacing-xl $spacing-md;
   padding-left: calc($spacing-md + env(safe-area-inset-left, 0));
   padding-right: calc($spacing-md + env(safe-area-inset-right, 0));
@@ -1102,17 +1105,17 @@
   overflow-x: hidden;
 
   @media (max-width: $breakpoint-md) {
-    padding: $spacing-lg $spacing-md;
-    padding-top: calc($spacing-lg + 56px + env(safe-area-inset-top, 0)); // Espace pour topbar fixe
-    padding-bottom: calc($spacing-lg + 80px + env(safe-area-inset-bottom, 0)); // Espace pour bottom-nav
+    padding: $spacing-md $spacing-md;
+    padding-top: calc($spacing-md + 56px + env(safe-area-inset-top, 0)); // Espace pour topbar fixe
+    padding-bottom: calc($spacing-md + 80px + env(safe-area-inset-bottom, 0)); // Espace pour bottom-nav
     padding-left: calc($spacing-md + env(safe-area-inset-left, 0));
     padding-right: calc($spacing-md + env(safe-area-inset-right, 0));
   }
 
   // PWA optimizations
   @media (display-mode: standalone) {
-    padding-top: calc($spacing-xl + env(safe-area-inset-top, 0) + 4px);
-    padding-bottom: calc($spacing-xl + env(safe-area-inset-bottom, 0) + 4px);
+    padding-top: calc($spacing-md + env(safe-area-inset-top, 0) + 4px);
+    padding-bottom: calc($spacing-md + env(safe-area-inset-bottom, 0) + 4px);
   }
 }
 

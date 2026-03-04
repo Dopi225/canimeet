@@ -939,6 +939,9 @@ class ChatController {
                 'conversation_id' => $conversationId ?? null,
                 'user_id' => $userId ?? null
             ]);
+            if (strpos($e->getMessage(), 'Image non conforme') !== false) {
+                Response::error($e->getMessage(), 400);
+            }
             Response::exception($e, 500);
         }
     }

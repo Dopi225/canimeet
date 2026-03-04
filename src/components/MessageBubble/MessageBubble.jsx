@@ -11,12 +11,14 @@ const MessageBubble = memo(function MessageBubble({
   senderPicture,
   onImageClick
 }) {
-  const messageDate = new Date(message.created_at)
-  // Style WhatsApp : heure courte sur la bulle (HH:mm)
-  const timeStr = messageDate.toLocaleTimeString('fr-FR', {
-    hour: '2-digit',
-    minute: '2-digit'
-  })
+  // Date sûre : éviter "Invalid Date" (created_at absent ou format MySQL "YYYY-MM-DD HH:mm:ss")
+  const raw = message.created_at
+  const normalized = typeof raw === 'string' && raw.includes(' ') && !raw.includes('T') ? raw.replace(' ', 'T') : raw
+  const messageDate = raw ? new Date(normalized) : null
+  const isValid = messageDate && !isNaN(messageDate.getTime())
+  const timeStr = isValid
+    ? messageDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+    : (message.is_temp ? 'Envoi...' : '')
 
   return (
     <div className={`message-bubble ${isOwnMessage ? 'own' : 'other'} ${message.is_temp ? 'temp' : ''}`}>

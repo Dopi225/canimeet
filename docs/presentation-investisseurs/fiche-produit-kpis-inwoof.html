@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>INWOOF — Fiche produit & KPIs</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&family=Baloo+2:wght@600;700&display=swap');
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --primary: #FFD700;
+            --secondary: #FF6B35;
+            --text-dark: #212121;
+            --text-light: #666;
+            --border: #ddd;
+            --shadow: rgba(0,0,0,0.08);
+        }
+        body { font-family: 'Nunito', sans-serif; line-height: 1.5; color: var(--text-dark); background: #f8f9fa; padding: 24px; }
+        .container { max-width: 960px; margin: 0 auto; background: #fff; padding: 40px; border-radius: 12px; box-shadow: 0 2px 12px var(--shadow); }
+        h1 { font-family: 'Baloo 2', sans-serif; font-size: 1.8em; color: var(--secondary); margin-bottom: 24px; border-bottom: 3px solid var(--primary); padding-bottom: 12px; }
+        h2 { font-family: 'Baloo 2', sans-serif; font-size: 1.35em; color: var(--text-dark); margin: 28px 0 14px; }
+        table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.9em; }
+        th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+        th { background: var(--secondary); color: #fff; font-weight: 700; }
+        td:first-child { font-weight: 600; }
+        ul { margin: 10px 0 0 22px; }
+        li { margin: 6px 0; }
+        p { margin: 12px 0; }
+        .note { font-size: 0.9em; color: var(--text-light); }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>INWOOF — Fiche produit & KPIs</h1>
+
+        <h2>Plans et limites</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Critère</th>
+                    <th>Gratuit</th>
+                    <th>Premium</th>
+                    <th>Éleveur</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td>Swipes / jour</td><td>10</td><td>Illimités</td><td>Illimités</td></tr>
+                <tr><td>Likes / jour</td><td>10</td><td>Illimités</td><td>Illimités</td></tr>
+                <tr><td>Messages</td><td>Illimités</td><td>Illimités</td><td>Illimités</td></tr>
+                <tr><td>Animaux / compte</td><td>2</td><td>4</td><td>10</td></tr>
+                <tr><td>Photos / animal</td><td>3</td><td>10</td><td>20</td></tr>
+                <tr><td>Création activités / mois</td><td>1</td><td>5</td><td>Illimité</td></tr>
+                <tr><td>Rewind / jour</td><td>0</td><td>3</td><td>10</td></tr>
+                <tr><td>Filtres avancés</td><td>Non</td><td>Oui</td><td>Oui</td></tr>
+                <tr><td>Voir « Qui m'a liké ? »</td><td>Non</td><td>Oui</td><td>Oui</td></tr>
+                <tr><td>Statistiques</td><td>Non</td><td>Oui</td><td>Oui</td></tr>
+                <tr><td>Proximité matching</td><td>Profils &gt; 30 km (aperçu proche ponctuel)</td><td>Profils proches inclus</td><td>Profils proches inclus</td></tr>
+                <tr><td>Prix indicatif</td><td>0 €</td><td>~4,99 €/mois ou annuel (1 mois offert)</td><td>Sur devis / offre dédiée</td></tr>
+            </tbody>
+        </table>
+
+        <h2>Indicateurs à suivre (KPIs)</h2>
+        <ul>
+            <li><strong>Acquisition</strong> : inscriptions, profils animaux créés</li>
+            <li><strong>Engagement</strong> : matchs, messages échangés, activités créées et participations</li>
+            <li><strong>Monétisation</strong> : abonnements actifs, MRR / ARR</li>
+            <li><strong>Rétention</strong> : connexions répétées, utilisation chat et activités</li>
+        </ul>
+        <p class="note">À renseigner avec vos données réelles ou fourchettes selon stratégie de communication.</p>
+
+        <h2>Différenciation</h2>
+        <ul>
+            <li>Produit dédié « matching + géoloc + activités » pour chiens (niche peu couverte)</li>
+            <li>PWA : pas d’obligation d’app store, mise à jour continue</li>
+            <li>Modération intégrée (signalement, blocage, modération proactrice messages)</li>
+            <li>Modèle freemium lisible : l’essentiel gratuit, premium pour confort et proximité</li>
+        </ul>
+    </div>
+</body>
+</html>

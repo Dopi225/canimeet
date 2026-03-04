@@ -64,12 +64,30 @@
     <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)" href="/icon-512.png" />
     <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" href="/icon-512.png" />
     <title>INWOOF - Rencontre pour chiens | Matchs, promenades, activités locales</title>
-    <!-- AUDIT 2025 : Critical CSS inline pour éviter FOUC -->
+    <!-- AUDIT 2025 : Critical CSS - fond cohérent pour éviter flash blanc -->
     <style>
       /* Critical CSS - Above the fold */
-      body { margin: 0; font-family: 'Poppins', 'Inter', sans-serif; }
-      .loading-state { display: flex; justify-content: center; align-items: center; min-height: 100vh; min-height: 100dvh; min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0)); min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0)); }
-      #root { min-height: 100vh; min-height: 100dvh; min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0)); min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0)); }
+      body {
+        margin: 0;
+        font-family: 'Poppins', 'Inter', sans-serif;
+        background: linear-gradient(180deg, #FFF3F0 0%, #FAFAF9 100%);
+        background-attachment: fixed;
+      }
+      .loading-state {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        min-height: 100dvh;
+        min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+        min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+      }
+      #root {
+        min-height: 100vh;
+        min-height: 100dvh;
+        min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+        min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+      }
     </style>
     
     <!-- Prefetch des routes fréquentes (chargement anticipé) -->

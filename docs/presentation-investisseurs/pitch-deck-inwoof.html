@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>INWOOF — Pitch deck</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&family=Baloo+2:wght@600;700&display=swap');
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --primary: #FFD700;
+            --secondary: #FF6B35;
+            --accent: #32CD32;
+            --text-dark: #212121;
+            --text-light: #666;
+            --border: #ddd;
+            --shadow: rgba(0,0,0,0.1);
+        }
+        body { font-family: 'Nunito', sans-serif; line-height: 1.6; color: var(--text-dark); background: #f8f9fa; }
+        .slide {
+            max-width: 900px;
+            margin: 0 auto 40px;
+            padding: 50px 40px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 2px 12px var(--shadow);
+            page-break-after: always;
+        }
+        .slide:last-of-type { page-break-after: auto; }
+        .slide h1 { font-family: 'Baloo 2', sans-serif; font-size: 2em; color: var(--secondary); margin-bottom: 20px; border-bottom: 3px solid var(--primary); padding-bottom: 12px; }
+        .slide h2 { font-family: 'Baloo 2', sans-serif; font-size: 1.4em; color: var(--text-dark); margin: 24px 0 12px; }
+        .slide ul { margin: 12px 0 0 24px; }
+        .slide li { margin: 6px 0; }
+        .slide p { margin: 12px 0; }
+        .tagline { font-size: 1.2em; color: var(--text-light); font-style: italic; }
+        .highlight { background: linear-gradient(135deg, var(--primary) 0%, rgba(255,107,53,0.2) 100%); padding: 2px 6px; border-radius: 4px; }
+        @media print { .slide { box-shadow: none; border: 1px solid var(--border); } }
+    </style>
+</head>
+<body>
+    <div class="slide" id="probleme">
+        <h1>INWOOF — Pitch deck</h1>
+        <p class="tagline">Des chiens qui se rencontrent, des balades qui commencent.</p>
+        <h2>Le problème</h2>
+        <p>Les propriétaires de chiens peinent à trouver des <strong>rencontres pertinentes</strong> près de chez eux : partenaires pour promenades, socialisation ou reproduction. Les groupes Facebook et forums sont dispersés, peu géolocalisés et peu sécurisés.</p>
+        <ul>
+            <li>Pas d’outil dédié au matching animal + proximité</li>
+            <li>Risques (sécurité, arnaques, contenu inapproprié) sur les canaux actuels</li>
+            <li>Besoin de confiance et de simplicité</li>
+        </ul>
+    </div>
+
+    <div class="slide" id="solution">
+        <h1>Solution</h1>
+        <p><strong>INWOOF</strong> est une plateforme de <span class="highlight">mise en relation géolocalisée</span> pour propriétaires d’animaux. Elle met en avant la proximité et la compatibilité pour faciliter des rencontres utiles : promenades, socialisation, reproduction.</p>
+        <ul>
+            <li>Profils animaux (photos, infos, préférences)</li>
+            <li>Matching par localisation, filtres et compatibilité</li>
+            <li>Likes, matchs et messagerie dédiée</li>
+            <li>Activités géolocalisées (création et participation)</li>
+            <li>Modération, signalement et blocage</li>
+            <li>Modèle freemium / premium (Stripe)</li>
+        </ul>
+    </div>
+
+    <div class="slide" id="marche">
+        <h1>Marché</h1>
+        <p><strong>Cible</strong> : propriétaires de chiens en France (et francophonie), recherche de rencontres locales (balades, activités, reproduction).</p>
+        <ul>
+            <li>Marché niche mais engagé et monétisable</li>
+            <li>Peu de concurrence directe “matching + géoloc + activités” pour chiens</li>
+            <li>Potentiel B2B : refuges, vétérinaires, marques animalières</li>
+        </ul>
+    </div>
+
+    <div class="slide" id="produit">
+        <h1>Produit</h1>
+        <p>Application web <strong>PWA</strong> (installable, hors ligne partiel).</p>
+        <ul>
+            <li><strong>Frontend</strong> : React (Vite), React Router, TanStack Query, Zustand, Sass</li>
+            <li><strong>Backend</strong> : API REST PHP, MySQL/MariaDB, JWT, SSE (temps réel)</li>
+            <li>Paiements Stripe (Payment Links, pas de stockage CB)</li>
+        </ul>
+        <p>Fonctionnalités livrées : inscription, profils animaux, matching, likes, matchs, chat, activités, modération, abonnements Premium / Éleveur.</p>
+    </div>
+
+    <div class="slide" id="modele">
+        <h1>Modèle économique</h1>
+        <p><strong>Freemium</strong> : l’essentiel gratuit (limites de swipes/likes, 2 animaux, 3 photos/animal, 1 activité/mois). <strong>Premium</strong> (mensuel / annuel) : swipes illimités, profils proches (&lt; 30 km), rewind, “Qui m’a liké ?”, statistiques. <strong>Éleveur</strong> : droits étendus (plus d’animaux, photos, activités).</p>
+        <p>Prix de référence : Premium ~4,99 €/mois, annuel avec 1 mois offert. Paiement sécurisé Stripe.</p>
+    </div>
+
+    <div class="slide" id="traction">
+        <h1>Traction & métriques</h1>
+        <p>Indicateurs à suivre : inscriptions, profils animaux créés, matchs, messages échangés, activités créées/participations, abonnements payants (MRR/ARR), rétention.</p>
+        <p>À compléter avec vos chiffres réels (placeholders ou fourchettes selon stratégie de communication).</p>
+    </div>
+
+    <div class="slide" id="roadmap">
+        <h1>Roadmap</h1>
+        <ul>
+            <li>Lancement public et acquisition</li>
+            <li>Optimisation conversion freemium → premium</li>
+            <li>Notifications push (PWA), amélioration découverte (recommandations)</li>
+            <li>Partenariats (refuges, vétérinaires)</li>
+            <li>Évolution produit selon retours utilisateurs</li>
+        </ul>
+    </div>
+
+    <div class="slide" id="equipe">
+        <h1>Équipe</h1>
+        <p>Projet porté par un développeur indépendant, passionné par les animaux et le développement web. Construction full-stack (frontend React, backend PHP, base de données, paiements, modération).</p>
+        <p>À adapter : présentation du porteur, compétences, éventuels associés ou partenaires.</p>
+    </div>
+
+    <div class="slide" id="demande">
+        <h1>Demande</h1>
+        <p>À personnaliser selon le contexte (investisseurs, incubateur, partenaire) : montant recherché, utilisation des fonds (développement, marketing, hébergement, juridique), type de structure (prêt, equity, subvention).</p>
+        <p><strong>Contact</strong> : contact@inwoof.app</p>
+    </div>
+</body>
+</html>

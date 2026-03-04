@@ -60,7 +60,7 @@ export default function Register() {
         queryClient.removeQueries({ queryKey: ['location'], exact: false })
         setAuth(response.data.user, response.data.token)
         toast.success('Inscription réussie !')
-        navigate('/')
+        navigate('/onboarding')
       }
     },
     onError: (error) => {

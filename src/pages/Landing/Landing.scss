@@ -540,12 +540,20 @@
     }
   }
 
-  // Social Proof Section
+  // Social Proof Section — cachée sur mobile, tablette et PWA
   .social-proof-section {
     padding: $spacing-2xl 0;
     background: linear-gradient(135deg, rgba($primary-color, 0.05), rgba($secondary-color, 0.05));
     border-top: 1px solid rgba($primary-color, 0.1);
     border-bottom: 1px solid rgba($primary-color, 0.1);
+
+    @media (max-width: $breakpoint-lg) {
+      display: none !important;
+    }
+
+    @media (display-mode: standalone) and (max-width: $breakpoint-lg) {
+      display: none !important;
+    }
 
     .social-proof-grid {
       display: grid;
@@ -1249,13 +1257,21 @@
     }
   }
 
-  // CTA Section
+  // CTA Section — section entière cachée sur mobile, tablette et PWA
   .cta-section {
     padding: $spacing-2xl 0;
     background: linear-gradient(135deg, $primary-color, $secondary-color);
     color: white;
     position: relative;
     overflow: hidden;
+
+    @media (max-width: $breakpoint-lg) {
+      display: none !important;
+    }
+
+    @media (display-mode: standalone) and (max-width: $breakpoint-lg) {
+      display: none !important;
+    }
 
     .cta-background {
       position: absolute;
@@ -1287,6 +1303,10 @@
       background-image: 
         radial-gradient(circle at 30% 50%, rgba(255, 255, 255, 0.1) 0%, transparent 50%),
         radial-gradient(circle at 70% 50%, rgba(255, 255, 255, 0.1) 0%, transparent 50%);
+
+      @media (max-width: $breakpoint-lg) {
+        display: none !important;
+      }
     }
 
     .cta-inner {

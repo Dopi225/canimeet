@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>INWOOF — One-pager</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&family=Baloo+2:wght@600;700&display=swap');
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --primary: #FFD700;
+            --secondary: #FF6B35;
+            --text-dark: #212121;
+            --text-light: #666;
+            --border: #ddd;
+        }
+        body { font-family: 'Nunito', sans-serif; line-height: 1.5; color: var(--text-dark); background: #fff; padding: 32px; max-width: 800px; margin: 0 auto; }
+        .header { text-align: center; padding-bottom: 24px; border-bottom: 3px solid var(--primary); margin-bottom: 24px; }
+        .header h1 { font-family: 'Baloo 2', sans-serif; font-size: 2.2em; color: var(--secondary); }
+        .header .tagline { color: var(--text-light); font-size: 1.05em; margin-top: 8px; }
+        h2 { font-family: 'Baloo 2', sans-serif; font-size: 1.2em; color: var(--secondary); margin: 20px 0 10px; }
+        ul { margin: 6px 0 0 20px; }
+        li { margin: 4px 0; }
+        p { margin: 8px 0; }
+        .stack { font-size: 0.95em; color: var(--text-light); }
+        .contact { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); font-weight: 600; }
+        @media print { body { padding: 20px; } }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>INWOOF</h1>
+        <p class="tagline">Des chiens qui se rencontrent, des balades qui commencent.</p>
+    </div>
+
+    <p><strong>INWOOF</strong> est une plateforme de mise en relation géolocalisée pour propriétaires d’animaux. Objectif : faciliter des rencontres pertinentes (promenades, socialisation, reproduction) via un matching orienté proximité et compatibilité.</p>
+
+    <h2>Valeur ajoutée</h2>
+    <ul>
+        <li>Rencontres locales et compatibles (géoloc + critères animaux)</li>
+        <li>Matchs, messagerie et activités (balades, événements)</li>
+        <li>Modération et sécurité (signalement, blocage)</li>
+        <li>Freemium + Premium (Stripe), PWA installable</li>
+    </ul>
+
+    <h2>Fonctionnalités clés</h2>
+    <ul>
+        <li>Profils animaux (photos, infos, préférences)</li>
+        <li>Matching géolocalisé, likes, matchs</li>
+        <li>Chat associé aux matchs et activités</li>
+        <li>Activités géolocalisées (création, participation)</li>
+        <li>Plans Gratuit / Premium / Éleveur</li>
+    </ul>
+
+    <h2>Stack technique</h2>
+    <p class="stack">Frontend : React (Vite), React Router, TanStack Query, Zustand, Sass, PWA — Backend : API REST PHP, MySQL/MariaDB, JWT, SSE — Paiement : Stripe (Payment Links).</p>
+
+    <p class="contact">Contact : contact@inwoof.app</p>
+</body>
+</html>

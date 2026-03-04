@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useMemo } from 'react'
-import { Outlet, NavLink, useNavigate, useLocation, Link } from 'react-router-dom'
+import { Outlet, NavLink, useNavigate, useLocation, Link, Navigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/authStore'
 import { chatApi, notificationApi, petApi, locationApi } from '@/services/api'

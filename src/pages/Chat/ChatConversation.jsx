@@ -143,7 +143,7 @@ export default function ChatConversation() {
   const isRealtimeConnected = useRealtimeConnectionStatus()
   // Toujours appeler le hook (règle des hooks React)
   // 🔥 INSTANTANÉ SANS SSE : cadence réduite pour limiter la charge réseau/batterie.
-  const adaptiveInterval = useAdaptivePolling(isActive, 2000)
+  const adaptiveInterval = useAdaptivePolling(isActive, 1000)
   // Si SSE est connecté, désactiver complètement le polling
   const messagesInterval = isRealtimeConnected ? false : adaptiveInterval
 
@@ -174,7 +174,7 @@ export default function ChatConversation() {
     },
     enabled: isValidId && !!user?.id,
     staleTime: 30 * 1000, // 30s : évite refetch trop agressif, sync serveur au focus/mount
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
     refetchOnReconnect: true,
     refetchOnMount: true, // Refetch si stale au mount → sync serveur + persistant
     retry: 1,
@@ -887,6 +887,28 @@ export default function ChatConversation() {
         </div>
 
         <LegalDisclaimer type="chat" />
+
+        {/* AFFICHAGE INFOS INTERLOCUTEUR : Pour les conversations de match (nom de la personne) */}
+        {conversationType === 'match' && conversationInfo && (
+          <div className="conversation-participant-info">
+            <h3>Discussion avec</h3>
+            <div className="participant-header-info">
+              {conversationInfo.other_user_picture && (
+                <LazyImage
+                  src={getImageUrl(conversationInfo.other_user_picture)}
+                  alt={[conversationInfo.other_user_first_name, conversationInfo.other_user_last_name].filter(Boolean).join(' ') || 'Utilisateur'}
+                  className="participant-avatar-large"
+                  placeholder={conversationInfo.other_user_first_name?.[0] || 'U'}
+                />
+              )}
+              <div className="participant-details">
+                <p className="participant-name-large">
+                  {[conversationInfo.other_user_first_name, conversationInfo.other_user_last_name].filter(Boolean).join(' ') || 'Utilisateur'}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* AFFICHAGE INFOS INTERLOCUTEUR : Pour les conversations d'activité */}
         {conversationType === 'activity' && conversationInfo && (
