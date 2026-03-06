@@ -905,6 +905,11 @@ class MatchingService {
                     $otherLocation['longitude'] = $otherLng;
                 }
 
+                // Toujours exposer la ville du propriétaire (localisation matching) si elle existe
+                if ($otherLocation && isset($otherLocation['city']) && trim((string)$otherLocation['city']) !== '') {
+                    $potentialPet['owner_city'] = trim($otherLocation['city']);
+                }
+
                 if ($otherLocation && $otherLocation['latitude'] && $otherLocation['longitude']) {
                     // Calcul de la distance en kilomètres via Haversine
                     $distanceKm = haversineDistanceKm(
@@ -918,9 +923,6 @@ class MatchingService {
                     // On conserve le paramètre maxDistance comme signal de préférence (priorisation),
                     // mais on n'exclut pas les profils "au-delà".
                     $potentialPet['__within_preferred_distance'] = ($maxDistance !== null && $distanceKm !== null && $distanceKm <= (float)$maxDistance);
-                    
-                    // Ajouter la ville au résultat
-                    $potentialPet['owner_city'] = $otherLocation['city'] ?? null;
                     // Signal de précision (additif): utile pour l'affichage (km exact vs libellé neutre)
                     $potentialPet['distance_is_precise'] = !empty($userLocation['address_validated']) && !empty($otherLocation['address_validated']);
                     // Bucket interne "secteur" (utile surtout quand la localisation est ville-only)
@@ -1280,6 +1282,9 @@ class MatchingService {
                     "SELECT latitude, longitude, city FROM locations WHERE user_id = ?",
                     [$potentialPet['owner_user_id']]
                 );
+                if ($otherLocation && isset($otherLocation['city']) && trim((string)$otherLocation['city']) !== '') {
+                    $potentialPet['owner_city'] = trim($otherLocation['city']);
+                }
                 if ($otherLocation && $otherLocation['latitude'] && $otherLocation['longitude']) {
                     $distanceKm = haversineDistanceKm(
                         (float)$userLocation['latitude'],
@@ -1292,8 +1297,6 @@ class MatchingService {
                     if ($maxDistance > 0 && $distanceKm !== null && $distanceKm > $maxDistance) {
                         continue;
                     }
-
-                    $potentialPet['owner_city'] = $otherLocation['city'] ?? null;
                 }
             } else {
                 // Sans GPS, on peut au moins comparer la ville (si dispo)
@@ -1301,8 +1304,8 @@ class MatchingService {
                     "SELECT city FROM locations WHERE user_id = ?",
                     [$potentialPet['owner_user_id']]
                 );
-                if ($otherLocation) {
-                    $potentialPet['owner_city'] = $otherLocation['city'] ?? null;
+                if ($otherLocation && isset($otherLocation['city']) && trim((string)$otherLocation['city']) !== '') {
+                    $potentialPet['owner_city'] = trim($otherLocation['city']);
                 }
             }
 
@@ -1554,7 +1557,9 @@ class MatchingService {
                         "SELECT latitude, longitude, city FROM locations WHERE user_id = ?",
                         [$candidate['owner_user_id']]
                     );
-                    
+                    if ($otherLocation && isset($otherLocation['city']) && trim((string)$otherLocation['city']) !== '') {
+                        $candidate['owner_city'] = trim($otherLocation['city']);
+                    }
                     if ($otherLocation && isset($otherLocation['latitude'], $otherLocation['longitude'])) {
                         require_once __DIR__ . '/../utils/Geo.php';
                         $candidate['distance_km'] = haversineDistanceKm(
@@ -1563,9 +1568,14 @@ class MatchingService {
                             (float)$otherLocation['latitude'],
                             (float)$otherLocation['longitude']
                         );
-
-                        // Ajouter la ville pour la logique de proximité
-                        $candidate['owner_city'] = $otherLocation['city'] ?? null;
+                    }
+                } else {
+                    $otherLocation = $this->db->fetchOne(
+                        "SELECT city FROM locations WHERE user_id = ?",
+                        [$candidate['owner_user_id']]
+                    );
+                    if ($otherLocation && isset($otherLocation['city']) && trim((string)$otherLocation['city']) !== '') {
+                        $candidate['owner_city'] = trim($otherLocation['city']);
                     }
                 }
                 

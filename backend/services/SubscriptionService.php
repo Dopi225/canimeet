@@ -18,6 +18,7 @@ class SubscriptionService {
             'search_radius_km' => 200, // 200 km limit maxs
             'min_search_radius_km' => 0,
             'activities_created_per_month' => 1,
+            'activities_created_per_week' => 1, // FREE : 1 activité par semaine (vérifié via count sur table activities)
             'rewinds_per_day' => 0,
             'can_send_first_message' => true, // Tout le monde peut envoyer le premier message
             'can_see_who_liked' => false,
@@ -107,6 +108,11 @@ class SubscriptionService {
         ],
         'activities_limit_reached' => [
             'message' => 'Limite mensuelle atteinte.',
+            'upgrade_message' => 'Premium augmente cette limite et vous donne plus de liberté pour organiser des sorties.',
+            'action' => 'upgrade_to_premium',
+        ],
+        'activities_weekly_limit_reached' => [
+            'message' => 'Limite hebdomadaire atteinte. Revenez la semaine prochaine pour créer une nouvelle activité.',
             'upgrade_message' => 'Premium augmente cette limite et vous donne plus de liberté pour organiser des sorties.',
             'action' => 'upgrade_to_premium',
         ],
@@ -259,6 +265,18 @@ class SubscriptionService {
                 return $this->checkDailyLimit($userId, 'rewinds', $limits['rewinds_per_day']);
                 
             case 'create_activity':
+                if ($planType === 'free') {
+                    $count = $this->getWeeklyActivitiesCreatedCount($userId);
+                    $limit = $limits['activities_created_per_week'] ?? 1;
+                    if ($count >= $limit) {
+                        return [
+                            'allowed' => false,
+                            'error' => self::ERROR_MESSAGES['activities_weekly_limit_reached'],
+                            'upgrade_action' => 'upgrade_to_premium',
+                        ];
+                    }
+                    return ['allowed' => true];
+                }
                 return $this->checkMonthlyLimit($userId, 'activities_created', $limits['activities_created_per_month']);
                 
             case 'see_statistics':
@@ -470,6 +488,7 @@ class SubscriptionService {
             'current' => [
                 'daily' => [],
                 'monthly' => [],
+                'weekly' => [],
             ],
             // Exposer aussi les limites des autres plans pour le frontend (comparatif / CTA)
             'plans' => [
@@ -478,6 +497,13 @@ class SubscriptionService {
                 'breeder' => self::LIMITS['breeder'],
             ],
         ];
+        
+        // Plan free : exposition du compteur hebdo d'activités créées (pour affichage "1 restante cette semaine")
+        if ($planType === 'free') {
+            $result['current']['weekly']['activities_created'] = $this->getWeeklyActivitiesCreatedCount($userId);
+            $result['limits']['activities_created_per_week'] = $limits['activities_created_per_week'] ?? 1;
+            $result['activities_limit_period'] = 'week';
+        }
         
         foreach ($dailyLimits as $limit) {
             $result['current']['daily'][$limit['limit_type']] = (int)$limit['daily_count'];
@@ -488,6 +514,19 @@ class SubscriptionService {
         }
         
         return $result;
+    }
+    
+    /**
+     * Obtenir le nombre d'activités créées par l'utilisateur sur les 7 derniers jours (pour limite free).
+     * Utilise la colonne created_at de la table activities si elle existe ; sinon adaptez la requête.
+     */
+    private function getWeeklyActivitiesCreatedCount($userId) {
+        $row = $this->db->fetchOne(
+            "SELECT COUNT(*) as count FROM activities 
+             WHERE user_id = ? AND created_at >= NOW() - INTERVAL 7 DAY",
+            [$userId]
+        );
+        return $row ? (int)$row['count'] : 0;
     }
     
     /**

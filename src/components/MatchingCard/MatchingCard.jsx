@@ -70,32 +70,9 @@ export default function MatchingCard({
 
   const imageSizes = '(max-width: 600px) 100vw, (max-width: 1024px) 70vw, 600px'
 
-  const normalizeText = (value) => String(value || '').trim().toLowerCase()
+  // Ville du chien affiché : localisation renseignée par le propriétaire pour le profil (matching)
   const ownerCity = (pet?.owner_city || '').trim()
-  const ownerCountry = (pet?.owner_country || pet?.owner_country_code || '').trim()
-  const myCity = (userCity || '').trim()
-  const myCountry = (userCountry || '').trim()
-  const isSameCity = ownerCity && myCity && normalizeText(ownerCity) === normalizeText(myCity)
-  const isDifferentCity = ownerCity && myCity && !isSameCity
-  const isDifferentCountry = ownerCountry && myCountry && normalizeText(ownerCountry) !== normalizeText(myCountry)
-  const distanceKm = Number.isFinite(pet?.distance_km) ? Math.round(pet.distance_km) : null
-  const distanceLabel = distanceKm !== null ? `≈ ${distanceKm} km` : null
-
-  const NEARBY_KM = 15
-  const isNearby = distanceKm !== null && distanceKm <= NEARBY_KM && !isSameCity && !isDifferentCountry
-  const locationLabel = (() => {
-    if (isDifferentCountry) return 'Pays différent'
-    if (isSameCity) return 'Dans votre ville'
-    if (isNearby) return 'À proximité'
-    if (isDifferentCity) return 'Ville différente'
-    if (ownerCity) return ownerCity
-    if (myCity) return 'Autour de vous'
-    return 'Distance non disponible'
-  })()
-
-  const distanceText = showExactDistance && distanceLabel
-    ? `${locationLabel} · ${distanceLabel}`
-    : locationLabel
+  const locationDisplayText = ownerCity || 'Ville non renseignée'
 
   // Tags/tempérament
   const tags = []
@@ -190,7 +167,7 @@ export default function MatchingCard({
       <div className="card-info">
         <div className="card-header">
           <h2 className="pet-name">{pet?.name || 'Sans nom'}</h2>
-          <span className="pet-distance">📍 {distanceText}</span>
+          <span className="pet-distance">📍 {locationDisplayText}</span>
         </div>
         {/* La proximité n'est jamais une barrière : pas de teaser "profil proche" bloquant */}
         

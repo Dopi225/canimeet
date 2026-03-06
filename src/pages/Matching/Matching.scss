@@ -579,6 +579,14 @@
     text-align: center;
   }
 
+  .matching-cards-list {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-xl;
+    max-width: 600px;
+    margin: 0 auto;
+  }
+
   .matching-card {
     max-width: 600px;
     margin: 0 auto;

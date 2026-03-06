@@ -359,6 +359,18 @@ const _handleRadiusSliderChange = useCallback((e) => {
     return pets[currentIndex]
   }, [pets, currentIndex])
 
+  // Session : charger la page suivante tant qu'on a moins de 3 profils et qu'il peut y en avoir plus
+  const MIN_PROFILES_IN_SESSION = 3
+  useEffect(() => {
+    if (isLoadingMore || isLoadingMatches || !potentialData?.data) return
+    const rawList = potentialData.data.data || potentialData.data || []
+    if (rawList.length < INITIAL_LIMIT) return
+    if (pets.length >= MIN_PROFILES_IN_SESSION) return
+    if (page > 1) return
+    startTransition(() => setPage(2))
+    setIsLoadingMore(true)
+  }, [potentialData, pets.length, page, isLoadingMore, isLoadingMatches])
+
   // Actions like/pass instant
   const { like: handleLikeAction, pass: handlePassAction, isPending: isLikePending } = useInstantLike({
     activePetId,
@@ -869,7 +881,6 @@ const _handleRadiusSliderChange = useCallback((e) => {
       onLike={handleLike}
       onPass={handlePass}
       onRewind={handleRewind}
-      // ✅ Teasing Premium : visible aussi pour les comptes Free (mais l'action reste verrouillée)
       showRewind={true}
       canRewind={rewind.stack.length > 0}
       isPending={isLikePending}

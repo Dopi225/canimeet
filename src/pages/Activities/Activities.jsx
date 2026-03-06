@@ -558,8 +558,13 @@ export default function Activities() {
             </div>
             <span className="view-toggle-hint">Bascule pour comparer en un coup d’œil.</span>
             {!isPremium && limits && (() => {
-              const currentCount = limits.current?.monthly?.activities_created || 0
-              const maxLimit = limits.limits?.activities_created_per_month || 1
+              const isWeekly = limits.activities_limit_period === 'week'
+              const currentCount = isWeekly
+                ? (limits.current?.weekly?.activities_created ?? 0)
+                : (limits.current?.monthly?.activities_created ?? 0)
+              const maxLimit = isWeekly
+                ? (limits.limits?.activities_created_per_week ?? 1)
+                : (limits.limits?.activities_created_per_month ?? 1)
               const hasReachedLimit = maxLimit !== -1 && currentCount >= maxLimit
               
               if (hasReachedLimit) {
@@ -568,7 +573,9 @@ export default function Activities() {
                     className="btn btn-primary"
                     onClick={() => setUpgradeModal({
                       error: {
-                        message: 'Limite mensuelle d\'activités atteinte.',
+                        message: isWeekly
+                          ? 'Limite hebdomadaire atteinte. Revenez la semaine prochaine pour créer une nouvelle activité.'
+                          : 'Limite mensuelle d\'activités atteinte.',
                         upgrade_message: 'Premium augmente cette limite et vous donne plus de liberté pour organiser des sorties.',
                       },
                       upgradeAction: 'upgrade_to_premium',
@@ -579,9 +586,11 @@ export default function Activities() {
                 )
               }
               
+              const restantes = maxLimit - currentCount
+              const periodLabel = isWeekly ? ' cette semaine' : ''
               return (
                 <Link to="/activities/new" className="btn btn-primary">
-                  + Créer une activité ({maxLimit - currentCount} restante{maxLimit - currentCount > 1 ? 's' : ''})
+                  + Créer une activité ({restantes} restante{restantes > 1 ? 's' : ''}{periodLabel})
                 </Link>
               )
             })()}

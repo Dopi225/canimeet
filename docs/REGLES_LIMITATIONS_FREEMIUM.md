@@ -18,7 +18,7 @@ Ce document est un **repère de maintenance**. Les valeurs ci-dessous doivent re
 | Messages | Illimités |
 | Photos | 3 / animal |
 | Animaux | 2 / compte |
-| Activités (création) | 1 / mois |
+| Activités (création) | 1 / semaine |
 | Rewind | 0 / jour |
 | Filtres avancés | Non |
 | Voir “Qui m’a liké ?” | Non |

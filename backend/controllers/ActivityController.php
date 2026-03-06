@@ -584,8 +584,14 @@ class ActivityController {
             // Ignorer silencieusement
         }
 
-        // Incrémenter le compteur mensuel d'activités créées
-        $subscriptionService->incrementMonthlyCount($userId, 'activities_created');
+        // Incrémenter le compteur mensuel d'activités créées (premium/breeder uniquement ; free utilise le count 7 jours)
+        $subscription = $subscriptionService->getActiveSubscription($userId);
+        $planType = $subscription['plan_type'] ?? 'free';
+        if ($planType === 'premium' || $planType === 'breeder') {
+            $subscriptionService->incrementMonthlyCount($userId, 'activities_created');
+        } else {
+            CacheService::delete("subscription:limits:{$userId}");
+        }
         
         Response::success($activity, 'Activité créée', 201);
     }
