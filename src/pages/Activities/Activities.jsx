@@ -3,14 +3,24 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { activityApi, petApi, locationApi } from '@/services/api'
 import { MapContainer, TileLayer, Marker, Popup, useMap, GeoJSON, Circle, useMapEvents } from 'react-leaflet'
-import { defaultMapOptions, tileLayerOptions, osmTileUrl, createInwoofIcon, createUserIcon } from '@/lib/leafletConfig'
+import {
+  defaultMapOptions,
+  tileLayerOptions,
+  osmTileUrl,
+  osmTileUrlFallback,
+  createInwoofIcon,
+  createUserIcon,
+} from '@/lib/leafletConfig'
 import { geocodeCity } from '@/lib/geocoding'
 import { fetchDogSpotsByBbox, SPOTS_MIN_ZOOM, isOverpassInCooldown } from '@/lib/overpassDogSpots'
+import { isSlowOrSaveData } from '@/lib/networkUtils'
+import { getNetworkQuality } from '@/lib/queryCacheConfigSlowNetwork'
 import 'leaflet/dist/leaflet.css'
 import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
 import ActivityCard from '@/components/ActivityCard/ActivityCard'
 import { useAuthStore } from '@/store/authStore'
 import { useActivePetStore } from '@/store/activePetStore'
+import { useNetworkStore } from '@/store/networkStore'
 import { useActivityActions } from '@/hooks/useActivityActions'
 import { useInstantSync } from '@/hooks/useInstantSync'
 import { usePageSync } from '@/hooks/usePageSync'
@@ -27,6 +37,7 @@ import './Activities.scss'
 // Composant pour ajuster automatiquement les bounds de la carte
 function MapBounds({ activities, userLocation, activitiesGeocodedCoords }) {
   const map = useMap()
+  const lastViewSignatureRef = useRef(null)
 
   useEffect(() => {
     if (!map) return
@@ -68,33 +79,65 @@ function MapBounds({ activities, userLocation, activitiesGeocodedCoords }) {
       }
     })
 
+    const userLat = Number(userLocation?.latitude)
+    const userLon = Number(userLocation?.longitude)
+    const hasValidUserCoords =
+      !isNaN(userLat) &&
+      !isNaN(userLon) &&
+      userLat >= -90 &&
+      userLat <= 90 &&
+      userLon >= -180 &&
+      userLon <= 180
+    const boundsSignature =
+      bounds.length > 0
+        ? bounds
+            .map(([lat, lon]) => `${Number(lat).toFixed(4)},${Number(lon).toFixed(4)}`)
+            .sort()
+            .join('|')
+        : null
+    const nextViewSignature =
+      bounds.length > 0
+        ? `fit:${boundsSignature}`
+        : hasValidUserCoords
+          ? `center:${userLat.toFixed(4)},${userLon.toFixed(4)}`
+          : null
+
     let cancelled = false
     const timerId = setTimeout(() => {
       map.whenReady(() => {
         if (cancelled) return
         const el = map.getContainer?.()
         if (!el || !el.isConnected) return
+        if (!nextViewSignature) return
+        if (lastViewSignatureRef.current === nextViewSignature) return
 
-        try {
-          if (bounds.length > 0) {
-            // animate: false évite _tryAnimatedPan sur panes pas encore prêts (erreur _leaflet_pos)
-            map.fitBounds(bounds, { padding: [50, 50], maxZoom: 13, animate: false })
-          } else if (userLocation?.latitude && userLocation?.longitude) {
-            const lat = Number(userLocation.latitude)
-            const lon = Number(userLocation.longitude)
-            if (!isNaN(lat) && !isNaN(lon)) {
-              map.setView([lat, lon], 11, { animate: false })
-            }
-          }
-        } catch {
+        const applyView = () => {
+          if (cancelled) return
           try {
             if (bounds.length > 0) {
-              map.setView(bounds[0], 11, { animate: false })
+              // animate: false évite _tryAnimatedPan sur panes pas encore prêts (erreur _leaflet_pos)
+              map.fitBounds(bounds, { padding: [50, 50], maxZoom: 13, animate: false })
+              lastViewSignatureRef.current = nextViewSignature
+            } else if (hasValidUserCoords) {
+              map.setView([userLat, userLon], 11, { animate: false })
+              lastViewSignatureRef.current = nextViewSignature
             }
           } catch {
-            /* ignore */
+            try {
+              if (bounds.length > 0) {
+                map.setView(bounds[0], 11, { animate: false })
+                lastViewSignatureRef.current = nextViewSignature
+              }
+            } catch {
+              /* ignore */
+            }
           }
         }
+
+        // Double rAF : laisser le layout se stabiliser après commit React (réduit reflows forcés)
+        requestAnimationFrame(() => {
+          requestAnimationFrame(applyView)
+        })
       })
     }, 150)
 
@@ -107,6 +150,77 @@ function MapBounds({ activities, userLocation, activitiesGeocodedCoords }) {
   return null
 }
 
+function MapViewportLifecycle() {
+  const map = useMap()
+  const resizeDebounceRef = useRef(null)
+
+  useEffect(() => {
+    if (!map) return
+
+    const refreshMapSize = () => {
+      requestAnimationFrame(() => {
+        try {
+          map.invalidateSize({ pan: false, animate: false })
+        } catch {
+          /* ignore */
+        }
+      })
+    }
+
+    const scheduleResizeInvalidate = () => {
+      if (resizeDebounceRef.current) clearTimeout(resizeDebounceRef.current)
+      resizeDebounceRef.current = setTimeout(() => {
+        resizeDebounceRef.current = null
+        refreshMapSize()
+      }, 160)
+    }
+
+    const onResize = () => scheduleResizeInvalidate()
+    const onPageShow = () => refreshMapSize()
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshMapSize()
+    }
+
+    window.addEventListener('resize', onResize)
+    window.addEventListener('pageshow', onPageShow)
+    document.addEventListener('visibilitychange', onVisibility)
+
+    const timerId = setTimeout(refreshMapSize, 120)
+
+    return () => {
+      clearTimeout(timerId)
+      if (resizeDebounceRef.current) clearTimeout(resizeDebounceRef.current)
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('pageshow', onPageShow)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [map])
+
+  return null
+}
+
+function ResilientTileLayer({ isSlowNetwork }) {
+  const [tileUrl, setTileUrl] = useState(osmTileUrl)
+  const hasSwitchedRef = useRef(false)
+
+  return (
+    <TileLayer
+      key={tileUrl}
+      url={tileUrl}
+      {...tileLayerOptions}
+      updateWhenIdle={Boolean(isSlowNetwork)}
+      eventHandlers={{
+        tileerror: () => {
+          if (hasSwitchedRef.current) return
+          hasSwitchedRef.current = true
+          setTileUrl(osmTileUrlFallback)
+        },
+      }}
+      errorTileUrl="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Crect fill='%23ddd' width='256' height='256'/%3E%3Ctext x='50%25' y='50%25' text-anchor='middle' dy='.3em' fill='%23999'%3ETuile non disponible%3C/text%3E%3C/svg%3E"
+    />
+  )
+}
+
 function spotTypeLabel(category) {
   const m = {
     dog_park: 'Espace canin',
@@ -117,6 +231,14 @@ function spotTypeLabel(category) {
     spot: 'Lieu',
   }
   return m[category] || 'Lieu'
+}
+
+function getOverpassDebounceMs() {
+  if (isSlowOrSaveData()) return 1800
+  const quality = getNetworkQuality()
+  if (quality === 'slow') return 1800
+  if (quality === 'medium') return 1200
+  return 900
 }
 
 function DogSpotsLayer({ enabled, spotLayers, onDataLoaded, onCreateAtSpot }) {
@@ -206,7 +328,7 @@ function DogSpotsLayer({ enabled, spotLayers, onDataLoaded, onCreateAtSpot }) {
   const scheduleLoad = useCallback(
     (map) => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
-      debounceRef.current = setTimeout(() => loadFromMap(map), 900)
+      debounceRef.current = setTimeout(() => loadFromMap(map), getOverpassDebounceMs())
     },
     [loadFromMap]
   )
@@ -358,9 +480,12 @@ const buildActivitySliderStyle = (value) => {
 export default function Activities() {
   const { user } = useAuthStore()
   const { activePetId } = useActivePetStore()
+  const networkStoreIsSlow = useNetworkStore((s) => s.isSlow)
   const location = useLocation()
   const navigate = useNavigate()
   const { limits, isPremium, upgradeModal, setUpgradeModal } = useSubscriptionLimits()
+  const [networkQuality, setNetworkQuality] = useState(() => getNetworkQuality())
+  const isSlowNetwork = networkStoreIsSlow || networkQuality === 'slow'
   
   // 🔥 INSTANTANÉ : Synchronisation automatique avec le cache React Query
   useInstantSync()
@@ -405,6 +530,28 @@ export default function Activities() {
     }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  useEffect(() => {
+    const updateQuality = () => setNetworkQuality(getNetworkQuality())
+    const conn =
+      typeof navigator !== 'undefined'
+        ? navigator.connection || navigator.mozConnection || navigator.webkitConnection
+        : null
+
+    if (conn?.addEventListener) {
+      conn.addEventListener('change', updateQuality)
+    }
+    window.addEventListener('online', updateQuality)
+    window.addEventListener('offline', updateQuality)
+
+    return () => {
+      if (conn?.removeEventListener) {
+        conn.removeEventListener('change', updateQuality)
+      }
+      window.removeEventListener('online', updateQuality)
+      window.removeEventListener('offline', updateQuality)
+    }
   }, [])
 
   const toggleMapLayer = useCallback((key) => {
@@ -456,14 +603,18 @@ export default function Activities() {
     }),
     // Activités doivent être “instantanées” : en revenant sur la page après une création/suppression,
     // on force un refetch pour éviter d'afficher un cache "encore frais" mais obsolète.
-    staleTime: 0,
-    refetchOnWindowFocus: true, // Refetch au retour sur la fenêtre (activités peuvent changer)
+    staleTime: isSlowNetwork ? 45 * 1000 : 0,
+    refetchOnWindowFocus: !isSlowNetwork, // En réseau lent, on évite de marteler l'API au focus
     refetchOnReconnect: true,
-    refetchOnMount: 'always',
-    retry: 2,
-    retryDelay: (attemptIndex) => Math.min(1500 * 2 ** attemptIndex, 5000),
+    refetchOnMount: isSlowNetwork ? true : 'always',
+    retry: isSlowNetwork ? 3 : 2,
+    retryDelay: (attemptIndex) =>
+      isSlowNetwork
+        ? Math.min(2000 * 2 ** attemptIndex, 9000)
+        : Math.min(1500 * 2 ** attemptIndex, 5000),
     refetchInterval: false,
     gcTime: 5 * 60 * 1000, // Garder en cache 5 minutes
+    placeholderData: isSlowNetwork ? (previousData) => previousData : undefined,
   })
 
   // Si on arrive depuis une action (delete/cancel/etc.), refetch immédiat une fois,
@@ -835,7 +986,7 @@ export default function Activities() {
         <header className="activities-hero activities-hero--premium">
           <div className="activities-hero__intro">
             <h1>Sorties près de toi</h1>
-            <p className="page-subtitle">Carte en haut, fiches en bas — un seul jeu de filtres.</p>
+            <p className="page-subtitle">Carte en bas, fiches en haut — un seul jeu de filtres.</p>
           </div>
           <div className="activities-hero__actions">
             {!isPremium && limits && (() => {
@@ -986,7 +1137,6 @@ export default function Activities() {
         </div>
 
         <LocationPrecisionBanner userLocation={userLocation} variant="map" />
-
         {showNoActivitiesPrelude && (
           <div className="activities-empty-prelude" role="status">
             <div className="activities-empty-prelude__icon" aria-hidden>
@@ -1012,6 +1162,97 @@ export default function Activities() {
             </div>
           </div>
         )}
+        <div id="activities-panel-list" role="region" aria-label="Sorties">
+        <div className="activities-list-section">
+          <header className="activities-list-section__head">
+            <h2 className="activities-list-section__title">Sorties</h2>
+          </header>
+        {isFetching && !isLoading && (
+          <div className="activities-refresh-pill" role="status" aria-live="polite">
+            <LightLoader size="small" variant="inline" text="Mise à jour…" />
+          </div>
+        )}
+
+        {isLoading ? (
+          <div className="activities-skeleton">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="activity-card-skeleton">
+                <div className="skeleton-header">
+                  <div className="skeleton-title"></div>
+                  <div className="skeleton-badge"></div>
+                </div>
+                <div className="skeleton-description"></div>
+                <div className="skeleton-info">
+                  <div className="skeleton-info-item"></div>
+                  <div className="skeleton-info-item"></div>
+                  <div className="skeleton-info-item"></div>
+                </div>
+                <div className="skeleton-actions">
+                  <div className="skeleton-button"></div>
+                  <div className="skeleton-button"></div>
+                </div>
+              </div>
+            ))}
+            <div className="loading-hint">
+              <LightLoader size="small" variant="inline" text="Chargement…" />
+            </div>
+          </div>
+        ) : !myPets.length ? (
+          <div className="empty-state empty-state--premium">
+            <div className="empty-icon" aria-hidden="true">
+              🐾
+            </div>
+            <h2>Ajoute un chien</h2>
+            <p>Nécessaire pour créer ou rejoindre une sortie.</p>
+            <Link to="/pets/new" className="btn btn-primary">
+              Ajouter mon chien
+            </Link>
+          </div>
+        ) : filteredActivities.length === 0 ? (
+          <p className="activities-list-empty-note" role="status">
+            Aucune carte à lister ici avec ces critères — voir le message ci-dessus ou la carte.
+          </p>
+        ) : useVirtualization ? (
+          // AUDIT 2025 : Liste virtualisée pour performance
+          <VirtualizedList
+            items={filteredActivities}
+            itemHeight={320}
+            height={listHeight}
+            renderItem={({ item: activity, style }) => (
+              <div style={style} className="activity-card-wrapper">
+                <ActivityCard
+                  key={activity.id}
+                  activity={activity}
+                  onLeave={handleLeave}
+                  isLeaving={isLeaving}
+                  leavingActivityId={leavingActivityId}
+                  user={user}
+                  myPets={petsData?.data || []}
+                  getActivityTypeLabel={getActivityTypeLabel}
+                  showExactDistance={hasExactLocation}
+                />
+              </div>
+            )}
+          />
+        ) : (
+          <div className="activities-grid">
+            {filteredActivities.map((activity) => (
+              <ActivityCard
+                key={activity.id}
+                activity={activity}
+                onLeave={handleLeave}
+                isLeaving={isLeaving}
+                leavingActivityId={leavingActivityId}
+                user={user}
+                myPets={petsData?.data || []}
+                getActivityTypeLabel={getActivityTypeLabel}
+                showExactDistance={hasExactLocation}
+              />
+            ))}
+          </div>
+        )}
+        </div>
+        </div>
 
         <div id="activities-panel-map" role="region" aria-label="Carte">
           <div className="activities-map-shell">
@@ -1116,7 +1357,7 @@ export default function Activities() {
               </ul>
               </aside>
             </div>
-
+                
             <MapContainer
               key={activitiesMapInstanceKey}
               center={(() => {
@@ -1170,11 +1411,8 @@ export default function Activities() {
               }}
               {...defaultMapOptions}
             >
-              <TileLayer
-                url={osmTileUrl}
-                {...tileLayerOptions}
-                errorTileUrl="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Crect fill='%23ddd' width='256' height='256'/%3E%3Ctext x='50%25' y='50%25' text-anchor='middle' dy='.3em' fill='%23999'%3ETuile non disponible%3C/text%3E%3C/svg%3E"
-              />
+              <MapViewportLifecycle />
+              <ResilientTileLayer isSlowNetwork={isSlowNetwork} />
               <DogSpotsLayer
                 enabled
                 spotLayers={dogSpotMapLayers}
@@ -1302,97 +1540,7 @@ export default function Activities() {
           </div>
         </div>
 
-        <div id="activities-panel-list" role="region" aria-label="Sorties">
-        <div className="activities-list-section">
-          <header className="activities-list-section__head">
-            <h2 className="activities-list-section__title">Sorties</h2>
-          </header>
-        {isFetching && !isLoading && (
-          <div className="activities-refresh-pill" role="status" aria-live="polite">
-            <LightLoader size="small" variant="inline" text="Mise à jour…" />
-          </div>
-        )}
-
-        {isLoading ? (
-          <div className="activities-skeleton">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="activity-card-skeleton">
-                <div className="skeleton-header">
-                  <div className="skeleton-title"></div>
-                  <div className="skeleton-badge"></div>
-                </div>
-                <div className="skeleton-description"></div>
-                <div className="skeleton-info">
-                  <div className="skeleton-info-item"></div>
-                  <div className="skeleton-info-item"></div>
-                  <div className="skeleton-info-item"></div>
-                </div>
-                <div className="skeleton-actions">
-                  <div className="skeleton-button"></div>
-                  <div className="skeleton-button"></div>
-                </div>
-              </div>
-            ))}
-            <div className="loading-hint">
-              <LightLoader size="small" variant="inline" text="Chargement…" />
-            </div>
-          </div>
-        ) : !myPets.length ? (
-          <div className="empty-state empty-state--premium">
-            <div className="empty-icon" aria-hidden="true">
-              🐾
-            </div>
-            <h2>Ajoute un chien</h2>
-            <p>Nécessaire pour créer ou rejoindre une sortie.</p>
-            <Link to="/pets/new" className="btn btn-primary">
-              Ajouter mon chien
-            </Link>
-          </div>
-        ) : filteredActivities.length === 0 ? (
-          <p className="activities-list-empty-note" role="status">
-            Aucune carte à lister ici avec ces critères — voir le message ci-dessus ou la carte.
-          </p>
-        ) : useVirtualization ? (
-          // AUDIT 2025 : Liste virtualisée pour performance
-          <VirtualizedList
-            items={filteredActivities}
-            itemHeight={320}
-            height={listHeight}
-            renderItem={({ item: activity, style }) => (
-              <div style={style} className="activity-card-wrapper">
-                <ActivityCard
-                  key={activity.id}
-                  activity={activity}
-                  onLeave={handleLeave}
-                  isLeaving={isLeaving}
-                  leavingActivityId={leavingActivityId}
-                  user={user}
-                  myPets={petsData?.data || []}
-                  getActivityTypeLabel={getActivityTypeLabel}
-                  showExactDistance={hasExactLocation}
-                />
-              </div>
-            )}
-          />
-        ) : (
-          <div className="activities-grid">
-            {filteredActivities.map((activity) => (
-              <ActivityCard
-                key={activity.id}
-                activity={activity}
-                onLeave={handleLeave}
-                isLeaving={isLeaving}
-                leavingActivityId={leavingActivityId}
-                user={user}
-                myPets={petsData?.data || []}
-                getActivityTypeLabel={getActivityTypeLabel}
-                showExactDistance={hasExactLocation}
-              />
-            ))}
-          </div>
-        )}
-        </div>
-        </div>
+        
       </div>
       
       {/* Modal d'upgrade */}

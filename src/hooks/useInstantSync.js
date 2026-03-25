@@ -212,7 +212,23 @@ export const useInstantSync = () => {
 
   // 🔥 INSTANTANÉ : Polling intelligent pour données temps réel (10s)
   useEffect(() => {
-    const interval = setInterval(() => {
+    let cancelled = false
+    let timeoutId = null
+    const pollIntervalMs = 10000
+    const scheduleLowPriority = (work) => {
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(() => {
+          if (!cancelled) work()
+        }, { timeout: 1200 })
+      } else {
+        setTimeout(() => {
+          if (!cancelled) work()
+        }, 0)
+      }
+    }
+
+    const tick = () => {
+      if (cancelled) return
       if (document.visibilityState === 'hidden') return
       if (window.__realtimeConnected) return
       if (!navigator.onLine) return
@@ -223,18 +239,30 @@ export const useInstantSync = () => {
         'notifications', // Notifications non lues
       ]
 
-      realtimeQueries.forEach(queryKey => {
-        queryClient.invalidateQueries({
-          queryKey: [queryKey],
-          refetchType: 'active', // Seulement les queries actives
-          exact: false
+      realtimeQueries.forEach((queryKey) => {
+        scheduleLowPriority(() => {
+          queryClient.invalidateQueries({
+            queryKey: [queryKey],
+            refetchType: 'active', // Seulement les queries actives
+            exact: false
+          })
         })
       })
 
       logger.debug('[useInstantSync] ⏱️ Polling temps réel (10s)')
-    }, 10000) // Toutes les 10 secondes
+    }
 
-    return () => clearInterval(interval)
+    const loop = () => {
+      tick()
+      if (!cancelled) timeoutId = setTimeout(loop, pollIntervalMs)
+    }
+
+    timeoutId = setTimeout(loop, pollIntervalMs)
+
+    return () => {
+      cancelled = true
+      if (timeoutId) clearTimeout(timeoutId)
+    }
   }, [queryClient])
 
   return {

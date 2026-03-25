@@ -4,12 +4,14 @@
  */
 import L from 'leaflet'
 
-// Corriger l'icône par défaut de Leaflet (problème connu avec webpack/vite)
+// Icônes dans public/leaflet (même origine, cache SW / PWA, pas de CDN)
+const leafletIconBase = `${import.meta.env.BASE_URL}leaflet`
+
 delete L.Icon.Default.prototype._getIconUrl
 L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+  iconRetinaUrl: `${leafletIconBase}/marker-icon-2x.png`,
+  iconUrl: `${leafletIconBase}/marker-icon.png`,
+  shadowUrl: `${leafletIconBase}/marker-shadow.png`,
 })
 
 // Configuration par défaut pour toutes les cartes INWOOF

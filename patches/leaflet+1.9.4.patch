@@ -1,0 +1,26 @@
+diff --git a/node_modules/leaflet/dist/leaflet-src.js b/node_modules/leaflet/dist/leaflet-src.js
+index eeb30df..20389c9 100644
+--- a/node_modules/leaflet/dist/leaflet-src.js
++++ b/node_modules/leaflet/dist/leaflet-src.js
+@@ -2899,10 +2899,17 @@
+   // with page reload when a `<form>` is submitted).
+   // Use it inside listener functions.
+   function preventDefault(e) {
+-  	if (e.preventDefault) {
+-  		e.preventDefault();
+-  	} else {
+-  		e.returnValue = false;
++  	if (!e || e.cancelable === false) {
++  		return this;
++  	}
++  	try {
++  		if (e.preventDefault) {
++  			e.preventDefault();
++  		} else {
++  			e.returnValue = false;
++  		}
++  	} catch {
++  		// navigateur peut ignorer preventDefault (scroll composite, etc.)
+   	}
+   	return this;
+   }

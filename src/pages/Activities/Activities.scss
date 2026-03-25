@@ -3242,6 +3242,7 @@
 }
 
 .activities-map-shell {
+  overscroll-behavior: contain;
   margin-bottom: $spacing-md;
   padding: $spacing-lg;
   border-radius: 22px;
