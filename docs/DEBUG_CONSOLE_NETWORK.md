@@ -37,6 +37,13 @@
 4. **Native dialog overrides**
    - Message du browser Cursor : « Native dialog overrides installed » → attendu, pas une erreur.
 
+5. **Connexion SSE interrompue**
+   - **`The connection to .../realtime/events?lastEventId=... was interrupted while the page was loading`** : message **natif du navigateur** (Chrome/Edge) quand la requête EventSource est annulée pendant le chargement de la page (navigation, refresh, onglet fermé). Ce n’est pas une erreur applicative ; le hook `useRealtime` gère la reconnexion (backoff, `lastEventId`) et ne log qu’en debug dans ce cas. On ne peut pas supprimer ce message côté front.
+
+6. **Erreurs tierces (hors code INWOOF)**
+   - **`TypeError: can't access property "language", data.languages[0] is undefined`** (fpTranslator.js) : script partenaire (ex. Fingerprint / traduction). Ce n’est pas une régression de l’app inwoof ; le partenaire doit s’assurer que `data.languages` est un tableau non vide avant d’accéder à `data.languages[0].language`.
+   - **`Error: An unexpected error occurred`** (spoofer.js) : script tiers, hors périmètre inwoof.
+
 ## Checklist rapide si « beaucoup d’erreurs »
 
 - [ ] Backend bien lancé sur le port 8000 (ou celui configuré).

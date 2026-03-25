@@ -70,11 +70,11 @@ export default function PremiumLikes() {
   return (
     <div className="premium-page">
       <div className="container">
-        <h1>Qui vous a liké ?</h1>
+        <h1>Qui Tu a liké ?</h1>
         <p className="page-subtitle">
           {isPremium 
-            ? `${likesCount} ${likesCount > 1 ? 'personnes vous ont liké' : 'personne vous a liké'}`
-            : 'Gagnez du temps : voyez qui vous a liké'
+            ? `${likesCount} ${likesCount > 1 ? 'personnes Tu ont liké' : 'personne Tu a liké'}`
+            : 'Gagnez du temps : voyez qui Tu a liké'
           }
         </p>
 
@@ -83,7 +83,7 @@ export default function PremiumLikes() {
             <div className="info-icon">💎</div>
             <div className="info-content">
               <h3>Plus de clarté</h3>
-              <p>Premium vous permet de voir qui vous a liké, pour répondre plus vite aux bons profils.</p>
+              <p>Premium Tu permet de voir qui Tu a liké, pour répondre plus vite aux bons profils.</p>
               <Link to="/subscription" className="btn btn-primary">
                 Découvrir Premium
               </Link>
@@ -96,7 +96,7 @@ export default function PremiumLikes() {
         ) : isPremium && likesCount === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">❤️</div>
-            <h2>Personne ne vous a liké pour le moment</h2>
+            <h2>Personne ne Tu a liké pour le moment</h2>
             <p>
               Continuez à découvrir des profils : dès qu’un like arrive, il apparaîtra ici.
             </p>
@@ -112,7 +112,7 @@ export default function PremiumLikes() {
               <PremiumFeatureLock
                 key={like.id}
                 feature="likes"
-                message="Premium permet de voir qui vous a liké"
+                message="Premium permet de voir qui Tu a liké"
                 showBlur={!isPremium}
               >
                 <div className="like-card">
@@ -155,4 +155,5 @@ export default function PremiumLikes() {
     </div>
   )
 }
+
 

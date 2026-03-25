@@ -37,7 +37,7 @@ export const useGpsStore = create(
         if (!navigator.geolocation) {
           set({ 
             permissionStatus: 'unavailable',
-            error: 'La géolocalisation n\'est pas supportée par votre navigateur'
+            error: 'La geolocalisation n\'est pas prise en charge par ton navigateur'
           })
           return 'unavailable'
         }

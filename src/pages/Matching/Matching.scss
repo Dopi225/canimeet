@@ -29,78 +29,12 @@
     }
   }
 
-  .matching-status-summary {
-    margin: 0 auto $spacing-lg;
-    max-width: 760px;
-    background: $bg-secondary;
-    border: 1px solid $border-color;
-    border-radius: $border-radius;
-    padding: $spacing-md;
-    box-shadow: $shadow-sm;
-    display: flex;
-    flex-direction: column;
-    gap: $spacing-sm;
-
-    @media (min-width: $breakpoint-md) {
-      flex-direction: row;
-      justify-content: space-between;
-      align-items: flex-start;
-    }
-
-    .status-item {
-      flex: 1;
-      min-width: 150px;
-
-      .status-label {
-        display: block;
-        font-size: $font-size-xs;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
-        color: $text-secondary;
-        margin-bottom: $spacing-xxs;
-      }
-
-      strong {
-        display: block;
-        font-size: $font-size-lg;
-        color: $text-primary;
-      }
-
-      .status-hint {
-        display: block;
-        margin-top: $spacing-xxs;
-        font-size: $font-size-xs;
-        color: $text-secondary;
-      }
-
-      .status-badge {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: $spacing-xs $spacing-sm;
-        border-radius: $border-radius-full;
-        font-size: $font-size-xs;
-        font-weight: 600;
-        margin-top: $spacing-xs;
-
-        &--premium {
-          background: rgba($secondary-color, 0.1);
-          color: $secondary-color;
-        }
-
-        &--free {
-          background: rgba($text-secondary, 0.08);
-          color: $text-secondary;
-        }
-      }
-    }
-  }
-
-  // Actions rapides Premium (mobile) : accès à Rewind / Qui m'a liké / Boost visibilité
+  // Actions rapides (mobile) : sortie + boost
   .matching-mobile-quick-actions {
     display: none;
     max-width: 760px;
     margin: 0 auto $spacing-lg;
+    flex-direction: row;
     gap: $spacing-sm;
     flex-wrap: wrap;
     align-items: center;
@@ -587,6 +521,22 @@
     margin: 0 auto;
   }
 
+  /* Stack pour précharger les images des cartes adjacentes (réduit annulations au swipe) */
+  .matching-cards-stack {
+    position: relative;
+    max-width: 600px;
+    margin: 0 auto;
+  }
+
+  .matching-card-visible {
+    position: relative;
+    z-index: 0;
+  }
+
+  .matching-card-preload {
+    /* Styles inline (position, opacity, etc.) dans Matching.jsx */
+  }
+
   .matching-card {
     max-width: 600px;
     margin: 0 auto;
@@ -978,13 +928,159 @@
       font-size: $font-size-xs;
       color: $text-secondary;
     }
+
+    > .empty-micro-copy {
+      font-size: $font-size-sm;
+      line-height: 1.55;
+      max-width: 26rem;
+      margin-left: auto;
+      margin-right: auto;
+    }
+  }
+
+  .matching-loading-center {
+    text-align: center;
+    padding: 2rem 0;
+  }
+
+  .matching-loading-hint {
+    margin-top: 1rem;
+    font-size: $font-size-sm;
+    color: $text-secondary;
+  }
+
+  .matching-empty-lead {
+    margin-bottom: 1rem;
+    color: $text-secondary;
+  }
+
+  .matching-callout {
+    margin-bottom: 1.5rem;
+    padding: 1rem;
+    border-radius: $border-radius;
+    text-align: left;
+
+    p {
+      margin: 0;
+      font-size: $font-size-sm;
+      line-height: 1.5;
+      color: $text-primary;
+    }
+
+    &--success {
+      background: rgba($success-color, 0.1);
+      border: 1px solid rgba($success-color, 0.35);
+    }
+
+    &--info {
+      background: rgba($info-color, 0.08);
+      border: 1px solid rgba($info-color, 0.28);
+    }
+
+    &--warning {
+      background: rgba($warning-color, 0.1);
+      border: 1px solid rgba($warning-color, 0.38);
+    }
+  }
+
+  .matching-muted-p {
+    margin-bottom: 1rem;
+    color: $text-secondary;
+    font-size: $font-size-sm;
+  }
+
+  .matching-error-actions {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .empty-micro-copy--block-muted {
+    font-size: 0.9rem;
+    opacity: 0.88;
+    margin-top: 0.5rem;
+    display: block;
+  }
+
+  .empty-state-actions--ghost-spaced {
+    margin-top: 0.5rem;
+  }
+
+  .empty-actions-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: 100%;
+    margin-top: 1rem;
+
+    .btn {
+      width: 100%;
+      justify-content: center;
+    }
+  }
+
+  .empty-micro-copy--fine {
+    margin-top: 0.5rem;
+    font-size: $font-size-sm;
+    opacity: 0.85;
+  }
+
+  .empty-state-suggestions {
+    margin-top: 1.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid $border-color;
+    text-align: left;
+  }
+
+  .empty-suggestions-lead {
+    margin-bottom: 0.75rem;
+    font-size: $font-size-sm;
+    line-height: 1.45;
+    color: $text-secondary;
+
+    strong {
+      color: $text-primary;
+    }
+  }
+
+  .empty-premium-box {
+    margin-top: 1rem;
+    padding: 0.75rem;
+    border-radius: $border-radius;
+    border: 1px solid rgba($primary-color, 0.22);
+    background: rgba($primary-color, 0.08);
+    text-align: left;
+
+    .empty-micro-copy {
+      margin: 0;
+      font-size: $font-size-sm;
+    }
+  }
+
+  .empty-cta-highlight {
+    margin-bottom: 0.75rem;
+    font-weight: 700;
+    color: $primary-color;
+    font-size: $font-size-sm;
+    text-align: left;
+  }
+
+  .empty-micro-copy--foot {
+    margin-top: 0.75rem;
+    font-size: $font-size-sm;
+    opacity: 0.85;
+  }
+
+  .empty-state-actions--spaced {
+    margin-top: 1.5rem;
   }
 
   .empty-state--premium {
     border-color: rgba($primary-color, 0.4);
     background: linear-gradient(135deg, rgba($primary-color, 0.12), rgba($secondary-color, 0.08));
   }
-}
+} 
 
 // Responsive pour tablettes
 @media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {

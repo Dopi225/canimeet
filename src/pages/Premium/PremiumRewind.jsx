@@ -18,12 +18,12 @@ export default function PremiumRewind() {
       <div className="container">
         <h1>Rewind</h1>
         <p className="page-subtitle">
-          Revenez rapidement sur un profil que vous avez passé récemment (session en cours).
+          Revenez rapidement sur un profil que Tu avez passé récemment (session en cours).
         </p>
 
         {!isPremium && (
           <div className="premium-info-banner">
-            <div className="info-icon">⏪</div>
+            <div className="info-icon">Rewind</div>
             <div className="info-content">
               <h3>Fonctionnalité Premium</h3>
               <p>Premium permet de “rewind” un profil passé récemment, pour éviter les erreurs de swipe.</p>
@@ -38,11 +38,11 @@ export default function PremiumRewind() {
         >
           {rewindCount === 0 ? (
             <div className="empty-state">
-              <div className="empty-icon">⏪</div>
+              <div className="empty-icon">Rewind</div>
               <h2>{isPremium ? 'Rien à revoir pour le moment' : 'Option Premium'}</h2>
               <p>
                 {isPremium
-                  ? "Quand vous passez un profil, vous pouvez revenir dessus pendant la session."
+                  ? "Quand tu passes un profil, tu peux revenir dessus pendant la session."
                   : 'Premium ajoute un bouton Rewind dans le matching pour revenir sur un profil passé.'}
               </p>
               {!isPremium && (
@@ -62,10 +62,10 @@ export default function PremiumRewind() {
             </div>
           ) : (
             <div className="empty-state">
-              <div className="empty-icon">⏪</div>
+              <div className="empty-icon">Rewind</div>
               <h2>Rewind disponible</h2>
               <p>
-                Vous pouvez revoir {rewindCount} profil{rewindCount > 1 ? 's' : ''} passé{rewindCount > 1 ? 's' : ''} récemment.
+                Tu peux revoir {rewindCount} profil{rewindCount > 1 ? 's' : ''} passe{rewindCount > 1 ? 's' : ''} recemment.
               </p>
               <Link to="/matching?rewind=1" className="btn btn-primary">
                 Revoir le dernier profil
@@ -84,4 +84,5 @@ export default function PremiumRewind() {
     </div>
   )
 }
+
 

@@ -165,7 +165,7 @@ export default function WalkHistory() {
         syncAllWalkQueries(queryClient, { wait: false })
       })
       
-      toast.success('Balade démarrée ! 🚶', { icon: '🚶' })
+      toast.success('Balade demarree.', { icon: 'go' })
     },
     onError: (error, variables, context) => {
       // 🔥 FIX CRITIQUE : Rollback en cas d'erreur
@@ -220,7 +220,7 @@ export default function WalkHistory() {
         syncAllWalkQueries(queryClient, { wait: false })
       })
       
-      toast.success('Balade terminée ! 🐾', { icon: '🐾' })
+      toast.success('Balade terminee.', { icon: 'ok' })
     },
     onError: (error, variables, context) => {
       // 🔥 FIX CRITIQUE : Rollback en cas d'erreur
@@ -320,9 +320,9 @@ export default function WalkHistory() {
   
   const getRatingEmoji = (rating) => {
     const emojis = {
-      good: '👍',
-      great: '😊',
-      met_someone: '🐾',
+      good: 'Bien',
+      great: 'Super',
+      met_someone: 'Rencontre',
     }
     return emojis[rating] || ''
   }
@@ -346,7 +346,7 @@ export default function WalkHistory() {
               border: '1px solid #bae6fd'
             }}>
               <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1', lineHeight: '1.5' }}>
-                💡 <strong>Pas de panique !</strong> Vérifiez votre connexion internet et réessayez.
+                <strong>Pas de panique.</strong> Verifie ta connexion internet et reessaie.
               </p>
             </div>
             <button 
@@ -360,9 +360,9 @@ export default function WalkHistory() {
               }}
               aria-label="Réessayer de charger l'historique"
             >
-              🔄 Réessayer
+              Reessayer
             </button>
-            <Link to="/" className="btn btn-secondary" style={{ marginTop: '1rem', display: 'inline-block' }}>
+            <Link to="/near-me" className="btn btn-secondary" style={{ marginTop: '1rem', display: 'inline-block' }}>
               Retour à l'accueil
             </Link>
           </div>
@@ -388,9 +388,9 @@ export default function WalkHistory() {
 
   const getStatusLabel = (status) => {
     const labels = {
-      'walking_now': { emoji: '🟢', text: 'En balade maintenant', color: 'success' },
-      'planned': { emoji: '🔵', text: 'Balade prévue', color: 'planned' },
-      'available_today': { emoji: '🟡', text: 'Disponible aujourd\'hui', color: 'available' },
+      'walking_now': { emoji: 'Actif', text: 'En balade maintenant', color: 'success' },
+      'planned': { emoji: 'Planifie', text: 'Balade prevue', color: 'planned' },
+      'available_today': { emoji: 'Dispo', text: 'Disponible aujourd\'hui', color: 'available' },
       'offline': { emoji: '⚪', text: 'Inactif', color: 'offline' },
     }
     return labels[status] || labels['offline']
@@ -402,8 +402,8 @@ export default function WalkHistory() {
     <div className="walk-history-page">
       <div className="container">
         <div className="page-header">
-          <h1>Mes balades 🐾</h1>
-          <p className="page-subtitle">Historique de vos balades et rencontres</p>
+          <h1>Mes balades</h1>
+          <p className="page-subtitle">Historique de tes balades et rencontres</p>
         </div>
 
         {/* Statut actuel - Toujours visible avec actions */}
@@ -412,7 +412,7 @@ export default function WalkHistory() {
             <div className="current-status-card">
               <div className="status-header">
                 <h3>Mon statut actuel</h3>
-                <Link to="/" className="status-link">Voir sur l'accueil →</Link>
+                <Link to="/near-me" className="status-link">Voir sur l'accueil →</Link>
               </div>
               <div className={`status-badge status-${statusInfo.color}`}>
                 <span className="status-indicator">{statusInfo.emoji}</span>
@@ -479,7 +479,7 @@ export default function WalkHistory() {
               {myWalkStatus.status === 'available_today' && (
                 <>
                   <p className="status-detail">
-                    Vous êtes disponible pour rejoindre une balade
+                    Tu es disponible pour rejoindre une balade
                   </p>
                   <button
                     className="btn btn-primary"
@@ -549,9 +549,9 @@ export default function WalkHistory() {
         {/* Liste des balades */}
         {walks.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-icon">🐾</div>
+            <div className="empty-icon">Balade</div>
             <h2>Aucune balade enregistrée</h2>
-            <p>Commencez une balade pour voir votre historique ici</p>
+            <p>Commence une balade pour voir ton historique ici</p>
             {activePetId && (
               <button
                 className="btn btn-primary"
@@ -583,7 +583,7 @@ export default function WalkHistory() {
                           className="pet-avatar"
                         />
                       ) : (
-                        <div className="pet-avatar pet-avatar-placeholder">🐾</div>
+                        <div className="pet-avatar pet-avatar-placeholder">Pet</div>
                       )}
                       <div>
                         <h3>{walk.pet_name || 'Animal sans nom'}</h3>

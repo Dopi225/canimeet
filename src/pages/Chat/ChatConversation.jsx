@@ -465,7 +465,7 @@ export default function ChatConversation() {
     e.preventDefault()
     // Vérifier si l'utilisateur est bloqué avant d'envoyer
     if (isBlocked) {
-      toast.error('Vous ne pouvez pas envoyer de message à un utilisateur bloqué')
+      toast.error('Tu ne pouvez pas envoyer de message à un utilisateur bloqué')
       return
     }
     // Anti spam / anti 429 : ignorer si une mutation est en cours ou si envoi < 400ms
@@ -757,7 +757,7 @@ export default function ChatConversation() {
       message = 'Cette conversation a été supprimée. Elle a peut-être été supprimée suite à un blocage ou un signalement.'
     } else if (isBlocked) {
       title = 'Conversation inaccessible'
-      message = 'Vous ne pouvez pas accéder à cette conversation car l\'utilisateur a été bloqué.'
+      message = 'Tu ne pouvez pas accéder à cette conversation car l\'utilisateur a été bloqué.'
     } else {
       // Autres erreurs : permettre retry
       showRetry = true
@@ -786,7 +786,7 @@ export default function ChatConversation() {
               }}>
                 <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1' }}>
                   💡 Cette conversation a peut-être été supprimée ou n'existe plus. 
-                  Retournez à la liste de vos conversations pour voir les messages actifs.
+                  Retournez à la liste de Tes conversations pour voir les messages actifs.
                 </p>
               </div>
             )}
@@ -800,7 +800,7 @@ export default function ChatConversation() {
                 border: '1px solid #fecaca'
               }}>
                 <p style={{ margin: 0, fontSize: '0.875rem', color: '#991b1b' }}>
-                  💡 Vous n'avez pas accès à cette conversation. 
+                  💡 Tu n'avez pas accès à cette conversation. 
                   Cela peut arriver si l'un des participants a bloqué l'autre ou si la conversation a été supprimée.
                 </p>
               </div>
@@ -1155,4 +1155,5 @@ export default function ChatConversation() {
     </div>
   )
 }
+
 

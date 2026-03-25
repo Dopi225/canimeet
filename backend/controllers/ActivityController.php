@@ -9,6 +9,7 @@ require_once __DIR__ . '/../core/SecurityService.php';
 require_once __DIR__ . '/../utils/Geo.php';
 require_once __DIR__ . '/../core/Logger.php';
 require_once __DIR__ . '/../core/ControllerHelper.php';
+require_once __DIR__ . '/../services/AuditService.php';
 
 class ActivityController {
     /**
@@ -346,6 +347,57 @@ class ActivityController {
         Response::success($activity);
     }
 
+    /**
+     * Détail d'activité public (pour page /a/:id, sans authentification).
+     */
+    public function getPublic($params) {
+        $activityId = ControllerHelper::validateId($params['id'] ?? null, 'activity_id');
+
+        $activity = $this->db->fetchOne(
+            "SELECT
+                a.id,
+                a.user_id,
+                a.title,
+                a.description,
+                a.activity_type,
+                a.activity_date,
+                a.location_name,
+                a.location_address,
+                a.location_latitude,
+                a.location_longitude,
+                a.max_participants,
+                a.is_active,
+                a.status,
+                u.first_name AS owner_first_name,
+                u.last_name AS owner_last_name,
+                u.profile_picture_url AS owner_picture,
+                p.id AS pet_id,
+                p.name AS pet_name,
+                p.profile_picture_url AS pet_picture
+             FROM activities a
+             JOIN users u ON a.user_id = u.id
+             JOIN pets p ON a.pet_id = p.id
+             WHERE a.id = ? AND a.is_active = 1
+             LIMIT 1",
+            [$activityId]
+        );
+
+        if (!$activity || (($activity['status'] ?? '') === 'cancelled')) {
+            Response::error('Activity not found', 404);
+            return;
+        }
+
+        $participantsCountRow = $this->db->fetchOne(
+            "SELECT COUNT(*) AS participants_count
+             FROM activity_participants
+             WHERE activity_id = ? AND status = 'accepted'",
+            [$activityId]
+        );
+        $activity['participants_count'] = (int)($participantsCountRow['participants_count'] ?? 0);
+
+        Response::success($activity);
+    }
+
     public function create() {
         $userId = $GLOBALS['current_user_id'] ?? null;
         if (!$userId) {
@@ -490,6 +542,12 @@ class ActivityController {
         );
 
         $activityId = $this->db->lastInsertId();
+
+        try {
+            (new AuditService())->log('activity_created', ['activity_id' => (int)$activityId], $userId);
+        } catch (Exception $e) {
+            // Ne pas faire échouer la création
+        }
         
         // Invalider le cache des activités
         CacheService::invalidateActivity($activityId);
@@ -1206,6 +1264,12 @@ class ActivityController {
             $analytics->trackAction($userId, 'activity_joined');
         } catch (Exception $e) {
             // Ignorer silencieusement
+        }
+
+        try {
+            (new AuditService())->log('activity_joined', ['activity_id' => (int)$activityId], $userId);
+        } catch (Exception $e) {
+            // Ne pas faire échouer
         }
 
         Response::success($activity, 'Participation enregistrée');

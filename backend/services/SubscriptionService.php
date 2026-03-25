@@ -57,6 +57,9 @@ class SubscriptionService {
             'can_see_statistics' => true,
         ],
     ];
+
+    /** Clés booléennes pour les overrides admin (stockées 0/1 en base) */
+    const BOOLEAN_LIMIT_KEYS = ['can_see_who_liked', 'can_use_advanced_filters', 'can_see_statistics', 'can_send_first_message'];
     
     // Messages d'erreur standardisés
     const ERROR_MESSAGES = [
@@ -178,12 +181,56 @@ class SubscriptionService {
     }
     
     /**
+     * Récupérer les overrides admin pour un utilisateur (limites personnalisées)
+     * @return array<string, int|bool> limit_key => value (typed)
+     */
+    public function getOverrides($userId) {
+        try {
+            $rows = $this->db->fetchAll(
+                "SELECT limit_key, limit_value FROM admin_limit_overrides WHERE user_id = ?",
+                [(int) $userId]
+            );
+        } catch (Exception $e) {
+            return [];
+        }
+        $out = [];
+        foreach ($rows as $row) {
+            $k = $row['limit_key'];
+            $v = $row['limit_value'];
+            if (in_array($k, self::BOOLEAN_LIMIT_KEYS, true)) {
+                $out[$k] = (bool) (int) $v;
+            } else {
+                $out[$k] = (int) $v;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Limites effectives = plan + merge des overrides admin
+     * @return array limites utilisées pour checkAction / getLimits
+     */
+    public function getEffectiveLimits($userId) {
+        $subscription = $this->getActiveSubscription($userId);
+        $planType = $subscription['plan_type'] ?? 'free';
+        $limits = isset(self::LIMITS[$planType]) ? self::LIMITS[$planType] : self::LIMITS['free'];
+        $limits = array_merge([], $limits);
+        $overrides = $this->getOverrides($userId);
+        foreach ($overrides as $key => $value) {
+            if (array_key_exists($key, $limits)) {
+                $limits[$key] = $value;
+            }
+        }
+        return $limits;
+    }
+    
+    /**
      * Vérifier si une action est autorisée
      */
     public function checkAction($userId, $action, $context = []) {
         $subscription = $this->getActiveSubscription($userId);
         $planType = $subscription['plan_type'] ?? 'free';
-        $limits = self::LIMITS[$planType] ?? self::LIMITS['free'];
+        $limits = $this->getEffectiveLimits($userId);
         
         // Vérifier les limites spécifiques
         switch ($action) {
@@ -464,7 +511,7 @@ class SubscriptionService {
     public function getLimits($userId) {
         $subscription = $this->getActiveSubscription($userId);
         $planType = $subscription['plan_type'] ?? 'free';
-        $limits = self::LIMITS[$planType] ?? self::LIMITS['free'];
+        $limits = $this->getEffectiveLimits($userId);
         
         // Ajouter les compteurs actuels
         $today = date('Y-m-d');
@@ -498,10 +545,11 @@ class SubscriptionService {
             ],
         ];
         
-        // Plan free : exposition du compteur hebdo d'activités créées (pour affichage "1 restante cette semaine")
-        if ($planType === 'free') {
+        // Plan free (ou limites effectives) : exposition du compteur hebdo d'activités créées
+        $activitiesPerWeek = $limits['activities_created_per_week'] ?? null;
+        if ($activitiesPerWeek !== null) {
             $result['current']['weekly']['activities_created'] = $this->getWeeklyActivitiesCreatedCount($userId);
-            $result['limits']['activities_created_per_week'] = $limits['activities_created_per_week'] ?? 1;
+            $result['limits']['activities_created_per_week'] = $activitiesPerWeek;
             $result['activities_limit_period'] = 'week';
         }
         
@@ -590,11 +638,8 @@ class SubscriptionService {
      * Obtenir le rayon maximum autorisé
      */
     public function getMaxRadius($userId) {
-        $subscription = $this->getActiveSubscription($userId);
-        $planType = $subscription['plan_type'] ?? 'free';
-        $limits = self::LIMITS[$planType] ?? self::LIMITS['free'];
-        
-        return $limits['search_radius_km'] === -1 ? 999999 : $limits['search_radius_km'];
+        $limits = $this->getEffectiveLimits($userId);
+        return $limits['search_radius_km'] === -1 ? 999999 : (int) $limits['search_radius_km'];
     }
 }
 

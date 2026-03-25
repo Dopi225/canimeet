@@ -33,13 +33,13 @@ const MatchCard = React.memo(({ match }) => (
             `}
             sizes="(max-width: 400px) 200px, (max-width: 800px) 400px, 800px"
             aspectRatio="1/1"
-            placeholder="🐾"
+            placeholder="pet"
           />
         ) : (
-          <div className="avatar-placeholder" title="Photo indisponible">🐾</div>
+          <div className="avatar-placeholder" title="Photo indisponible">Pet</div>
         )}
       </div>
-      <div className="match-heart" title="Match confirmé" aria-hidden="true">❤️</div>
+      <div className="match-heart" title="Match confirme" aria-hidden="true">Match</div>
       <div className="pet-avatar">
         {getImageUrl(match.pet2_picture) ? (
           <LazyImage
@@ -52,10 +52,10 @@ const MatchCard = React.memo(({ match }) => (
             `}
             sizes="(max-width: 400px) 200px, (max-width: 800px) 400px, 800px"
             aspectRatio="1/1"
-            placeholder="🐾"
+            placeholder="pet"
           />
         ) : (
-          <div className="avatar-placeholder" title="Photo indisponible">🐾</div>
+          <div className="avatar-placeholder" title="Photo indisponible">Pet</div>
         )}
       </div>
     </div>
@@ -122,10 +122,10 @@ function Matches() {
     return (
       <div className="matches-page">
         <div className="container">
-          <div className="loading-state" style={{ textAlign: 'center', padding: '3rem 0' }}>
-            <div className="spinner-large" style={{ margin: '0 auto' }}></div>
-            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Chargement...</p>
-            <small style={{ opacity: 0.7, color: '#6B7280' }}>Cela ne prend que quelques instants</small>
+          <div className="loading-state matches-loading-state">
+            <div className="spinner-large matches-loading-spinner"></div>
+            <p className="matches-loading-title">Chargement...</p>
+            <small className="matches-loading-subtitle">Cela ne prend que quelques instants</small>
           </div>
         </div>
       </div>
@@ -138,20 +138,14 @@ function Matches() {
       <div className="matches-page">
         <div className="container">
           <div className="empty-state">
-            <div className="empty-icon">⚠️</div>
+            <div className="empty-icon">Info</div>
             <h2>Problème de chargement</h2>
-            <p style={{ marginBottom: '1rem', color: '#6B7280' }}>
+            <p className="matches-error-message">
               {error.response?.data?.error || 'Impossible de charger les intérêts mutuels'}
             </p>
-            <div style={{ 
-              marginBottom: '1.5rem', 
-              padding: '0.75rem', 
-              backgroundColor: '#f0f9ff', 
-              borderRadius: '8px',
-              border: '1px solid #bae6fd'
-            }}>
-              <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1', lineHeight: '1.5' }}>
-                💡 <strong>Pas de panique !</strong> Vérifie ta connexion internet et réessaye.
+            <div className="matches-info-callout">
+              <p className="matches-info-callout-text">
+                <strong>Pas de panique.</strong> Verifie ta connexion internet et reessaie.
               </p>
             </div>
             <button 
@@ -192,7 +186,7 @@ function Matches() {
           <div className="matches-header-main">
             <h1>Intérêts mutuels</h1>
             <p className="page-subtitle">
-              Vos matchs sont créés quand un intérêt est réciproque. Ouvrez un match pour discuter.
+              Tes matchs sont crees quand un interet est reciproque. Ouvre un match pour discuter.
             </p>
           </div>
           <div className="matches-header-aside">
@@ -204,18 +198,23 @@ function Matches() {
         <ContextualHelp
           title="Comprendre les matchs"
           content="Chaque carte affiche les deux chiens concernés. Ouvrez un match pour démarrer la discussion."
-          icon="💬"
+          icon="chat"
           variant="info"
         />
 
         {matches.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-icon">💔</div>
+            <div className="empty-icon">Match</div>
             <h2>Pas encore d'intérêt mutuel</h2>
             <p>Complète le profil de ton chien et explore des profils pour déclencher des matchs.</p>
-            <Link to="/matching" className="btn btn-primary">
-              Explorer les profils
-            </Link>
+            <div className="matches-empty-actions">
+              <Link to="/near-me" className="btn btn-ghost btn-sm">
+                Accueil
+              </Link>
+              <Link to="/matching" className="btn btn-primary">
+                Explorer les profils
+              </Link>
+            </div>
           </div>
         ) : useVirtualization ? (
           // AUDIT 2025 : Liste virtualisée pour performance

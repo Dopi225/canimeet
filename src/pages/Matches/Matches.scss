@@ -414,6 +414,53 @@
     color: $text-secondary;
   }
 
+  .matches-loading-state {
+    text-align: center;
+    padding: 3rem 0;
+  }
+
+  .matches-loading-spinner {
+    margin: 0 auto;
+  }
+
+  .matches-loading-title {
+    margin-top: 1rem;
+    margin-bottom: 0.5rem;
+    color: #1f2937;
+  }
+
+  .matches-loading-subtitle {
+    opacity: 0.7;
+    color: #6b7280;
+  }
+
+  .matches-error-message {
+    margin-bottom: 1rem;
+    color: #6b7280;
+  }
+
+  .matches-info-callout {
+    margin-bottom: 1.5rem;
+    padding: 0.75rem;
+    background-color: #f0f9ff;
+    border-radius: 8px;
+    border: 1px solid #bae6fd;
+  }
+
+  .matches-info-callout-text {
+    margin: 0;
+    font-size: 0.875rem;
+    color: #0369a1;
+    line-height: 1.5;
+  }
+
+  .matches-empty-actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
   .refreshing-indicator {
     position: fixed;
     top: 20px;

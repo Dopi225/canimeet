@@ -28,10 +28,10 @@
     gap: $spacing-xl;
     margin-bottom: $spacing-2xl;
     padding: $spacing-xl;
-    background: linear-gradient(135deg, $bg-primary 0%, rgba(255, 215, 0, 0.05) 100%);
+    background: linear-gradient(135deg, $bg-primary 0%, rgba($primary-color, 0.05) 100%);
     border-radius: $border-radius-lg;
     box-shadow: $shadow-md;
-    border: 2px solid rgba(255, 215, 0, 0.1);
+    border: 2px solid rgba($primary-color, 0.1);
     // HOTFIX 2025-12-11: Transition réduite
     transition: all 0.1s ease;
     
@@ -76,7 +76,7 @@
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
         background-clip: text;
-        border: 4px solid rgba(255, 215, 0, 0.2);
+        border: 4px solid rgba($primary-color, 0.2);
         box-shadow: $shadow-colored;
         // HOTFIX 2025-12-11: Transition réduite
         transition: all 0.1s ease;
@@ -89,7 +89,7 @@
       &:hover img,
       &:hover .avatar-placeholder {
         transform: scale(1.05);
-        border-color: rgba(255, 215, 0, 0.4);
+        border-color: rgba($primary-color, 0.4);
         box-shadow: $shadow-colored-hover;
       }
     }
@@ -202,7 +202,7 @@
         overflow: hidden;
         // ❌ PERFORMANCE: Transition simplifiée
         transition: transform $transition-fast, box-shadow $transition-fast;
-        border: 1px solid rgba(255, 215, 0, 0.1);
+        border: 1px solid rgba($primary-color, 0.1);
         box-shadow: $shadow-sm;
         position: relative;
         // ✅ PERFORMANCE: Accélération GPU
@@ -227,7 +227,7 @@
           &:hover {
             transform: translate3d(0, -4px, 0);
             box-shadow: $shadow-md;
-            border-color: rgba(255, 215, 0, 0.2);
+            border-color: rgba($primary-color, 0.2);
 
             &::before {
               transform: scaleX(1);
@@ -419,4 +419,5 @@
     padding-bottom: calc(env(safe-area-inset-bottom, 0) + 0.5rem);
   }
 }
+
 

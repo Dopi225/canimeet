@@ -1,0 +1,40 @@
+@use '../../styles/variables' as *;
+
+.trust-inline {
+  margin-top: 1.5rem;
+  padding: 1rem 1.1rem;
+  border-radius: $border-radius-lg;
+  background: rgba($primary-color, 0.06);
+  border: 1px solid rgba($primary-color, 0.12);
+
+  &__list {
+    margin: 0;
+    padding-left: 1.15rem;
+    font-size: 0.82rem;
+    color: $text-secondary;
+    line-height: 1.5;
+
+    li + li {
+      margin-top: 0.25rem;
+    }
+  }
+
+  &__link {
+    display: inline-block;
+    margin-top: 0.65rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: $primary-color;
+    text-decoration: none;
+    border-radius: $border-radius;
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $primary-color;
+      outline-offset: 2px;
+    }
+  }
+}

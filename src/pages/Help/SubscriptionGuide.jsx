@@ -10,12 +10,12 @@ export default function SubscriptionGuide() {
       <div className="container">
         <h1>Guide des Abonnements</h1>
         <p className="page-subtitle">
-          Tout ce que vous devez savoir sur les abonnements INWOOF
+          Tout ce que Tu devez savoir sur les abonnements INWOOF
         </p>
 
         <div className="help-content">
           <section className="help-section">
-            <h2>📋 Plans Disponibles</h2>
+            <h2>Plans disponibles</h2>
             
             <div className="plan-comparison">
               <div className="plan-card">
@@ -32,12 +32,12 @@ export default function SubscriptionGuide() {
               </div>
 
               <div className="plan-card plan-card-premium">
-                <h3>💎 Premium</h3>
+                <h3>Premium</h3>
                 <div className="plan-price">€4.99/mois ou €49.99/an</div>
                 <ul>
                   <li>✅ Swipes illimités</li>
                   <li>✅ Likes illimités</li>
-                  <li>✅ Voir qui vous a liké</li>
+                  <li>✅ Voir qui Tu a liké</li>
                   <li>✅ Filtres avancés</li>
                   <li>✅ Plus de contrôle et de pertinence</li>
                   <li>✅ Jusqu'à 10 photos par animal</li>
@@ -56,40 +56,40 @@ export default function SubscriptionGuide() {
           </section>
 
           <section className="help-section">
-            <h2>💳 Comment Souscrire ?</h2>
+            <h2>Comment souscrire ?</h2>
             <ol className="help-steps">
               <li>
-                <strong>Choisissez votre plan</strong>
-                <p>Rendez-vous sur la page <Link to="/subscription">Abonnement</Link> et sélectionnez le plan qui vous convient.</p>
+                <strong>Choisissez Ton plan</strong>
+                <p>Rendez-Tu sur la page <Link to="/subscription">Abonnement</Link> et sélectionnez le plan qui Tu convient.</p>
               </li>
               <li>
                 <strong>Paiement sécurisé</strong>
-                <p>Vous serez redirigé vers Stripe, notre partenaire de paiement sécurisé. Aucune donnée bancaire n'est stockée sur nos serveurs.</p>
+                <p>Tu seras redirige vers Stripe, notre partenaire de paiement securise. Aucune donnee bancaire n'est stockee sur nos serveurs.</p>
               </li>
               <li>
                 <strong>Activation immédiate</strong>
-                <p>Une fois le paiement confirmé, votre abonnement est activé immédiatement et vous pouvez profiter de tous les avantages.</p>
+                <p>Une fois le paiement confirme, ton abonnement est active immediatement et tu peux profiter de tous les avantages.</p>
               </li>
             </ol>
           </section>
 
           <section className="help-section">
-            <h2>🔄 Gestion de l'Abonnement</h2>
+            <h2>Gestion de l'abonnement</h2>
             
             <div className="help-faq">
               <div className="faq-item">
                 <h4>Comment annuler mon abonnement ?</h4>
-                <p>Vous pouvez annuler votre abonnement à tout moment depuis la page <Link to="/subscription">Abonnement</Link>. L'annulation prend effet à la fin de la période payée.</p>
+                <p>Tu peux annuler ton abonnement a tout moment depuis la page <Link to="/subscription">Abonnement</Link>. L'annulation prend effet a la fin de la periode payee.</p>
               </div>
 
               <div className="faq-item">
                 <h4>Que se passe-t-il après l'annulation ?</h4>
-                <p>Vous conservez l'accès Premium jusqu'à la fin de la période payée. Ensuite, votre compte repasse en mode Gratuit avec les limitations correspondantes.</p>
+                <p>Tu conserves l'acces Premium jusqu'a la fin de la periode payee. Ensuite, ton compte repasse en mode Gratuit avec les limitations correspondantes.</p>
               </div>
 
               <div className="faq-item">
                 <h4>Puis-je changer de plan ?</h4>
-                <p>Oui, vous pouvez passer d'un plan à un autre à tout moment. Le nouveau plan prend effet immédiatement et un ajustement sera effectué sur votre facture.</p>
+                <p>Oui, tu peux passer d'un plan a un autre a tout moment. Le nouveau plan prend effet immediatement et un ajustement sera effectue sur ta facture.</p>
               </div>
 
               <div className="faq-item">
@@ -103,14 +103,14 @@ export default function SubscriptionGuide() {
           </section>
 
           <section className="help-section">
-            <h2>💰 Remboursements</h2>
-            <p>Conformément à la législation européenne, vous disposez d'un <strong>droit de rétractation de 14 jours</strong> à compter de la souscription.</p>
+            <h2>Remboursements</h2>
+            <p>Conformément à la législation européenne, Tu disposez d'un <strong>droit de rétractation de 14 jours</strong> à compter de la souscription.</p>
             <p>Pour demander un remboursement, contactez-nous via la page <Link to="/contact">Contact</Link> ou utilisez la fonctionnalité Feedback dans l'application.</p>
           </section>
 
           <section className="help-section">
             <h2>❓ Besoin d'Aide ?</h2>
-            <p>Si vous avez des questions ou rencontrez un problème :</p>
+            <p>Si Tu avez des questions ou rencontrez un problème :</p>
             <ul>
               <li>📧 Contactez-nous via <Link to="/contact">Contact</Link></li>
               <li>💬 Utilisez la fonctionnalité Feedback dans l'application</li>
@@ -120,8 +120,8 @@ export default function SubscriptionGuide() {
 
           {isPremium && (
             <section className="help-section help-section-success">
-              <h2>✅ Votre Statut Actuel</h2>
-              <p>Vous êtes actuellement abonné au plan <strong>Premium</strong>.</p>
+              <h2>✅ Ton Statut Actuel</h2>
+              <p>Tu êtes actuellement abonné au plan <strong>Premium</strong>.</p>
               <Link to="/subscription" className="btn btn-outline">
                 Gérer mon abonnement
               </Link>
@@ -132,4 +132,5 @@ export default function SubscriptionGuide() {
     </div>
   )
 }
+
 

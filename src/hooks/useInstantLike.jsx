@@ -254,27 +254,27 @@ export function useInstantLike(options = {}) {
         return
       }
 
-      // 🎉 PRODUIT : Gérer les matches avec célébration améliorée
+      // Gérer les matches avec celebration amélioree
       if (responseData.match) {
         // Vérifier si c'est le premier match en comptant les matches existants
         const existingMatches = queryClient.getQueryData(['matches'])
         const matchesList = existingMatches?.data || []
         const isFirstMatch = matchesList.length === 0
         
-        // 🎉 PRODUIT : Célébration spéciale pour le premier match
+        // Celebration speciale pour le premier match
         if (isFirstMatch) {
           toast.success(
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
     <div style={{ fontSize: '1.1rem', fontWeight: 600 }}>
-      🎉 Félicitations ! Votre premier match !
+      Felicitations, c'est ton premier match.
     </div>
     <div style={{ fontSize: '0.9rem', opacity: 0.9 }}>
-      Vous pouvez maintenant discuter et organiser une rencontre
+      Tu peux maintenant discuter et organiser une rencontre.
     </div>
   </div>,
             {
               duration: 3000,
-              icon: '🎉',
+              icon: '👏',
               style: {
                 background: 'linear-gradient(135deg, #F4A6A0 0%, #E46A4E 100%)',
                 color: '#fff',
@@ -283,9 +283,9 @@ export function useInstantLike(options = {}) {
             }
           )
         } else {
-          toast.success('🎉 Match ! Vous pouvez maintenant discuter', {
+          toast.success('Match obtenu. Tu peux maintenant discuter.', {
             duration: 2000,
-            icon: '🎉',
+            icon: '👏',
           })
         }
         
@@ -312,9 +312,9 @@ export function useInstantLike(options = {}) {
       // Pour PASS : c'est déjà fait dans onMutate (instantané) + refetch avec délai
       if (isPass) {
         // Feedback discret pour le pass
-        toast.success('Profil passé', { 
+      toast.success('Profil ignore', { 
           duration: 1500,
-          icon: '👋',
+          icon: '↪',
           style: { fontSize: '0.875rem' }
         })
         
@@ -330,9 +330,9 @@ export function useInstantLike(options = {}) {
       }
       
       // UX AMÉLIORÉ : Feedback pour LIKE (sans match)
-      toast.success('Like envoyé ❤️', { 
+      toast.success('Like envoye', { 
         duration: 2000,
-        icon: '❤️',
+        icon: '👍',
         style: { fontSize: '0.875rem' }
       })
 
@@ -374,8 +374,8 @@ export function useInstantLike(options = {}) {
       )
       
       if (error.isOffline) {
-        toast.success('Action mise en queue. Elle sera synchronisée dès que la connexion reviendra.', {
-          icon: '📤',
+        toast.success('Action mise en file. Elle sera synchronisee des que la connexion revient.', {
+          icon: '↻',
           duration: 3000
         })
         return

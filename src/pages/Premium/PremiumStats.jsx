@@ -28,23 +28,23 @@ export default function PremiumStats() {
       <div className="container">
         <h1>Statistiques avancées</h1>
         <p className="page-subtitle">
-          Suivez en détail vos performances : vues cumulées, likes, matches et taux de match.
+          Suis en detail tes performances : vues cumulees, likes, matches et taux de match.
           Les statistiques de base restent visibles dans « Mon profil ».
         </p>
 
         {PHASE_1 && (
           <div className="premium-info-banner">
-            <div className="info-icon">📊</div>
+            <div className="info-icon">Stats</div>
             <div className="info-content">
               <h3>Stats claires</h3>
-              <p>On affiche l’essentiel (vues, likes, matches) pour vous aider à progresser simplement.</p>
+              <p>On affiche l’essentiel (vues, likes, matches) pour t’aider a progresser simplement.</p>
             </div>
           </div>
         )}
 
         {!isPremium && (
           <div className="premium-info-banner">
-            <div className="info-icon">📊</div>
+            <div className="info-icon">Stats</div>
             <div className="info-content">
               <h3>Fonctionnalité Premium</h3>
               <p>Premium débloque une vue plus détaillée pour mieux comprendre ce qui fonctionne.</p>
@@ -57,36 +57,36 @@ export default function PremiumStats() {
         ) : (
           <PremiumFeatureLock
             feature="stats"
-            message="Premium permet de voir vos statistiques"
+            message="Premium permet de voir tes statistiques"
             showBlur={!isPremium}
           >
             <div className="stats-grid">
               <div className="stat-card">
-                <div className="stat-icon">👁️</div>
+                <div className="stat-icon">Vues</div>
                 <div className="stat-value">{isPremium ? stats.total_views : '---'}</div>
                 <div className="stat-label">Vues de profil</div>
               </div>
 
               <div className="stat-card">
-                <div className="stat-icon">❤️</div>
+                <div className="stat-icon">Likes</div>
                 <div className="stat-value">{isPremium ? stats.total_likes_received : '---'}</div>
                 <div className="stat-label">Likes reçus</div>
               </div>
 
               <div className="stat-card">
-                <div className="stat-icon">💌</div>
+                <div className="stat-icon">Envoyes</div>
                 <div className="stat-value">{isPremium ? stats.total_likes_sent : '---'}</div>
                 <div className="stat-label">Likes envoyés</div>
               </div>
 
               <div className="stat-card">
-                <div className="stat-icon">💕</div>
+                <div className="stat-icon">Matches</div>
                 <div className="stat-value">{isPremium ? stats.total_matches : '---'}</div>
                 <div className="stat-label">Matches</div>
               </div>
 
               <div className="stat-card stat-card-large">
-                <div className="stat-icon">📈</div>
+                <div className="stat-icon">Taux</div>
                 <div className="stat-value">{isPremium ? `${stats.match_rate || 0}%` : '---'}</div>
                 <div className="stat-label">Taux de match</div>
               </div>

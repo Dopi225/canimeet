@@ -13,6 +13,8 @@ import { useAdaptivePolling } from '@/hooks/useAdaptivePolling'
 import { useRealtimeConnectionStatus } from '@/hooks/useRealtimeConnectionStatus'
 import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
 import ContextualHelp from '@/components/ContextualHelp/ContextualHelp'
+import EmptyState from '@/components/EmptyState/EmptyState'
+import AppIcon from '@/components/icons/AppIcon'
 import LightLoader from '@/components/LightLoader/LightLoader'
 import Tooltip from '@/components/Tooltip/Tooltip'
 import ReportModal from '@/components/ReportModal/ReportModal'
@@ -64,7 +66,7 @@ const ConversationItem = memo(function ConversationItem({
 
   /* Actions */
   const handleDelete = () => {
-    if (window.confirm("Êtes-vous sûr de vouloir supprimer définitivement cette conversation ?\n\nCette action supprimera également le match associé et ne pourra pas être annulée.")) {
+    if (window.confirm("Es-tu sûr de vouloir supprimer définitivement cette conversation ?\n\nCette action supprimera également le match associé et ne pourra pas être annulée.")) {
       onDelete(conversation.id)
       setSwipeOffset(0)
     }
@@ -72,7 +74,7 @@ const ConversationItem = memo(function ConversationItem({
 
   const handleBlock = () => {
     if (!canBlockOrReport) return
-    if (window.confirm("Êtes-vous sûr de vouloir bloquer cet utilisateur ?\n\nLa conversation sera supprimée et vous ne pourrez plus communiquer avec cette personne.")) {
+    if (window.confirm("Êtes-Tu sûr de vouloir bloquer cet utilisateur ?\n\nLa conversation sera supprimée et Tu ne pourrez plus communiquer avec cette personne.")) {
       onBlock(otherUserId, conversation.id)
       setSwipeOffset(0)
     }
@@ -721,8 +723,8 @@ export default function Chat() {
       <div className="chat-page">
         <div className="container">
           <div className="loading-state">
-            <LightLoader size="large" text="Chargement..." />
-            <p style={{ marginTop: '1rem', marginBottom: '0.5rem' }}>Cela ne prend que quelques instants</p>
+            <LightLoader size="large" text="Chargement…" />
+            <p className="chat-page__loading-hint">Ça ne prend que quelques instants.</p>
           </div>
         </div>
       </div>
@@ -776,9 +778,9 @@ export default function Chat() {
     <div className="chat-page">
       <div className="container">
         <div className="page-header">
-          <h1>Messages</h1>
+          <h1>Tes conversations</h1>
           <p className="page-subtitle">
-            Tes échanges avec les autres propriétaires.
+            Discute avec les maîtres après un match ou une sortie commune — tout est regroupé ici.
           </p>
           
           {/* 🎨 UX POLISH : Afficher le chien actif */}
@@ -798,9 +800,9 @@ export default function Chat() {
           {conversations.length === 0 && (
             <ContextualHelp
               title="Comment recevoir des messages ?"
-              content="Pour recevoir des messages : complète le profil de ton chien et explore les profils du quartier."
-              icon="💡"
-              variant="info"
+              content="Complète le profil de ton chien et explore les profils du quartier — les conversations arrivent après un match ou une activité commune."
+              icon={<AppIcon name="discover" className="app-icon contextual-help-svg-icon" strokeWidth={1.65} />}
+              variant="tip"
               dismissible={true}
             />
           )}
@@ -812,7 +814,7 @@ export default function Chat() {
                 role="tab"
                 aria-selected={viewMode === 'matches'}
               >
-                <span className="toggle-icon">💝</span>
+                <AppIcon name="heart" className="app-icon chat-view-toggle-icon" strokeWidth={1.7} aria-hidden="true" />
                 Intérêts mutuels {matchConversations.length > 0 && `(${matchConversations.length})`}
               </button>
               <button
@@ -821,7 +823,7 @@ export default function Chat() {
                 role="tab"
                 aria-selected={viewMode === 'activities'}
               >
-                <span className="toggle-icon">🏃</span>
+                <AppIcon name="activities" className="app-icon chat-view-toggle-icon" strokeWidth={1.7} aria-hidden="true" />
                 Activités {activityConversations.length > 0 && `(${activityConversations.length})`}
               </button>
             </div>
@@ -838,72 +840,70 @@ export default function Chat() {
 
         {/* UX AMÉLIORÉ : États vides plus guidants et rassurants */}
         {conversations.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-icon">💬</div>
-            <h2>Pas encore de messages</h2>
-            <p style={{ marginBottom: '1rem' }}>
-              Les conversations apparaissent quand il y a un intérêt mutuel ou une activité partagée.
-            </p>
-            <div style={{ 
-              marginBottom: '1.5rem', 
-              padding: '1rem', 
-              backgroundColor: '#f0fdf4', 
-              borderRadius: '8px',
-              border: '1px solid #86efac'
-            }}>
-              <p style={{ margin: 0, fontSize: '0.875rem', color: '#16a34a' }}>
-                <strong>💡 Pour recevoir vos premiers messages :</strong>
-                <br />
-                • Complétez le profil de votre animal avec plusieurs photos et une description
-                <br />
-                • Explorez les profils dans la section Matching
-                <br />
-                • Participez à des activités pour rencontrer d'autres propriétaires
-            </p>
-            </div>
-            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <Link to="/matching" className="btn btn-primary">
-                🐾 Découvrir des profils
-              </Link>
-              <Link to="/profile" className="btn btn-outline">
-                ✏️ Compléter mon profil
-              </Link>
-            </div>
-          </div>
+          <EmptyState
+            className="chat-page__empty-state"
+            visual={<AppIcon name="chat" className="app-icon" strokeWidth={1.5} />}
+            title="Pas encore de messages"
+            description="Les conversations s’ouvrent après un intérêt mutuel ou quand tu participes à une activité avec d’autres maîtres."
+            tip={{
+              variant: 'success',
+              title: 'Pour décrocher ton premier message',
+              body: '• Rends le profil de ton chien vivant (photos, description)\n• Passe par Découvrir pour liker des profils du quartier\n• Rejoins une sortie locale pour créer du lien',
+            }}
+          >
+            <Link to="/near-me" className="btn btn-ghost btn-sm">
+              Accueil
+            </Link>
+            <Link to="/matching" className="btn btn-primary">
+              Découvrir des profils
+            </Link>
+            <Link to="/profile" className="btn btn-outline">
+              Compléter mon profil
+            </Link>
+          </EmptyState>
         ) : displayedConversations.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-icon">{viewMode === 'matches' ? '🐶' : '🏃'}</div>
-            <h2>
-              Aucune conversation {viewMode === 'matches' ? 'de match' : "d'activité"}
-            </h2>
-            <p style={{ marginBottom: '1rem' }}>
-              {viewMode === 'matches' 
-                ? "Vous n'avez pas encore de conversations issues de matches. Faites un match pour commencer à discuter !"
-                : "Vous n'avez pas encore de conversations liées à des activités. Rejoignez une activité pour échanger avec les participants !"}
-            </p>
-            <div style={{ 
-              marginBottom: '1.5rem', 
-              padding: '1rem', 
-              backgroundColor: '#fef3c7', 
-              borderRadius: '8px',
-              border: '1px solid #fde047'
-            }}>
-              <p style={{ margin: 0, fontSize: '0.875rem', color: '#d97706' }}>
-                <strong>💡 Astuce :</strong> {viewMode === 'matches' 
-                  ? "Un profil complet avec plusieurs photos augmente vos chances de recevoir des likes. N'hésitez pas à faire le premier pas en likant les profils qui vous intéressent !"
-                  : "Les activités sont un excellent moyen de rencontrer d'autres propriétaires. Rejoignez une balade ou créez votre propre activité !"}
-              </p>
-            </div>
+          <EmptyState
+            className="chat-page__empty-state"
+            visual={
+              <AppIcon
+                name={viewMode === 'matches' ? 'heart' : 'activities'}
+                className="app-icon"
+                strokeWidth={1.5}
+              />
+            }
+            title={
+              viewMode === 'matches'
+                ? 'Aucune conversation de match'
+                : 'Aucune conversation d’activité'
+            }
+            description={
+              viewMode === 'matches'
+                ? 'Quand un like est réciproque, la discussion s’ouvre ici. En attendant, affine ton profil et explore le quartier.'
+                : 'Les fils liés aux sorties apparaissent quand tu participes à une activité. Lance-toi : une balade groupée, c’est le meilleur prétexte.'
+            }
+            tip={{
+              variant: 'accent',
+              title: viewMode === 'matches' ? 'Astuce' : 'Pour avancer',
+              body:
+                viewMode === 'matches'
+                  ? 'Les profils complets reçoivent plus de likes. Ose liker en premier : ça débloque souvent la glace.'
+                  : 'Rejoins une activité près de chez toi ou propose la tienne — c’est le moyen le plus naturel de discuter.',
+            }}
+          >
+            <Link to="/near-me" className="btn btn-ghost btn-sm">
+              Accueil
+            </Link>
             {viewMode === 'matches' ? (
-              <Link to="/live-map" className="btn btn-primary">
-                🗺️ Voir la carte
+              <Link to="/activities" className="btn btn-primary">
+                <AppIcon name="location" className="app-icon btn-leading-icon" strokeWidth={1.7} />
+                Sorties près de moi
               </Link>
             ) : (
               <Link to="/activities" className="btn btn-primary">
-                🏃 Voir les activités
+                Voir les activités
               </Link>
             )}
-          </div>
+          </EmptyState>
         ) : (
           <div className="conversations-section">
             {useVirtualizationForCurrent ? (
@@ -947,3 +947,4 @@ export default function Chat() {
     </div>
   )
 }
+

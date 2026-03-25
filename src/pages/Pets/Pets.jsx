@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { petApi } from '@/services/api'
@@ -20,6 +20,7 @@ import './Pets.scss'
 
 export default function Pets() {
   const { user } = useAuthStore()
+  const location = useLocation()
   const { setActivePet, clearActivePet, activePetId } = useActivePetStore()
   const setActiveMutation = useSetActiveDog() 
   const { limits, isPremium, upgradeModal, setUpgradeModal } = useSubscriptionLimits()
@@ -172,7 +173,7 @@ export default function Pets() {
         <div className="container">
           <div className="loading-state" style={{ textAlign: 'center', padding: '3rem 0' }}>
             <div className="spinner-large" style={{ margin: '0 auto' }}></div>
-            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Chargement de vos animaux...</p>
+            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Chargement de tes animaux...</p>
             <small style={{ opacity: 0.7, color: '#6B7280' }}>Cela ne prend que quelques instants</small>
           </div>
         </div>
@@ -190,7 +191,7 @@ export default function Pets() {
             <div className="empty-icon">⚠️</div>
             <h2>Erreur lors du chargement</h2>
             <p style={{ marginBottom: '1rem', color: '#6B7280' }}>
-              {error.response?.data?.error || error.message || 'Impossible de charger vos animaux'}
+              {error.response?.data?.error || error.message || 'Impossible de charger tes animaux'}
             </p>
             <div style={{ 
               marginBottom: '1.5rem', 
@@ -200,7 +201,7 @@ export default function Pets() {
               border: '1px solid #bae6fd'
             }}>
               <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1', lineHeight: '1.5' }}>
-                💡 <strong>Pas de panique !</strong> Vérifiez votre connexion internet et réessayez.
+                <strong>Pas de panique.</strong> Verifie ta connexion internet et reessaie.
               </p>
             </div>
             <button 
@@ -214,7 +215,7 @@ export default function Pets() {
               className="btn btn-primary"
               aria-label="Réessayer de charger les animaux"
             >
-              🔄 Réessayer
+              Reessayer
             </button>
           </div>
         </div>
@@ -240,10 +241,17 @@ export default function Pets() {
   return (
     <div className="pets-page">
       <div className="container">
+        {location.state?.reason === 'no_active_pet' && (
+          <div className="pets-guide-banner" role="status">
+            <p className="pets-guide-banner__text">
+              Pour accéder au Découvrir et aux Activités, choisissez un animal à activer (bouton <strong>Activer</strong> ou étoile sous la carte de l'animal).
+            </p>
+          </div>
+        )}
         <div className="pets-header">
           <h1>Mes Animaux</h1>
           <p className="pets-subtitle">
-            Gérez les profils de vos animaux et choisissez celui qui sera actif pour le matching.
+            Gere les profils de tes animaux et choisis celui qui sera actif pour le matching.
             Un seul animal peut être actif à la fois pour des rencontres plus claires.
           </p>
           
@@ -264,8 +272,8 @@ export default function Pets() {
           {pets.length > 0 && !activePetId && (
             <ContextualHelp
               title="Chien actif requis"
-              content="Pour utiliser le matching et la carte, vous devez d'abord activer un chien. Cliquez sur 'Activer' sous le chien de votre choix."
-              icon="💡"
+              content="Pour utiliser le matching et la carte, tu dois d'abord activer un chien. Clique sur 'Activer' sous le chien de ton choix."
+              icon="info"
               variant="info"
               dismissible={true}
             />
@@ -290,9 +298,9 @@ export default function Pets() {
 
         {pets.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-icon">🐾</div>
+            <div className="empty-icon">Pet</div>
             <h2>Aucun animal enregistré</h2>
-            <p>Commencez par créer un profil pour votre animal</p>
+            <p>Commence par creer un profil pour ton animal</p>
             <Link to="/pets/new" className="btn btn-primary">
               Créer un profil
             </Link>
@@ -321,7 +329,7 @@ export default function Pets() {
             )}
             <div className="limit-info-icon">ℹ️</div>
             <p className="limit-info-text">
-              Vous avez atteint la limite de{' '}
+              Tu avez atteint la limite de{' '}
               <strong>
                 {currentPetsLimit} {currentPetsLimit > 1 ? 'animaux' : 'animal'}
               </strong>. 
@@ -342,9 +350,9 @@ export default function Pets() {
                       <Link to={`/pets/${pet.id}`} className="pet-card-link">
                         <div className="pet-image">
                           {getImageUrl(pet.profile_picture_url) ? (
-                            <LazyImage src={getImageUrl(pet.profile_picture_url)} alt={pet.name} placeholder="🐾" />
+                            <LazyImage src={getImageUrl(pet.profile_picture_url)} alt={pet.name} placeholder="pet" />
                           ) : (
-                            <div className="pet-placeholder">🐾</div>
+                            <div className="pet-placeholder">Pet</div>
                           )}
                           {isPetActiveSelection(pet.id) && (
                             <div className="active-badge" title="Animal actif pour le matching">
@@ -359,12 +367,12 @@ export default function Pets() {
                           
                           <div className="pet-readiness">
                             <span className={`pet-readiness-badge ${readiness.score >= 3 ? 'ok' : 'todo'}`}>
-                              {readiness.score >= 3 ? '✅' : '📝'} {readyLabel} ({readiness.score}/4)
+                              {readyLabel} ({readiness.score}/4)
                             </span>
                             <div className="pet-readiness-items">
-                              <span className={readiness.hasPhoto ? 'ok' : 'todo'}>📷 Photo</span>
+                              <span className={readiness.hasPhoto ? 'ok' : 'todo'}>Photo</span>
                               <span className={readiness.hasDescription ? 'ok' : 'todo'}>✍️ Description</span>
-                              <span className={readiness.hasPreferences ? 'ok' : 'todo'}>🎯 Préférences</span>
+                              <span className={readiness.hasPreferences ? 'ok' : 'todo'}>Preferences</span>
                               <span className={readiness.isActiveForMatching ? 'ok' : 'todo'}>⭐ Actif</span>
                             </div>
                           </div>
@@ -432,4 +440,5 @@ export default function Pets() {
     </div>
   )
 }
+
 

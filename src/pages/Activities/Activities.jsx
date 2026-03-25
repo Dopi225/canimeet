@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { activityApi, petApi, locationApi, walkStatusApi } from '@/services/api'
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
-import { defaultMapOptions, tileLayerOptions, osmTileUrl, createInwoofIcon, createUserIcon, createWalkingNowIcon } from '@/lib/leafletConfig'
+import { activityApi, petApi, locationApi } from '@/services/api'
+import { MapContainer, TileLayer, Marker, Popup, useMap, GeoJSON, Circle, useMapEvents } from 'react-leaflet'
+import { defaultMapOptions, tileLayerOptions, osmTileUrl, createInwoofIcon, createUserIcon } from '@/lib/leafletConfig'
 import { geocodeCity } from '@/lib/geocoding'
+import { fetchDogSpotsByBbox, SPOTS_MIN_ZOOM, isOverpassInCooldown } from '@/lib/overpassDogSpots'
 import 'leaflet/dist/leaflet.css'
 import VirtualizedList from '@/components/VirtualizedList/VirtualizedList'
 import ActivityCard from '@/components/ActivityCard/ActivityCard'
@@ -16,7 +17,7 @@ import { usePageSync } from '@/hooks/usePageSync'
 import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
 import UpgradeModal from '@/components/Subscription/UpgradeModal'
 import ActivePetBadge from '@/components/ActivePetBadge/ActivePetBadge'
-import ContextualHelp from '@/components/ContextualHelp/ContextualHelp'
+import LocationPrecisionBanner from '@/pages/Activities/components/LocationPrecisionBanner'
 import LightLoader from '@/components/LightLoader/LightLoader'
 import Tooltip from '@/components/Tooltip/Tooltip'
 import { debounce } from '@/lib/utils.js'
@@ -26,71 +27,319 @@ import './Activities.scss'
 // Composant pour ajuster automatiquement les bounds de la carte
 function MapBounds({ activities, userLocation, activitiesGeocodedCoords }) {
   const map = useMap()
-  
+
   useEffect(() => {
-    // CRITIQUE : S'assurer que la carte est initialisée
     if (!map) return
-    
+
     const bounds = []
-    
-    // Ajouter la position de l'utilisateur si disponible (avec validation des coordonnées)
+
     if (userLocation?.latitude && userLocation?.longitude) {
       const lat = Number(userLocation.latitude)
       const lon = Number(userLocation.longitude)
-      // Vérifier que les coordonnées sont valides
       if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
         bounds.push([lat, lon])
       }
     }
-    
-    // Ajouter toutes les positions des activités (avec validation)
-    activities.forEach(activity => {
-      let lat, lon
-      
-      // PRIORITÉ 1 : Coordonnées GPS directes
+
+    activities.forEach((activity) => {
+      let lat
+      let lon
+
       if (activity.location_latitude && activity.location_longitude) {
         lat = Number(activity.location_latitude)
         lon = Number(activity.location_longitude)
-      }
-      // PRIORITÉ 2 : Coordonnées géocodées (pour activités sans GPS)
-      else if (activitiesGeocodedCoords && activitiesGeocodedCoords.has(activity.id)) {
+      } else if (activitiesGeocodedCoords && activitiesGeocodedCoords.has(activity.id)) {
         const geocoded = activitiesGeocodedCoords.get(activity.id)
         lat = Number(geocoded.latitude)
         lon = Number(geocoded.longitude)
       }
-      
-      // Vérifier que les coordonnées sont valides
-      if (lat !== undefined && lon !== undefined && !isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+
+      if (
+        lat !== undefined &&
+        lon !== undefined &&
+        !isNaN(lat) &&
+        !isNaN(lon) &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lon >= -180 &&
+        lon <= 180
+      ) {
         bounds.push([lat, lon])
       }
     })
-    
-    if (bounds.length > 0) {
-      // Utiliser setTimeout pour s'assurer que la carte est complètement chargée
-      setTimeout(() => {
+
+    let cancelled = false
+    const timerId = setTimeout(() => {
+      map.whenReady(() => {
+        if (cancelled) return
+        const el = map.getContainer?.()
+        if (!el || !el.isConnected) return
+
         try {
-          // Ajuster la vue pour inclure tous les points avec un padding
-          map.fitBounds(bounds, { padding: [50, 50], maxZoom: 13, animate: true })
-        } catch {
-          // En cas d'erreur, centrer sur le premier point
           if (bounds.length > 0) {
-            map.setView(bounds[0], 11, { animate: true })
+            // animate: false évite _tryAnimatedPan sur panes pas encore prêts (erreur _leaflet_pos)
+            map.fitBounds(bounds, { padding: [50, 50], maxZoom: 13, animate: false })
+          } else if (userLocation?.latitude && userLocation?.longitude) {
+            const lat = Number(userLocation.latitude)
+            const lon = Number(userLocation.longitude)
+            if (!isNaN(lat) && !isNaN(lon)) {
+              map.setView([lat, lon], 11, { animate: false })
+            }
+          }
+        } catch {
+          try {
+            if (bounds.length > 0) {
+              map.setView(bounds[0], 11, { animate: false })
+            }
+          } catch {
+            /* ignore */
           }
         }
-      }, 100)
-    } else if (userLocation?.latitude && userLocation?.longitude) {
-      // Si pas d'activités mais position utilisateur, centrer sur l'utilisateur
-      const lat = Number(userLocation.latitude)
-      const lon = Number(userLocation.longitude)
-      if (!isNaN(lat) && !isNaN(lon)) {
-        setTimeout(() => {
-          map.setView([lat, lon], 11, { animate: true })
-        }, 100)
-      }
+      })
+    }, 150)
+
+    return () => {
+      cancelled = true
+      clearTimeout(timerId)
     }
   }, [map, activities, userLocation, activitiesGeocodedCoords])
-  
+
   return null
+}
+
+function spotTypeLabel(category) {
+  const m = {
+    dog_park: 'Espace canin',
+    park: 'Parc',
+    nature: 'Nature',
+    beach: 'Plage',
+    trail: 'Chemin',
+    spot: 'Lieu',
+  }
+  return m[category] || 'Lieu'
+}
+
+function DogSpotsLayer({ enabled, spotLayers, onDataLoaded, onCreateAtSpot }) {
+  const [zones, setZones] = useState(null)
+  const [points, setPoints] = useState([])
+  const categoryStyleRef = useRef(() => ({}))
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+  const abortRef = useRef(null)
+  const debounceRef = useRef(null)
+
+  const loadFromMap = useCallback(
+    async (map) => {
+      if (!enabled || !map) return
+      const bounds = map.getBounds()
+      const zoom = map.getZoom()
+      const layers = {
+        parks: Boolean(spotLayers?.parks),
+        dogParks: Boolean(spotLayers?.dogParks),
+        nature: Boolean(spotLayers?.nature),
+        trails: Boolean(spotLayers?.trails),
+      }
+      const anySpot = layers.parks || layers.dogParks || layers.nature || layers.trails
+
+      if (!bounds || zoom < SPOTS_MIN_ZOOM || !anySpot) {
+        setZones(null)
+        setPoints([])
+        onDataLoaded?.({ loading: false, error: null, pointsCount: 0 })
+        return
+      }
+
+      if (isOverpassInCooldown()) {
+        onDataLoaded?.({ loading: false, error: 'spots-rate-limited' })
+        return
+      }
+
+      abortRef.current?.abort()
+      const controller = new AbortController()
+      abortRef.current = controller
+      setLoading(true)
+      setError(null)
+      onDataLoaded?.({ loading: true, error: null })
+
+      try {
+        const data = await fetchDogSpotsByBbox(
+          {
+            south: bounds.getSouth(),
+            west: bounds.getWest(),
+            north: bounds.getNorth(),
+            east: bounds.getEast(),
+          },
+          controller.signal,
+          { zoom, layers }
+        )
+
+        const normalizedPoints = (data.points || []).slice(0, 140)
+        setZones(data.zoneGeoJson?.features?.length ? data.zoneGeoJson : null)
+        setPoints(normalizedPoints)
+        categoryStyleRef.current = data.styleForCategory || (() => ({}))
+        onDataLoaded?.({ loading: false, error: null, pointsCount: normalizedPoints.length })
+      } catch (e) {
+        if (e?.name === 'AbortError') {
+          onDataLoaded?.({ loading: false })
+          return
+        }
+        if (
+          e?.code === 'OVERPASS_COOLDOWN' ||
+          e?.code === 'OVERPASS_429' ||
+          e?.code === 'OVERPASS_BUSY'
+        ) {
+          onDataLoaded?.({ loading: false, error: 'spots-rate-limited' })
+          return
+        }
+        setError('spots-unavailable')
+        setZones(null)
+        setPoints([])
+        onDataLoaded?.({ loading: false, error: 'spots-unavailable', pointsCount: 0 })
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false)
+        }
+      }
+    },
+    [enabled, spotLayers, onDataLoaded]
+  )
+
+  const scheduleLoad = useCallback(
+    (map) => {
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+      debounceRef.current = setTimeout(() => loadFromMap(map), 900)
+    },
+    [loadFromMap]
+  )
+
+  // Ne pas recharger sur fitBounds/setView (MapBounds) : pas d’originalEvent → moins de 429 Overpass.
+  const map = useMapEvents({
+    moveend: (e) => {
+      if (e?.originalEvent) scheduleLoad(map)
+    },
+    zoomend: (e) => {
+      if (e?.originalEvent) scheduleLoad(map)
+    },
+  })
+
+  useEffect(() => {
+    scheduleLoad(map)
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+      abortRef.current?.abort()
+    }
+  }, [map, scheduleLoad, spotLayers])
+
+  const pawMarkers = useMemo(() => {
+    const paws = points.filter((p) => p.category === 'dog_park' || p.category === 'park')
+    return paws.slice(0, 18)
+  }, [points])
+
+  const heatPoints = useMemo(
+    () => points.filter((p) => p.category !== 'trail').slice(0, 72),
+    [points]
+  )
+
+  return (
+    <>
+      {zones && (
+        <GeoJSON
+          data={zones}
+          style={(feature) =>
+            categoryStyleRef.current?.(feature?.properties?.category) || {}
+          }
+          onEachFeature={(feature, layer) => {
+            layer.on('click', (e) => {
+              try {
+                e?.originalEvent?.stopPropagation?.()
+              } catch {
+                /* ignore */
+              }
+              if (!onCreateAtSpot) return
+              let lat
+              let lng
+              const b = layer.getBounds?.()
+              if (b && b.getCenter) {
+                const c = b.getCenter()
+                lat = c.lat
+                lng = c.lng
+              }
+              if (lat == null || lng == null) return
+              onCreateAtSpot({
+                lat,
+                lng,
+                name: feature?.properties?.name || null,
+                category: feature?.properties?.category || null,
+              })
+            })
+          }}
+        />
+      )}
+
+      {heatPoints.map((point) => (
+        <Circle
+          key={`heat-${point.id}`}
+          center={[point.latitude, point.longitude]}
+          radius={160}
+          pathOptions={{
+            color: '#22c55e',
+            fillColor: '#22c55e',
+            fillOpacity: 0.06,
+            weight: 1,
+          }}
+        />
+      ))}
+
+      {pawMarkers.map((point) => (
+        <Marker
+          key={`paw-${point.id}`}
+          position={[point.latitude, point.longitude]}
+          icon={createInwoofIcon(point.category === 'dog_park' ? '#15803d' : '#16a34a')}
+        >
+          <Popup>
+            <div className="map-spot-popup">
+              <strong className="map-spot-popup__title">
+                {point.name || spotTypeLabel(point.category)}
+              </strong>
+              <p className="map-spot-popup__type">{spotTypeLabel(point.category)}</p>
+              <p className="map-spot-popup__hint">
+                Repéré sur la carte communautaire — un bon prétexte pour une sortie avec ton compagnon.
+              </p>
+              {onCreateAtSpot && (
+                <button
+                  type="button"
+                  className="map-spot-popup__cta"
+                  onClick={() =>
+                    onCreateAtSpot({
+                      lat: point.latitude,
+                      lng: point.longitude,
+                      name: point.name,
+                      category: point.category,
+                    })
+                  }
+                >
+                  Organiser une sortie ici
+                </button>
+              )}
+            </div>
+          </Popup>
+        </Marker>
+      ))}
+
+      {loading && !points.length && (
+        <Circle
+          center={map.getCenter()}
+          radius={110}
+          pathOptions={{
+            color: '#16a34a',
+            fillColor: '#bbf7d0',
+            fillOpacity: 0.14,
+            weight: 1,
+          }}
+        />
+      )}
+      {error && null}
+    </>
+  )
 }
 
 const ACTIVITY_MAX_RADIUS = 200
@@ -120,16 +369,61 @@ export default function Activities() {
   usePageSync(['activities', 'activity'])
   
   const [filter, setFilter] = useState('all') // all, walk, breeding, meetup
-  const [selectedPetId, setSelectedPetId] = useState(null)
-  const [viewMode, setViewMode] = useState('list') // list | map
   const [radiusKm, setRadiusKm] = useState(50)
   const [cityFilter, setCityFilter] = useState(null)
   const [cityFilterInput, setCityFilterInput] = useState('') // État local pour l'input
   const [cityCoordinates, setCityCoordinates] = useState(null) // Coordonnées de la ville de l'utilisateur
   const [activitiesGeocodedCoords, setActivitiesGeocodedCoords] = useState(new Map()) // Cache des coordonnées géocodées pour les activités sans GPS
-  const [showWalkingNow, setShowWalkingNow] = useState(true) // Phase 2: Afficher les utilisateurs en balade
-  const [pendingAction, setPendingAction] = useState(null)
-  const { joinActivity, leaveActivity, isJoining, isLeaving } = useActivityActions()
+  /**
+   * Carte locale enrichie (OSM / Overpass) : activités = couche principale ;
+   * parcs, dog parks, nature, chemins (zoom) = contexte utile — pas de live social sur cette page.
+   */
+  const [mapLayers, setMapLayers] = useState({
+    activities: true,
+    parks: true,
+    dogParks: true,
+    nature: true,
+    trails: false,
+  })
+  const [dogSpotsState, setDogSpotsState] = useState({ loading: false, error: null, pointsCount: 0 })
+  const patchDogSpotsState = useCallback((patch) => {
+    setDogSpotsState((prev) => ({ ...prev, ...patch }))
+  }, [])
+  const [filtersOpen, setFiltersOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 960 : true
+  )
+  const [mapLayersOpen, setMapLayersOpen] = useState(false)
+
+  useEffect(() => {
+    let prevWide = typeof window !== 'undefined' && window.innerWidth >= 960
+    const onResize = () => {
+      const wide = window.innerWidth >= 960
+      if (wide && !prevWide) {
+        setFiltersOpen(true)
+      }
+      prevWide = wide
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  const toggleMapLayer = useCallback((key) => {
+    setMapLayers((prev) => ({ ...prev, [key]: !prev[key] }))
+  }, [])
+
+  /** Référence stable : un objet inline ici recréait DogSpotsLayer à chaque render → rafale Overpass en prod. */
+  const dogSpotMapLayers = useMemo(
+    () => ({
+      parks: mapLayers.parks,
+      dogParks: mapLayers.dogParks,
+      nature: mapLayers.nature,
+      trails: mapLayers.trails,
+    }),
+    [mapLayers.parks, mapLayers.dogParks, mapLayers.nature, mapLayers.trails]
+  )
+
+  const { leaveActivity, isLeaving } = useActivityActions()
+  const [leavingActivityId, setLeavingActivityId] = useState(null)
   
   // 🔥 FIX P2 : Optimiser le debounce de 500ms à 300ms pour meilleure réactivité
   const debouncedSetCityFilter = useRef(
@@ -182,10 +476,8 @@ export default function Activities() {
   }, [location.state, location.pathname, navigate, refetch])
 
   useEffect(() => {
-    if (!isJoining && !isLeaving) {
-      setPendingAction(null)
-    }
-  }, [isJoining, isLeaving])
+    if (!isLeaving) setLeavingActivityId(null)
+  }, [isLeaving])
 
   const { data: locationData } = useQuery({
     queryKey: ['location', user?.id],
@@ -212,63 +504,24 @@ export default function Activities() {
     gcTime: 5 * 60 * 1000, // Garder en cache 5 minutes
   })
 
-  // Phase 2: Récupérer les statuts "en balade maintenant" pour la carte temps réel
-  const { data: walkingNowData } = useQuery({
-    queryKey: ['walk-status', 'nearby', { status: 'walking_now', radius: radiusKm }],
-    queryFn: () => walkStatusApi.getNearby({ status: 'walking_now', radius: radiusKm, limit: 50 }),
-    enabled: !!user && viewMode === 'map' && showWalkingNow,
-    staleTime: 0,
-    refetchInterval: 30000, // Refetch toutes les 30 secondes pour temps réel
-    gcTime: 2 * 60 * 1000,
-  })
-
-  const walkingNowStatuses = walkingNowData?.data || []
-
-  const handleJoin = (activityId) => {
-    if (!selectedPetId) {
-      toast.error('Veuillez sélectionner un animal')
-      return
-    }
-    
-    // Vérifier si l'activité est déjà pleine
-    const activities = data?.data ?? []
-    const activity = activities.find(a => Number(a?.id) === Number(activityId))
-    
-    // CORRECTION UX : Vérifier qu'on n'est pas le créateur
-    if (activity && activity.user_id === user?.id) {
-      toast.error('En tant que créateur, vous ne pouvez pas participer à votre propre activité')
-      return
-    }
-    
-    if (activity && activity.participants_count >= activity.max_participants) {
-      toast.error('Cette activité est déjà complète')
-      return
-    }
-    
-    // Vérifier si l'utilisateur participe déjà
-    const isAlreadyParticipating = activity?.participants?.some(
-      p => p.user_id === user?.id && p.status === 'accepted'
-    )
-    if (isAlreadyParticipating) {
-      toast.error('Vous participez déjà à cette activité')
-      return
-    }
-    
-    setPendingAction({ type: 'join', activityId })
-    joinActivity({ activityId, petId: selectedPetId })
-    // Le store Zustand déclenche automatiquement le re-render
-    // Ne pas réinitialiser immédiatement pour permettre le feedback visuel
-    setTimeout(() => {
-      setSelectedPetId(null)
-    }, 500)
-  }
+  const goCreateAtSpot = useCallback(
+    ({ lat, lng, name, category }) => {
+      const p = new URLSearchParams()
+      p.set('lat', String(lat))
+      p.set('lng', String(lng))
+      if (name) p.set('spotName', encodeURIComponent(name))
+      if (category) p.set('spotCategory', category)
+      navigate(`/activities/new?${p.toString()}`)
+    },
+    [navigate]
+  )
 
   const handleLeave = (activityId, petId) => {
     // CORRECTION UX : Vérifier qu'on n'est pas le créateur
     const activities = data?.data ?? []
     const activity = activities.find(a => Number(a?.id) === Number(activityId))
     if (activity && activity.user_id === user?.id) {
-      toast.error('En tant que créateur, vous ne pouvez pas vous désinscrire. Supprimez l\'activité si nécessaire.')
+      toast.error('En tant qu’organisateur, tu ne peux pas te désinscrire. Supprime l’activité si besoin.')
       return
     }
     
@@ -279,22 +532,50 @@ export default function Activities() {
           p => p.user_id === user?.id && p.status === 'accepted'
         )
         if (participant) {
-          setPendingAction({ type: 'leave', activityId })
           leaveActivity({ activityId, petId: participant.pet_id })
           // Le store Zustand déclenche automatiquement le re-render
           return
         }
       }
-      toast.error('Impossible de trouver votre participation')
+      toast.error('Impossible de trouver ta participation')
       return
     }
     
-    setPendingAction({ type: 'leave', activityId })
+    setLeavingActivityId(Number(activityId))
     leaveActivity({ activityId, petId })
     // Le store Zustand déclenche automatiquement le re-render
   }
 
   const userLocation = locationData?.data
+
+  /**
+   * Éviter de remonter MapContainer à chaque changement de liste d’activités ou micro-mouvement GPS :
+   * chaque remount relance DogSpotsLayer → rafale vers overpass-api.de.
+   * Même logique que le centre : ville géocodée prioritaire, sinon position utilisateur.
+   */
+  const activitiesMapInstanceKey = useMemo(() => {
+    const useCity =
+      cityCoordinates?.latitude != null &&
+      cityCoordinates?.longitude != null &&
+      !Number.isNaN(Number(cityCoordinates.latitude)) &&
+      !Number.isNaN(Number(cityCoordinates.longitude))
+    const lat = useCity ? cityCoordinates.latitude : userLocation?.latitude
+    const lon = useCity ? cityCoordinates.longitude : userLocation?.longitude
+    if (lat != null && lon != null) {
+      const a = Number(lat)
+      const b = Number(lon)
+      if (!Number.isNaN(a) && !Number.isNaN(b)) {
+        return `amap-${a.toFixed(2)}_${b.toFixed(2)}`
+      }
+    }
+    return 'amap-default'
+  }, [
+    cityCoordinates?.latitude,
+    cityCoordinates?.longitude,
+    userLocation?.latitude,
+    userLocation?.longitude,
+  ])
+
   const myPets = petsData?.data || []
   const hasExactLocation = !!(
     userLocation &&
@@ -308,23 +589,23 @@ export default function Activities() {
   const activityCityLabel =
     userLocation?.city?.trim() ||
     userLocation?.region ||
-    'Votre secteur'
+    'Ton secteur'
 
   const radiusHint = useMemo(() => {
-    if (radiusKm <= 15) return 'Très proche : priorité maximale aux activités autour de vous.'
-    if (radiusKm <= 50) return 'Équilibré : favorise les activités proches sans exclure les autres.'
-    if (radiusKm <= 100) return 'Large : plus d’options, avec une préférence légère pour la proximité.'
-    return 'Très large : idéal pour explorer, tout reste visible.'
+    if (radiusKm <= 15) return 'Très près de toi.'
+    if (radiusKm <= 50) return 'Proche d’abord.'
+    if (radiusKm <= 100) return 'Plus large.'
+    return 'Toute la zone.'
   }, [radiusKm])
 
   const filterLabel = useMemo(() => {
     const labels = {
-      all: 'toutes les activités',
+      all: 'tes critères actuels',
       walk: 'les promenades',
       breeding: 'les saillies',
       meetup: 'les rencontres',
     }
-    return labels[filter] || 'les activités'
+    return labels[filter] || 'cette recherche'
   }, [filter])
 
   // Géocoder la ville de l'utilisateur pour obtenir les coordonnées exactes
@@ -500,63 +781,63 @@ export default function Activities() {
 
   const getActivityTypeLabel = (type) => {
     const labels = {
-      walk: '🚶 Promenade',
-      breeding: '💕 Saillie',
-      meetup: '👥 Rencontre',
-      other: '📅 Autre',
+      walk: 'Promenade',
+      breeding: 'Saillie',
+      meetup: 'Rencontre',
+      other: 'Autre',
     }
     return labels[type] || type
   }
 
   // AUDIT 2025 : Activer la virtualisation pour les grandes listes (> 20 items)
   const useVirtualization = filteredActivities.length > 20
-  // Calculer la hauteur de la liste (viewport - header - filters - padding)
-  const listHeight = useMemo(() => {
-    // Hauteur approximative : viewport height - éléments fixes
-    // Header: ~80px, Filters: ~60px, Padding: ~40px
-    if (typeof window !== 'undefined') {
-      return Math.max(400, window.innerHeight - 180)
-    }
-    return 600 // Fallback pour SSR
+  const [listHeight, setListHeight] = useState(() =>
+    typeof window !== 'undefined' ? Math.max(380, window.innerHeight - 220) : 600
+  )
+  useEffect(() => {
+    const update = () => setListHeight(Math.max(380, window.innerHeight - 220))
+    update()
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
   }, [])
+
+  const showNoActivitiesPrelude =
+    myPets.length > 0 && filteredActivities.length === 0 && !isLoading
 
   return (
     <div className="activities-page">
       <div className="container">
-        <div className="page-header">
-          <div className="page-header-main">
-            <h1>Activités</h1>
-            <p className="page-subtitle">
-              Organisez ou rejoignez des promenades et rencontres près de chez vous.
-              Basculez entre la liste et la carte pour repérer les sorties qui vous intéressent.
-            </p>
-          </div>
-          <div className="page-header-actions">
+        <section className="activities-context-bar" aria-label="Ta zone sur Inwoof">
+          <div className="activities-context-bar__inner">
+            <div className="activities-context-bar__block">
+              <span className="activities-context-bar__label">Ta zone sur la carte</span>
+              <strong className="activities-context-bar__value">{activityCityLabel}</strong>
+            </div>
+            <Link to="/location" className="activities-context-bar__action">
+              Modifier ma zone
+            </Link>
+            <span
+              className={`activities-context-bar__badge ${isPremium ? 'activities-context-bar__badge--premium' : ''}`}
+            >
+              {isPremium ? 'Premium' : 'Gratuit'}
+            </span>
             {activePetId && (
-              <Tooltip content="Ce chien est utilisé par défaut pour vos actions (participation, interactions).">
-                <div className="active-pet-context">
+              <Tooltip content="C’est lui qui est prérempli quand tu crées ou rejoins une sortie.">
+                <div className="activities-context-bar__pet">
                   <ActivePetBadge variant="header" showLabel={false} />
-                  <span className="active-pet-hint">Chien actif pour vos actions</span>
+                  <span className="activities-context-bar__pet-label">Chien actif</span>
                 </div>
               </Tooltip>
             )}
-            <div className="view-toggle">
-              <button
-                className={viewMode === 'list' ? 'active' : ''}
-                onClick={() => setViewMode('list')}
-                title="Voir la liste des activités"
-              >
-                Liste
-              </button>
-              <button
-                className={viewMode === 'map' ? 'active' : ''}
-                onClick={() => setViewMode('map')}
-                title="Voir les activités sur la carte"
-              >
-                Carte
-              </button>
-            </div>
-            <span className="view-toggle-hint">Bascule pour comparer en un coup d’œil.</span>
+          </div>
+        </section>
+
+        <header className="activities-hero activities-hero--premium">
+          <div className="activities-hero__intro">
+            <h1>Sorties près de toi</h1>
+            <p className="page-subtitle">Carte en haut, fiches en bas — un seul jeu de filtres.</p>
+          </div>
+          <div className="activities-hero__actions">
             {!isPremium && limits && (() => {
               const isWeekly = limits.activities_limit_period === 'week'
               const currentCount = isWeekly
@@ -566,203 +847,278 @@ export default function Activities() {
                 ? (limits.limits?.activities_created_per_week ?? 1)
                 : (limits.limits?.activities_created_per_month ?? 1)
               const hasReachedLimit = maxLimit !== -1 && currentCount >= maxLimit
-              
+
               if (hasReachedLimit) {
                 return (
                   <button
+                    type="button"
                     className="btn btn-primary"
-                    onClick={() => setUpgradeModal({
-                      error: {
-                        message: isWeekly
-                          ? 'Limite hebdomadaire atteinte. Revenez la semaine prochaine pour créer une nouvelle activité.'
-                          : 'Limite mensuelle d\'activités atteinte.',
-                        upgrade_message: 'Premium augmente cette limite et vous donne plus de liberté pour organiser des sorties.',
-                      },
-                      upgradeAction: 'upgrade_to_premium',
-                    })}
+                    onClick={() =>
+                      setUpgradeModal({
+                        error: {
+                          message: isWeekly
+                            ? 'Limite hebdomadaire atteinte. Reviens la semaine prochaine pour créer une nouvelle sortie.'
+                            : "Limite mensuelle d'activités atteinte.",
+                          upgrade_message:
+                            'Premium augmente cette limite et te donne plus de marge pour organiser des balades et sorties.',
+                        },
+                        upgradeAction: 'upgrade_to_premium',
+                      })
+                    }
                   >
-                    + Créer une activité (Limite atteinte)
+                    Créer une sortie — voir les options
                   </button>
                 )
               }
-              
+
               const restantes = maxLimit - currentCount
               const periodLabel = isWeekly ? ' cette semaine' : ''
               return (
-                <Link to="/activities/new" className="btn btn-primary">
-                  + Créer une activité ({restantes} restante{restantes > 1 ? 's' : ''}{periodLabel})
+                <Link to="/activities/new" className="btn btn-primary activities-hero__cta-primary">
+                  Proposer une sortie ({restantes} restante{restantes > 1 ? 's' : ''}
+                  {periodLabel})
                 </Link>
               )
             })()}
             {isPremium && (
-              <Link to="/activities/new" className="btn btn-primary">
-                + Créer une activité
+              <Link to="/activities/new" className="btn btn-primary activities-hero__cta-primary">
+                Proposer une sortie
               </Link>
             )}
           </div>
-        </div>
+        </header>
 
-        <ContextualHelp
-          title="Chien actif"
-          content="Les actions (participation, likes, etc.) utilisent le chien actif. Vérifiez-le avant d’agir."
-          icon="⭐"
-          variant="tip"
-        />
+        <button
+          type="button"
+          className="activities-filters-toggle"
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen((o) => !o)}
+        >
+          {filtersOpen ? 'Masquer les filtres' : 'Affiner la recherche'}
+        </button>
 
-        <div className="activities-status-summary">
-          <div className="status-card">
-            <span className="status-label">Ville actuelle</span>
-            <strong>{activityCityLabel}</strong>
-            <span className="status-hint">Utilisée pour mieux classer les activités</span>
-          </div>
-          {/* <div className="status-card">
-            <span className="status-label">Proximité</span>
-            <strong>{radiusKm} km</strong>
-            <span className="status-hint">
-              Préférence de tri : les activités proches remontent en premier.
-            </span>
-          </div> */}
-          <div className="status-card">
-            <span className="status-label">Statut</span>
-            <span className={`status-pill ${isPremium ? 'status-pill--premium' : 'status-pill--free'}`}>
-              {isPremium ? 'Premium' : 'Free'}
-            </span>
-            <span className="status-hint">
-              {isPremium
-                ? 'Plus de liberté pour organiser des activités + options avancées'
-                : 'Essentiel pour organiser et rejoindre des activités'}
-            </span>
-          </div>
-        </div>
-
-        <div className="filters">
-          <span className="filters-label">Filtrer par type d’activité</span>
-          <button
-            className={filter === 'all' ? 'active' : ''}
-            onClick={() => setFilter('all')}
-            title="Afficher toutes les activités"
-          >
-            Toutes
-          </button>
-          <button
-            className={filter === 'walk' ? 'active' : ''}
-            onClick={() => setFilter('walk')}
-            title="Afficher les promenades"
-          >
-            Promenades
-          </button>
-          <button
-            className={filter === 'breeding' ? 'active' : ''}
-            onClick={() => setFilter('breeding')}
-            title="Afficher les saillies"
-          >
-            Saillies
-          </button>
-          <button
-            className={filter === 'meetup' ? 'active' : ''}
-            onClick={() => setFilter('meetup')}
-            title="Afficher les rencontres"
-          >
-            Rencontres
-          </button>
-        </div>
-        <p className="filters-hint">
-          Utilisez ces filtres pour afficher rapidement le bon type de sortie.
-        </p>
-
-        <div className="radius-control">
-          <div className="radius-control-header">
-            <span>Priorité de proximité</span>
-            <strong>{radiusKm} km</strong>
-          </div>
-          <input
-            type="range"
-            min={sliderMinValue}
-            max={ACTIVITY_MAX_RADIUS}
-            step={ACTIVITY_RADIUS_STEP}
-            value={radiusKm}
-            onChange={(e) => handleRadiusSliderChange(Number(e.target.value))}
-            style={sliderStyle}
-            aria-label="Priorité de proximité"
-          />
-          <p className="radius-control-hint">
-            Ajustez la valeur pour prioriser les activités proches, tout en gardant les autres visibles.
-          </p>
-          <p className="radius-control-hint radius-control-hint--dynamic">
-            {radiusHint}
-          </p>
-        </div>
-
-        {/* Phase 2: Toggle pour afficher les utilisateurs en balade */}
-        {viewMode === 'map' && (
-          <div className="walking-now-toggle">
-            <label className="toggle-label">
-              <input
-                type="checkbox"
-                checked={showWalkingNow}
-                onChange={(e) => setShowWalkingNow(e.target.checked)}
-              />
-              <span>🚶 Afficher qui est en balade maintenant</span>
+        <div
+          className={`activities-toolbar activities-toolbar--premium ${filtersOpen ? 'is-open' : 'is-collapsed'}`}
+          aria-describedby="activities-toolbar-desc"
+        >
+          <div className="city-filter-section city-filter-section--inline">
+            <label className="city-filter-label" htmlFor="activities-city-filter">
+              Lieu
             </label>
-            {showWalkingNow && walkingNowStatuses.length > 0 && (
-              <span className="walking-count">{walkingNowStatuses.length} en balade</span>
-            )}
-            <span className="walking-now-hint">
-              Active les marqueurs en temps réel autour de vous.
-            </span>
-          </div>
-        )}
-
-        {viewMode === 'map' && (
-          <div className="map-filters">
-            <div className="city-filter-section">
-              <label className="city-filter-label">Filtrer par ville (optionnel)</label>
-              <div className="city-filter-input-group">
-                <input
-                  type="text"
-                  className="city-filter-input"
-                  value={cityFilterInput}
-                  onChange={handleCityFilterChange}
-                  placeholder={userLocation?.city || "Entrez une ville"}
-                />
-                {cityFilterInput && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm city-filter-clear"
-                    onClick={() => {
-                      setCityFilterInput('')
-                      setCityFilter(null)
-                    }}
-                    title="Effacer le filtre"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-              <p className="city-filter-hint">
-                Laissez vide pour voir toutes les activités, ou entrez une ville pour filtrer
-              </p>
+            <div className="city-filter-input-group">
+              <input
+                id="activities-city-filter"
+                type="text"
+                className="city-filter-input"
+                value={cityFilterInput}
+                onChange={handleCityFilterChange}
+                placeholder={userLocation?.city || 'Optionnel'}
+              />
+              {cityFilterInput && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm city-filter-clear"
+                  onClick={() => {
+                    setCityFilterInput('')
+                    setCityFilter(null)
+                  }}
+                  title="Effacer"
+                >
+                  ×
+                </button>
+              )}
             </div>
           </div>
-        )}
 
-        {viewMode === 'map' && userLocation && !userLocation.address_validated && (
-          <div className="address-validation-warning">
-            <div className="warning-icon">📍</div>
-            <div className="warning-content">
-              <h3>Affinez votre localisation</h3>
-              <p>Vous pouvez compléter votre localisation pour améliorer la pertinence et l’affichage sur la carte.</p>
-              <Link to="/location" className="btn btn-primary">
-                Mettre à jour ma localisation
+          <div className="filters filters--premium">
+            <span className="filters-label" id="activities-type-filters-label">
+              Type
+            </span>
+            <div className="filters__buttons" role="group" aria-labelledby="activities-type-filters-label">
+              <button
+                type="button"
+                className={filter === 'all' ? 'active' : ''}
+                onClick={() => setFilter('all')}
+              >
+                Toutes
+              </button>
+              <button
+                type="button"
+                className={filter === 'walk' ? 'active' : ''}
+                onClick={() => setFilter('walk')}
+              >
+                Promenades
+              </button>
+              <button
+                type="button"
+                className={filter === 'breeding' ? 'active' : ''}
+                onClick={() => setFilter('breeding')}
+              >
+                Saillies
+              </button>
+              <button
+                type="button"
+                className={filter === 'meetup' ? 'active' : ''}
+                onClick={() => setFilter('meetup')}
+              >
+                Rencontres
+              </button>
+            </div>
+          </div>
+
+          <div className="radius-control radius-control--premium">
+            <div className="radius-control-header">
+              <span>Rayon</span>
+              <strong className="radius-control-header__value">{radiusKm} km</strong>
+            </div>
+            <input
+              type="range"
+              min={sliderMinValue}
+              max={ACTIVITY_MAX_RADIUS}
+              step={ACTIVITY_RADIUS_STEP}
+              value={radiusKm}
+              onChange={(e) => handleRadiusSliderChange(Number(e.target.value))}
+              style={sliderStyle}
+              aria-label="Rayon en kilomètres"
+            />
+            <p className="radius-control-hint">{radiusHint}</p>
+          </div>
+        </div>
+
+        <LocationPrecisionBanner userLocation={userLocation} variant="map" />
+
+        {showNoActivitiesPrelude && (
+          <div className="activities-empty-prelude" role="status">
+            <div className="activities-empty-prelude__icon" aria-hidden>
+              📍
+            </div>
+            <h2 className="activities-empty-prelude__title">Aucune sortie pour l’instant</h2>
+            <p className="activities-empty-prelude__lead">Rien pour {filterLabel}.</p>
+            {cityFilter && (
+              <p className="empty-micro-copy">Lieu : « {cityFilterInput || cityFilter} »</p>
+            )}
+            <p className="empty-hint">Élargis le rayon ou propose une sortie.</p>
+            <div className="empty-actions">
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => handleRadiusSliderChange(Math.min(radiusKm + 30, ACTIVITY_MAX_RADIUS))}
+              >
+                Élargir le rayon
+              </button>
+              <Link to="/activities/new" className="btn btn-primary">
+                Proposer une sortie
               </Link>
             </div>
           </div>
         )}
 
-        {viewMode === 'map' && (
-          <div className="activities-map">
+        <div id="activities-panel-map" role="region" aria-label="Carte">
+          <div className="activities-map-shell">
+            <div className="activities-map">
+            <div className="map-panel-head">
+              <div className="map-panel-head__text">
+                <h3 className="map-panel-head__title">Carte</h3>
+                <p className="map-panel-head__desc map-panel-head__desc--minimal">
+                  Touche un point pour ouvrir le détail.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="map-layers-drawer-toggle"
+                aria-expanded={mapLayersOpen}
+                onClick={() => setMapLayersOpen((v) => !v)}
+              >
+                Affichage {mapLayersOpen ? '▴' : '▾'}
+              </button>
+            </div>
+
+            <div className={`map-layers-drawer ${mapLayersOpen ? 'is-open' : ''}`}>
+              <div className="map-layer-chips" role="group" aria-label="Affichage carte">
+                <button
+                  type="button"
+                  className={`map-layer-chip ${mapLayers.activities ? 'map-layer-chip--active' : ''}`}
+                  onClick={() => toggleMapLayer('activities')}
+                  aria-pressed={mapLayers.activities}
+                >
+                  Activités
+                </button>
+                <button
+                  type="button"
+                  className={`map-layer-chip ${mapLayers.parks ? 'map-layer-chip--active' : ''}`}
+                  onClick={() => toggleMapLayer('parks')}
+                  aria-pressed={mapLayers.parks}
+                >
+                  Parcs
+                </button>
+                <button
+                  type="button"
+                  className={`map-layer-chip ${mapLayers.dogParks ? 'map-layer-chip--active' : ''}`}
+                  onClick={() => toggleMapLayer('dogParks')}
+                  aria-pressed={mapLayers.dogParks}
+                >
+                  Espaces canins
+                </button>
+                <button
+                  type="button"
+                  className={`map-layer-chip ${mapLayers.nature ? 'map-layer-chip--active' : ''}`}
+                  onClick={() => toggleMapLayer('nature')}
+                  aria-pressed={mapLayers.nature}
+                >
+                  Nature
+                </button>
+                <button
+                  type="button"
+                  className={`map-layer-chip ${mapLayers.trails ? 'map-layer-chip--active' : ''}`}
+                  onClick={() => toggleMapLayer('trails')}
+                  aria-pressed={mapLayers.trails}
+                >
+                  Chemins
+                </button>
+              </div>
+              {mapLayers.trails && (
+                <p className="map-trails-hint">Zoom rue pour afficher les chemins.</p>
+              )}
+              {(mapLayers.parks || mapLayers.dogParks || mapLayers.nature || mapLayers.trails) &&
+                dogSpotsState.loading && (
+                  <p className="map-spots-loading" aria-live="polite">
+                    On charge les bons coins autour de toi…
+                  </p>
+                )}
+
+              <aside className="map-legend" aria-label="Légende de la carte">
+              <p className="map-legend__title map-legend__title--visually-hidden">Légende des couleurs</p>
+              <ul className="map-legend__list">
+                <li className="map-legend__item">
+                  <span className="map-legend__sw map-legend__sw--activity" aria-hidden />
+                  <span className="map-legend__label">Sorties</span>
+                </li>
+                <li className="map-legend__item">
+                  <span className="map-legend__sw map-legend__sw--dogpark" aria-hidden />
+                  <span className="map-legend__label">Espace canin</span>
+                </li>
+                <li className="map-legend__item">
+                  <span className="map-legend__sw map-legend__sw--park" aria-hidden />
+                  <span className="map-legend__label">Parc</span>
+                </li>
+                <li className="map-legend__item">
+                  <span className="map-legend__sw map-legend__sw--nature" aria-hidden />
+                  <span className="map-legend__label">Nature / plage</span>
+                </li>
+                <li className="map-legend__item">
+                  <span className="map-legend__sw map-legend__sw--trail" aria-hidden />
+                  <span className="map-legend__label">Chemin</span>
+                </li>
+                <li className="map-legend__item">
+                  <span className="map-legend__sw map-legend__sw--you" aria-hidden />
+                  <span className="map-legend__label">Ta position</span>
+                </li>
+              </ul>
+              </aside>
+            </div>
+
             <MapContainer
-              key={`map-${filteredActivities.length}-${cityCoordinates?.latitude || userLocation?.latitude || 'no-loc'}`}
+              key={activitiesMapInstanceKey}
               center={(() => {
                 // PRIORITÉ 1 : Utiliser les coordonnées de la ville géocodée (plus précises)
                 if (cityCoordinates?.latitude && cityCoordinates?.longitude) {
@@ -805,13 +1161,25 @@ export default function Activities() {
                 return [48.8566, 2.3522] // [latitude, longitude] - Paris, France
               })()}
               zoom={cityCoordinates || userLocation ? 11 : filteredActivities.length > 0 ? 10 : 5}
-              style={{ height: '400px', width: '100%', borderRadius: '12px' }}
+              className="activities-map__leaflet"
+              style={{
+                height: 'min(52dvh, 440px)',
+                minHeight: '320px',
+                width: '100%',
+                borderRadius: '16px',
+              }}
               {...defaultMapOptions}
             >
               <TileLayer
                 url={osmTileUrl}
                 {...tileLayerOptions}
                 errorTileUrl="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Crect fill='%23ddd' width='256' height='256'/%3E%3Ctext x='50%25' y='50%25' text-anchor='middle' dy='.3em' fill='%23999'%3ETuile non disponible%3C/text%3E%3C/svg%3E"
+              />
+              <DogSpotsLayer
+                enabled
+                spotLayers={dogSpotMapLayers}
+                onDataLoaded={patchDogSpotsState}
+                onCreateAtSpot={goCreateAtSpot}
               />
               <MapBounds 
                 activities={filteredActivities.filter(a => {
@@ -850,7 +1218,7 @@ export default function Activities() {
                         icon={createUserIcon()}
                       >
                         <Popup>
-                          <strong>Vous êtes ici</strong>
+                          <strong>Toi, ici</strong>
                           {userLocation?.city && (
                             <>
                               <br />
@@ -864,131 +1232,84 @@ export default function Activities() {
                 }
                 return null
               })()}
-              {filteredActivities
-                .map((activity) => {
-                  let lat = null
-                  let lon = null
-                  
-                  // PRIORITÉ 1 : Coordonnées GPS directes
-                  if (activity.location_latitude && activity.location_longitude) {
-                    lat = Number(activity.location_latitude)
-                    lon = Number(activity.location_longitude)
-                  }
-                  // PRIORITÉ 2 : Coordonnées géocodées (pour activités sans GPS)
-                  else {
-                    const geocoded = activitiesGeocodedCoords.get(activity.id)
-                    if (geocoded) {
-                      lat = Number(geocoded.latitude)
-                      lon = Number(geocoded.longitude)
+              {mapLayers.activities &&
+                filteredActivities
+                  .map((activity) => {
+                    let lat = null
+                    let lon = null
+
+                    if (activity.location_latitude && activity.location_longitude) {
+                      lat = Number(activity.location_latitude)
+                      lon = Number(activity.location_longitude)
+                    } else {
+                      const geocoded = activitiesGeocodedCoords.get(activity.id)
+                      if (geocoded) {
+                        lat = Number(geocoded.latitude)
+                        lon = Number(geocoded.longitude)
+                      }
                     }
-                  }
 
-                  // Validation des coordonnées
-                  if (lat === null || lon === null || isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-                    return null
-                  }
+                    if (lat === null || lon === null || isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+                      return null
+                    }
 
-                  return (
-                    <Marker
-                      key={activity.id}
-                      position={[lat, lon]} // Leaflet utilise [latitude, longitude] - NE PAS INVERSER
-                      icon={createInwoofIcon('#E46A4E')}
-                    >
-                      <Popup>
-                        <strong>{activity.title}</strong>
-                        <br />
-                        {getActivityTypeLabel(activity.activity_type)}
-                        <br />
-                        {activity.location_name && (
-                          <>
-                            {activity.location_name}
-                            <br />
-                          </>
-                        )}
-                        {activity.location_address && !activity.location_latitude && (
-                          <>
-                            <small>{activity.location_address}</small>
-                            <br />
-                          </>
-                        )}
-                        {!activity.location_latitude && (
-                          <small style={{ fontStyle: 'italic', color: '#666' }}>
-                            📍 Position approximative (géocodée)
-                          </small>
-                        )}
-                        {hasExactLocation && activity.distance_km !== null && (
-                          <>
-                            <br />
-                            <span>~ {Math.round(activity.distance_km)} km</span>
-                          </>
-                        )}
-                      </Popup>
-                    </Marker>
-                  )
-                })
-                .filter(Boolean) // Filtrer les null si validation échoue
-              }
-              {/* Phase 2: Marqueurs pour les utilisateurs en balade maintenant */}
-              {showWalkingNow && walkingNowStatuses.map((status) => {
-                let lat = null
-                let lon = null
-                
-                // Utiliser la position GPS du statut si disponible
-                if (status.location_latitude && status.location_longitude) {
-                  lat = Number(status.location_latitude)
-                  lon = Number(status.location_longitude)
-                }
-                
-                // Validation des coordonnées
-                if (lat === null || lon === null || isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-                  return null
-                }
-
-                return (
-                  <Marker
-                    key={`walking-${status.user_id}-${status.pet_id}`}
-                    position={[lat, lon]}
-                    icon={createWalkingNowIcon()}
-                  >
-                    <Popup>
-                      <strong>🚶 {status.pet_name}</strong>
-                      <br />
-                      <small>{status.first_name} {status.last_name}</small>
-                      {status.distance_km && (
-                        <>
+                    return (
+                      <Marker
+                        key={activity.id}
+                        position={[lat, lon]}
+                        icon={createInwoofIcon('#E46A4E')}
+                      >
+                        <Popup>
+                          <strong>{activity.title}</strong>
                           <br />
-                          <span>~{status.distance_km} km</span>
-                        </>
-                      )}
-                      {status.start_time && (
-                        <>
+                          {getActivityTypeLabel(activity.activity_type)}
                           <br />
-                          <small style={{ color: '#666' }}>
-                            En balade depuis {new Date(status.start_time).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
-                          </small>
-                        </>
-                      )}
-                    </Popup>
-                  </Marker>
-                )
-              }).filter(Boolean)}
+                          {activity.location_name && (
+                            <>
+                              {activity.location_name}
+                              <br />
+                            </>
+                          )}
+                          {activity.location_address && !activity.location_latitude && (
+                            <>
+                              <small>{activity.location_address}</small>
+                              <br />
+                            </>
+                          )}
+                          {!activity.location_latitude && (
+                            <small style={{ fontStyle: 'italic', color: '#666' }}>
+                              Emplacement indicatif
+                            </small>
+                          )}
+                          {hasExactLocation && activity.distance_km !== null && (
+                            <>
+                              <br />
+                              <span>~ {Math.round(activity.distance_km)} km</span>
+                            </>
+                          )}
+                        </Popup>
+                      </Marker>
+                    )
+                  })
+                  .filter(Boolean)}
             </MapContainer>
-            {!userLocation && (
-              <div className="map-hint">
-                Activez votre localisation pour mieux classer les activités et les afficher sur la carte.
-              </div>
-            )}
-            {userLocation && !userLocation.address_validated && (
-              <div className="map-hint">
-                Complétez votre localisation pour améliorer la précision sur la carte.
+            {dogSpotsState.error && (
+              <div className="map-hint map-hint--error" role="status">
+                Impossible de charger les lieux — bouge la carte pour réessayer.
               </div>
             )}
           </div>
-        )}
+          </div>
+        </div>
 
+        <div id="activities-panel-list" role="region" aria-label="Sorties">
+        <div className="activities-list-section">
+          <header className="activities-list-section__head">
+            <h2 className="activities-list-section__title">Sorties</h2>
+          </header>
         {isFetching && !isLoading && (
-          <div className="refreshing-indicator">
-            <LightLoader size="small" variant="inline" text="Mise à jour des activités..." />
+          <div className="activities-refresh-pill" role="status" aria-live="polite">
+            <LightLoader size="small" variant="inline" text="Mise à jour…" />
           </div>
         )}
 
@@ -1013,49 +1334,38 @@ export default function Activities() {
               </div>
             ))}
             <div className="loading-hint">
-              <LightLoader size="small" variant="inline" text="Chargement des activités..." />
+              <LightLoader size="small" variant="inline" text="Chargement…" />
             </div>
           </div>
         ) : !myPets.length ? (
-          <div className="empty-state">
-            <div className="empty-icon">🐾</div>
-            <h2>Ajoutez un animal pour utiliser les activités</h2>
-            <p>Vous devez créer au moins un profil animal pour organiser ou rejoindre une activité.</p>
+          <div className="empty-state empty-state--premium">
+            <div className="empty-icon" aria-hidden="true">
+              🐾
+            </div>
+            <h2>Ajoute un chien</h2>
+            <p>Nécessaire pour créer ou rejoindre une sortie.</p>
             <Link to="/pets/new" className="btn btn-primary">
-              Créer mon premier animal
+              Ajouter mon chien
             </Link>
           </div>
         ) : filteredActivities.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-icon">📍</div>
-            <h2>Aucune activité disponible</h2>
-            <p>Pour l’instant, aucune activité ne correspond à {filterLabel}.</p>
-            {cityFilter && (
-              <p className="empty-micro-copy">Filtre ville actif : “{cityFilterInput || cityFilter}”.</p>
-            )}
-            <p style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666', fontStyle: 'italic' }}>
-              💡 Astuce : créer une activité est le moyen le plus simple de lancer une rencontre autour d’une balade.
-            </p>
-            <Link to="/activities/new" className="btn btn-primary">
-              Créer une activité
-            </Link>
-          </div>
+          <p className="activities-list-empty-note" role="status">
+            Aucune carte à lister ici avec ces critères — voir le message ci-dessus ou la carte.
+          </p>
         ) : useVirtualization ? (
           // AUDIT 2025 : Liste virtualisée pour performance
           <VirtualizedList
             items={filteredActivities}
-            itemHeight={280}
+            itemHeight={320}
             height={listHeight}
             renderItem={({ item: activity, style }) => (
               <div style={style} className="activity-card-wrapper">
                 <ActivityCard
                   key={activity.id}
                   activity={activity}
-                  onJoin={handleJoin}
                   onLeave={handleLeave}
-                  isJoining={isJoining}
                   isLeaving={isLeaving}
-                  pendingAction={pendingAction}
+                  leavingActivityId={leavingActivityId}
                   user={user}
                   myPets={petsData?.data || []}
                   getActivityTypeLabel={getActivityTypeLabel}
@@ -1070,11 +1380,9 @@ export default function Activities() {
               <ActivityCard
                 key={activity.id}
                 activity={activity}
-                onJoin={handleJoin}
                 onLeave={handleLeave}
-                isJoining={isJoining}
                 isLeaving={isLeaving}
-                pendingAction={pendingAction}
+                leavingActivityId={leavingActivityId}
                 user={user}
                 myPets={petsData?.data || []}
                 getActivityTypeLabel={getActivityTypeLabel}
@@ -1083,6 +1391,8 @@ export default function Activities() {
             ))}
           </div>
         )}
+        </div>
+        </div>
       </div>
       
       {/* Modal d'upgrade */}
@@ -1095,4 +1405,5 @@ export default function Activities() {
     </div>
   )
 }
+
 

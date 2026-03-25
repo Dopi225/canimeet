@@ -1,4 +1,26 @@
 .location-page {
+  .location-intro {
+    margin-bottom: $spacing-md;
+    padding: $spacing-lg;
+    background: #f0f9ff;
+    border-radius: $border-radius;
+    border: 1px solid #bae6fd;
+  }
+
+  .location-intro__main {
+    margin: 0 0 0.5rem;
+    font-size: $font-size-sm;
+    color: #0c4a6e;
+    line-height: 1.5;
+  }
+
+  .location-intro__from-matching {
+    margin: 0;
+    font-size: $font-size-sm;
+    font-weight: 600;
+    color: #0369a1;
+  }
+
   .location-map-container {
     margin-top: $spacing-lg;
     border-radius: $border-radius;

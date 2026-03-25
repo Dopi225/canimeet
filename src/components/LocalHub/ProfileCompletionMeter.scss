@@ -1,0 +1,90 @@
+@use '../../styles/variables' as *;
+
+.profile-completion {
+  padding: 1rem 1.1rem;
+  border-radius: $border-radius-lg;
+  background: $bg-secondary;
+  border: 1px solid $border-color;
+  margin-bottom: 1.25rem;
+
+  &--complete {
+    border-color: rgba($success-color, 0.35);
+    background: rgba($success-color, 0.08);
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+  }
+
+  &__title {
+    margin: 0;
+    font-family: var(--font-display, inherit);
+    font-size: 0.95rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: $text-primary;
+  }
+
+  &__pct {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: $primary-color;
+  }
+
+  &__hint {
+    margin: 0.25rem 0 0;
+    font-size: 0.85rem;
+    color: $text-secondary;
+  }
+
+  &__bar {
+    height: 6px;
+    border-radius: 999px;
+    background: rgba($text-primary, 0.08);
+    overflow: hidden;
+    margin-bottom: 0.65rem;
+  }
+
+  &__fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, $primary-color, $secondary-color);
+    transition: width 0.35s ease;
+  }
+
+  &__steps {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.85rem;
+  }
+
+  &__step {
+    display: block;
+    padding: 0.25rem 0;
+    color: $text-secondary;
+    text-decoration: none;
+
+    &--todo {
+      color: $primary-color;
+      font-weight: 600;
+      border-radius: $border-radius-sm;
+
+      &:hover {
+        text-decoration: underline;
+      }
+
+      &:focus-visible {
+        outline: 2px solid $primary-color;
+        outline-offset: 2px;
+      }
+    }
+
+    &--done {
+      opacity: 0.75;
+    }
+  }
+}

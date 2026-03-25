@@ -72,12 +72,12 @@ export default function PremiumFilters() {
       <div className="container">
         <h1>Filtres Avancés</h1>
         <p className="page-subtitle">
-          Affinez votre recherche avec des critères précis. Ces filtres s’appliquent au matching.
+          Affine ta recherche avec des criteres precis. Ces filtres s’appliquent au matching.
         </p>
 
         {!isPremium && (
           <div className="premium-info-banner">
-            <div className="info-icon">🔍</div>
+            <div className="info-icon">Filtre</div>
             <div className="info-content">
               <h3>Fonctionnalité Premium</h3>
               <p>Premium ajoute des filtres avancés pour affiner la recherche plus rapidement.</p>
@@ -87,12 +87,12 @@ export default function PremiumFilters() {
 
         {isPremium && (
           <div className="premium-info-banner">
-            <div className="info-icon">✅</div>
+            <div className="info-icon">Actif</div>
             <div className="info-content">
               <h3>Filtres actifs</h3>
               <p>
                 {hasFilters
-                  ? 'Vos filtres sont enregistrés et appliqués au matching.'
+                  ? 'Tes filtres sont enregistres et appliques au matching.'
                   : 'Aucun filtre actif pour le moment (matching non restreint).'}
               </p>
             </div>
@@ -112,7 +112,7 @@ export default function PremiumFilters() {
                 placeholder="Ex: 1"
               />
               {!isPremium && (
-                <span className="premium-tooltip">🔒 Premium</span>
+                <span className="premium-tooltip">Premium</span>
               )}
             </div>
 
@@ -127,7 +127,7 @@ export default function PremiumFilters() {
                 placeholder="Ex: 10"
               />
               {!isPremium && (
-                <span className="premium-tooltip">🔒 Premium</span>
+                <span className="premium-tooltip">Premium</span>
               )}
             </div>
 
@@ -142,7 +142,7 @@ export default function PremiumFilters() {
                 placeholder="Ex: Labrador"
               />
               {!isPremium && (
-                <span className="premium-tooltip">🔒 Premium</span>
+                <span className="premium-tooltip">Premium</span>
               )}
             </div>
 
@@ -160,7 +160,7 @@ export default function PremiumFilters() {
                 <option value="large">Grande</option>
               </select>
               {!isPremium && (
-                <span className="premium-tooltip">🔒 Premium</span>
+                <span className="premium-tooltip">Premium</span>
               )}
             </div>
 
@@ -177,7 +177,7 @@ export default function PremiumFilters() {
                 <option value="medium">Modéré</option>
                 <option value="high">Énergique</option>
               </select>
-              <span className="premium-tooltip">⏳ Selon les infos de profil</span>
+              <span className="premium-tooltip">Selon les infos de profil</span>
             </div>
 
             <div className="filter-group">
@@ -193,7 +193,7 @@ export default function PremiumFilters() {
                 <option value="social">Sociable</option>
                 <option value="reserved">Réservé</option>
               </select>
-              <span className="premium-tooltip">⏳ Selon les infos de profil</span>
+              <span className="premium-tooltip">Selon les infos de profil</span>
             </div>
           </div>
 
@@ -206,7 +206,7 @@ export default function PremiumFilters() {
                 disabled={!isPremium}
               />
               <span>Stérilisé(e)</span>
-              {!isPremium && <span className="premium-tooltip">🔒 Premium</span>}
+              {!isPremium && <span className="premium-tooltip">Premium</span>}
             </label>
 
             <label className={`checkbox-label ${!isPremium ? 'disabled' : ''}`}>
@@ -217,7 +217,7 @@ export default function PremiumFilters() {
                 disabled={!isPremium}
               />
               <span>Vacciné(e)</span>
-              {!isPremium && <span className="premium-tooltip">🔒 Premium</span>}
+              {!isPremium && <span className="premium-tooltip">Premium</span>}
             </label>
 
             <label className={`checkbox-label ${!isPremium ? 'disabled' : ''}`}>
@@ -228,7 +228,7 @@ export default function PremiumFilters() {
                 disabled={!isPremium}
               />
               <span>Dominant(e)</span>
-              {!isPremium && <span className="premium-tooltip">🔒 Premium</span>}
+              {!isPremium && <span className="premium-tooltip">Premium</span>}
             </label>
           </div>
 

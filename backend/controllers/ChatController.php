@@ -5,6 +5,7 @@ require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
 require_once __DIR__ . '/BlockController.php';
 require_once __DIR__ . '/../core/ControllerHelper.php';
+require_once __DIR__ . '/../services/AuditService.php';
 
 class ChatController {
     private $db;
@@ -811,6 +812,15 @@ class ChatController {
                     ? $conversation['user2_id']
                     : $conversation['user1_id'];
 
+                try {
+                    (new AuditService())->log('message_sent', [
+                        'conversation_id' => $conversationId,
+                        'to_user_id' => $recipientId,
+                    ], $userId);
+                } catch (Exception $e) {
+                    // Ne pas faire échouer l'envoi
+                }
+
                 // Temps réel multi-clients:
                 // Émettre pour le destinataire ET pour l'expéditeur (ses autres appareils/onglets)
                 $realtimeService = RealtimeService::getInstance();
@@ -888,8 +898,18 @@ class ChatController {
             );
             
             if ($activityConversation) {
+                $otherId = ($activityConversation['creator_user_id'] ?? null) == $userId
+                    ? ($activityConversation['participant_user_id'] ?? null)
+                    : ($activityConversation['creator_user_id'] ?? null);
+                try {
+                    (new AuditService())->log('message_sent', [
+                        'conversation_id' => $conversationId,
+                        'to_user_id' => $otherId,
+                    ], $userId);
+                } catch (Exception $e) {
+                    // Ne pas faire échouer l'envoi
+                }
                 // Temps réel multi-clients:
-                // Émettre pour le créateur ET le participant (incluant l'expéditeur pour ses autres appareils)
                 $realtimeService = RealtimeService::getInstance();
                 $targets = array_filter([
                     $activityConversation['creator_user_id'] ?? null,

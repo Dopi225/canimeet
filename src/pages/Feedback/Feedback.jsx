@@ -9,10 +9,10 @@ import './Feedback.scss'
  
 const getFeedbackTypeLabel = (type) => {
   const labels = {
-    bug: '🐛 Bug',
+    bug: 'Bug',
     feature: '✨ Fonctionnalité',
-    improvement: '💡 Amélioration',
-    other: '💬 Autre',
+    improvement: 'Amelioration',
+    other: 'Autre',
   }
   return labels[type] || type
 }
@@ -110,18 +110,18 @@ export default function Feedback() {
         {isLoading && (
           <div className="loading-state">
             <div className="spinner"></div>
-            <p>Chargement de vos feedbacks...</p>
+            <p>Chargement de Tes feedbacks...</p>
           </div>
         )}
 
         {!isLoading && feedbacks.length === 0 && (
           <div className="empty-state">
-            <div className="empty-icon">📝</div>
+            <div className="empty-icon">Feedback</div>
             <h2>Aucun feedback</h2>
             <p>
               {filters.status || filters.type
-                ? 'Aucun feedback ne correspond à vos filtres.'
-                : "Vous n'avez pas encore envoyé de feedback. Partagez vos idées, signalez des bugs ou proposez des améliorations !"}
+                ? 'Aucun feedback ne correspond à Tes filtres.'
+                : "Tu n'as pas encore envoye de feedback. Partage tes idees, signale des bugs ou propose des ameliorations."}
             </p>
             {!filters.status && !filters.type && (
               <button
@@ -197,4 +197,5 @@ export default function Feedback() {
     </div>
   )
 }
+
 

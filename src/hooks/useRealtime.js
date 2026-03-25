@@ -29,6 +29,8 @@ export function useRealtime() {
   const lastLikeSyncRef = useRef({ key: null, at: 0 })
   const isConnectedRef = useRef(false)
   const refetchTimeoutRef = useRef(null)
+  /** Timestamp de l'établissement de la connexion SSE (pour traiter "interrupted while loading" en log debug) */
+  const connectionOpenedAtRef = useRef(null)
 
   const publishConnectionState = useCallback((connected) => {
     if (isConnectedRef.current === connected) return
@@ -60,6 +62,14 @@ export function useRealtime() {
         ])
       }
     }, 2000),
+    [queryClient]
+  )
+
+  // Debounced invalidation conversations : évite la rafale de GET /api/conversations quand plusieurs événements SSE arrivent en rafale
+  const debouncedInvalidateConversations = useMemo(
+    () => debounce(() => {
+      debouncedInvalidateConversations()
+    }, 1800),
     [queryClient]
   )
   
@@ -234,6 +244,7 @@ export function useRealtime() {
         }
 
         eventSource.onopen = () => {
+          connectionOpenedAtRef.current = Date.now()
           logger.log('[Realtime] Connexion établie avec succès')
           reconnectAttemptsRef.current = 0
           publishConnectionState(true)
@@ -461,20 +472,30 @@ export function useRealtime() {
 
         eventSource.onerror = () => {
           const readyState = eventSource.readyState
-          
-          // Analyser le type d'erreur
+          // Interruption "while page was loading" ou navigation rapide : log en debug pour ne pas alarmer
+          const openDuration = connectionOpenedAtRef.current != null ? Date.now() - connectionOpenedAtRef.current : 0
+          const likelyPageLoadOrNavigation = openDuration < 15000 || readyState === EventSource.CLOSED
+
           if (readyState === EventSource.CONNECTING) {
-            // En cours de connexion - erreur réseau probable
-            logger.warn('[Realtime] Erreur lors de la connexion (CONNECTING)')
+            if (likelyPageLoadOrNavigation) {
+              logger.debug('[Realtime] Connexion interrompue (CONNECTING), probablement navigation ou chargement de page')
+            } else {
+              logger.warn('[Realtime] Erreur lors de la connexion (CONNECTING)')
+            }
           } else if (readyState === EventSource.OPEN) {
-            // Connexion ouverte mais erreur - peut être une erreur serveur
-            logger.warn('[Realtime] Erreur sur connexion ouverte (OPEN)')
+            if (likelyPageLoadOrNavigation) {
+              logger.debug('[Realtime] Connexion interrompue (OPEN), probablement navigation ou chargement de page')
+            } else {
+              logger.warn('[Realtime] Erreur sur connexion ouverte (OPEN)')
+            }
           } else if (readyState === EventSource.CLOSED) {
-            // Connexion fermée - peut être normale ou erreur
-            logger.log('[Realtime] Connexion fermée (CLOSED)')
-            // Ne pas reconnecter si c'est une fermeture normale (déconnexion utilisateur)
+            if (likelyPageLoadOrNavigation) {
+              logger.debug('[Realtime] Connexion fermée (CLOSED), reconnexion automatique prévue')
+            } else {
+              logger.log('[Realtime] Connexion fermée (CLOSED)')
+            }
             if (!isAuthenticated || !token) {
-              return // Fermeture normale, ne pas reconnecter
+              return
             }
           }
           
@@ -663,7 +684,7 @@ export function useRealtime() {
       
       // Invalider toutes les queries concernées avec exact: false pour synchroniser toutes les pages
       queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active', exact: false })
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active', exact: false })
+      debouncedInvalidateConversations()
       queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active', exact: false })
       queryClient.invalidateQueries({ queryKey: ['sent-likes'], refetchType: 'active', exact: false })
       queryClient.invalidateQueries({ queryKey: ['likes'], refetchType: 'active', exact: false })
@@ -685,7 +706,7 @@ export function useRealtime() {
       
       // Invalider toutes les queries concernées avec exact: false pour synchroniser toutes les pages
       queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active', exact: false })
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active', exact: false })
+      debouncedInvalidateConversations()
     }
 
     const handleConversationCreated = (data) => {
@@ -706,7 +727,7 @@ export function useRealtime() {
       }
       
       // Invalider toutes les queries concernées avec exact: false pour synchroniser toutes les pages
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active', exact: false })
+      debouncedInvalidateConversations()
       queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active', exact: false })
     }
 
@@ -736,7 +757,7 @@ export function useRealtime() {
       if (conversationId && !Number.isNaN(conversationId)) {
         queryClient.removeQueries({ queryKey: ['messages', conversationId] })
       }
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+      debouncedInvalidateConversations()
       queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
     }
 
@@ -917,7 +938,7 @@ export function useRealtime() {
         if (flat) return { ...old, data: updated }
         return old
       })
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+      debouncedInvalidateConversations()
     }
 
     const handleTyping = (data, isTyping) => {
@@ -1072,7 +1093,7 @@ export function useRealtime() {
       // Invalider toutes les queries concernées avec exact: false pour synchroniser toutes les pages
       queryClient.invalidateQueries({ queryKey: ['blocks'], refetchType: 'active', exact: false })
       queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active', exact: false })
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active', exact: false })
+      debouncedInvalidateConversations()
       queryClient.invalidateQueries({ queryKey: ['pets'], refetchType: 'active', exact: false })
       queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active', exact: false })
       queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active', exact: false })
@@ -1096,7 +1117,7 @@ export function useRealtime() {
       // Invalider toutes les queries concernées avec exact: false pour synchroniser toutes les pages
       queryClient.invalidateQueries({ queryKey: ['blocks'], refetchType: 'active', exact: false })
       queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active', exact: false })
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active', exact: false })
+      debouncedInvalidateConversations()
       queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active', exact: false })
       queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active', exact: false })
     }
@@ -1120,7 +1141,7 @@ export function useRealtime() {
       
       // Invalider toutes les queries concernées avec exact: false pour synchroniser toutes les pages
       queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active', exact: false })
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active', exact: false })
+      debouncedInvalidateConversations()
       queryClient.invalidateQueries({ queryKey: ['blocks'], refetchType: 'active', exact: false })
       queryClient.invalidateQueries({ queryKey: ['reports'], refetchType: 'active', exact: false })
     }
@@ -1273,7 +1294,7 @@ export function useRealtime() {
       queryClient.removeQueries({ queryKey: ['activity', activityId] })
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['activities'], exact: false, refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+      debouncedInvalidateConversations()
     }
 
     const handleActivityCancelled = (data) => {
@@ -1296,7 +1317,7 @@ export function useRealtime() {
       queryClient.removeQueries({ queryKey: ['activity', activityId] })
 
       // Conversations / messages de l'activité peuvent changer
-      queryClient.invalidateQueries({ queryKey: ['conversations'], exact: false, refetchType: 'active' })
+      debouncedInvalidateConversations()
       queryClient.invalidateQueries({ queryKey: ['activities'], exact: false, refetchType: 'active' })
     }
 
@@ -1417,7 +1438,7 @@ export function useRealtime() {
       // On refetch seulement en arrière-plan après un délai pour garantir la synchronisation
       // Invalider seulement les conversations si une nouvelle a été créée
       if (data.conversation_id) {
-        queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+        debouncedInvalidateConversations()
       }
       
       // Refetch en arrière-plan après un délai pour garantir la synchronisation finale
@@ -1496,7 +1517,7 @@ export function useRealtime() {
       // Les mises à jour optimistes dans useActivityActions sont déjà en place
       // On refetch seulement en arrière-plan après un délai pour garantir la synchronisation
       // Invalider seulement les conversations si une a été supprimée
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+      debouncedInvalidateConversations()
       
       // Refetch en arrière-plan après un délai pour garantir la synchronisation finale
       // Utiliser debounce pour éviter les refetch multiples en cas de race conditions
@@ -1547,7 +1568,7 @@ export function useRealtime() {
       // OPTIMISATION : Invalider une seule fois (refetch automatique si query active)
       queryClient.invalidateQueries({ queryKey: ['activities'], refetchType: 'active' })
       queryClient.invalidateQueries({ queryKey: ['activity', data.activity_id], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+      debouncedInvalidateConversations()
     }
 
     // 🔥 INSTANTANÉ : Handler pour création de pet via SSE (synchronisation temps réel)
@@ -1645,7 +1666,7 @@ export function useRealtime() {
           queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
         }
         if (data?.conversation_id) {
-          queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+          debouncedInvalidateConversations()
         }
         queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active' })
         queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })
@@ -1827,7 +1848,7 @@ export function useRealtime() {
         queryClient.invalidateQueries({ queryKey: ['matches'], refetchType: 'active' })
       }
       if (data?.conversation_id) {
-        queryClient.invalidateQueries({ queryKey: ['conversations'], refetchType: 'active' })
+        debouncedInvalidateConversations()
       }
       queryClient.invalidateQueries({ queryKey: ['matching'], refetchType: 'active' })
       queryClient.invalidateQueries({ queryKey: ['potential-matches'], refetchType: 'active' })

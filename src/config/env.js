@@ -38,3 +38,11 @@ export const realtimeSseDisabled = String(env.VITE_DISABLE_REALTIME_SSE ?? 'fals
 
 /** DSN Sentry (front) — si défini, les erreurs sont envoyées à Sentry */
 export const sentryDsn = env.VITE_SENTRY_DSN || ''
+
+/** Domaine public canonique (liens partageables, QR, etc.) */
+export const publicAppOrigin = (env.VITE_PUBLIC_APP_ORIGIN || 'https://inwoof.app').replace(/\/$/, '')
+
+/** URL publique courte d'une activité, ex: https://inwoof.app/a/123 */
+export function getPublicActivityUrl(activityId) {
+  return `${publicAppOrigin}/a/${activityId}`
+}

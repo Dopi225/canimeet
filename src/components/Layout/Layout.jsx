@@ -17,10 +17,12 @@ import FeedbackModal from '@/components/FeedbackModal/FeedbackModal'
 import NotificationItem from '@/components/NotificationItem/NotificationItem'
 import Phase1LaunchBanner from '@/components/Phase1LaunchBanner/Phase1LaunchBanner'
 import Phase1Modals from '@/components/Phase1Modals/Phase1Modals'
+import FirstStepsBanner from '@/components/FirstStepsBanner/FirstStepsBanner'
 import { PHASE_1 } from '@/config/phase1'
 import { trackingApi } from '@/services/api'
 import logo from '@/assets/logo.png'
 import logger from '@/lib/logger'
+import AppIcon from '@/components/icons/AppIcon'
 import './Layout.scss'
 
 export default function Layout() {
@@ -140,7 +142,22 @@ export default function Layout() {
           }).catch(() => {}) // Ignorer les erreurs de prefetch
         )
       }
-      
+
+      if (!location.pathname.startsWith('/activities')) {
+        prefetchPromises.push(
+          queryClient
+            .prefetchQuery({
+              queryKey: ['activities', 'all', null],
+              queryFn: () =>
+                import('@/services/api').then((m) =>
+                  m.activityApi.getAll({ upcoming: 'true' }),
+                ),
+              staleTime: 60 * 1000,
+            })
+            .catch(() => {}),
+        )
+      }
+
       // Prefetch chat si on n'est pas déjà sur cette page
       if (!location.pathname.includes('/chat')) {
         prefetchPromises.push(
@@ -662,9 +679,11 @@ export default function Layout() {
       {isOffline && (
         <div className="offline-banner">
           <div className="offline-banner-content">
-            <span className="offline-icon">📡</span>
+            <span className="offline-icon offline-icon--svg" aria-hidden="true">
+              <AppIcon name="wifiOff" className="app-icon offline-svg-icon" strokeWidth={1.7} />
+            </span>
             <span className="offline-message">
-              Vous êtes hors ligne. Certaines fonctionnalités peuvent être limitées.
+              Tu es hors ligne. Certaines fonctions peuvent être limitées.
             </span>
           </div>
         </div>
@@ -673,41 +692,41 @@ export default function Layout() {
       <div className={`layout ${isOffline ? 'has-offline-banner' : ''}`}>
         <aside className="sidebar">
         <div className="sidebar-top">
-          <NavLink to="/" className="sidebar-logo" aria-label="INWOOF">
+          <NavLink to="/near-me" className="sidebar-logo" aria-label="INWOOF">
             <img src={logo} alt="INWOOF" className="sidebar-logo-image" />
           </NavLink>
           <nav className="sidebar-nav">
-            {/* <NavLink to="/" className="sidebar-link" title="Accueil">
-              <span className="icon">🏠</span>
+            <NavLink to="/near-me" className="sidebar-link" title="Accueil — ton hub local" end>
+              <AppIcon name="home" className="app-icon icon" />
               <span className="label">Accueil</span>
-            </NavLink> */}
-            <NavLink to="/matching" className="sidebar-link" title="Découvrir">
-              <span className="icon">💕</span>
-              <span className="label">Matching</span>
             </NavLink>
-            <NavLink to="/activities" className="sidebar-link" title="Activités">
-              <span className="icon">📍</span>
-              <span className="label">Activités</span>
+            <NavLink to="/matching" className="sidebar-link" title="Trouver des profils à matcher">
+              <AppIcon name="discover" className="app-icon icon" />
+              <span className="label">Découvrir</span>
             </NavLink>
-            <NavLink to="/chat" className="sidebar-link" title="Messages">
-              <span className="icon">💬</span>
+            <NavLink
+              to="/activities"
+              className="sidebar-link"
+              title="Balades et sorties — carte, liste et création près de chez toi"
+            >
+              <AppIcon name="activities" className="app-icon icon" />
+              <span className="label">Balades et sorties</span>
+            </NavLink>
+            <NavLink to="/chat" className="sidebar-link" title="Conversations avec tes matches">
+              <AppIcon name="chat" className="app-icon icon" />
               <span className="label">Messages</span>
               {unreadCount > 0 && <span className="unread-indicator">{unreadCount}</span>}
             </NavLink>
-            <NavLink to="/pets" className="sidebar-link" title="Mes animaux">
-              <span className="icon">🐶</span>
+            <NavLink to="/pets" className="sidebar-link" title="Gérer les profils de tes animaux">
+              <AppIcon name="pets" className="app-icon icon" />
               <span className="label">Mes animaux</span>
             </NavLink>
-            <NavLink to="/matches" className="sidebar-link" title="Matches">
-              <span className="icon">❤️</span>
-              <span className="label">Matches</span>
+            <NavLink to="/matches" className="sidebar-link" title="Ta communauté locale">
+              <AppIcon name="community" className="app-icon icon" />
+              <span className="label">Communauté</span>
             </NavLink>
-            <NavLink to="/likes" className="sidebar-link" title="Mes likes">
-              <span className="icon">💖</span>
-              <span className="label">Mes likes</span>
-            </NavLink>
-            <NavLink to="/location" className="sidebar-link" title="Ma localisation">
-              <span className="icon">🧭</span>
+            <NavLink to="/location" className="sidebar-link" title="Ville ou position pour le matching et les activités">
+              <AppIcon name="location" className="app-icon icon" />
               <span className="label">Ma localisation</span>
             </NavLink>
             <NavLink
@@ -715,7 +734,7 @@ export default function Layout() {
               className={`sidebar-link ${!isPremium ? 'sidebar-link-premium' : ''}`}
               title="Qui m'a liké (Premium)"
             >
-              <span className="icon">👀</span>
+              <AppIcon name="notifications" className="app-icon icon" />
               <span className="label">Qui m'a liké</span>
               {!isPremium && <span className="premium-badge-small">Premium</span>}
             </NavLink>
@@ -742,7 +761,7 @@ export default function Layout() {
               className={`sidebar-link ${!isPremium ? 'sidebar-link-premium' : ''}`}
               title="Rewind (Premium)"
             >
-              <span className="icon">⏪</span>
+              <AppIcon name="rewind" className="app-icon icon" />
               <span className="label">Rewind</span>
               {!isPremium && <span className="premium-badge-small">Premium</span>}
             </NavLink>
@@ -751,30 +770,30 @@ export default function Layout() {
         <div className="sidebar-bottom">
           {isPremium && (
             <div className="sidebar-premium-badge">
-              <span className="premium-icon">💎</span>
+              <AppIcon name="premium" className="app-icon premium-icon-svg" strokeWidth={1.7} aria-hidden="true" />
               <span className="premium-label">Premium</span>
             </div>
           )}
           <NavLink to="/subscription" className="sidebar-link" title="Abonnement">
-            <span className="icon">⭐</span>
+            <AppIcon name="premium" className="app-icon icon" />
             <span className="label">{isPremium ? 'Abonnement' : 'Passer Premium'}</span>
           </NavLink>
               {user?.role === 'admin' && (
             <NavLink to="/admin" className="sidebar-link sidebar-link-admin" title="Admin">
-              <span className="icon">🛡️</span>
+              <AppIcon name="admin" className="app-icon icon" />
               <span className="label">Admin</span>
             </NavLink>
               )}
           <NavLink to="/profile" className="sidebar-link" title="Profil">
-            <span className="icon">👤</span>
+            <AppIcon name="profile" className="app-icon icon" />
             <span className="label">Profil</span>
           </NavLink>
           <NavLink to="/onboarding" className="sidebar-link" title="Tutoriel">
-            <span className="icon">❔</span>
+            <AppIcon name="onboarding" className="app-icon icon" />
             <span className="label">Tutoriel</span>
           </NavLink>
           <NavLink to="/settings" className="sidebar-link" title="Paramètres">
-            <span className="icon">⚙️</span>
+            <AppIcon name="settings" className="app-icon icon" />
             <span className="label">Paramètres</span>
           </NavLink>
           {/* <NavLink to="/feedback" className="sidebar-link" title="Mes feedbacks">
@@ -782,7 +801,7 @@ export default function Layout() {
             <span className="label">Mes feedbacks</span>
           </NavLink> */}
           <button onClick={handleLogout} className="sidebar-link sidebar-logout" title="Déconnexion">
-            <span className="icon">↩</span>
+            <AppIcon name="logout" className="app-icon icon" />
             <span className="label">Déconnexion</span>
               </button>
         </div>
@@ -797,9 +816,9 @@ export default function Layout() {
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                 aria-label="Menu"
               >
-                <span className={mobileMenuOpen ? 'open' : ''}>☰</span>
+                <AppIcon name={mobileMenuOpen ? 'close' : 'menu'} className={`app-icon ${mobileMenuOpen ? 'open' : ''}`} />
               </button>
-              <Link to="/" className="topbar-logo-link" aria-label="INWOOF">
+              <Link to="/near-me" className="topbar-logo-link" aria-label="INWOOF">
                 <img src={logo} alt="INWOOF" className="topbar-logo-image" />
               </Link>
             </div>
@@ -811,7 +830,7 @@ export default function Layout() {
                 onClick={() => setFeedbackModalOpen(true)}
                 title="Envoyer un feedback"
               >
-                <span className="icon">📝</span>
+                <AppIcon name="feedback" className="app-icon icon" />
               </button>
 
               {/* Bouton notifications mobile */}
@@ -820,7 +839,7 @@ export default function Layout() {
                 onClick={() => setNotificationsOpen(!notificationsOpen)}
                 title="Notifications"
               >
-                <span className="icon">🔔</span>
+                <AppIcon name="notifications" className="app-icon icon" />
                 {notificationsUnreadCount > 0 && (
                   <span className="unread-badge">{notificationsUnreadCount > 99 ? '99+' : notificationsUnreadCount}</span>
                 )}
@@ -832,7 +851,7 @@ export default function Layout() {
                   className="topbar-messages-indicator" 
                   title={`${unreadCount} message${unreadCount > 1 ? 's' : ''} non lu${unreadCount > 1 ? 's' : ''}`}
                 >
-                  <span className="icon">💬</span>
+                  <AppIcon name="chat" className="app-icon icon" />
                   <span className="unread-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
                 </NavLink>
               )}
@@ -845,12 +864,18 @@ export default function Layout() {
                       <LazyImage 
                         src={getImageUrl(activePet.profile_picture_url)} 
                         alt={activePet.name || `Chien ${activePet.id}`}
-                        placeholder="🐾"
+                        placeholder={(
+                          <AppIcon name="pets" className="app-icon topbar-pet-placeholder-icon" strokeWidth={1.6} />
+                        )}
                       />
                     ) : (
-                      <span className="pet-avatar-placeholder">🐾</span>
+                      <span className="pet-avatar-placeholder" aria-hidden="true">
+                        <AppIcon name="pets" className="app-icon topbar-pet-placeholder-icon" strokeWidth={1.6} />
+                      </span>
                     )}
-                    <span className="active-pet-badge">⭐</span>
+                    <span className="active-pet-badge" aria-hidden="true">
+                      <AppIcon name="star" className="app-icon active-pet-star-icon" strokeWidth={1.5} />
+                    </span>
                   </div>
                   <div className="active-pet-info">
                     <span className="active-pet-name">{activePet.name || `Chien ${activePet.id}`}</span>
@@ -869,7 +894,7 @@ export default function Layout() {
                   title="Découvrir Premium"
                   onClick={trackPremiumClick}
                 >
-                  <span className="premium-icon">💎</span>
+                  <AppIcon name="premium" className="app-icon premium-icon-svg premium-icon-svg--header" strokeWidth={1.7} aria-hidden="true" />
                   <span className="premium-label">Premium</span>
                 </Link>
               )}
@@ -887,7 +912,9 @@ export default function Layout() {
                   ) : (
                     <NavLink to="/profile" className="sidebar-link" title="Profil">
                     <span className="avatar-placeholder">
-                      {user?.first_name?.[0]?.toUpperCase() || '👤'}
+                      {user?.first_name?.[0]?.toUpperCase() || (
+                        <AppIcon name="profile" className="app-icon avatar-placeholder-icon" strokeWidth={1.6} />
+                      )}
                     </span>
                     </NavLink>
                   )}
@@ -903,7 +930,7 @@ export default function Layout() {
                   className="topbar-premium-badge"
                   title="Compte Premium et abonnement"
                 >
-                  <span className="premium-icon">💎</span>
+                  <AppIcon name="premium" className="app-icon premium-icon-svg premium-icon-svg--header" strokeWidth={1.7} aria-hidden="true" />
                   <span className="premium-label">Premium</span>
                 </Link>
               )}
@@ -931,14 +958,16 @@ export default function Layout() {
                   onClick={() => setNotificationsOpen(false)}
                   aria-label="Fermer"
                 >
-                  ✕
+                  <AppIcon name="close" className="app-icon icon" />
                 </button>
               </div>
 
               <div className="notifications-content">
                 {visibleNotifications.length === 0 ? (
                   <div className="notifications-empty">
-                    <span className="empty-icon">🔔</span>
+                    <span className="empty-icon empty-icon--svg" aria-hidden="true">
+                      <AppIcon name="notifications" className="app-icon notifications-empty-icon" strokeWidth={1.5} />
+                    </span>
                     <p>Aucune notification</p>
                   </div>
                 ) : (
@@ -989,52 +1018,69 @@ export default function Layout() {
                   className="mobile-menu-close"
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="Fermer"
+                  type="button"
                 >
-                  ✕
+                  <AppIcon name="close" className="app-icon mobile-menu-close-icon" strokeWidth={2} />
                 </button>
               </div>
+
+              <button
+                type="button"
+                className="mobile-menu-feedback"
+                onClick={() => {
+                  setMobileMenuOpen(false)
+                  setFeedbackModalOpen(true)
+                }}
+              >
+                <AppIcon name="feedback" className="app-icon icon" strokeWidth={1.7} />
+                <span>Envoyer un feedback</span>
+              </button>
               
               <div className="mobile-menu-content">
-                {/* <NavLink to="/home" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">🏠</span>
+                <p className="mobile-menu-section-label" id="mobile-nav-main-label">Navigation</p>
+                <NavLink to="/near-me" end className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)} title="Accueil — hub local">
+                  <AppIcon name="home" className="app-icon icon" />
                   <span className="label">Accueil</span>
-                </NavLink> */}
-                <NavLink to="/matching" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">💕</span>
-                  <span className="label">Matching</span>
                 </NavLink>
-                <NavLink to="/activities" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">📍</span>
-                  <span className="label">Activités</span>
+                <NavLink to="/matching" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)} title="Trouver des profils à matcher">
+                  <AppIcon name="discover" className="app-icon icon" />
+                  <span className="label">Découvrir</span>
                 </NavLink>
-                <NavLink to="/chat" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">💬</span>
+                <NavLink
+                  to="/activities"
+                  className="mobile-menu-link"
+                  onClick={() => setMobileMenuOpen(false)}
+                  title="Balades et sorties — carte, liste et création"
+                >
+                  <AppIcon name="activities" className="app-icon icon" />
+                  <span className="label">Balades et sorties</span>
+                </NavLink>
+                <NavLink to="/chat" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)} title="Conversations avec tes matches">
+                  <AppIcon name="chat" className="app-icon icon" />
                   <span className="label">Messages</span>
                   {unreadCount > 0 && <span className="unread-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>}
                 </NavLink>
-                <NavLink to="/pets" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">🐶</span>
+                <NavLink to="/pets" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)} title="Gérer les profils de tes animaux">
+                  <AppIcon name="pets" className="app-icon icon" />
                   <span className="label">Mes animaux</span>
                 </NavLink>
-                <NavLink to="/matches" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">❤️</span>
-                  <span className="label">Matches</span>
+                <NavLink to="/matches" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)} title="Ta communauté locale">
+                  <AppIcon name="community" className="app-icon icon" />
+                  <span className="label">Communauté</span>
                 </NavLink>
-                <NavLink to="/likes" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">💖</span>
-                  <span className="label">Mes likes</span>
-                </NavLink>
-                <NavLink to="/location" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">🧭</span>
+                <NavLink to="/location" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)} title="Ville ou position pour le matching et les activités">
+                  <AppIcon name="location" className="app-icon icon" />
                   <span className="label">Localisation</span>
-                </NavLink> 
+                </NavLink>
+
+                <p className="mobile-menu-section-label" id="mobile-nav-premium-label">Premium</p>
                 <NavLink
                   to="/premium/likes"
                   className={`mobile-menu-link ${!isPremium ? 'mobile-menu-link-premium' : ''}`}
                   onClick={() => setMobileMenuOpen(false)}
                   title="Qui m'a liké (Premium)"
                 >
-                  <span className="icon">👀</span>
+                  <AppIcon name="notifications" className="app-icon icon" />
                   <span className="label">Qui m'a liké</span>
                   {!isPremium && <span className="mobile-premium-badge">Premium</span>}
                 </NavLink>
@@ -1064,38 +1110,39 @@ export default function Layout() {
                   onClick={() => setMobileMenuOpen(false)}
                   title="Rewind (Premium)"
                 >
-                  <span className="icon">⏪</span>
+                  <AppIcon name="rewind" className="app-icon icon" />
                   <span className="label">Rewind</span>
                   {!isPremium && <span className="mobile-premium-badge">Premium</span>}
                 </NavLink>
 
-                <div className="mobile-menu-divider"></div>
+                <div className="mobile-menu-divider" />
 
+                <p className="mobile-menu-section-label" id="mobile-nav-account-label">Compte</p>
                 <NavLink
                   to="/subscription"
                   className="mobile-menu-link mobile-menu-link-premium"
                   onClick={() => setMobileMenuOpen(false)}
                 >
-                  <span className="icon">💎</span>
+                  <AppIcon name="premium" className="app-icon icon" />
                   <span className="label">{isPremium ? 'Mon abonnement' : 'Passer Premium'}</span>
                 </NavLink>
                 
                 {user?.role === 'admin' && (
                   <NavLink to="/admin" className="mobile-menu-link mobile-menu-link-admin" onClick={() => setMobileMenuOpen(false)}>
-                    <span className="icon">🛡️</span>
+                    <AppIcon name="admin" className="app-icon icon" />
                     <span className="label">Admin</span>
                   </NavLink>
                 )}
                 <NavLink to="/profile" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">👤</span>
+                  <AppIcon name="profile" className="app-icon icon" />
                   <span className="label">Profil</span>
                 </NavLink>
                 <NavLink to="/onboarding" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">❔</span>
+                  <AppIcon name="onboarding" className="app-icon icon" />
                   <span className="label">Tutoriel</span>
                 </NavLink>
                 <NavLink to="/settings" className="mobile-menu-link" onClick={() => setMobileMenuOpen(false)}>
-                  <span className="icon">⚙️</span>
+                  <AppIcon name="settings" className="app-icon icon" />
                   <span className="label">Paramètres</span>
                 </NavLink>
                 
@@ -1106,7 +1153,7 @@ export default function Layout() {
                   }} 
                   className="mobile-menu-link mobile-menu-link-logout"
                 >
-                  <span className="icon">↩</span>
+                  <AppIcon name="logout" className="app-icon icon" />
                   <span className="label">Déconnexion</span>
                 </button>
               </div>
@@ -1117,45 +1164,36 @@ export default function Layout() {
       <main className="main">
         <Phase1LaunchBanner />
         <Phase1Modals />
+        {location.pathname !== '/near-me' && <FirstStepsBanner />}
         {/* CRITIQUE : Clé = URL réelle du navigateur pour forcer le remount même si
             useLocation() est en retard (ex. avec v7_startTransition). Évite l'écran figé sur ActivityDetail. */}
         <Outlet key={typeof window !== 'undefined' ? window.location.pathname : location.pathname} />
       </main>
 
       {/* Barre de navigation en bas pour mobile/PWA */}
-      <nav className="bottom-nav">
-        {/* <NavLink to="/home" className="bottom-nav-item" title="Accueil">
-          <span className="bottom-nav-icon">🏠</span>
+      <nav className="bottom-nav" aria-label="Navigation principale">
+        <NavLink to="/near-me" end className="bottom-nav-item" title="Accueil — hub local">
+          <AppIcon name="home" className="app-icon bottom-nav-icon" />
           <span className="bottom-nav-label">Accueil</span>
-        </NavLink> */}
-        <NavLink to="/matching" className="bottom-nav-item" title="Découvrir">
-          <span className="bottom-nav-icon">💕</span>
-          <span className="bottom-nav-label">Matching</span>
         </NavLink>
-        <NavLink to="/activities" className="bottom-nav-item" title="Activités">
-          <span className="bottom-nav-icon">📍</span>
-          <span className="bottom-nav-label">Activités</span>
+        <NavLink to="/matching" className="bottom-nav-item" title="Découvrir des chiens — matching">
+          <AppIcon name="discover" className="app-icon bottom-nav-icon" />
+          <span className="bottom-nav-label">Découvrir</span>
         </NavLink>
-        <NavLink to="/chat" className="bottom-nav-item" title="Messages">
-          <span className="bottom-nav-icon">💬</span>
+        <NavLink to="/activities" className="bottom-nav-item" title="Balades et sorties — carte et liste">
+          <AppIcon name="activities" className="app-icon bottom-nav-icon" />
+          <span className="bottom-nav-label">Sorties</span>
+        </NavLink>
+        <NavLink to="/chat" className="bottom-nav-item" title="Conversations avec tes matches">
+          <AppIcon name="chat" className="app-icon bottom-nav-icon" />
           <span className="bottom-nav-label">Messages</span>
           {unreadCount > 0 && (
             <span className="bottom-nav-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
           )}
         </NavLink>
-        <NavLink 
-          to="/pets" 
-          className="bottom-nav-item" 
-          title="Mes animaux"
-          onClick={() => {
-            // Forcer la navigation si React Router ne met pas à jour l'écran (fallback)
-            if (location.pathname !== '/pets') {
-              navigate('/pets', { replace: false })
-            }
-          }}
-        >
-          <span className="bottom-nav-icon">🐶</span>
-          <span className="bottom-nav-label">Mes animaux</span>
+        <NavLink to="/me" className="bottom-nav-item" title="Profil, animaux et réglages">
+          <AppIcon name="profile" className="app-icon bottom-nav-icon" />
+          <span className="bottom-nav-label">Moi</span>
         </NavLink>
         {/* ✅ UX: accès direct à “Qui m’a liké ?” sans surcharger la barre (on remplace l’onglet Abonnement) */}
         {/* <NavLink to="/premium/likes" className="bottom-nav-item" title="Qui m’a liké ? (Premium)">
@@ -1181,6 +1219,7 @@ export default function Layout() {
             Projet indépendant en développement ·{' '}
             <Link to="/about">En savoir plus</Link>
           </p>
+          <Link to="/legal/privacy" className="footer-mobile-legal-link">Infos légales</Link>
         </div>
       </footer>
       </div>
@@ -1201,14 +1240,17 @@ export default function Layout() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="location-confirm-modal-header">
-              <h3>Tu es toujours ici ?</h3>
+              <h3>
+                <AppIcon name="location" className="app-icon location-confirm-pin" strokeWidth={1.7} aria-hidden="true" />
+                Tu es toujours ici ?
+              </h3>
               <button
                 type="button"
                 className="location-confirm-modal-close"
                 onClick={() => setShowLocationConfirm(false)}
                 aria-label="Fermer"
               >
-                ✕
+                <AppIcon name="close" className="app-icon location-confirm-close-icon" strokeWidth={2} />
               </button>
             </div>
             <div className="location-confirm-modal-content">

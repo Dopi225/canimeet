@@ -28,7 +28,7 @@ export default function Landing() {
               Se connecter
             </Link>
             <Link to="/register" className="btn btn-primary btn-sm">
-              Créer un compte
+              Créer un compte ✨
             </Link>
           </nav>
         </div>
@@ -49,7 +49,9 @@ export default function Landing() {
           <div className="container hero-grid">
             <div className="hero-content">
               <div className="hero-badge">
-                <span className="badge-icon">🐾</span>
+                <span className="badge-icon" aria-hidden="true">
+                  🐕
+                </span>
                 <span>Là où les chiens se rencontrent et les balades commencent</span>
               </div>
               <h1 className="hero-title">
@@ -58,39 +60,54 @@ export default function Landing() {
                 des <span className="highlight">balades</span> qui commencent
               </h1>
               <p className="hero-subtitle">
-                <strong>INWOOF</strong> réunit les maîtres et leurs chiens : trouvez des profils compatibles près de chez vous,
-                matchez, discutez et lancez vos premières balades ensemble.
+                <strong>INWOOF</strong> réunit les maîtres et leurs chiens : trouve des profils compatibles près de chez toi,
+                matche, discute et lance tes premières balades ensemble.
               </p>
               <div className="hero-stats">
                 <div className="stat-item">
-                  <span className="stat-number">🐶</span>
-                  <span className="stat-label">Rencontres</span>
+                  <span className="stat-number" aria-hidden="true">
+                    ⏱️ 2 min
+                  </span>
+                  <span className="stat-label">Temps moyen pour créer un profil chien</span>
                 </div>
                 <div className="stat-item">
-                  <span className="stat-number">🚶</span>
-                  <span className="stat-label">Balades</span>
+                  <span className="stat-number" aria-hidden="true">
+                    📍 100 % local
+                  </span>
+                  <span className="stat-label">Découverte par ville et rayon autour de toi</span>
                 </div>
                 <div className="stat-item">
-                  <span className="stat-number">💕</span>
-                  <span className="stat-label">Matchs</span>
+                  <span className="stat-number" aria-hidden="true">
+                    📱 PWA
+                  </span>
+                  <span className="stat-label">Installable sur mobile pour un usage quotidien</span>
                 </div>
                 <div className="stat-item">
-                  <span className="stat-number">📍</span>
-                  <span className="stat-label">Près de chez vous</span>
+                  <span className="stat-number" aria-hidden="true">
+                    🛡️ Modération
+                  </span>
+                  <span className="stat-label">Signalement et règles communautaires intégrées</span>
                 </div>
               </div>
               <div className="hero-actions">
                 <Link to="/register" className="btn btn-primary btn-lg hero-cta-primary">
-                  <span>Commencer une balade</span>
-                  <span className="btn-sparkle">🐾</span>
+                  <span>🐾 Commencer une balade</span>
+                  <span className="btn-sparkle">Go</span>
                 </Link>
                 <Link to="/login" className="btn btn-outline btn-lg">
                   J&apos;ai déjà un compte
                 </Link>
               </div>
               <p className="hero-meta">
-                ✅ Gratuit · ⏱️ Inscription en 2 min · 🛡️ Sécurisé · 📱 App installable
+                Gratuit · Inscription en 2 min · Sécurisé · App installable
               </p>
+              <figure className="hero-testimonial-poitiers">
+                <p className="hero-testimonial-poitiers__kicker">Un avis, en passant — Poitiers</p>
+                <blockquote className="hero-testimonial-poitiers__quote">
+                  « On a pu caler une balade avec un couple du même quartier, sans prise de tête. »
+                </blockquote>
+                <figcaption className="hero-testimonial-poitiers__cite">Julie · Poitiers</figcaption>
+              </figure>
             </div>
 
             <div className="hero-visual">
@@ -100,50 +117,26 @@ export default function Landing() {
                   <span className="small-text">Rencontres & balades</span>
                 </div>
                 <div className="hero-pets">
-                  <div className="pet-avatar pet-avatar-main">🐶</div>
-                  <div className="heart-icon">💕</div>
-                  <div className="pet-avatar pet-avatar-match">🐶</div>
+                  <div className="pet-avatar pet-avatar-main" aria-hidden="true">
+                    🐶
+                  </div>
+                  <div className="heart-icon" aria-hidden="true">
+                    💚
+                  </div>
+                  <div className="pet-avatar pet-avatar-match" aria-hidden="true">
+                    🐕
+                  </div>
                   <div className="match-badge">Match → Balade</div>
                 </div>
                 <p className="hero-card-text">
-                  Créez le profil de votre chien, découvrez des chiens compatibles à proximité,
-                  matchez et organisez votre première balade ensemble.
+                  Crée le profil de ton chien, découvre des chiens compatibles à proximité,
+                  matche et organise ta première balade ensemble.
                 </p>
                 <div className="hero-card-features">
-                  <span className="feature-tag">🐶 Rencontres</span>
+                  <span className="feature-tag">🤝 Rencontres</span>
                   <span className="feature-tag">🚶 Balades</span>
                   <span className="feature-tag">📍 Proximité</span>
                 </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Social Proof Section */}
-        <section className="social-proof-section">
-          <div className="container">
-            <div className="section-header">
-              <h2 className="section-title">Rencontres et balades, pour de vrai</h2>
-              <p className="section-subtitle">
-                {SLOGAN} — une app pensée pour que vos chiens se retrouvent et que les promenades démarrent.
-              </p>
-            </div>
-            <div className="social-proof-grid">
-              <div className="proof-item">
-                <div className="proof-number">🐶</div>
-                <div className="proof-label">Chiens qui se rencontrent</div>
-              </div>
-              <div className="proof-item">
-                <div className="proof-number">🚶</div>
-                <div className="proof-label">Balades qui commencent</div>
-              </div>
-              <div className="proof-item">
-                <div className="proof-number">📍</div>
-                <div className="proof-label">Proximité</div>
-              </div>
-              <div className="proof-item">
-                <div className="proof-number">💚</div>
-                <div className="proof-label">Bienveillance</div>
               </div>
             </div>
           </div>
@@ -160,24 +153,30 @@ export default function Landing() {
             </div>
             <div className="features-preview-grid">
               <div className="feature-preview-card">
-                <div className="feature-preview-icon">🐶</div>
+                <div className="feature-preview-icon" aria-hidden="true">
+                  🐕‍🦺
+                </div>
                 <h3>Chiens qui se rencontrent</h3>
-                <p>Matchez avec des profils compatibles près de chez vous. Les rencontres se font en toute simplicité.</p>
+                <p>Matche avec des profils compatibles près de chez toi. Les rencontres se font en toute simplicité.</p>
               </div>
               <div className="feature-preview-card">
-                <div className="feature-preview-icon">🚶</div>
+                <div className="feature-preview-icon" aria-hidden="true">
+                  🌳
+                </div>
                 <h3>Balades qui commencent</h3>
-                <p>Proposez ou rejoignez des balades, activités et promenades avec d&apos;autres maîtres.</p>
+                <p>Propose ou rejoins des balades, activités et promenades avec d&apos;autres maîtres.</p>
               </div>
               <div className="feature-preview-card">
-                <div className="feature-preview-icon">💬</div>
-                <h3>Discutez puis marchez</h3>
-                <p>Échangez avec vos matchs et convenez du lieu et du moment de votre première balade.</p>
+                <div className="feature-preview-icon" aria-hidden="true">
+                  💬
+                </div>
+                <h3>Discute, puis marche</h3>
+                <p>Échange avec tes matchs et décide du lieu et du moment de ta première balade.</p>
               </div>
             </div>
             <div className="features-cta">
               <Link to="/features" className="btn btn-outline btn-lg">
-                Découvrir toutes les fonctionnalités →
+                Découvrir toutes les fonctionnalités → 🔎
               </Link>
             </div>
           </div>
@@ -189,36 +188,42 @@ export default function Landing() {
             <div className="section-header">
               <h2 className="section-title">De la rencontre à la balade</h2>
               <p className="section-subtitle">
-                En 3 étapes : créez le profil de votre chien, matchez, puis lancez vos balades.
+                En 3 étapes : crée le profil de ton chien, matche, puis lance tes balades.
               </p>
             </div>
             <div className="steps-grid">
               <div className="step-card step-1">
                 <div className="step-number">1</div>
-                <div className="step-icon">🐶</div>
-                <h3>Profil de votre chien</h3>
+                <div className="step-icon" aria-hidden="true">
+                  📸
+                </div>
+                <h3>Profil de ton chien</h3>
                 <p>
-                  Photos, caractère, préférences et localisation. En 2 minutes, votre chien est prêt à rencontrer d&apos;autres chiens.
+                  Photos, caractère, préférences et localisation. En 2 minutes, ton chien est prêt à rencontrer d&apos;autres chiens.
                 </p>
-                <div className="step-time">⏱️ 2 minutes</div>
+                <div className="step-time">2 minutes</div>
               </div>
               <div className="step-card step-2">
                 <div className="step-number">2</div>
-                <div className="step-icon">💕</div>
+                <div className="step-icon" aria-hidden="true">
+                  💚
+                </div>
                 <h3>Rencontres</h3>
                 <p>
-                  Parcourez les profils à proximité, likez et recevez des matchs. Les chiens qui se rencontrent, c&apos;est ici.
+                  Parcours les profils à proximité, like et reçois des matchs. Les chiens qui se rencontrent, c&apos;est ici.
                 </p>
-                <div className="step-time">⚡ Instantané</div>
+                <div className="step-time">Instantané</div>
               </div>
               <div className="step-card step-3">
                 <div className="step-number">3</div>
-                <div className="step-icon">🚶</div>
+                <div className="step-icon" aria-hidden="true">
+                  🚶
+                </div>
                 <h3>Balades qui commencent</h3>
                 <p>
-                  Discutez avec vos matchs, organisez une balade ou une activité. Les balades commencent quand vous voulez.
+                  Discute avec tes matchs, organise une balade ou une activité. Les balades commencent quand tu veux.
                 </p>
-                <div className="step-time">🎯 À vous de jouer</div>
+                <div className="step-time">À toi de jouer</div>
               </div>
             </div>
           </div>
@@ -243,7 +248,7 @@ export default function Landing() {
               <div className="transparency-card">
                 <div className="transparency-icon">❌</div>
                 <h3>Pas un service vétérinaire</h3>
-                <p>Consultez un vétérinaire pour la santé de votre animal. Nous, on fait les rencontres et les balades.</p>
+                <p>Consulte un vétérinaire pour la santé de ton animal. Nous, on fait les rencontres et les balades.</p>
               </div>
               <div className="transparency-card">
                 <div className="transparency-icon">❌</div>
@@ -253,7 +258,7 @@ export default function Landing() {
               <div className="transparency-card">
                 <div className="transparency-icon">❌</div>
                 <h3>Pas une app massive</h3>
-                <p>Qualité avant quantité : des rencontres et des balades proches de chez vous.</p>
+                <p>Qualité avant quantité : des rencontres et des balades proches de chez toi.</p>
               </div>
             </div>
           </div>
@@ -295,20 +300,20 @@ export default function Landing() {
             <div className="cta-content">
               <h2>Des chiens qui se rencontrent, des balades qui commencent</h2>
               <p>
-                Rejoignez INWOOF : matchez avec des chiens près de chez vous et lancez votre première balade.
+                Rejoins INWOOF : matche avec des chiens près de chez toi et lance ta première balade.
                 Inscription gratuite en 2 minutes, sans engagement.
               </p>
               <div className="cta-features">
-                <span className="cta-feature">✅ Rencontres</span>
-                <span className="cta-feature">✅ Balades</span>
-                <span className="cta-feature">✅ Gratuit</span>
-                <span className="cta-feature">✅ Sans engagement</span>
+                <span className="cta-feature">🐕 Rencontres</span>
+                <span className="cta-feature">🌿 Balades</span>
+                <span className="cta-feature">✨ Gratuit</span>
+                <span className="cta-feature">🤝 Sans engagement</span>
               </div>
             </div>
             <div className="cta-actions">
               <Link to="/register" className="btn btn-primary btn-lg cta-primary">
-                <span>Commencer — créer mon compte</span>
-                <span className="btn-sparkle">🐾</span>
+                <span>🐾 Commencer — créer mon compte</span>
+                <span className="btn-sparkle">Go</span>
               </Link>
               <Link to="/login" className="btn btn-outline btn-lg">
                 Se connecter
@@ -321,7 +326,10 @@ export default function Landing() {
       <footer className="landing-footer">
         <div className="container footer-inner">
           <div className="footer-tagline">
-            <em>{SLOGAN}</em>
+            <em>
+              <span aria-hidden="true">🐕 </span>
+              {SLOGAN}
+            </em>
           </div>
           <div className="footer-links">
             <Link to="/features">Fonctionnalités</Link>
@@ -335,7 +343,7 @@ export default function Landing() {
             <Link to="/legal/animal-rules">Règles animales</Link>
           </div>
           <span>&copy; {new Date().getFullYear()} INWOOF. Tous droits réservés.</span>
-          <span className="footer-note">Des chiens qui se rencontrent, des balades qui commencent 🐾</span>
+          <span className="footer-note">Des chiens qui se rencontrent, des balades qui commencent</span>
           <span className="footer-note">
             Projet indépendant · <Link to="/about">En savoir plus</Link>
           </span>
@@ -344,3 +352,4 @@ export default function Landing() {
     </div>
   )
 }
+

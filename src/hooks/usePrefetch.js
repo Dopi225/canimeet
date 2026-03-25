@@ -27,8 +27,8 @@ export function usePrefetch() {
       }).catch(() => {})
     }
 
-    // Si on est sur Matching, prefetch Conversations
-    if (currentPath === '/matching') {
+    // Hub accueil ou matching : conversations probables ensuite
+    if (currentPath === '/near-me' || currentPath === '/matching') {
       queryClient.prefetchQuery({
         queryKey: ['conversations'],
         staleTime: 9000,
@@ -60,6 +60,7 @@ export function usePrefetch() {
     // Prefetch au hover sur les liens de navigation principaux
     prefetchOnHover('a[href="/pets"]', ['pets'])
     prefetchOnHover('a[href="/activities"]', ['activities'])
+    prefetchOnHover('a[href="/near-me"]', ['activities'])
     prefetchOnHover('a[href="/matching"]', ['matching'])
     prefetchOnHover('a[href="/chat"]', ['conversations'])
 

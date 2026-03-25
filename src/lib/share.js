@@ -2,6 +2,7 @@
  * Utilitaires de partage (Web Share API + fallbacks).
  * Objectif: permettre le partage vers Facebook/WhatsApp/SMS/copie lien sans dépendre du backend.
  */
+import { getPublicActivityUrl } from '@/config/env'
 
 export function getAbsoluteUrl(pathname) {
   if (typeof window === 'undefined') return pathname
@@ -50,6 +51,35 @@ export async function tryNativeShare(shareData) {
     if (e?.name === 'AbortError') return true
     return false
   }
+}
+
+export function buildActivityShareMessage(activity, publicUrl = null) {
+  const url = publicUrl || getPublicActivityUrl(activity?.id)
+  const isWalk = activity?.activity_type === 'walk'
+  const headline = isWalk
+    ? '🐶 On organise une balade sur INWOOF'
+    : '🐶 Une sortie avec les chiens sur INWOOF'
+  const titleLine = activity?.title ? `« ${activity.title} »` : null
+  const locationLine = activity?.location_name ? `📍 ${activity.location_name}` : null
+  return [
+    headline,
+    titleLine,
+    'Tu veux voir ça ou venir avec ton chien ?',
+    '',
+    locationLine,
+    '',
+    url,
+  ].filter(Boolean).join('\n')
+}
+
+export function openWhatsAppShare(text) {
+  const shareUrl = `https://wa.me/?text=${encodeURIComponent(text)}`
+  window.open(shareUrl, '_blank', 'noopener,noreferrer')
+}
+
+export function openMessengerShare(url) {
+  const shareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`
+  window.open(shareUrl, '_blank', 'noopener,noreferrer')
 }
 
 

@@ -35,6 +35,10 @@ export default function LazyImage({
   const [optimizedSrc, setOptimizedSrc] = useState(normalizedSrcRef.current)
   const imgRef = useRef(null)
   const observerRef = useRef(null)
+  /** Retry unique après erreur réseau (toutes variantes échouées) */
+  const retryCountRef = useRef(0)
+  const retryTimeoutRef = useRef(null)
+  const retryOnVisibleObserverRef = useRef(null)
 
   // Générer toutes les variantes possibles de l'URL (jpeg, webp, jpg, png, etc.)
   // CRITIQUE : Essayer toutes les variantes possibles pour éviter les 404
@@ -118,6 +122,7 @@ export default function LazyImage({
     normalizedSrcRef.current = normalizedSrc
     
     if (normalizedSrc) {
+      retryCountRef.current = 0
       const variants = getImageVariants(normalizedSrc)
       const firstVariant = variants[0] || normalizedSrc
       // Ne mettre à jour que si vraiment différent pour éviter les boucles
@@ -136,8 +141,43 @@ export default function LazyImage({
         setHasError(true) // Afficher le placeholder si pas d'image
       }
     }
+    return () => {
+      if (retryTimeoutRef.current) {
+        clearTimeout(retryTimeoutRef.current)
+        retryTimeoutRef.current = null
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src]) // optimizedSrc et hasError sont intentionnellement exclus pour éviter les boucles infinies
+
+  // Réessayer quand l'élément redevient visible après un échec ou un abort (ex. swipe rapide puis retour)
+  useEffect(() => {
+    if (!hasError || !normalizedSrcRef.current) return
+    const el = imgRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting) return
+        const variants = getImageVariants(normalizedSrcRef.current)
+        const first = variants[0]
+        if (first) {
+          setHasError(false)
+          setIsLoaded(false)
+          setOptimizedSrc(first)
+        }
+        observer.disconnect()
+        retryOnVisibleObserverRef.current = null
+      },
+      { rootMargin: '50px', threshold: 0.01 }
+    )
+    retryOnVisibleObserverRef.current = observer
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+      retryOnVisibleObserverRef.current = null
+    }
+  }, [hasError])
 
   useEffect(() => {
     // Nettoyer l'observer précédent s'il existe
@@ -322,9 +362,20 @@ export default function LazyImage({
               setHasError(false) // Réinitialiser l'erreur pour permettre un nouvel essai
               setOptimizedSrc(nextVariant)
             } else {
-              // Toutes les variantes ont été essayées, afficher le placeholder
-              // Mais ne pas logger dans la console - c'est normal si l'image n'existe vraiment pas
-              handleError()
+              // Toutes les variantes ont été essayées : un retry unique après délai (réseau lent/transitoire)
+              if (retryCountRef.current < 1) {
+                retryCountRef.current = 1
+                const firstVariant = variants[0]
+                if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current)
+                retryTimeoutRef.current = setTimeout(() => {
+                  retryTimeoutRef.current = null
+                  setHasError(false)
+                  setIsLoaded(false)
+                  setOptimizedSrc(firstVariant)
+                }, 1500)
+              } else {
+                handleError()
+              }
             }
             
             // Retourner false pour empêcher l'erreur de remonter

@@ -69,7 +69,17 @@
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-  font-family: 'Poppins', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif !important;
+}
+
+:root {
+  --font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Poppins', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --type-display: clamp(1.75rem, 4.5vw, 2.5rem);
+  --type-h1: clamp(1.45rem, 3.2vw, 2rem);
+  --type-h2: clamp(1.2rem, 2.4vw, 1.5rem);
+  --type-h3: clamp(1.05rem, 2vw, 1.25rem);
+  --type-body: 1rem;
+  --type-small: 0.875rem;
 }
 
 
@@ -84,7 +94,7 @@
 // }
 
 body {
-  font-family: 'Poppins', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  font-family: var(--font-body);
   line-height: 1.6;
   color: $text-primary;
   // 🎨 Background clair et doux, cohérent avec la charte INWOOF
@@ -134,11 +144,11 @@ canvas {
   }
 }
 
-// Typographies INWOOF
+// Typographies INWOOF (display = Poppins via --font-display)
 h1, h2, h3, h4, h5, h6,
 .btn-primary, .btn-secondary,
 .card-title {
-  font-family: 'Poppins', 'Inter', system-ui, sans-serif;
+  font-family: var(--font-display);
   font-weight: 600;
 }
 
@@ -151,6 +161,32 @@ h1, h2, h3, h4, h5, h6,
   padding-bottom: env(safe-area-inset-bottom, 0);
   padding-left: env(safe-area-inset-left, 0);
   padding-right: env(safe-area-inset-right, 0);
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: var(--type-h1);
+}
+
+h2 {
+  font-size: var(--type-h2);
+}
+
+h3 {
+  font-size: var(--type-h3);
+}
+
+p, li, input, textarea, button {
+  font-size: var(--type-body);
+}
+
+small {
+  font-size: var(--type-small);
 }
 
 a {
@@ -293,7 +329,7 @@ input, textarea, select {
   
   // ✅ MOBILE UX: Améliorer le focus sur mobile
   &:focus {
-    -webkit-tap-highlight-color: rgba(255, 215, 0, 0.2);
+    -webkit-tap-highlight-color: rgba($primary-color, 0.2);
   }
 }
 
@@ -585,9 +621,9 @@ input, textarea, select {
     &:focus {
       border-color: $primary-color;
       outline: none;
-      box-shadow: 0 0 0 3px rgba(255, 215, 0, 0.1), $shadow-sm;
+      box-shadow: 0 0 0 3px rgba($primary-color, 0.1), $shadow-sm;
       // ❌ PERFORMANCE: Transform supprimé
-      background: linear-gradient(135deg, $bg-primary 0%, rgba(255, 215, 0, 0.02) 100%);
+      background: linear-gradient(135deg, $bg-primary 0%, rgba($primary-color, 0.02) 100%);
     }
     
     &::placeholder {
@@ -663,7 +699,7 @@ input, textarea, select {
   padding: $spacing-lg;
   margin-bottom: $spacing-lg;
   transition: all $transition-base;
-  border: 1px solid rgba(255, 215, 0, 0.1);
+  border: 1px solid rgba($primary-color, 0.1);
   position: relative;
   overflow: hidden;
 
@@ -682,7 +718,7 @@ input, textarea, select {
   &:hover {
     transform: translateY(-4px);
     box-shadow: $shadow-lg;
-    border-color: rgba(255, 215, 0, 0.3);
+    border-color: rgba($primary-color, 0.3);
 
     &::before {
       transform: scaleX(1);
@@ -852,4 +888,5 @@ input, textarea, select {
     font-size: $font-size-sm;
   }
 }
+
 

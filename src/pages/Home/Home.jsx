@@ -23,6 +23,7 @@ import NearbyWalkersWidget from '@/components/NearbyWalkersWidget/NearbyWalkersW
 import WalkStreakWidget from '@/components/WalkStreakWidget/WalkStreakWidget'
 import WalkSuggestionCard from '@/components/WalkSuggestionCard/WalkSuggestionCard'
 import { useWalkReminder } from '@/hooks/useWalkReminder'
+import AppIcon from '@/components/icons/AppIcon'
 import './Home.scss'
 
 // Composant modal de planification rapide
@@ -66,13 +67,13 @@ function QuickWalkModal({ isOpen, onClose, petId, onStartWalk }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content quick-walk-modal" onClick={(e) => e.stopPropagation()}>
-        <h2>Je pars en balade 🐾</h2>
+        <h2>Je pars en balade</h2>
         <div className="quick-walk-options">
           <button
             className={`walk-option ${walkTime === 'now' ? 'active' : ''}`}
             onClick={() => setWalkTime('now')}
           >
-            <div className="option-icon">🚶</div>
+            <div className="option-icon"><AppIcon name="activities" /></div>
             <div className="option-label">Maintenant</div>
             <div className="option-desc">Démarrer immédiatement</div>
           </button>
@@ -81,7 +82,7 @@ function QuickWalkModal({ isOpen, onClose, petId, onStartWalk }) {
             className={`walk-option ${walkTime === '30min' ? 'active' : ''}`}
             onClick={() => setWalkTime('30min')}
           >
-            <div className="option-icon">⏰</div>
+            <div className="option-icon"><AppIcon name="notifications" /></div>
             <div className="option-label">Dans 30 min</div>
             <div className="option-desc">Planifier pour bientôt</div>
           </button>
@@ -90,7 +91,7 @@ function QuickWalkModal({ isOpen, onClose, petId, onStartWalk }) {
             className={`walk-option ${walkTime === 'custom' ? 'active' : ''}`}
             onClick={() => setWalkTime('custom')}
           >
-            <div className="option-icon">📅</div>
+            <div className="option-icon"><AppIcon name="onboarding" /></div>
             <div className="option-label">Heure personnalisée</div>
             <div className="option-desc">Choisir l'heure</div>
           </button>
@@ -278,12 +279,12 @@ export default function Home() {
       syncAllWalkQueries(queryClient, { wait: false })
 
       if (variables.status === 'walking_now') {
-        toast.success('Balade démarrée ! Bonne promenade 🐾')
+        toast.success('Balade demarree. Bonne promenade.')
         // 🔥 OPTIMISATION : Navigation immédiate, la synchronisation se fait en arrière-plan
         // Les mises à jour optimistes garantissent que l'UI est déjà à jour
-        navigate('/live-map')
+        navigate('/activities')
       } else if (variables.status === 'planned') {
-        toast.success('Balade planifiée ! 📅')
+        toast.success('Balade planifiee.')
       }
     },
     onError: (error, variables, context) => {
@@ -376,7 +377,7 @@ export default function Home() {
       <div className="home-page">
         <div className="container">
           <div className="empty-state">
-            <div className="empty-icon">⚠️</div>
+            <div className="empty-icon">Info</div>
             <h2>Problème de chargement</h2>
             <p style={{ marginBottom: '1rem', color: '#6B7280' }}>
               {petsError.response?.data?.error || petsError.message || 'Une erreur est survenue lors du chargement.'}
@@ -389,7 +390,7 @@ export default function Home() {
               border: '1px solid #bae6fd'
             }}>
               <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1', lineHeight: '1.5' }}>
-                💡 <strong>Pas de panique !</strong> Vérifie ta connexion internet et réessaye. Si le problème persiste, contacte le support.
+                <strong>Pas de panique.</strong> Verifie ta connexion internet et reessaie. Si le probleme persiste, contacte le support.
               </p>
             </div>
             <button 
@@ -410,7 +411,7 @@ export default function Home() {
       <div className="container">
         {/* UX AMÉLIORÉ : Section Hero avec hiérarchie claire */}
         <div className="hero-simple-section">
-          <div className="hero-emoji">🐾</div>
+          <div className="hero-emoji"><AppIcon name="pets" /></div>
           <h1>Voir qui se balade près de chez toi</h1>
           <p className="hero-subtitle">
             Découvre les balades autour de toi
@@ -437,7 +438,7 @@ export default function Home() {
 
       {/* 🔥 COMPAGNON DE BALADE - Centre de commande principal */}
       <div className="walk-command-center">
-        <WalkQuickActions onWalkStarted={() => navigate('/live-map')} pets={pets} />
+        <WalkQuickActions onWalkStarted={() => navigate('/activities')} pets={pets} />
       </div>
 
       {/* UX AMÉLIORÉ : Section Mes Animaux avec hiérarchie claire */}
@@ -470,7 +471,7 @@ export default function Home() {
                       handleSelectActivePet(pet)
                       toast.success(`${pet.name} est maintenant ton animal actif`, { 
                         duration: 1000,
-                        icon: '✅',
+                        icon: 'OK',
                         className: 'success-feedback',
                       })
                       
@@ -485,11 +486,11 @@ export default function Home() {
                         src={imageUrl}
                         alt={pet.name || 'Animal'}
                         className="pet-image"
-                        placeholder="🐾"
+                        placeholder="pet"
                       />
                     ) : (
                       <div className="pet-image pet-placeholder">
-                        <span>🐾</span>
+                        <span><AppIcon name="pets" /></span>
                       </div>
                     )}
                     <h3>{pet.name || 'Sans nom'}</h3>
@@ -513,13 +514,13 @@ export default function Home() {
                 <span className="limit-text">
                   Limite de 2 animaux atteinte. 
                   <small style={{ display: 'block', fontSize: '0.75rem', opacity: 0.8, marginTop: '0.25rem' }}>
-                    Vous pouvez modifier ou supprimer un animal existant pour en ajouter un autre.
+                    Tu peux modifier ou supprimer un animal existant pour en ajouter un autre.
                   </small>
                 </span>
               </div>
             ) : (
               <Link to="/pets/new" className="btn btn-primary" style={{  marginBottom: '2rem' }}>
-                ➕ Ajouter un animal
+                Ajouter un animal
               </Link>
             )}
           </div>
@@ -529,12 +530,12 @@ export default function Home() {
       <div className="reflexive-navigation">
         <div className="nav-section">
           <h2 className="nav-section-title">
-            <span className="nav-icon">🚶</span>
+            <span className="nav-icon"><AppIcon name="activities" /></span>
             Avant la balade
           </h2>
           <div className="nav-cards">
-            <Link to="/live-map" className="nav-card nav-card-primary">
-              <div className="card-icon">🗺️</div>
+            <Link to="/activities" className="nav-card nav-card-primary">
+              <div className="card-icon"><AppIcon name="location" /></div>
               <div className="card-content">
                 <h3>Carte</h3>
                 <p>Qui se balade maintenant ?</p>
@@ -542,7 +543,7 @@ export default function Home() {
             </Link>
 
             <Link to="/activities" className="nav-card">
-              <div className="card-icon">📍</div>
+              <div className="card-icon"><AppIcon name="activities" /></div>
               <div className="card-content">
                 <h3>Activités</h3>
                 <p>Rejoindre ou créer une balade</p>
@@ -553,12 +554,12 @@ export default function Home() {
 
         <div className="nav-section">
           <h2 className="nav-section-title">
-            <span className="nav-icon">💕</span>
+            <span className="nav-icon"><AppIcon name="heart" /></span>
             Rencontres
           </h2>
           <div className="nav-cards">
             <Link to="/matching" className="nav-card nav-card-primary">
-              <div className="card-icon">💕</div>
+              <div className="card-icon"><AppIcon name="heart" /></div>
               <div className="card-content">
                 <h3>Découvrir</h3>
                 <p>Explorer les profils du quartier</p>
@@ -566,7 +567,7 @@ export default function Home() {
             </Link>
 
             <Link to="/matches" className="nav-card">
-              <div className="card-icon">❤️</div>
+              <div className="card-icon"><AppIcon name="star" /></div>
               <div className="card-content">
                 <h3>Intérêts mutuels</h3>
                 <p>Tes rencontres</p>
@@ -577,23 +578,23 @@ export default function Home() {
 
         <div className="nav-section">
           <h2 className="nav-section-title">
-            <span className="nav-icon">💬</span>
+            <span className="nav-icon"><AppIcon name="chat" /></span>
             Communication
           </h2>
           <div className="nav-cards">
             <Link to="/chat" className="nav-card">
-              <div className="card-icon">💬</div>
+              <div className="card-icon"><AppIcon name="chat" /></div>
               <div className="card-content">
                 <h3>Messages</h3>
-                <p>Échanger avec les propriétaires</p>
+                <p>Echanger avec les proprietaires</p>
               </div>
             </Link>
 
             <Link to="/walk-history" className="nav-card">
-              <div className="card-icon">📊</div>
+              <div className="card-icon"><AppIcon name="admin" /></div>
               <div className="card-content">
                 <h3>Historique</h3>
-                <p>Vos balades passées</p>
+                <p>Tes balades passees</p>
               </div>
             </Link>
           </div>
@@ -606,14 +607,14 @@ export default function Home() {
           {/* Indicateurs de "Vivant" */}
           <div className="live-indicators">
             <div className="live-indicator">
-              <span className="indicator-icon">🚶</span>
+              <span className="indicator-icon"><AppIcon name="activities" /></span>
               <div className="indicator-content">
                 <span className="indicator-value">{nearbyWalksData?.data?.length || 0}</span>
                 <span className="indicator-label">en balade maintenant</span>
               </div>
             </div>
             <div className="live-indicator">
-              <span className="indicator-icon">📍</span>
+              <span className="indicator-icon"><AppIcon name="location" /></span>
               <div className="indicator-content">
                 <span className="indicator-value">{recentWalksData?.data?.data?.length || 0}</span>
                 <span className="indicator-label">balades récentes</span>
@@ -623,15 +624,15 @@ export default function Home() {
 
           {/* Call-to-action engageant */}
           <div className="onboarding-cta">
-            <div className="cta-icon">🐾</div>
-            <h2>Rejoignez la communauté INWOOF</h2>
-            <p>Créez le profil de votre animal pour découvrir des compagnons de balade autour de vous</p>
+            <div className="cta-icon"><AppIcon name="community" /></div>
+            <h2>Rejoins la communaute INWOOF</h2>
+            <p>Cree le profil de ton animal pour decouvrir des compagnons de balade autour de toi</p>
             <Link to="/pets/new" className="btn btn-primary btn-large">
-              <span className="btn-icon">✨</span>
+              <span className="btn-icon"><AppIcon name="star" /></span>
               Créer mon premier profil
             </Link>
-            <Link to="/live-map" className="btn btn-ghost">
-              <span className="btn-icon">🗺️</span>
+            <Link to="/activities" className="btn btn-ghost">
+              <span className="btn-icon"><AppIcon name="location" /></span>
               Découvrir la carte en mode visiteur
             </Link>
           </div>
@@ -639,17 +640,17 @@ export default function Home() {
           {/* Activités publiques visibles */}
           {nearbyWalksData?.data && nearbyWalksData.data.length > 0 && (
             <div className="public-activities">
-              <h3>🌟 Activité en temps réel</h3>
+              <h3>Activite en temps reel</h3>
               <div className="activities-list">
                 {nearbyWalksData.data.slice(0, 3).map((walk, index) => (
                   <div key={index} className="activity-item">
-                    <span className="activity-icon">🐕</span>
+                    <span className="activity-icon"><AppIcon name="pets" /></span>
                     <div className="activity-info">
                       <span className="activity-text">
                         Un {walk.pet_type || 'animal'} est en balade
                       </span>
                       <span className="activity-time">
-                        {walk.distance ? `à ${Math.round(walk.distance)}km` : 'près de vous'}
+                        {walk.distance ? `a ${Math.round(walk.distance)}km` : 'pres de toi'}
                       </span>
                     </div>
                   </div>

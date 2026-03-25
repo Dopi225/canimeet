@@ -1,13 +1,16 @@
-import { useState, useCallback, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { useState, useCallback, useMemo, useRef } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import LazyImage from '@/components/LazyImage/LazyImage'
+import PedigreeBadge from '@/components/PedigreeBadge/PedigreeBadge'
 import { useSubscriptionLimits } from '@/hooks/useSubscriptionLimits'
+import { decodeHtmlEntities } from '@/lib/utils.js'
 import { PHASE_1 } from '@/config/phase1'
 import './MatchingCard.scss'
 
 /**
  * Carte de matching améliorée avec carrousel, infos complètes et responsive
  */
+/* eslint-disable no-unused-vars -- showExactDistance, userCity, userCountry conservés pour API parent */
 export default function MatchingCard({ 
   pet, 
   onLike, 
@@ -23,6 +26,9 @@ export default function MatchingCard({
 }) {
   const { isPremium } = useSubscriptionLimits()
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
+  const touchStartX = useRef(0)
+  const touchEndX = useRef(0)
+  const navigate = useNavigate()
   
   // Récupérer toutes les images disponibles
   const images = useMemo(() => {
@@ -59,8 +65,32 @@ export default function MatchingCard({
   
   const handleImageClick = useCallback(() => {
     if (isPending) return
-    // Ouvrir lightbox ou vue détaillée
-  }, [isPending])
+    if (pet?.id) {
+      navigate(`/pets/${pet.id}`, { state: { from: 'matching' } })
+    }
+  }, [isPending, pet, navigate])
+
+  const handleTouchStart = useCallback((e) => {
+    touchStartX.current = e.touches[0].clientX
+    touchEndX.current = e.touches[0].clientX
+  }, [])
+
+  const handleTouchMove = useCallback((e) => {
+    touchEndX.current = e.touches[0].clientX
+  }, [])
+
+  const handleTouchEnd = useCallback((e) => {
+    if (visibleImages.length <= 1) return
+    const delta = touchStartX.current - touchEndX.current
+    const minSwipe = 50
+    if (delta > minSwipe) {
+      e.stopPropagation()
+      setCurrentImageIndex(prev => (prev < visibleImages.length - 1 ? prev + 1 : 0))
+    } else if (delta < -minSwipe) {
+      e.stopPropagation()
+      setCurrentImageIndex(prev => (prev > 0 ? prev - 1 : visibleImages.length - 1))
+    }
+  }, [visibleImages.length])
   
   const buildSrcSet = useCallback((url) => {
     if (!url) return undefined
@@ -74,7 +104,7 @@ export default function MatchingCard({
   const ownerCity = (pet?.owner_city || '').trim()
   const locationDisplayText = ownerCity || 'Ville non renseignée'
 
-  // Tags/tempérament
+  // Tags/tempérament (pedigree affiché via PedigreeBadge au-dessus)
   const tags = []
   if (pet?.is_sterilized) tags.push('Stérilisé')
   if (pet?.has_vaccines) tags.push('Vacciné')
@@ -90,12 +120,39 @@ export default function MatchingCard({
     tags.push(tempMap[pet.temperament] || pet.temperament)
   }
 
+  const compatibilityHighlights = []
+  if (pet?.compatibility_score) {
+    compatibilityHighlights.push(`${pet.compatibility_score}% compatible`)
+  }
+  if (ownerCity) {
+    compatibilityHighlights.push(`Même zone: ${ownerCity}`)
+  }
+  if (pet?.temperament) {
+    compatibilityHighlights.push(`Tempérament: ${tags.find((t) => t === 'Joueur' || t === 'Calme' || t === 'Sociable' || t === 'Énergique' || t === 'Réservé') || pet.temperament}`)
+  }
+  const compactCompatibility = compatibilityHighlights.slice(0, 3)
+
   return (
     <div className={`matching-card-enhanced ${isPending ? 'processing' : ''}`}>
       {/* Carrousel d'images */}
       <div className="card-image-carousel">
         {visibleImages.length > 0 ? (
-          <div className="carousel-container" onClick={handleImageClick}>
+          <div
+            className="carousel-container"
+            onClick={handleImageClick}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                handleImageClick()
+              }
+            }}
+            aria-label="Voir le profil complet"
+          >
             <LazyImage
               src={visibleImages[currentImageIndex]}
               alt={pet?.name || 'Profil'}
@@ -167,8 +224,13 @@ export default function MatchingCard({
       <div className="card-info">
         <div className="card-header">
           <h2 className="pet-name">{pet?.name || 'Sans nom'}</h2>
-          <span className="pet-distance">📍 {locationDisplayText}</span>
+          <span className="pet-distance">{locationDisplayText}</span>
         </div>
+        {pet?.is_pedigree && (
+          <div className="card-pedigree">
+            <PedigreeBadge isPedigree={true} />
+          </div>
+        )}
         {/* La proximité n'est jamais une barrière : pas de teaser "profil proche" bloquant */}
         
         <div className="pet-details">
@@ -200,6 +262,14 @@ export default function MatchingCard({
         </div>
         
         {/* Tags / Tempérament */}
+        {compactCompatibility.length > 0 && (
+          <div className="pet-compatibility-strip">
+            {compactCompatibility.map((item) => (
+              <span key={item} className="compatibility-pill">{item}</span>
+            ))}
+          </div>
+        )}
+
         {tags.length > 0 && (
           <div className="pet-tags">
             {tags.map((tag, index) => (
@@ -212,7 +282,7 @@ export default function MatchingCard({
         
         {/* Description */}
         {pet?.description && (
-          <p className="pet-description">{pet.description}</p>
+          <p className="pet-description">{decodeHtmlEntities(pet.description)}</p>
         )}
         
         {/* Limitation Free */}

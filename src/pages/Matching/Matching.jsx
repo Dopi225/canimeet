@@ -135,12 +135,12 @@ export default function Matching() {
   )
   const locationCityLabel =
     hasLocation
-      ? (userLocation?.city?.trim() || userLocation?.region?.trim() || 'Votre ville')
+      ? (userLocation?.city?.trim() || userLocation?.region?.trim() || 'ta zone')
       : 'Définir ma ville'
 
   useEffect(() => {
     if (!isLoadingLocation && !hasLocation) {
-      navigate('/location', { replace: true }) // localisation obligatoire pour matcher
+      navigate('/location', { replace: true, state: { from: '/matching' } })
     }
   }, [isLoadingLocation, hasLocation, navigate])
 
@@ -505,11 +505,9 @@ const _handleRadiusSliderChange = useCallback((e) => {
     return (
       <div className="matching-page">
         <div className="container">
-          <div style={{ textAlign: 'center', padding: '2rem 0' }}>
+          <div className="matching-loading-center">
             <SkeletonCard className="matching-skeleton-card" />
-            <p style={{ marginTop: '1rem', color: '#6B7280', fontSize: '0.875rem' }}>
-              Recherche de profils...
-            </p>
+            <p className="matching-loading-hint">Recherche de profils à proximité…</p>
           </div>
         </div>
       </div>
@@ -524,28 +522,18 @@ const _handleRadiusSliderChange = useCallback((e) => {
           <div className="empty-state">
             <div className="empty-icon">🐾</div>
             <h2>Crée le profil de ton animal</h2>
-            <p style={{ marginBottom: '1rem' }}>
-              Pour commencer à découvrir des compagnons de balade, tu dois d'abord créer le profil de ton animal.
+            <p className="matching-empty-lead">
+              Pour découvrir des chiens compatibles et organiser des balades, ajoute d&apos;abord la fiche de ton animal.
             </p>
-            <div style={{ 
-              marginBottom: '1.5rem', 
-              padding: '1rem', 
-              backgroundColor: '#f0fdf4', 
-              borderRadius: '8px',
-              border: '1px solid #86efac'
-            }}>
-              <p style={{ margin: 0, fontSize: '0.875rem', color: '#16a34a' }}>
-                <strong>💡 Un profil complet aide :</strong>
+            <div className="matching-callout matching-callout--success">
+              <p>
+                <strong>Un profil complet aide :</strong>
                 <br />
-                • Ajoute plusieurs photos
-                <br />
-                • Remplis la description
-                <br />
-                • Configure les préférences
+                plusieurs photos, une description claire et des préférences à jour.
               </p>
             </div>
             <Link to="/pets/new" className="btn btn-primary">
-              ➕ Créer mon premier animal
+              Créer mon premier animal
             </Link>
           </div>
         </div>
@@ -561,22 +549,16 @@ const _handleRadiusSliderChange = useCallback((e) => {
           <div className="empty-state">
             <div className="empty-icon">🐾</div>
             <h2>Sélectionne un animal actif</h2>
-            <p style={{ marginBottom: '1rem' }}>
-              Pour découvrir des profils, tu dois d'abord sélectionner un animal actif depuis la page d'accueil.
+            <p className="matching-empty-lead">
+              Pour voir des profils, choisis quel chien représente ta recherche (hub Accueil ou Mes animaux).
             </p>
-            <div style={{ 
-              marginBottom: '1.5rem', 
-              padding: '1rem', 
-              backgroundColor: '#f0f9ff', 
-              borderRadius: '8px',
-              border: '1px solid #bae6fd'
-            }}>
-              <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1' }}>
-                💡 L'animal actif est utilisé pour découvrir. Tu peux le changer à tout moment depuis la page d'accueil.
+            <div className="matching-callout matching-callout--info">
+              <p>
+                Le chien actif sert au matching et aux suggestions. Tu peux le changer à tout moment.
               </p>
             </div>
-            <Link to="/" className="btn btn-primary">
-              ← Retour à l'accueil
+            <Link to="/near-me" className="btn btn-primary">
+              Retour à l&apos;accueil
             </Link>
           </div>
         </div>
@@ -592,22 +574,16 @@ const _handleRadiusSliderChange = useCallback((e) => {
           <div className="empty-state">
             <div className="empty-icon">📍</div>
             <h2>Configure ta localisation</h2>
-            <p style={{ marginBottom: '1rem' }}>
-              Pour accéder au matching, la localisation est obligatoire. Renseigne au minimum ta ville.
+            <p className="matching-empty-lead">
+              Le matching repose sur ta zone : indique au minimum ta ville et valide la position.
             </p>
-            <div style={{ 
-              marginBottom: '1.5rem', 
-              padding: '1rem', 
-              backgroundColor: '#fef3c7', 
-              borderRadius: '8px',
-              border: '1px solid #fde047'
-            }}>
-              <p style={{ margin: 0, fontSize: '0.875rem', color: '#d97706' }}>
-                💡 Ta localisation sert à trouver des profils près de toi. Elle n'est jamais partagée.
+            <div className="matching-callout matching-callout--warning">
+              <p>
+                Elle sert à proposer des profils et des sorties près de chez toi. Elle n&apos;est pas affichée comme une adresse exacte aux autres.
               </p>
             </div>
-            <Link to="/location" className="btn btn-primary">
-              📍 Configurer ma localisation
+            <Link to="/location" state={{ from: '/matching' }} className="btn btn-primary">
+              Configurer ma localisation
             </Link>
           </div>
         </div>
@@ -624,10 +600,8 @@ const _handleRadiusSliderChange = useCallback((e) => {
           <div className="container">
             <div className="empty-state">
               <div className="empty-icon">🐾</div>
-              <h2>Chargement...</h2>
-              <p style={{ marginBottom: '1rem', color: '#6B7280' }}>
-                Préparation de ton espace matching.
-              </p>
+              <h2>Chargement…</h2>
+              <p className="matching-muted-p">Préparation de ton espace Découvrir.</p>
               <SkeletonCard />
             </div>
           </div>
@@ -673,28 +647,23 @@ const _handleRadiusSliderChange = useCallback((e) => {
           <div className="empty-state">
             <div className="empty-icon">⚠️</div>
             <h2>Problème de chargement</h2>
-            <p style={{ marginBottom: '1rem', color: '#6B7280' }}>{message}</p>
-            <div style={{ 
-              marginBottom: '1.5rem', 
-              padding: '0.75rem', 
-              backgroundColor: '#fef3c7', 
-              borderRadius: '8px',
-              border: '1px solid #fde047'
-            }}>
-              <p style={{ margin: 0, fontSize: '0.875rem', color: '#d97706', lineHeight: '1.5' }}>
-                💡 <strong>Conseil :</strong> Assurez-vous que votre animal actif est bien configuré et que votre localisation est définie.
+            <p className="matching-empty-lead">{message}</p>
+            <div className="matching-callout matching-callout--warning">
+              <p>
+                <strong>Conseil :</strong> vérifie que ton animal actif est bien configuré et que ta localisation est enregistrée.
               </p>
             </div>
-            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <div className="matching-error-actions">
               <Link to="/pets" className="btn btn-primary">
-                🐾 Vérifier mes animaux
+                Vérifier mes animaux
               </Link>
               <button
+                type="button"
                 onClick={() => refetch()}
                 className="btn btn-outline"
                 aria-label="Réessayer de charger les profils"
               >
-                🔄 Réessayer
+                Réessayer
               </button>
             </div>
           </div>
@@ -725,21 +694,20 @@ const _handleRadiusSliderChange = useCallback((e) => {
   const matchingEmptyState = isNewUser ? (
     <div className="empty-state">
       <div className="empty-icon">👋</div>
-            <h2>Bienvenue !</h2>
+      <h2>Bienvenue</h2>
       {hasNoLocation ? (
         <>
           <p className="empty-micro-copy">
-            <strong>Première étape :</strong> Configurez votre localisation (obligatoire) pour découvrir des profils près de chez vous.
-            <br />
-            <span style={{ fontSize: '0.9rem', opacity: 0.8, marginTop: '0.5rem', display: 'block' }}>
-              C'est rapide et sécurisé. Nous utilisons uniquement votre ville ou une zone approximative.
+            <strong>Première étape :</strong> configure ta localisation pour voir des profils près de chez toi.
+            <span className="empty-micro-copy--block-muted">
+              C&apos;est rapide et sécurisé : ville ou zone approximative, pas d&apos;adresse affichée aux autres.
             </span>
           </p>
           <div className="empty-state-actions">
-            <Link to="/location" className="btn btn-primary">
-              📍 Configurer ma localisation
+            <Link to="/location" state={{ from: '/matching' }} className="btn btn-primary">
+              Configurer ma localisation
             </Link>
-            <Link to="/onboarding" className="btn btn-ghost" style={{ marginTop: '0.5rem' }}>
+            <Link to="/onboarding" className="btn btn-ghost empty-state-actions--ghost-spaced">
               Voir le guide de démarrage
             </Link>
           </div>
@@ -749,19 +717,16 @@ const _handleRadiusSliderChange = useCallback((e) => {
           <p className="empty-micro-copy">
             {potentialData?.data?.data?.length === 0 ? (
               <>
-                <strong>Aucun profil dans votre zone pour le moment.</strong>
-                <br />
-                <span style={{ fontSize: '0.9rem', opacity: 0.8, marginTop: '0.5rem', display: 'block' }}>
-                  {potentialData?.data?.message || 'De nouveaux utilisateurs nous rejoignent chaque jour. Élargissez le rayon ou revenez plus tard.'}
+                <strong>Aucun profil dans ta zone pour le moment.</strong>
+                <span className="empty-micro-copy--block-muted">
+                  {potentialData?.data?.message ||
+                    'De nouveaux membres arrivent souvent. Élargis le rayon ou repasse un peu plus tard.'}
                 </span>
               </>
             ) : (
               <>
-                <strong>Chargement...</strong>
-                <br />
-                <span style={{ fontSize: '0.9rem', opacity: 0.8, marginTop: '0.5rem', display: 'block' }}>
-                  Recherche de profils près de toi.
-                </span>
+                <strong>Chargement…</strong>
+                <span className="empty-micro-copy--block-muted">Recherche de profils près de toi.</span>
               </>
             )}
           </p>
@@ -776,41 +741,36 @@ const _handleRadiusSliderChange = useCallback((e) => {
                     userApi.updateSettings({ max_distance: MATCHING_MAX_RADIUS }).then(() => {
                       queryClient.invalidateQueries({ queryKey: ['user-settings'], exact: false })
                     }).catch(() => {})
-                    // Le changement de distanceFilter met à jour la queryKey → refetch automatique
                   }}
                 >
                   Élargir le rayon (200 km)
                 </button>
                 <button
                   type="button"
-                  className="btn btn-outline"
+                  className="btn btn-outline empty-state-actions--ghost-spaced"
                   onClick={strictResetAndReloadSelection}
-                  style={{ marginTop: '0.5rem' }}
                 >
                   Relancer la recherche
                 </button>
               </>
             )}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', width: '100%', marginTop: '1rem' }}>
-              <Link to="/activities/new" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
-                🎯 Créer une activité
+            <div className="empty-actions-stack">
+              <Link to="/activities/new" className="btn btn-primary">
+                Proposer une sortie
               </Link>
-              <Link to={activePetId ? `/pets/${activePetId}/edit` : '/pets'} className="btn btn-ghost" style={{ width: '100%', justifyContent: 'center' }}>
-                Complétez votre profil
+              <Link to={activePetId ? `/pets/${activePetId}/edit` : '/pets'} className="btn btn-ghost">
+                Compléter le profil de mon chien
               </Link>
-              <p className="empty-micro-copy" style={{ marginTop: '0.5rem', fontSize: '0.875rem', opacity: 0.8 }}>
-                Revenez plus tard : de nouveaux profils arrivent régulièrement.
+              <p className="empty-micro-copy empty-micro-copy--fine">
+                De nouveaux profils arrivent régulièrement : pense à repasser sur l&apos;accueil.
               </p>
-              {/* <Link to="/home" className="btn btn-secondary" style={{ width: '100%', justifyContent: 'center' }}>
-                🚶 Planifier une balade
-              </Link> */}
             </div>
           </div>
-          <div className="empty-state-suggestions" style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid rgba(0,0,0,0.1)' }}>
-            <p className="empty-micro-copy" style={{ marginBottom: '0.75rem', fontSize: '0.875rem', opacity: 0.9 }}>
-              <strong>💡 Pourquoi créer une activité ?</strong>
+          <div className="empty-state-suggestions">
+            <p className="empty-suggestions-lead">
+              <strong>Pourquoi proposer une sortie ?</strong>
               <br />
-              Les activités augmentent ta visibilité et permettent aux autres propriétaires de te découvrir.
+              Une activité locale augmente ta visibilité et lance des conversations en dehors du seul swipe.
             </p>
           </div>
         </>
@@ -819,76 +779,104 @@ const _handleRadiusSliderChange = useCallback((e) => {
   ) : (
     <div className="empty-state">
       <div className="empty-icon">🐾</div>
-            <h2>Tu as vu tous les profils pour l'instant</h2>
-            <p className="empty-micro-copy">
-              <strong>Bonne nouvelle :</strong> Tu as vu tous les profils de cette sélection !
-              <br />
-              <span style={{ fontSize: '0.9rem', opacity: 0.8, marginTop: '0.5rem', display: 'block' }}>
-                De nouveaux profils apparaissent régulièrement. Crée une activité pour rencontrer d'autres propriétaires.
-              </span>
-            </p>
+      <h2>Tu as parcouru toute la sélection</h2>
+      <p className="empty-micro-copy">
+        <strong>Bonne nouvelle :</strong> tu as vu les profils disponibles pour l&apos;instant.
+        <span className="empty-micro-copy--block-muted">
+          De nouveaux chiens s&apos;affichent souvent. Une sortie publique aide aussi à rencontrer d&apos;autres maîtres.
+        </span>
+      </p>
       {premiumFiltersActive && (
-        <div style={{ 
-          marginTop: '1rem', 
-          padding: '0.75rem', 
-          backgroundColor: 'rgba(255, 107, 53, 0.1)', 
-          borderRadius: '8px',
-          border: '1px solid rgba(255, 107, 53, 0.2)'
-        }}>
-          <p className="empty-micro-copy" style={{ margin: 0, fontSize: '0.875rem' }}>
-            <strong>💎 Filtres Premium actifs</strong>
+        <div className="empty-premium-box">
+          <p className="empty-micro-copy">
+            <strong>Filtres Premium actifs</strong>
             <br />
-            Tes filtres peuvent limiter les résultats. Essaie de les ajuster pour voir plus de profils.
-        </p>
+            Ils peuvent réduire le nombre de cartes. Ajuste-les pour élargir les résultats.
+          </p>
         </div>
       )}
-      <div className="empty-state-actions" style={{ marginTop: '1.5rem' }}>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={strictResetAndReloadSelection}
-        >
-          🔄 Revoir des profils
+      <div className="empty-state-actions empty-state-actions--spaced">
+        <button type="button" className="btn btn-primary" onClick={strictResetAndReloadSelection}>
+          Revoir des profils
         </button>
         {premiumFiltersActive && (
-          <Link to="/premium/filters" className="btn btn-outline" style={{ marginTop: '0.5rem' }}>
-            ⚙️ Ajuster mes filtres Premium
+          <Link to="/premium/filters" className="btn btn-outline empty-state-actions--ghost-spaced">
+            Ajuster mes filtres Premium
           </Link>
         )}
       </div>
-      <div className="empty-state-suggestions" style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid rgba(0,0,0,0.1)' }}>
-        <p className="empty-micro-copy" style={{ marginBottom: '0.75rem', fontWeight: 600, color: 'var(--color-primary, #E46A4E)' }}>
-          💡 Rencontre plus de profils en étant actif !
-        </p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          <Link to="/activities/new" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
-            🎯 Créer une activité
+      <div className="empty-state-suggestions">
+        <p className="empty-cta-highlight">Rencontre plus de monde en restant actif sur les sorties.</p>
+        <div className="empty-actions-stack">
+          <Link to="/activities/new" className="btn btn-primary">
+            Proposer une sortie
           </Link>
-          {/* <Link to="/home" className="btn btn-secondary" style={{ width: '100%', justifyContent: 'center' }}>
-            🚶 Planifier une balade
-          </Link> */}
         </div>
-        <p className="empty-micro-copy" style={{ marginTop: '0.75rem', fontSize: '0.875rem', opacity: 0.8 }}>
-          Les activités augmentent ta visibilité et permettent aux autres propriétaires de te découvrir.
+        <p className="empty-micro-copy empty-micro-copy--foot">
+          Les sorties rendent ton profil plus visible et créent des occasions de balades réelles.
         </p>
       </div>
     </div>
   )
 
-  const matchingContent = showNoProfilesEmptyState || !currentPet ? matchingEmptyState : (
+  // Cartes adjacentes montées mais invisibles pour précharger les images (réduit NS_BINDING_ABORTED au swipe)
+  const nextPet = Array.isArray(pets) && currentIndex + 1 < pets.length ? pets[currentIndex + 1] : null
+  const prevPet = Array.isArray(pets) && currentIndex > 0 ? pets[currentIndex - 1] : null
+
+  const renderMatchingCard = (pet, visible = true) => (
     <MatchingCard
-      pet={currentPet}
-      onLike={handleLike}
-      onPass={handlePass}
-      onRewind={handleRewind}
-      showRewind={true}
+      pet={pet}
+      onLike={visible ? handleLike : undefined}
+      onPass={visible ? handlePass : undefined}
+      onRewind={visible ? handleRewind : undefined}
+      showRewind={visible}
       canRewind={rewind.stack.length > 0}
-      isPending={isLikePending}
+      isPending={visible && isLikePending}
       getImageUrl={getMatchingImageUrl}
       showExactDistance={hasExactLocation}
       userCity={userLocation?.city || null}
       userCountry={userLocation?.country || null}
     />
+  )
+
+  const matchingContent = showNoProfilesEmptyState || !currentPet ? matchingEmptyState : (
+    <div className="matching-cards-stack">
+      {currentPet && (
+        <div className="matching-card-visible">
+          {renderMatchingCard(currentPet, true)}
+        </div>
+      )}
+      {nextPet && (
+        <div
+          className="matching-card-preload"
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            opacity: 0,
+            pointerEvents: 'none',
+            zIndex: -1,
+          }}
+        >
+          {renderMatchingCard(nextPet, false)}
+        </div>
+      )}
+      {prevPet && (
+        <div
+          className="matching-card-preload"
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            opacity: 0,
+            pointerEvents: 'none',
+            zIndex: -1,
+          }}
+        >
+          {renderMatchingCard(prevPet, false)}
+        </div>
+      )}
+    </div>
   )
 
   const renderFiltersCard = () => {
@@ -967,8 +955,11 @@ const _handleRadiusSliderChange = useCallback((e) => {
   const renderMobileQuickActions = () => {
     return (
       <div className="matching-mobile-quick-actions">
+        <Link to="/activities/new" className="btn btn-outline btn-sm">
+          Proposer une sortie
+        </Link>
         <Link to="/subscription" className="btn btn-primary btn-sm" title="Boost de visibilité">
-          🚀 Boost visibilité
+          Booster ma visibilité
         </Link>
       </div>
     )
@@ -980,9 +971,9 @@ const _handleRadiusSliderChange = useCallback((e) => {
     <div className="matching-page">
       <div className="container">
         <div className="page-header">
-          <h1>Découvrir</h1>
+          <h1>Découvrir des chiens</h1>
           <p className="page-subtitle">
-            Explore les profils du quartier. Glisse à droite si intéressé, à gauche pour passer.
+            Suggestions autour de {locationCityLabel}. Un profil chien détaillé améliore la qualité des matchs.
           </p>
         </div>
 
@@ -994,32 +985,6 @@ const _handleRadiusSliderChange = useCallback((e) => {
         />
 
         <LegalDisclaimer type="matching" />
-        <div className="matching-status-summary">
-          <div className="status-item">
-            <span className="status-label">Ville actuelle</span>
-            <strong>{locationCityLabel}</strong>
-          </div>
-          {/* <div className="status-item">
-            <span className="status-label">Proximité</span>
-            <strong>{currentMaxDistance} km</strong>
-            <span className="status-hint">
-              Préférence de tri : les profils proches remontent en premier, sans bloquer votre sélection.
-            </span>
-          </div> */}
-          <div className="status-item">
-            <span className="status-label">Statut</span>
-            <span
-              className={`status-badge ${isPremium ? 'status-badge--premium' : 'status-badge--free'}`}
-            >
-              {isPremium ? 'Premium' : 'Free'}
-            </span>
-            <span className="status-hint">
-              {isPremium
-                ? 'Confort + options avancées (Rewind, filtres, stats)'
-                : 'Fonctionnalités essentielles pour découvrir'}
-            </span>
-          </div>
-        </div>
 
         {renderMobileQuickActions()}
         
@@ -1091,3 +1056,4 @@ const _handleRadiusSliderChange = useCallback((e) => {
   )
 
 }
+

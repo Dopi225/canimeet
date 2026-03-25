@@ -137,9 +137,9 @@ export default function Likes() {
         <div className="likes-page">
           <div className="container">
             <div className="empty-state">
-              <div className="empty-icon">🐾</div>
+              <div className="empty-icon">Profil</div>
               <h2>Aucun animal trouvé</h2>
-              <p>Créez d'abord un profil animal pour voir vos likes</p>
+              <p>Cree d'abord un profil animal pour voir tes likes</p>
               <Link to="/pets/new" className="btn btn-primary">
                 Créer un profil animal
               </Link>
@@ -152,10 +152,10 @@ export default function Likes() {
     return (
       <div className="likes-page">
         <div className="container">
-          <div className="loading-state" style={{ textAlign: 'center', padding: '3rem 0' }}>
-            <div className="spinner-large" style={{ margin: '0 auto' }}></div>
-            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Chargement de vos animaux...</p>
-            <small style={{ opacity: 0.7, color: '#6B7280' }}>Cela ne prend que quelques instants</small>
+          <div className="loading-state likes-loading-state">
+            <div className="spinner-large likes-loading-spinner"></div>
+            <p className="likes-loading-title">Chargement de tes animaux...</p>
+            <small className="likes-loading-subtitle">Cela ne prend que quelques instants</small>
           </div>
         </div>
       </div>
@@ -167,10 +167,10 @@ export default function Likes() {
     return (
       <div className="likes-page">
         <div className="container">
-          <div className="loading-state" style={{ textAlign: 'center', padding: '3rem 0' }}>
-            <div className="spinner-large" style={{ margin: '0 auto' }}></div>
-            <p style={{ marginTop: '1rem', marginBottom: '0.5rem', color: '#1F2937' }}>Chargement...</p>
-            <small style={{ opacity: 0.7, color: '#6B7280' }}>Cela ne prend que quelques instants</small>
+          <div className="loading-state likes-loading-state">
+            <div className="spinner-large likes-loading-spinner"></div>
+            <p className="likes-loading-title">Chargement...</p>
+            <small className="likes-loading-subtitle">Cela ne prend que quelques instants</small>
           </div>
         </div>
       </div>
@@ -183,20 +183,14 @@ export default function Likes() {
       <div className="likes-page">
         <div className="container">
           <div className="empty-state">
-            <div className="empty-icon">⚠️</div>
+            <div className="empty-icon">Info</div>
             <h2>Problème de chargement</h2>
-            <p style={{ marginBottom: '1rem', color: '#6B7280' }}>
+            <p className="likes-error-message">
               {error.response?.data?.error || error.message || 'Impossible de charger tes intérêts'}
             </p>
-            <div style={{ 
-              marginBottom: '1.5rem', 
-              padding: '0.75rem', 
-              backgroundColor: '#f0f9ff', 
-              borderRadius: '8px',
-              border: '1px solid #bae6fd'
-            }}>
-              <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1', lineHeight: '1.5' }}>
-                💡 <strong>Pas de panique !</strong> Vérifie ta connexion internet et réessaye.
+            <div className="likes-info-callout">
+              <p className="likes-info-callout-text">
+                <strong>Pas de panique.</strong> Verifie ta connexion internet et reessaie.
               </p>
             </div>
             <button 
@@ -251,46 +245,43 @@ export default function Likes() {
         <ContextualHelp
           title="Contexte de l’action"
           content="Ces intérêts sont liés à ton chien actif. Change-le si tu veux organiser tes rencontres autrement."
-          icon="⭐"
+          icon="info"
           variant="info"
         />
         
         {/* 🔥 NOUVEAU : Explication de la conversion intérêt → match */}
-        <div style={{
-          marginBottom: '1.5rem',
-          padding: '1rem',
-          backgroundColor: 'rgba(255, 107, 53, 0.08)',
-          borderRadius: '12px',
-          border: '1px solid rgba(255, 107, 53, 0.15)',
-          fontSize: '0.875rem',
-          lineHeight: '1.6'
-        }}>
-          <div style={{ fontWeight: 600, color: '#1F2937', marginBottom: '0.5rem' }}>
-            💡 Comment ça fonctionne ?
+        <div className="likes-help-card">
+          <div className="likes-help-title">
+            Comment ca fonctionne ?
           </div>
-          <div style={{ color: '#4B5563' }}>
-            <p style={{ margin: '0 0 0.5rem 0' }}>
-              <strong>💝 Intérêt enregistré</strong> : Tu seras notifié si c'est réciproque.
+          <div className="likes-help-body">
+            <p className="likes-help-line">
+              <strong>Interet enregistre</strong> : tu seras notifie si c'est reciproque.
             </p>
-            <p style={{ margin: '0 0 0.5rem 0' }}>
-              <strong>❤️ Intérêt partagé</strong> : Si c'est réciproque, vous pourrez échanger tout de suite.
+            <p className="likes-help-line">
+              <strong>Interet partage</strong> : si c'est reciproque, Tu pourrez echanger tout de suite.
             </p>
             
-            <p style={{ margin: 0, fontSize: '0.8125rem', color: '#6B7280', fontStyle: 'italic', paddingTop: '0.5rem', borderTop: '1px solid rgba(255, 107, 53, 0.1)' }}>
-              🌍 <strong>Note importante</strong> : Même si vous êtes de villes différentes, l'intérêt mutuel sera créé ! La distance affecte seulement la compatibilité.
+            <p className="likes-help-note">
+              <strong>Note importante</strong> : meme si Tu etes de villes differentes, l'interet mutuel sera cree. La distance affecte seulement la compatibilite.
             </p>
           </div>
         </div>
 
         {!Array.isArray(likes) || likes.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-icon">❤️</div>
+            <div className="empty-icon">Like</div>
             <h2>Pas encore d'intérêt marqué</h2>
             <p>Explore les profils du quartier pour déclencher des intérêts.</p>
             <p className="empty-micro-copy">Ces intérêts sont liés à ton chien actif.</p>
-            <Link to="/matching" className="btn btn-primary">
-              Explorer les profils
-            </Link>
+            <div className="likes-empty-actions">
+              <Link to="/near-me" className="btn btn-ghost btn-sm">
+                Accueil
+              </Link>
+              <Link to="/matching" className="btn btn-primary">
+                Explorer les profils
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="likes-grid">
@@ -316,17 +307,17 @@ export default function Likes() {
                             ${getImageUrl(like.pet_picture)}?w=800 800w
                           `}
                           sizes="(max-width: 600px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                          placeholder="🐾" 
+                          placeholder="pet" 
                         />
                       ) : (
                         <div className="like-placeholder" aria-hidden="true">
-                          <span className="placeholder-icon">🐾</span>
+                          <span className="placeholder-icon">Pet</span>
                           <span className="placeholder-text">Photo manquante</span>
                         </div>
                       )}
                       {/* 🔥 NOUVEAU : Badge selon le type de like */}
                       <div className={`like-badge ${like.like_type === 'deferred' ? 'like-badge-deferred' : 'like-badge-realtime'}`}>
-                        {like.like_type === 'deferred' ? '💝' : '❤️'}
+                        {like.like_type === 'deferred' ? 'Interet' : 'Like'}
                       </div>
                     </div>
                     <div className="like-info">
@@ -334,26 +325,12 @@ export default function Likes() {
                         <h3 style={{ margin: 0 }}>{like.pet_name || 'Sans nom'}</h3>
                         {/* 🔥 NOUVEAU : Badge pour clarifier le type */}
                         {like.like_type === 'deferred' ? (
-                          <span style={{
-                            fontSize: '0.75rem',
-                            padding: '2px 6px',
-                            borderRadius: '8px',
-                            backgroundColor: '#FEF3C7',
-                            color: '#92400E',
-                            fontWeight: 600
-                          }} title="Intérêt enregistré - Se transformera en intérêt mutuel si l'autre personne a aussi marqué son intérêt et que tu démarres une balade">
-                            💝 Intérêt
+                          <span className="like-type-pill like-type-pill-deferred" title="Interet enregistre - se transformera en interet mutuel si l'autre personne a aussi marque son interet et que tu demarres une balade">
+                            Interet
                           </span>
                         ) : (
-                          <span style={{
-                            fontSize: '0.75rem',
-                            padding: '2px 6px',
-                            borderRadius: '8px',
-                            backgroundColor: '#D1FAE5',
-                            color: '#065F46',
-                            fontWeight: 600
-                          }} title="Intérêt en balade - Intérêt mutuel instantané si réciproque">
-                            ❤️ Coup de coeur
+                          <span className="like-type-pill like-type-pill-realtime" title="Interet en balade - interet mutuel instantane si reciproque">
+                            Coup de coeur
                           </span>
                         )}
                       </div>
@@ -364,7 +341,7 @@ export default function Likes() {
                       {like.age && <p className="like-age">{like.age}</p>}
                       {like.owner_city && (
                         <p className="like-location">
-                          📍 {like.owner_city}
+                          {like.owner_city}
                           {/* 🔥 NOUVEAU : Indicateur si ville différente */}
                           {(() => {
                             // Vérifier si l'utilisateur actuel a une ville enregistrée
@@ -372,12 +349,7 @@ export default function Likes() {
                             if (userCity && like.owner_city && 
                                 String(userCity || '').toLowerCase().trim() !== String(like.owner_city || '').toLowerCase().trim()) {
                               return (
-                                <span style={{
-                                  marginLeft: '0.5rem',
-                                  fontSize: '0.75rem',
-                                  color: '#6B7280',
-                                  fontStyle: 'italic'
-                                }} title="Ville différente - L'intérêt mutuel sera créé quand même, mais la compatibilité sera ajustée selon la distance">
+                                <span className="like-city-note" title="Ville differente - l'interet mutuel sera cree quand meme, mais la compatibilite sera ajustee selon la distance">
                                   (Ville différente)
                                 </span>
                               )
@@ -402,21 +374,16 @@ export default function Likes() {
                       )}
                       {/* 🔥 NOUVEAU : Message explicatif pour les intérêts */}
                       {like.like_type === 'deferred' && (
-                        <p style={{
-                          fontSize: '0.8125rem',
-                          color: '#92400E',
-                          marginTop: '0.5rem',
-                          fontStyle: 'italic'
-                        }}>
-                          💡 Démarre une balade pour transformer cet intérêt en intérêt mutuel si c'est réciproque !
+                        <p className="like-deferred-note">
+                          Demarre une balade pour transformer cet interet en interet mutuel si c'est reciproque.
                           {(() => {
                             // Afficher un message spécial si ville différente
                             const userCity = user?.city || null
                             if (userCity && like.owner_city && 
                                 String(userCity || '').toLowerCase().trim() !== String(like.owner_city || '').toLowerCase().trim()) {
                               return (
-                                <span style={{ display: 'block', marginTop: '0.25rem' }}>
-                                  🌍 Même si vous êtes de villes différentes, l'intérêt mutuel sera créé ! La distance affecte seulement la compatibilité.
+                                <span className="like-deferred-note-city">
+                                  Meme si Tu etes de villes differentes, l'interet mutuel sera cree. La distance affecte seulement la compatibilite.
                                 </span>
                               )
                             }
@@ -443,4 +410,5 @@ export default function Likes() {
     </div>
   )
 }
+
 

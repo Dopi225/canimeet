@@ -41,7 +41,7 @@ export default function VerifyEmail() {
         status: statusParam === 'success' ? 'success' : 'error',
         message:
           statusParam === 'success'
-            ? 'Votre compte est maintenant vérifié.'
+            ? 'Ton compte est maintenant verifie.'
             : 'Le lien de vérification est invalide ou a expiré.',
       }
     }
@@ -60,7 +60,7 @@ export default function VerifyEmail() {
     if (isSuccess) {
       return {
         status: 'success',
-        message: verifyResult?.message || 'Votre compte est maintenant vérifié.',
+        message: verifyResult?.message || 'Ton compte est maintenant verifie.',
       }
     }
 
@@ -87,12 +87,12 @@ export default function VerifyEmail() {
             {viewState.message}
           </p>
 
-          {viewState.status === 'loading' && <div className="auth-success-icon">⏳</div>}
-          {viewState.status === 'success' && <div className="auth-success-icon">✅</div>}
-          {viewState.status === 'error' && <div className="auth-success-icon">⚠️</div>}
+          {viewState.status === 'loading' && <div className="auth-success-icon">...</div>}
+          {viewState.status === 'success' && <div className="auth-success-icon">OK</div>}
+          {viewState.status === 'error' && <div className="auth-success-icon">Erreur</div>}
 
           <div className="auth-info">
-            {viewState.status === 'success' && 'Vous pouvez maintenant vous connecter en toute sécurité.'}
+            {viewState.status === 'success' && 'Tu peux maintenant te connecter en toute securite.'}
             {viewState.status === 'error' && 'Demandez un nouveau lien si nécessaire.'}
           </div>
 

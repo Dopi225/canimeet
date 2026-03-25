@@ -307,7 +307,7 @@ export default function Profile() {
   const sendVerificationMutation = useMutation({
     mutationFn: () => authApi.sendVerificationEmail(),
     onSuccess: (res) => {
-      toast.success(res?.message || 'Un email de vérification a été envoyé. Consultez votre boîte de réception.')
+      toast.success(res?.message || 'Un email de verification a ete envoye. Consulte ta boite de reception.')
       queryClient.invalidateQueries({ queryKey: ['profile', 'user-profile'] })
       if (user) updateUser({ ...user, is_verified: 0 })
     },
@@ -373,7 +373,7 @@ export default function Profile() {
               border: '1px solid #bae6fd'
             }}>
               <p style={{ margin: 0, fontSize: '0.875rem', color: '#0369a1', lineHeight: '1.5' }}>
-                💡 <strong>Pas de panique !</strong> Vérifiez votre connexion internet et réessayez.
+                <strong>Pas de panique.</strong> Verifie ta connexion internet et reessaie.
               </p>
             </div>
             <button 
@@ -387,7 +387,7 @@ export default function Profile() {
               className="btn btn-primary"
               aria-label="Réessayer de charger le profil"
             >
-              🔄 Réessayer
+              Reessayer
             </button>
             {import.meta.env.DEV && (
               <details style={{ marginTop: '1rem', textAlign: 'left' }}>
@@ -437,7 +437,7 @@ export default function Profile() {
         <header className="profile-page-header">
           <h1>Mon profil</h1>
           <p className="profile-page-subtitle">
-            Gérez vos informations publiques, votre photo et visualisez les chiens associés à votre compte.
+            Gere tes informations publiques, ta photo et visualise les chiens associes a ton compte.
             Ces éléments sont utilisés dans le matching, les activités et les messages.
           </p>
         </header>
@@ -447,7 +447,7 @@ export default function Profile() {
             <div className="card-body">
               <h3>Ajoutez une photo de profil</h3>
               <p>
-                Une photo claire de vous aide les autres propriétaires à vous identifier et renforce la confiance.
+                Une photo claire de Tu aide les autres propriétaires à Tu identifier et renforce la confiance.
               </p>
             </div>
           </div>
@@ -458,7 +458,7 @@ export default function Profile() {
             <div className="card-body">
               <h3>Vérification du compte</h3>
               <p>
-                En demandant la vérification, vous recevrez un email avec un lien pour confirmer votre adresse. Cela renforce la confiance sur votre profil.
+                En demandant la verification, tu recevras un email avec un lien pour confirmer ton adresse. Cela renforce la confiance sur ton profil.
               </p>
               <button
                 type="button"
@@ -657,26 +657,26 @@ export default function Profile() {
             <div className="card-body">
               <h3>Avantages Premium</h3>
               <p className="premium-intro">
-                Premium est pensé pour augmenter la visibilité de vos profils, vos chances de match
+                Premium est pense pour augmenter la visibilite de tes profils et tes chances de match
                 et le confort d’utilisation au quotidien.
               </p>
               <div className="premium-advantages-grid">
                 <div className="advantage-item">
-                  <span className="advantage-icon">💎</span>
+                  <span className="advantage-icon">Premium</span>
                   <div>
                     <h4>Plus de visibilité</h4>
                     <p>Badge Premium, mise en avant régulière et priorité dans le matching.</p>
                   </div>
                 </div>
                 <div className="advantage-item">
-                  <span className="advantage-icon">💕</span>
+                  <span className="advantage-icon">Match</span>
                   <div>
                     <h4>Plus de matches</h4>
                     <p>Swipes illimités, filtres avancés et accès à “Qui m’a liké ?”.</p>
                   </div>
                 </div>
                 <div className="advantage-item">
-                  <span className="advantage-icon">🐶</span>
+                  <span className="advantage-icon">Profil</span>
                   <div>
                     <h4>Plus de chiens & activités</h4>
                     <p>Plus d’animaux, plus de photos et davantage d’activités par mois.</p>
@@ -735,10 +735,10 @@ export default function Profile() {
                                 src={getImageUrl(pet.profile_picture_url)}
                                 alt={pet.name || 'Chien'}
                                 className="pet-card-image"
-                                placeholder="🐾"
+                                placeholder="pet"
                               />
                             ) : (
-                              <div className="pet-card-placeholder">🐾</div>
+                              <div className="pet-card-placeholder">Pet</div>
                             )}
                             <div className="pet-card-info">
                               <h4>{pet.name || 'Sans nom'}</h4>
@@ -768,4 +768,5 @@ export default function Profile() {
     </div>
   )
 }
+
 

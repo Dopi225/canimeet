@@ -568,24 +568,24 @@ class Middleware {
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
         $actionType = self::getActionType($path, $method);
         
-        // HOTFIX 2025-12-11: Limites par type d'action (buckets séparés)
+        // Limites par type d'action (assouplies pour réduire rate_limit_exceeded)
         $actionLimits = [
             'login' => [
-                'per_ip' => ['limit' => 5, 'window' => 60], // 5/minute per IP
-                'per_user' => ['limit' => 10, 'window' => 60] // 10/minute per user (si authentifié)
+                'per_ip' => ['limit' => 30, 'window' => 60],   // 30/minute par IP
+                'per_user' => ['limit' => 40, 'window' => 60]
             ],
             'refresh' => [
-                'per_user' => ['limit' => 10, 'window' => 60] // 10/minute
+                'per_user' => ['limit' => 60, 'window' => 60]   // 60/minute
             ],
             'write' => [
-                'per_user' => ['limit' => 30, 'window' => 60] // 30/minute per user (likes/pass)
+                'per_user' => ['limit' => 120, 'window' => 60]  // 120/minute (likes, etc.)
             ],
             'messages' => [
-                'per_user' => ['limit' => 60, 'window' => 60] // 60/minute per user
+                'per_user' => ['limit' => 200, 'window' => 60]  // 200/minute
             ],
             'read' => [
-                'per_user' => ['limit' => 10000, 'window' => 60], // HOTFIX: Très large limit pour read/GET (exempt de facto)
-                'per_ip' => ['limit' => 10000, 'window' => 60] // HOTFIX: Même limite élevée pour IP (non authentifié)
+                'per_user' => ['limit' => 10000, 'window' => 60],
+                'per_ip' => ['limit' => 10000, 'window' => 60]
             ]
         ];
         
@@ -623,7 +623,7 @@ class Middleware {
                 if ($actionType === 'read' && isset($limits['per_ip'])) {
                     $ipLimit = $limits['per_ip'];
                 } else {
-                    $ipLimit = $limits['per_ip'] ?? ['limit' => 100, 'window' => 60];
+                    $ipLimit = $limits['per_ip'] ?? ['limit' => 300, 'window' => 60]; // 300/min pour non connectés
                 }
                 $maxRequests = $ipLimit['limit'];
                 $window = $ipLimit['window'];
@@ -631,12 +631,12 @@ class Middleware {
             }
         }
         
-        // HOTFIX 2025-12-11: Burst limit adaptatif selon le type d'action
-        // Pour 'read', burst beaucoup plus élevé pour gérer les refetch parallèles
         if ($actionType === 'read') {
-            $burstLimit = min($maxRequests / 10, 500); // Burst = 1/10 de la limite, max 500 pour read
+            $burstLimit = min($maxRequests / 10, 1200);   // Burst très élevé pour read
+        } elseif ($actionType === 'login') {
+            $burstLimit = min($maxRequests / 2, 15);     // Burst login
         } else {
-            $burstLimit = min($maxRequests / 3, 10); // Burst = 1/3 de la limite, max 10 pour write
+            $burstLimit = min($maxRequests / 3, 50);     // Burst write/messages augmenté
         }
         $burstWindow = 60; // 1 minute pour le burst
         

@@ -40,8 +40,8 @@ const MapZones = memo(({
         const color = item.status === 'walking_now' ? '#10B981' : '#F59E0B'
         const labelColor = item.status === 'walking_now' ? '#059669' : '#D97706'
         const label = item.status === 'walking_now' 
-          ? '🚶 Zone d\'activité en balade' 
-          : '⚡ Zone d\'activité disponible'
+          ? 'Zone d\'activite en balade' 
+          : 'Zone d\'activite disponible'
         
         return (
           <LazyCircle
@@ -82,7 +82,7 @@ const MapZones = memo(({
                     </div>
                     {item.users.slice(0, 5).map((user, i) => (
                       <div key={i} style={{ marginBottom: '0.375rem', paddingLeft: '0.5rem' }}>
-                        🐕 <strong>{user.pet_name}</strong> avec {user.owner_name}
+                        <strong>{user.pet_name}</strong> avec {user.owner_name}
                         {user.start_time && formatDuration && (
                           <span style={{ color: '#6B7280', fontSize: '0.8125rem', marginLeft: '0.5rem' }}>
                             • {formatDuration(user.start_time)}
@@ -109,7 +109,7 @@ const MapZones = memo(({
                   alignItems: 'center',
                   gap: '0.5rem'
                 }}>
-                  <span>🔒</span>
+                  <span>Info</span>
                   <span>Zone d'activité floutée - pas de position exacte</span>
                 </div>
                 {isWalking && (
@@ -123,7 +123,7 @@ const MapZones = memo(({
                     border: '1px solid rgba(255, 107, 53, 0.2)',
                     fontWeight: 600
                   }}>
-                    💡 Ouvrez la liste en bas pour liker les profils
+                    Ouvre la liste en bas pour liker les profils
                   </div>
                 )}
               </div>

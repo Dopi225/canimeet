@@ -96,7 +96,7 @@ export default function ResetPassword() {
       <div className="auth-container">
         <div className="auth-card">
           <h1 className="auth-title">Réinitialiser le mot de passe</h1>
-          <p className="auth-subtitle">Entrez votre nouveau mot de passe</p>
+          <p className="auth-subtitle">Entre ton nouveau mot de passe</p>
 
           <form onSubmit={handleSubmit} className="auth-form">
             <div className="form-group">
@@ -119,7 +119,7 @@ export default function ResetPassword() {
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                 >
-                  {showPassword ? '🙈' : '👁️'}
+                  {showPassword ? 'Masquer' : 'Afficher'}
                 </button>
               </div>
             </div>
@@ -144,7 +144,7 @@ export default function ResetPassword() {
                   onClick={() => setShowConfirmPassword((prev) => !prev)}
                   aria-label={showConfirmPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                 >
-                  {showConfirmPassword ? '🙈' : '👁️'}
+                  {showConfirmPassword ? 'Masquer' : 'Afficher'}
                 </button>
               </div>
             </div>

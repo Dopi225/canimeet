@@ -31,26 +31,26 @@ export default function Tarifs() {
               <h3>Plus de rencontres qualifiées</h3>
               <p>
                 Priorité d’affichage, meilleure visibilité et outils pour gagner du temps
-                et rencontrer plus vite les bons profils pour votre animal.
+                et rencontrer plus vite les bons profils pour ton animal.
               </p>
             </div>
             <div className="tarifs-why-card">
-              <h3>Contrôle total de vos critères</h3>
+              <h3>Controle total de tes criteres</h3>
               <p>
                 Filtres avancés, préférences affinées, historique des likes et statistiques
                 détaillées pour comprendre ce qui fonctionne vraiment.
               </p>
             </div>
             <div className="tarifs-why-card">
-              <h3>Suivi complet de votre activité</h3>
+              <h3>Suivi complet de ton activite</h3>
               <p>
                 Statistiques claires, historique des likes et des matches et meilleure
-                compréhension de ce qui fonctionne pour votre animal.
+                comprehension de ce qui fonctionne pour ton animal.
               </p>
             </div>
           </div>
           <p className="tarifs-why-note">
-            Vous pouvez à tout moment gérer votre abonnement ou revenir au plan gratuit depuis la page{' '}
+            Tu peux a tout moment gerer ton abonnement ou revenir au plan gratuit depuis la page{' '}
             <Link to="/subscription">Mon abonnement</Link>.
           </p>
         </section>
@@ -58,8 +58,8 @@ export default function Tarifs() {
         <section className="tarifs-cta">
           <h2>Prochaine étape</h2>
           <p>
-            Lorsque vous serez prêt à passer Premium, tout se passera depuis l’écran{' '}
-            <Link to="/subscription">Mon abonnement</Link>. Vous pouvez explorer tranquillement les offres et bénéfices.
+            Lorsque Tu serez prêt à passer Premium, tout se passera depuis l’écran{' '}
+            <Link to="/subscription">Mon abonnement</Link>. Tu peux explorer tranquillement les offres et benefices.
           </p>
           <div className="tarifs-cta-actions">
             <Link to="/subscription" className="btn btn-primary">
@@ -70,7 +70,7 @@ export default function Tarifs() {
 
         <div className="trust-badges">
           <div className="trust-item">
-            <span className="trust-icon">🔒</span>
+            <span className="trust-icon">Securise</span>
             <p>Paiement sécurisé (Stripe) une fois activé</p>
           </div>
           <div className="trust-item">
@@ -78,11 +78,11 @@ export default function Tarifs() {
             <p>Annulation simple depuis « Mon abonnement »</p>
           </div>
           <div className="trust-item">
-            <span className="trust-icon">✅</span>
+            <span className="trust-icon">Valide</span>
             <p>Essai gratuit (selon offre en cours)</p>
           </div>
           <div className="trust-item">
-            <span className="trust-icon">💰</span>
+            <span className="trust-icon">Offres</span>
             <p>Offres ponctuelles (selon disponibilité)</p>
           </div>
         </div>
@@ -90,4 +90,5 @@ export default function Tarifs() {
     </div>
   )
 }
+
 

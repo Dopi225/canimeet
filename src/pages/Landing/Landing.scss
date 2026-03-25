@@ -280,7 +280,8 @@
         animation: fadeInUp 0.8s ease-out;
 
         .badge-icon {
-          font-size: $font-size-lg;
+          font-size: 1.35rem;
+          line-height: 1;
         }
       }
 
@@ -333,7 +334,7 @@
         .stat-item {
           display: flex;
           flex-direction: column;
-          align-items: center;
+          align-items: flex-start;
           gap: $spacing-xs;
           padding: $spacing-md;
           background: rgba(255, 255, 255, 0.9);
@@ -348,15 +349,19 @@
           }
 
           .stat-number {
-            font-size: 2rem;
-            animation: pulse 2s infinite;
+            font-size: $font-size-lg;
+            font-weight: 700;
+            color: $text-primary;
+            letter-spacing: 0.02em;
+            line-height: 1.35;
           }
 
           .stat-label {
             font-size: $font-size-xs;
             color: $text-secondary;
             font-weight: 500;
-            text-align: center;
+            text-align: left;
+            line-height: 1.4;
           }
         }
       }
@@ -405,6 +410,46 @@
 
         @media (max-width: $breakpoint-sm) {
           font-size: $font-size-xs;
+        }
+      }
+
+      .hero-testimonial-poitiers {
+        margin: $spacing-lg auto 0;
+        max-width: 28rem;
+        text-align: center;
+        padding: $spacing-md $spacing-lg;
+        border-radius: $border-radius;
+        border: 1px solid rgba($primary-color, 0.14);
+        background: rgba(255, 255, 255, 0.6);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        animation: fadeInUp 2s ease-out;
+
+        &__kicker {
+          margin: 0 0 $spacing-xs 0;
+          font-size: $font-size-xs;
+          text-transform: uppercase;
+          letter-spacing: 0.05em;
+          color: $text-light;
+          font-weight: 600;
+        }
+
+        &__quote {
+          margin: 0 0 $spacing-xs 0;
+          padding: 0;
+          border: none;
+          font-size: $font-size-sm;
+          color: $text-primary;
+          font-style: italic;
+          line-height: 1.55;
+          font-weight: 500;
+        }
+
+        &__cite {
+          margin: 0;
+          font-size: $font-size-xs;
+          color: $primary-color;
+          font-weight: 700;
         }
       }
     }
@@ -535,68 +580,6 @@
             color: $primary-color;
             font-weight: 500;
           }
-        }
-      }
-    }
-  }
-
-  // Social Proof Section — cachée sur mobile, tablette et PWA
-  .social-proof-section {
-    padding: $spacing-2xl 0;
-    background: linear-gradient(135deg, rgba($primary-color, 0.05), rgba($secondary-color, 0.05));
-    border-top: 1px solid rgba($primary-color, 0.1);
-    border-bottom: 1px solid rgba($primary-color, 0.1);
-
-    @media (max-width: $breakpoint-lg) {
-      display: none !important;
-    }
-
-    @media (display-mode: standalone) and (max-width: $breakpoint-lg) {
-      display: none !important;
-    }
-
-    .social-proof-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: $spacing-xl;
-
-      @media (max-width: $breakpoint-md) {
-        grid-template-columns: repeat(2, 1fr);
-        gap: $spacing-lg;
-      }
-
-      @media (max-width: $breakpoint-sm) {
-        grid-template-columns: 1fr;
-      }
-
-      .proof-item {
-        text-align: center;
-        padding: $spacing-lg;
-        background: rgba(255, 255, 255, 0.8);
-        border-radius: $border-radius-lg;
-        box-shadow: $shadow-sm;
-        transition: transform 0.3s;
-
-        &:hover {
-          transform: translateY(-4px);
-          box-shadow: $shadow-md;
-        }
-
-        .proof-number {
-          font-family: 'Baloo 2', sans-serif;
-          font-size: clamp($font-size-2xl, 4vw, $font-size-3xl);
-          font-weight: 800;
-          background: linear-gradient(135deg, $primary-color, $secondary-color);
-          -webkit-background-clip: text;
-          -webkit-text-fill-color: transparent;
-          background-clip: text;
-          margin-bottom: $spacing-xs;
-        }
-
-        .proof-label {
-          font-size: $font-size-sm;
-          color: $text-secondary;
-          font-weight: 500;
         }
       }
     }
@@ -831,7 +814,8 @@
       }
 
       .step-icon {
-        font-size: 4rem;
+        font-size: clamp(2.75rem, 6vw, 3.5rem);
+        line-height: 1;
         margin: $spacing-lg 0 $spacing-md;
         animation: bounce 2s infinite;
       }

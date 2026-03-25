@@ -55,7 +55,7 @@
       
       &.popular {
         border-color: $secondary-color;
-        box-shadow: 0 8px 24px rgba(255, 215, 0, 0.2);
+        box-shadow: 0 8px 24px rgba($primary-color, 0.2);
         transform: scale(1.05);
         
   @media (max-width: $breakpoint-md) {
@@ -155,4 +155,5 @@
     }
   }
 }
+
 

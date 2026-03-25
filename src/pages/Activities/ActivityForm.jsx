@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useState, useEffect, useMemo, useRef } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { activityApi, petApi, locationApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
@@ -21,6 +21,8 @@ import './Activities.scss'
 export default function ActivityForm() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const spotFromMapApplied = useRef(false)
   const queryClient = useQueryClient()
   const { user } = useAuthStore()
   const isEditMode = !!id
@@ -64,6 +66,33 @@ export default function ActivityForm() {
   const [isGeocoding, setIsGeocoding] = useState(false)
   const [citySuggestions, setCitySuggestions] = useState([])
   const [isSuggestingCity, setIsSuggestingCity] = useState(false)
+
+  useEffect(() => {
+    if (isEditMode || spotFromMapApplied.current) return
+    const lat = searchParams.get('lat')
+    const lng = searchParams.get('lng')
+    const spotName = searchParams.get('spotName')
+    if (!lat || !lng) return
+    spotFromMapApplied.current = true
+    let decodedName = ''
+    if (spotName) {
+      try {
+        decodedName = decodeURIComponent(spotName)
+      } catch {
+        decodedName = spotName
+      }
+    }
+    setFormData((prev) => ({
+      ...prev,
+      location_latitude: String(lat),
+      location_longitude: String(lng),
+      location_name: decodedName || prev.location_name,
+    }))
+    if (decodedName) {
+      toast.success('Lieu prérempli depuis la carte')
+    }
+    navigate({ pathname: '/activities/new', search: '' }, { replace: true })
+  }, [isEditMode, searchParams, navigate])
 
   const debouncedCitySuggest = useMemo(
     () =>
@@ -587,7 +616,7 @@ export default function ActivityForm() {
     // Mais si elles sont vides, c'est OK - on peut créer l'activité avec juste la ville
     if (lat !== null && lon !== null) {
       if (isNaN(lat) || isNaN(lon)) {
-        toast.error('Les coordonnées GPS ne sont pas valides. Vous pouvez laisser ces champs vides et renseigner uniquement la ville.')
+        toast.error('Les coordonnées GPS ne sont pas valides. Tu pouvez laisser ces champs vides et renseigner uniquement la ville.')
         return
       }
       
@@ -760,7 +789,7 @@ export default function ActivityForm() {
     const lon = locationData?.data?.longitude || formData.location_longitude
     
     if (!lat || !lon) {
-      toast.error('Aucune localisation enregistrée. Vous pouvez quand même créer une activité en renseignant manuellement la ville et l\'adresse.', {
+      toast.error('Aucune localisation enregistrée. Tu pouvez quand même créer une activité en renseignant manuellement la ville et l\'adresse.', {
         duration: 5000,
       })
       return
@@ -803,7 +832,7 @@ export default function ActivityForm() {
         <div className="container">
           <div className="empty-state">
             <h2>Accès refusé</h2>
-            <p>Vous n'êtes pas autorisé à modifier cette activité.</p>
+            <p>Tu n'es pas autorise a modifier cette activite.</p>
             <button
               type="button"
               className="btn btn-primary"
@@ -839,8 +868,8 @@ export default function ActivityForm() {
         {!isEditMode && myPets.length > 0 && (
           <ContextualHelp
             title="Créer une activité"
-            content="Sélectionnez les animaux organisateurs, choisissez le type d'activité, la date et le lieu. Les autres utilisateurs pourront voir et rejoindre votre activité."
-            icon="💡"
+            content="Sélectionnez les animaux organisateurs, choisissez le type d'activité, la date et le lieu. Les autres utilisateurs pourront voir et rejoindre Ton activité."
+            icon="info"
             variant="tip"
             dismissible={true}
           />
@@ -850,7 +879,7 @@ export default function ActivityForm() {
           <div className="card mb-3">
             <div className="card-body">
               <h2>Aucun animal disponible</h2>
-              <p>Vous devez créer au moins un profil animal avant de pouvoir organiser une activité.</p>
+              <p>Tu dois creer au moins un profil animal avant de pouvoir organiser une activite.</p>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -945,18 +974,12 @@ export default function ActivityForm() {
                               <LazyImage
                                 src={getImageUrl(pet.profile_picture_url)}
                                 alt={pet.name}
-                                placeholder="🐾"
+                                placeholder="pet"
                               />
                             </div>
                           ) : (
-                            <div className="pet-checkbox-avatar" style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              backgroundColor: '#f0f0f0',
-                              fontSize: '2rem'
-                            }}>
-                              🐾
+                            <div className="pet-checkbox-avatar pet-checkbox-avatar--placeholder">
+                              Pet
                             </div>
                           )}
                           <span className="pet-checkbox-text">{pet.name}</span>
@@ -965,8 +988,8 @@ export default function ActivityForm() {
                     )
                   })}
                 </div>
-                <small className="form-hint" style={{ display: 'block', marginTop: '0.5rem' }}>
-                  Vous pouvez sélectionner plusieurs animaux. Le premier sera utilisé comme organisateur principal.
+                <small className="form-hint activity-form-inline-hint">
+                  Tu peux selectionner plusieurs animaux. Le premier sera utilise comme organisateur principal.
                 </small>
               </div>
             )}
@@ -979,7 +1002,7 @@ export default function ActivityForm() {
                   disabled
                   className="disabled-input"
                 />
-                <small style={{ color: '#666', fontSize: '0.875rem' }}>
+                <small className="activity-form-muted">
                   L'animal organisateur ne peut pas être modifié
                 </small>
               </div>
@@ -1000,7 +1023,7 @@ export default function ActivityForm() {
 
             <div className="form-group">
               <Tooltip 
-                content="Donnez un titre clair et descriptif à votre activité pour attirer les participants."
+                content="Donne un titre clair et descriptif a ton activite pour attirer les participants."
                 position="top"
               >
                 <label>
@@ -1019,7 +1042,7 @@ export default function ActivityForm() {
 
             <div className="form-group">
               <Tooltip 
-                content="Décrivez votre activité en détail : niveau d'énergie, durée prévue, ce que vous attendez des participants, etc."
+                content="Decris ton activite en detail : niveau d'energie, duree prevue, ce que tu attends des participants, etc."
                 position="top"
               >
                 <label>
@@ -1046,8 +1069,8 @@ export default function ActivityForm() {
                   max={new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16)}
                 required
                 />
-                <small style={{ fontSize: '0.8125rem', color: '#6B7280', marginTop: '0.25rem', display: 'block' }}>
-                  🎯 VISION PRODUIT : Maximum 1 mois à l'avance
+                <small className="activity-form-muted-small">
+                  Maximum 1 mois a l'avance
                 </small>
               </div>
               <div className="form-group">
@@ -1069,7 +1092,7 @@ export default function ActivityForm() {
                 onChange={(e) => setFormData({ ...formData, location_address: e.target.value })}
                 placeholder="Ex: 123 Rue de la République, Paris"
               />
-              <small>L'adresse sera détectée automatiquement si vous utilisez votre position, mais vous pouvez la modifier librement</small>
+              <small>L'adresse sera detectee automatiquement si tu utilises ta position, mais tu peux la modifier librement</small>
             </div>
 
             <div className="form-group">
@@ -1104,12 +1127,12 @@ export default function ActivityForm() {
               className="btn btn-ghost mb-2"
               onClick={handleUseMyLocation}
               disabled={isGeocoding}
-              title="Optionnel : Utiliser votre localisation enregistrée pour pré-remplir les champs"
+              title="Optionnel : utiliser ta localisation enregistree pour pre-remplir les champs"
             >
-              {isGeocoding ? 'Détection de l\'adresse...' : '📍 Utiliser ma localisation actuelle (optionnel)'}
+              {isGeocoding ? 'Detection de l\'adresse...' : 'Utiliser ma localisation actuelle (optionnel)'}
             </button>
-            <small style={{ display: 'block', marginBottom: '1rem', color: '#666', fontSize: '0.875rem' }}>
-              💡 Les coordonnées GPS sont totalement optionnelles. Vous pouvez créer une activité en renseignant uniquement la ville et l'adresse ci-dessus.
+            <small className="activity-form-muted mb-1">
+              Les coordonnees GPS sont totalement optionnelles. Tu peux creer une activite en renseignant uniquement la ville et l'adresse ci-dessus.
             </small>
             
             {/* Les coordonnées GPS sont stockées mais cachées */}
@@ -1174,5 +1197,6 @@ export default function ActivityForm() {
     </div>
   )
 }
+
 
 

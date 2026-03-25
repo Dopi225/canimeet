@@ -65,9 +65,9 @@ export default function WalkStats() {
       <div className="walk-stats-page">
         <div className="container">
           <div className="error-state">
-            <div className="error-icon">⚠️</div>
+            <div className="error-icon">Info</div>
             <h2>Erreur lors du chargement</h2>
-            <p>Impossible de charger les statistiques. Veuillez réessayer plus tard.</p>
+            <p>Impossible de charger les statistiques. Reessaie plus tard.</p>
           </div>
         </div>
       </div>
@@ -79,9 +79,9 @@ export default function WalkStats() {
       <div className="walk-stats-page">
         <div className="container">
           <div className="empty-state">
-            <div className="empty-icon">📊</div>
+            <div className="empty-icon">Stats</div>
             <h2>Aucune statistique disponible</h2>
-            <p>Commencez à faire des balades pour voir vos statistiques ici !</p>
+            <p>Commence a faire des balades pour voir tes statistiques ici.</p>
           </div>
         </div>
       </div>
@@ -98,32 +98,32 @@ export default function WalkStats() {
       <div className="container">
         {/* Header */}
         <div className="stats-header">
-          <h1>📊 Statistiques Hebdomadaires</h1>
+          <h1>Statistiques hebdomadaires</h1>
           <p className="week-range">{weekRange}</p>
         </div>
 
         {/* Métriques principales */}
         <div className="stats-metrics">
           <div className="metric-card primary">
-            <div className="metric-icon">🚶</div>
+            <div className="metric-icon">Balades</div>
             <div className="metric-value">{currentWeek.total_walks}</div>
             <div className="metric-label">Balades</div>
             {trends && trends.walks_trend !== 0 && (
               <div className={`metric-trend ${trends.direction}`}>
-                {trends.direction === 'up' ? '📈' : '📉'} {Math.abs(trends.walks_trend)}%
+                {trends.direction === 'up' ? 'Hausse' : 'Baisse'} {Math.abs(trends.walks_trend)}%
                 {trends.direction === 'up' ? ' vs semaine dernière' : ' vs semaine dernière'}
               </div>
             )}
           </div>
 
           <div className="metric-card">
-            <div className="metric-icon">💕</div>
+            <div className="metric-icon">Matchs</div>
             <div className="metric-value">{currentWeek.total_meetings}</div>
             <div className="metric-label">Rencontres</div>
           </div>
 
           <div className="metric-card">
-            <div className="metric-icon">⏱️</div>
+            <div className="metric-icon">Duree</div>
             <div className="metric-value">
               {currentWeek.avg_duration_minutes 
                 ? `${Math.round(currentWeek.avg_duration_minutes)} min`
@@ -134,7 +134,7 @@ export default function WalkStats() {
 
           {currentWeek.estimated_distance_km > 0 && (
             <div className="metric-card">
-              <div className="metric-icon">🗺️</div>
+              <div className="metric-icon">Carte</div>
               <div className="metric-value">{currentWeek.estimated_distance_km} km</div>
               <div className="metric-label">Distance estimée</div>
             </div>
@@ -144,7 +144,7 @@ export default function WalkStats() {
         {/* Badges de réussite */}
         {badges.length > 0 && (
           <div className="badges-section">
-            <h2>🏆 Badges obtenus cette semaine</h2>
+            <h2>Badges obtenus cette semaine</h2>
             <div className="badges-grid">
               {badges.map((badge) => (
                 <div key={badge.id} className="badge-card">
@@ -160,7 +160,7 @@ export default function WalkStats() {
         {/* Activité quotidienne */}
         {currentWeek.daily_activity && currentWeek.daily_activity.length > 0 && (
           <div className="daily-activity-section">
-            <h2>📅 Activité quotidienne</h2>
+            <h2>Activite quotidienne</h2>
             <div className="activity-chart">
               {currentWeek.daily_activity.map((day, index) => {
                 const maxWalks = Math.max(...currentWeek.daily_activity.map(d => d.walks_count || 0), 1)
@@ -188,7 +188,7 @@ export default function WalkStats() {
         {/* Comparaison avec semaine précédente */}
         {lastWeek && (
           <div className="comparison-section">
-            <h2>📊 Comparaison</h2>
+            <h2>Comparaison</h2>
             <div className="comparison-grid">
               <div className="comparison-item">
                 <div className="comparison-label">Semaine dernière</div>

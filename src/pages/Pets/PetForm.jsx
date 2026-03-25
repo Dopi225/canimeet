@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { petApi } from '@/services/api'
 import { moderationReminders } from '@/services/moderationReminders'
@@ -16,6 +16,7 @@ import './PetForm.scss'
 export default function PetForm() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const queryClient = useQueryClient()
   const isEdit = !!id
   const { upgradeModal, setUpgradeModal } = useSubscriptionLimits()
@@ -129,9 +130,9 @@ export default function PetForm() {
         if (shouldActivate) {
           logger.debug('[PetForm] Activation automatique du nouvel animal (serveur):', petId)
           setActivePet(petId, { ...pet, is_matching_active: true })
-          toast.success('Animal créé et activé ! 🐾', { duration: 3000 })
+          toast.success('Animal cree et active.', { duration: 3000 })
         } else {
-          toast.success('Animal créé avec succès ! 🐾', { duration: 3000 })
+          toast.success('Animal cree avec succes.', { duration: 3000 })
         }
       } else {
         toast.success('Animal, photos et préférences créés avec succès')
@@ -322,7 +323,7 @@ export default function PetForm() {
       updateMutation.mutate(data)
     } else {
       if (!selectedImages.length) {
-        toast.error("Pour apparaître dans les suggestions, ajoutez au moins une photo de votre animal.")
+        toast.error("Pour apparaitre dans les suggestions, ajoute au moins une photo de ton animal.")
         setIsSubmitting(false)
         return
       }
@@ -416,11 +417,19 @@ export default function PetForm() {
   return (
     <div className="pet-form-page">
       <div className="container">
+        {!isEdit && location.state?.reason === 'no_pet' && (
+          <div className="pet-form-guide-banner" role="status">
+            <h2 className="pet-form-guide-banner__title">Pour utiliser INWOOF, cree d'abord le profil de ton animal</h2>
+            <p className="pet-form-guide-banner__text">
+              C'est l'étape 1. Une fois le profil créé, Tu pourrez accéder au Découvrir (matching), aux Activités et aux Messages.
+            </p>
+          </div>
+        )}
         <div className="page-header">
-          <h1>{isEdit ? 'Modifier l\'animal' : 'Créer le profil de votre animal'}</h1>
+          <h1>{isEdit ? 'Modifier l\'animal' : 'Creer le profil de ton animal'}</h1>
           {!isEdit && (
             <p className="page-subtitle">
-              Un profil complet augmente vos chances de trouver des matches pertinents. 
+              Un profil complet augmente tes chances de trouver des matches pertinents.
               {profileCompleteness !== null && (
                 <span style={{ display: 'block', marginTop: '0.5rem', fontWeight: 600, color: isProfileComplete ? '#10b981' : '#f59e0b' }}>
                   Profil complété à {profileCompleteness}%
@@ -450,7 +459,7 @@ export default function PetForm() {
               <div className="form-group">
                   <label htmlFor="pet-name">
                     Nom de l'animal<br />
-                    <span className="field-hint">Comment vous l'appelez au quotidien</span>
+                    <span className="field-hint">Comment Tu l'appelez au quotidien</span>
                   </label>
                 <input
                     id="pet-name"
@@ -504,7 +513,7 @@ export default function PetForm() {
                 Détails physiques
               </h3>
               <p className="form-section-hint">
-                Plus vous renseignez de détails, plus le matching sera précis.
+                Plus Tu renseignez de détails, plus le matching sera précis.
               </p>
 
             <div className="form-row">
@@ -587,7 +596,7 @@ export default function PetForm() {
                 <label htmlFor="pet-description">
                   Description (optionnel)<br />
                   <span className="field-hint">
-                    Décrivez le caractère, les habitudes, ce qui rend votre animal unique. 
+                    Decris le caractere, les habitudes, ce qui rend ton animal unique.
                     {formData.description && formData.description.length > 0 && (
                       <span style={{ color: formData.description.length > 100 ? '#10b981' : '#f59e0b' }}>
                         {' '}({formData.description.length} caractères)
@@ -600,7 +609,7 @@ export default function PetForm() {
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 rows={4}
-                  placeholder="Décrivez votre animal : caractère, habitudes, ce qui le rend unique..."
+                  placeholder="Decris ton animal : caractere, habitudes, ce qui le rend unique..."
                   maxLength={5000}
                 />
                 {formData.description && (
@@ -618,7 +627,7 @@ export default function PetForm() {
                 Santé et statut
               </h3>
               <p className="form-section-hint">
-                Ces informations aident les autres propriétaires à mieux connaître votre animal.
+                Ces informations aident les autres proprietaires a mieux connaitre ton animal.
               </p>
 
             <div className="form-checkboxes">
@@ -665,7 +674,7 @@ export default function PetForm() {
                   onChange={(e) => setFormData({ ...formData, is_pedigree: e.target.checked })}
                 />
                   <div>
-                <span>🏆 Pedigree / LOF</span><br />
+                <span>Pedigree / LOF</span><br />
                     <small className="checkbox-hint">Certification officielle de race</small>
                   </div>
               </label>
@@ -678,13 +687,13 @@ export default function PetForm() {
                 <div className="form-section">
                   <h3 className="form-section-title">
                     <span className="section-number">4</span>- 
-                    Photos de votre animal
+                    Photos de ton animal
                   </h3>
                   <p className="form-section-hint">
-                    <strong>Obligatoire :</strong> Au moins une photo est nécessaire pour que votre animal apparaisse dans les suggestions.
+                    <strong>Obligatoire :</strong> Au moins une photo est necessaire pour que ton animal apparaisse dans les suggestions.
                     <br />
                     <span style={{ fontSize: '0.875rem', opacity: 0.8 }}>
-                      💡 Astuce : Ajoutez plusieurs photos sous différents angles pour un meilleur matching.
+                      Astuce : ajoute plusieurs photos sous differents angles pour un meilleur matching.
                     </span>
                   </p>
                   
@@ -709,8 +718,8 @@ export default function PetForm() {
                         </p>
                         <small className="status-hint">
                           {selectedImages.length === 1 
-                            ? 'Ajoutez plus de photos pour améliorer votre profil'
-                            : 'Parfait ! Votre profil sera plus attractif.'}
+                            ? 'Ajoute plus de photos pour ameliorer ton profil'
+                            : 'Parfait ! Ton profil sera plus attractif.'}
                         </small>
                       </div>
                     ) : (
@@ -731,7 +740,7 @@ export default function PetForm() {
                   </h3>
                   <p className="form-section-hint">
                     Configurez les critères pour trouver les meilleurs matches. 
-                    <strong> Vous pourrez toujours les modifier plus tard</strong> depuis la fiche de votre animal.
+                    <strong> Tu pourras toujours les modifier plus tard</strong> depuis la fiche de ton animal.
                   </p>
 
                   <div className="form-row">
@@ -878,9 +887,9 @@ export default function PetForm() {
             {!isEdit && profileCompleteness !== null && profileCompleteness < 70 && (
               <div className="profile-hint">
                 <p>
-                  <strong>💡 Pour un meilleur matching :</strong>
+                  <strong>Pour un meilleur matching :</strong>
                   <br />
-                  Complétez votre profil en ajoutant une description, plusieurs photos et les informations de santé. 
+                  Complete ton profil en ajoutant une description, plusieurs photos et les informations de sante.
                   Les profils complets reçoivent plus de likes !
                 </p>
               </div>
@@ -899,4 +908,5 @@ export default function PetForm() {
     </div>
   )
 }
+
 

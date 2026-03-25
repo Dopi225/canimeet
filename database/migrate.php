@@ -62,9 +62,12 @@ try {
             $pdo->exec($statement);
             $count++;
             
-            // Extraire le nom de la table créée
-            if (preg_match('/CREATE TABLE.*?`?(\w+)`?/i', $statement, $matches)) {
-                echo "  ✅ Table créée: {$matches[1]}\n";
+            // Extraire le nom de la table créée (ignorer "IF" de "IF NOT EXISTS")
+            if (preg_match('/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[`"]?(\w+)[`"]?/i', $statement, $matches)) {
+                $tableName = strtolower($matches[1]);
+                if ($tableName !== 'if') {
+                    echo "  ✅ Table créée: {$matches[1]}\n";
+                }
             }
         } catch (PDOException $e) {
             // Ignorer les erreurs "table already exists"

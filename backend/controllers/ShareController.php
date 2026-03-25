@@ -1,6 +1,11 @@
 <?php
 
 class ShareController {
+    private function getFrontendBaseUrl(): string {
+        $config = require __DIR__ . '/../config/config.php';
+        return rtrim((string)($config['frontend_url'] ?? 'https://inwoof.app'), '/');
+    }
+
     private function detectOrigin(): array {
         $scheme = 'http';
         if (
@@ -59,7 +64,8 @@ class ShareController {
         [$origin, $prefix, $requestPath] = $this->detectOrigin();
 
         $shareUrl = $origin . $requestPath;
-        $appUrl = $origin . '/activities/' . ($activityId ? $activityId : '');
+        $frontendBase = $this->getFrontendBaseUrl();
+        $appUrl = $frontendBase . '/a/' . ($activityId ? $activityId : '');
 
         $fallbackTitle = 'INWOOF — Activité';
         $fallbackDesc = 'Découvrez et rejoignez cette activité sur INWOOF.';
@@ -98,7 +104,7 @@ class ShareController {
         } else {
             // ID invalide ou pas trouvé
             if (!$activityId) {
-                $appUrl = $origin . '/activities';
+                $appUrl = $frontendBase . '/activities';
                 $shareUrl = $origin . $requestPath;
                 $title = 'INWOOF — Partage';
                 $desc = 'Lien de partage invalide.';
@@ -412,7 +418,7 @@ class ShareController {
         imagestring($im, $ctaFont, $ctaX + 17, $ctaY + 9, $cta, $white);
 
         // Footer / URL hint
-        $urlHint = $origin . '/activities/' . ($activityId ? $activityId : '');
+        $urlHint = $this->getFrontendBaseUrl() . '/a/' . ($activityId ? $activityId : '');
         imagestring($im, 3, $pad, $h - 48, $urlHint, imagecolorallocatealpha($im, 255, 255, 255, 55));
 
         // Headers image

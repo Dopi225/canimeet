@@ -424,6 +424,7 @@ class MatchController {
             $params = [$userId, $userId];
             
             if (!empty($blockedUserIds)) {
+                $blockedUserIds = array_values($blockedUserIds);
                 $placeholders = implode(',', array_fill(0, count($blockedUserIds), '?'));
                 $whereClause .= " AND m.user1_id NOT IN ($placeholders) AND m.user2_id NOT IN ($placeholders)";
                 $params = array_merge($params, $blockedUserIds, $blockedUserIds);
@@ -466,6 +467,7 @@ class MatchController {
      * Récupère les matches depuis la DB (méthode séparée pour le cache)
      */
     private function fetchMatches($userId, $blockedUserIds, $whereClause, $params, $limit, $offset) {
+            $queryParams = array_values(array_merge($params, [$limit, $offset]));
             $matches = $this->db->fetchAll(
             "SELECT m.id, m.pet1_id, m.pet2_id, m.user1_id, m.user2_id, m.compatibility_score, 
                     COALESCE(m.match_date, m.created_at) as match_date, 
@@ -482,7 +484,7 @@ class MatchController {
              WHERE $whereClause
              ORDER BY COALESCE(m.match_date, m.created_at) DESC
              LIMIT ? OFFSET ?",
-            array_merge($params, [$limit, $offset])
+            $queryParams
         );
         
         // 🔥 PHASE 2.1 : Optimisation N+1 - Récupérer toutes les images en une seule requête
@@ -491,7 +493,7 @@ class MatchController {
             $allPetIds[] = $match['pet1_id'];
             $allPetIds[] = $match['pet2_id'];
         }
-        $allPetIds = array_unique($allPetIds);
+        $allPetIds = array_values(array_unique($allPetIds));
         
         $petImages = [];
         if (!empty($allPetIds)) {

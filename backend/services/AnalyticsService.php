@@ -4,6 +4,9 @@
  * Collecte silencieuse des données d'usage sans impact UX
  */
 
+require_once __DIR__ . '/../core/Database.php';
+require_once __DIR__ . '/../core/Logger.php';
+
 class AnalyticsService {
     private $db;
 
@@ -47,8 +50,8 @@ class AnalyticsService {
             }
         } catch (Exception $e) {
             // Ignorer silencieusement - ne pas impacter l'UX
-            // Logger uniquement en mode debug
-            if (defined('APP_DEBUG') && APP_DEBUG) {
+            // Logger uniquement en mode debug (éviter erreur "Undefined constant" si non défini)
+            if (defined('APP_DEBUG') && constant('APP_DEBUG')) {
                 Logger::warning('AnalyticsService::trackAction - Failed', [
                     'error' => $e->getMessage(),
                     'action' => $action
@@ -274,11 +277,49 @@ class AnalyticsService {
                 ];
             }
 
+            // Parcours / drop-off : étapes du funnel (utilisateurs actifs, état actuel)
+            $inscrits = $this->db->fetchOne("SELECT COUNT(*) as c FROM users WHERE is_active = 1")['c'] ?? 0;
+            $avecAnimal = $this->db->fetchOne(
+                "SELECT COUNT(DISTINCT p.user_id) as c FROM pets p INNER JOIN users u ON p.user_id = u.id WHERE u.is_active = 1"
+            )['c'] ?? 0;
+            $avecLocation = $this->db->fetchOne(
+                "SELECT COUNT(DISTINCT l.user_id) as c FROM locations l INNER JOIN users u ON l.user_id = u.id WHERE (l.city IS NOT NULL AND l.city != '') AND u.is_active = 1"
+            )['c'] ?? 0;
+            $avecLike = $this->db->fetchOne(
+                "SELECT COUNT(DISTINCT l.from_user_id) as c FROM likes l INNER JOIN users u ON l.from_user_id = u.id WHERE l.is_liked = 1 AND u.is_active = 1"
+            )['c'] ?? 0;
+            $avecMatch = $this->db->fetchOne(
+                "SELECT COUNT(DISTINCT m.user_id) as c FROM (
+                    SELECT user1_id as user_id FROM matches
+                    UNION SELECT user2_id FROM matches
+                ) m INNER JOIN users u ON m.user_id = u.id WHERE u.is_active = 1"
+            )['c'] ?? 0;
+            $avecMessage = $this->db->fetchOne(
+                "SELECT COUNT(DISTINCT m.sender_user_id) as c FROM messages m INNER JOIN users u ON m.sender_user_id = u.id WHERE u.is_active = 1"
+            )['c'] ?? 0;
+            $avecActivite = $this->db->fetchOne(
+                "SELECT COUNT(DISTINCT a.user_id) as c FROM (
+                    SELECT user_id FROM activities
+                    UNION SELECT user_id FROM activity_participants
+                ) a INNER JOIN users u ON a.user_id = u.id WHERE u.is_active = 1"
+            )['c'] ?? 0;
+
+            $steps = [
+                ['step' => 1, 'label' => 'Inscrits', 'count' => (int)$inscrits, 'drop_off_prev' => null],
+                ['step' => 2, 'label' => 'Avec au moins un animal', 'count' => (int)$avecAnimal, 'drop_off_prev' => (int)$inscrits - (int)$avecAnimal],
+                ['step' => 3, 'label' => 'Avec localisation', 'count' => (int)$avecLocation, 'drop_off_prev' => (int)$avecAnimal - (int)$avecLocation],
+                ['step' => 4, 'label' => 'A liké', 'count' => (int)$avecLike, 'drop_off_prev' => (int)$avecLocation - (int)$avecLike],
+                ['step' => 5, 'label' => 'A un match', 'count' => (int)$avecMatch, 'drop_off_prev' => (int)$avecLike - (int)$avecMatch],
+                ['step' => 6, 'label' => 'A envoyé un message', 'count' => (int)$avecMessage, 'drop_off_prev' => (int)$avecMatch - (int)$avecMessage],
+                ['step' => 7, 'label' => 'A une activité', 'count' => (int)$avecActivite, 'drop_off_prev' => (int)$avecMessage - (int)$avecActivite],
+            ];
+            $stats['funnel_steps'] = $steps;
+
         } catch (Exception $e) {
             Logger::error('AnalyticsService::getUsageStats - Error', [
                 'error' => $e->getMessage()
             ]);
-        }
+        } 
 
         return $stats;
     }

@@ -237,7 +237,7 @@ export async function suggestCities(query, country = 'FR', limit = 6) {
 export function getCurrentLocationWithAddress() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
-      reject(new Error('La géolocalisation n\'est pas supportée par votre navigateur'))
+      reject(new Error('La geolocalisation n\'est pas prise en charge par ton navigateur'))
       return
     }
 
@@ -286,14 +286,14 @@ export function getCurrentLocationWithAddress() {
       },
       (error) => {
         // Gérer les erreurs de géolocalisation avec des messages clairs
-        let errorMessage = 'Impossible de récupérer votre position'
+        let errorMessage = 'Impossible de recuperer ta position'
         
         switch (error.code) {
           case error.PERMISSION_DENIED:
-            errorMessage = 'Permission de géolocalisation refusée. Veuillez l\'activer dans les paramètres de votre navigateur.'
+            errorMessage = 'Permission de geolocalisation refusee. Active-la dans les parametres de ton navigateur.'
             break
           case error.POSITION_UNAVAILABLE:
-            errorMessage = 'Position indisponible. Vérifiez que votre GPS est activé et que vous avez une connexion réseau.'
+            errorMessage = 'Position indisponible. Verifie que ton GPS est active et que tu as une connexion reseau.'
             break
           case error.TIMEOUT:
             errorMessage = 'Délai d\'attente dépassé lors de la récupération de la position. Réessayez.'

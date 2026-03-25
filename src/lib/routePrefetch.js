@@ -16,6 +16,7 @@ export function prefetchCriticalRoutes(isAuthenticated) {
     return
   }
 
+  import('../pages/NearMe/NearMeHub')
   import('../pages/Matching/Matching')
   import('../pages/Chat/Chat')
   import('../pages/Matches/Matches')

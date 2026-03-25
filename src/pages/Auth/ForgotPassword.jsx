@@ -29,7 +29,7 @@ export default function ForgotPassword() {
     return
   }
     if (!email.trim()) {
-      toast.error('Veuillez entrer votre email')
+      toast.error('Entre ton email')
       return
     }
     forgotPasswordMutation.mutate(email)
@@ -42,11 +42,11 @@ export default function ForgotPassword() {
           <div className="auth-card">
             <h1 className="auth-title">Email envoyé !</h1>
             <p className="auth-subtitle">
-              Si cet email existe dans notre système, vous recevrez un lien de réinitialisation de mot de passe.
+              Si cet email existe dans notre système, Tu recevrez un lien de réinitialisation de mot de passe.
             </p>
-            <div className="auth-success-icon">📧</div>
+            <div className="auth-success-icon">Email</div>
             <p className="auth-info">
-              Vérifiez votre boîte de réception (et vos spams) et cliquez sur le lien pour réinitialiser votre mot de passe.
+              Verifie ta boite de reception (et tes spams), puis clique sur le lien pour reinitialiser ton mot de passe.
             </p>
             <p className="auth-info">
               Le lien est valide pendant 1 heure.
@@ -66,7 +66,7 @@ export default function ForgotPassword() {
         <div className="auth-card">
           <h1 className="auth-title">Mot de passe oublié</h1>
           <p className="auth-subtitle">
-            Entrez votre adresse email et nous vous enverrons un lien pour réinitialiser votre mot de passe.
+            Entre ton adresse email et nous t'enverrons un lien pour reinitialiser ton mot de passe.
           </p>
 
           <form onSubmit={handleSubmit} className="auth-form">
@@ -79,7 +79,7 @@ export default function ForgotPassword() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 disabled={forgotPasswordMutation.isPending}
-                placeholder="votre@email.com"
+                placeholder="ton@email.com"
               />
             </div>
 
@@ -100,4 +100,5 @@ export default function ForgotPassword() {
     </div>
   )
 }
+
 

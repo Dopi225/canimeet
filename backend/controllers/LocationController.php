@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../core/SecurityService.php';
 require_once __DIR__ . '/../core/Logger.php';
 require_once __DIR__ . '/../core/CacheService.php';
+require_once __DIR__ . '/../services/AuditService.php';
 
 class LocationController {
     private $db;
@@ -162,6 +163,12 @@ class LocationController {
         // Invalider le cache car la localisation change affecte les matches potentiels
         // Invalider le cache utilisateur avec matches potentiels
         CacheService::invalidateUser($userId, true);
+
+        try {
+            (new AuditService())->log('location_updated', [], $userId);
+        } catch (Exception $e) {
+            // Ne pas faire échouer la mise à jour
+        }
         
         // Ajouter un signal de précision (additif, non bloquant) pour l'UI
         if ($location) {

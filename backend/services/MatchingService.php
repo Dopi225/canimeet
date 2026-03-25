@@ -43,6 +43,22 @@ class MatchingService {
     }
 
     /**
+     * Statistiques globales pour l'admin (pets, matches, likes).
+     *
+     * @return array{total_pets: int, total_matches: int, total_likes: int}
+     */
+    public function getAdminStats() {
+        $totalPets = (int)$this->db->fetchOne("SELECT COUNT(*) as c FROM pets")['c'];
+        $totalMatches = (int)$this->db->fetchOne("SELECT COUNT(*) as c FROM matches")['c'];
+        $totalLikes = (int)$this->db->fetchOne("SELECT COUNT(*) as c FROM likes")['c'];
+        return [
+            'total_pets' => $totalPets,
+            'total_matches' => $totalMatches,
+            'total_likes' => $totalLikes,
+        ];
+    }
+
+    /**
      * Flag global (source: backend/config/config.php -> constante `PHASE_1`)
      *
      * Ce flag active un mode alternatif de sélection des profils (logique “deux couches” + limites)
@@ -1292,11 +1308,8 @@ class MatchingService {
                         (float)$otherLocation['latitude'],
                         (float)$otherLocation['longitude']
                     );
-
-                    // Mode alternatif : filtrer selon la distance max (si distance connue)
-                    if ($maxDistance > 0 && $distanceKm !== null && $distanceKm > $maxDistance) {
-                        continue;
-                    }
+                    // Ne pas exclure par distance : la distance sert au tri uniquement (évite l’asymétrie
+                    // où A voit B mais B ne voit pas A selon le max_distance de chacun).
                 }
             } else {
                 // Sans GPS, on peut au moins comparer la ville (si dispo)

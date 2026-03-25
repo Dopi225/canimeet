@@ -331,59 +331,61 @@ const queryClient = new QueryClient({
   },
 })
 
-// Vérifier que l'élément root existe
-const rootElement = document.getElementById('root')
-if (!rootElement) {
-  throw new Error('Root element not found')
-}
+// Attendre que l'élément #root existe (iframe, prefetch, chargement asynchrone) puis monter l'app
+const ROOT_WAIT_MS = 2000
 
-const persister = createQueryPersister()
-const QueryProvider = persister
-  ? (props) => (
-      <PersistQueryClientProvider
-        client={queryClient}
-        persistOptions={{ persister, maxAge: PERSIST_MAX_AGE_MS }}
-        {...props}
-      />
+function mountApp() {
+  const rootElement = document.getElementById('root')
+  if (!rootElement) return null
+
+  const persister = createQueryPersister()
+  const QueryProvider = persister
+    ? (props) => (
+        <PersistQueryClientProvider
+          client={queryClient}
+          persistOptions={{ persister, maxAge: PERSIST_MAX_AGE_MS }}
+          {...props}
+        />
+      )
+    : (props) => <QueryClientProvider client={queryClient} {...props} />
+
+  try {
+    const root = createRoot(rootElement)
+    root.render(
+      <StrictMode>
+        <QueryProvider>
+          {/* v7_startTransition: false pour éviter que l'Outlet reste figé (location met à jour en différé) */}
+          <BrowserRouter future={{ v7_startTransition: false, v7_relativeSplatPath: true }}>
+            <StoreSync />
+            <App />
+            <Toaster
+              position="top-right"
+              toastOptions={{
+                duration: 3000,
+                style: {
+                  borderRadius: '8px',
+                  background: '#fff',
+                  color: '#333',
+                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
+                },
+                success: {
+                  duration: 3000,
+                  iconTheme: { primary: '#10b981', secondary: '#fff' },
+                },
+                error: {
+                  duration: 3000,
+                  iconTheme: { primary: '#ef4444', secondary: '#fff' },
+                },
+              }}
+            />
+          </BrowserRouter>
+        </QueryProvider>
+      </StrictMode>,
     )
-  : (props) => <QueryClientProvider client={queryClient} {...props} />
-
-try {
-  const root = createRoot(rootElement)
-  root.render(
-    <StrictMode>
-      <QueryProvider>
-        {/* v7_startTransition: false pour éviter que l'Outlet reste figé (location met à jour en différé) */}
-        <BrowserRouter future={{ v7_startTransition: false, v7_relativeSplatPath: true }}>
-          <StoreSync />
-          <App />
-          <Toaster
-            position="top-right"
-            toastOptions={{
-              duration: 3000,
-              style: {
-                borderRadius: '8px',
-                background: '#fff',
-                color: '#333',
-                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
-              },
-              success: {
-                duration: 3000,
-                iconTheme: { primary: '#10b981', secondary: '#fff' },
-              },
-              error: {
-                duration: 3000,
-                iconTheme: { primary: '#ef4444', secondary: '#fff' },
-              },
-            }}
-          />
-        </BrowserRouter>
-      </QueryProvider>
-    </StrictMode>,
-  )
-} catch (error) {
-  logger.error('Erreur lors du rendu de l\'application:', error)
-  rootElement.innerHTML = `
+    return true
+  } catch (error) {
+    logger.error('Erreur lors du rendu de l\'application:', error)
+    rootElement.innerHTML = `
     <div style="padding: 20px; font-family: sans-serif;">
       <h1>Erreur de chargement</h1>
       <p>Une erreur s'est produite lors du chargement de l'application.</p>
@@ -391,4 +393,35 @@ try {
       ${import.meta.env.DEV ? `<pre>${error.stack}</pre>` : ''}
     </div>
   `
+    return false
+  }
 }
+
+function waitForRootThenMount() {
+  if (mountApp()) return
+
+  const start = Date.now()
+  const tryMount = () => {
+    if (document.getElementById('root')) {
+      mountApp()
+      return
+    }
+    if (Date.now() - start < ROOT_WAIT_MS) {
+      if (document.readyState !== 'complete') {
+        document.addEventListener('DOMContentLoaded', () => requestAnimationFrame(tryMount), { once: true })
+      } else {
+        setTimeout(tryMount, 50)
+      }
+      return
+    }
+    logger.error('Root element not found after', ROOT_WAIT_MS, 'ms (iframe/prefetch?)')
+  }
+
+  if (document.readyState !== 'complete') {
+    document.addEventListener('DOMContentLoaded', () => requestAnimationFrame(tryMount), { once: true })
+  } else {
+    requestAnimationFrame(tryMount)
+  }
+}
+
+waitForRootThenMount()

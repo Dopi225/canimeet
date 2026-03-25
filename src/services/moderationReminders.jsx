@@ -47,28 +47,28 @@ export const moderationReminders = {
   reminders: {
     chatMessage: {
       type: 'info',
-      message: '💬 Rappel : Respectez les autres utilisateurs dans vos conversations. Les messages inappropriés sont automatiquement détectés et peuvent entraîner des sanctions.',
+      message: 'Rappel : respecte les autres membres dans tes conversations. Les messages inappropries sont detectes automatiquement et peuvent entrainer des sanctions.',
       link: '/legal/moderation',
       linkText: 'Voir les règles',
       key: 'chatMessage'
     },
     createActivity: {
       type: 'warning',
-      message: '⚠️ Important : Les rencontres entre animaux doivent être supervisées par un adulte responsable. Assurez-vous que tous les participants sont à jour de leurs vaccinations.',
+      message: 'Important : les rencontres entre animaux doivent etre supervisees par un adulte responsable. Verifie que tous les participants sont a jour de leurs vaccinations.',
       link: '/legal/animal-rules',
       linkText: 'Consulter les règles animales',
       key: 'createActivity'
     },
     createBreedingAnnouncement: {
       type: 'warning',
-      message: "🐾 Rappel : Pour toute saillie, consultez un vétérinaire, vérifiez l'état de santé des animaux et établissez un accord écrit avec le propriétaire.",
+      message: "Rappel : pour toute saillie, consulte un veterinaire, verifie l'etat de sante des animaux et etablis un accord ecrit avec l'autre proprietaire.",
       link: '/legal/animal-rules',
       linkText: 'Voir les règles de reproduction',
       key: 'createBreedingAnnouncement'
     }, 
     updatePetProfile: {
       type: 'info',
-      message: "📋 Assurez-vous que toutes les informations sont exactes, notamment l'état de santé et les vaccinations. Les faux profils peuvent entraîner des sanctions.",
+      message: "Assure-toi que toutes les informations sont exactes, surtout l'etat de sante et les vaccinations. Les faux profils peuvent entrainer des sanctions.",
       link: '/legal/animal-rules',
       linkText: 'Règles animales',
       key: 'updatePetProfile'
@@ -98,7 +98,7 @@ export const moderationReminders = {
     const toastOptions = {
       duration: Infinity,
       position: 'top-right',
-      icon: reminder.type === 'warning' ? '⚠️' : 'ℹ️',
+      icon: reminder.type === 'warning' ? '!' : 'i',
       style: { cursor: 'default', maxWidth: '400px' }
     }
 
@@ -116,7 +116,7 @@ export const moderationReminders = {
             }}
             style={{ color: '#1a73e8', textDecoration: 'underline', fontSize: '0.9rem' }}
           >
-            👉 {reminder.linkText}
+            {reminder.linkText}
           </a>
         )}
         <button

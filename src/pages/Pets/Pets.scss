@@ -37,6 +37,21 @@
 }
 
 .pets-page {
+  .pets-guide-banner {
+    margin-bottom: $spacing-lg;
+    padding: $spacing-lg;
+    background: #f0f9ff;
+    border-radius: 8px;
+    border: 1px solid #bae6fd;
+  }
+
+  .pets-guide-banner__text {
+    margin: 0;
+    font-size: $font-size-sm;
+    color: #0c4a6e;
+    line-height: 1.5;
+  }
+
   .pets-header {
     display: flex;
     flex-direction: column;
@@ -154,7 +169,7 @@
     transition: transform $transition-fast, box-shadow $transition-fast;
     display: flex;
     flex-direction: column;
-    border: 1px solid rgba(255, 215, 0, 0.1);
+    border: 1px solid rgba($primary-color, 0.1);
     position: relative;
     // ✅ PERFORMANCE: Accélération GPU
     transform: translateZ(0);
@@ -189,7 +204,7 @@
       &:hover {
         transform: translate3d(0, -4px, 0);
         box-shadow: $shadow-md;
-        border-color: rgba(255, 215, 0, 0.2);
+        border-color: rgba($primary-color, 0.2);
 
         &::before {
           transform: scaleX(1);
@@ -253,7 +268,7 @@
 
     .pet-info {
       padding: $spacing-lg;
-      background: linear-gradient(180deg, transparent 0%, rgba(255, 215, 0, 0.02) 100%);
+      background: linear-gradient(180deg, transparent 0%, rgba($primary-color, 0.02) 100%);
 
       h3 {
         font-size: $font-size-xl;
@@ -382,4 +397,5 @@
     }
   }
 }
+
 

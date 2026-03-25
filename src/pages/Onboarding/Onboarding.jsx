@@ -1,25 +1,27 @@
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, Link, useLocation } from 'react-router-dom'
 import { isMobile } from '@/lib/platformDetection'
+import AppIcon from '@/components/icons/AppIcon'
+import { getSafeInternalRedirectPath } from '@/lib/authRedirect'
 import './Onboarding.scss'
 
 const GOOD_EXPERIENCE_STEPS = [
   {
     title: 'Créer un animal',
-    description: 'Ajoutez au moins un profil (nom, photo, âge, tempérament). Sans animal, le matching et les activités ne sont pas accessibles.',
-    icon: '🐶',
-    to: '/pets/new',
+    description: 'Ajoute au moins un profil (nom, photo, age, temperament). Sans animal, le matching et les activites ne sont pas accessibles.',
+    icon: 'pets',
+    to: '/pets/new', 
   },
   {
-    title: 'Configurer votre ville',
-    description: "Indiquez votre localisation pour voir des profils à matcher et des activités près de chez vous. C'est obligatoire pour utiliser l'app.",
-    icon: '📍',
+    title: 'Configurer ta ville',
+    description: "Indique ta localisation pour voir des profils a matcher et des activites pres de chez toi. C'est obligatoire pour utiliser l'app.",
+    icon: 'location',
     to: '/location',
   },
   {
-    title: "Installer l'app sur votre téléphone",
-    description: "Sur mobile, ajoutez INWOOF à l'écran d'accueil pour un démarrage plus rapide et une session conservée.",
-    icon: '📱',
+    title: "Installer l'app sur ton telephone",
+    description: "Sur mobile, ajoute INWOOF a l'ecran d'accueil pour un demarrage plus rapide et une session conservee.",
+    icon: 'onboarding',
     to: null,
   },
 ]
@@ -29,14 +31,14 @@ const PWA_IOS_STEPS = [
   "Touchez l'icône **Partager** (carré avec flèche vers le haut) en bas de l'écran.",
   'Faites défiler le menu et touchez **« Sur l\'écran d\'accueil »**.',
   'Touchez **« Ajouter »** en haut à droite.',
-  "L'icône INWOOF apparaît sur votre écran d'accueil : ouvrez-la comme une app.",
+  "L'icone INWOOF apparait sur ton ecran d'accueil : ouvre-la comme une app.",
 ]
 
 const PWA_ANDROID_STEPS = [
   'Ouvrez INWOOF dans **Chrome**.',
   'Touchez le **menu** (trois points ⋮ en haut à droite).',
   'Touchez **« Installer l\'application »** ou **« Ajouter à l\'écran d\'accueil »**.',
-  "Confirmez. L'app est installée et apparaît dans vos applications.",
+  "Confirme. L'app est installee et apparait dans tes applications.",
 ]
 
 function formatStepText(text) {
@@ -51,6 +53,17 @@ function formatStepText(text) {
 export default function Onboarding() {
   const [deviceType, setDeviceType] = useState(null)
   const navigate = useNavigate()
+  const location = useLocation()
+  const [justRegistered] = useState(() => {
+    try {
+      const v = sessionStorage.getItem('justRegistered')
+      if (v) {
+        sessionStorage.removeItem('justRegistered')
+        return true
+      }
+    } catch { /* ignore */ }
+    return false
+  })
 
   const markDoneAndGoHome = () => {
     try {
@@ -58,7 +71,20 @@ export default function Onboarding() {
       localStorage.removeItem('hasSeenOnboarding')
       localStorage.removeItem('hasAcceptedSecurityRules')
     } catch { /* ignore */ }
-    navigate('/matching', { replace: true })
+    let target = null
+    try {
+      const stored = sessionStorage.getItem('postAuthRedirect')
+      if (stored) {
+        sessionStorage.removeItem('postAuthRedirect')
+        target = getSafeInternalRedirectPath(stored)
+      }
+    } catch {
+      /* ignore */
+    }
+    if (!target) {
+      target = getSafeInternalRedirectPath(location.state?.from)
+    }
+    navigate(target || '/near-me', { replace: true })
   }
 
   const steps = deviceType === 'ios' ? PWA_IOS_STEPS : deviceType === 'android' ? PWA_ANDROID_STEPS : []
@@ -67,35 +93,41 @@ export default function Onboarding() {
     <div className="onboarding-page">
       <div className="container">
         <div className="onboarding-header">
+          <p className="onboarding-step-label" aria-hidden="true">Étape 1/4 : Bienvenue</p>
           <h1>Bienvenue sur INWOOF</h1>
+          {justRegistered && (
+            <p className="onboarding-just-registered">
+              Tu viens de t'inscrire.
+            </p>
+          )}
           <p className="subtitle">
-            Trouvez des copains pour votre animal, participez à des activités et discutez avec d'autres maîtres. Voici ce qu'il faut faire pour bien utiliser l'app.
+            Trouve des copains pour ton animal, participe a des activites et discute avec d'autres maitres. Suis les etapes ci-dessous pour bien demarrer.
           </p>
         </div>
 
         <div className="onboarding-card">
           <section className="onboarding-section onboarding-section--pwa" aria-labelledby="pwa-title">
-            <h2 id="pwa-title" className="section-title">Installer INWOOF sur votre téléphone</h2>
+            <h2 id="pwa-title" className="section-title">Étape 2/4 : Installer l'app (optionnel)</h2>
 
             {deviceType === null ? (
               <>
                 <p className="description">
-                  Pour une expérience fluide, ajoutez INWOOF à l'écran d'accueil. Choisissez votre type d'appareil pour voir les étapes.
+                  Pour une experience plus fluide, ajoute INWOOF a l'ecran d'accueil. Choisis ton type d'appareil pour voir les etapes.
                 </p>
                 {!isMobile() && (
                   <p className="onboarding-desktop-hint">
-                    L'installation est surtout utile sur mobile. Sur ordinateur, vous pouvez continuer sur le site et utiliser les raccourcis ci-dessous.
+                    L'installation est surtout utile sur mobile. Sur ordinateur, tu peux continuer sur le site et utiliser les raccourcis ci-dessous.
                   </p>
                 )}
                 <div className="pwa-device-choice">
-                  <p className="pwa-choice-intro">Quel type d'appareil utilisez-vous ?</p>
+                  <p className="pwa-choice-intro">Quel type d'appareil utilises-tu ?</p>
                   <div className="pwa-choice-buttons">
                     <button
                       type="button"
                       className="btn btn-primary pwa-choice-btn"
                       onClick={() => setDeviceType('ios')}
                     >
-                      <span className="pwa-choice-icon" aria-hidden="true">🍎</span>
+                      <span className="pwa-choice-icon" aria-hidden="true"><AppIcon name="profile" /></span>
                       iPhone / iPad
                     </button>
                     <button
@@ -103,7 +135,7 @@ export default function Onboarding() {
                       className="btn btn-primary pwa-choice-btn"
                       onClick={() => setDeviceType('android')}
                     >
-                      <span className="pwa-choice-icon" aria-hidden="true">🤖</span>
+                      <span className="pwa-choice-icon" aria-hidden="true"><AppIcon name="settings" /></span>
                       Android
                     </button>
                   </div>
@@ -118,7 +150,7 @@ export default function Onboarding() {
                 </p>
                 <div className="pwa-device-card pwa-device-card--single">
                   <div className="device-header">
-                    <span className="device-icon" aria-hidden="true">{deviceType === 'ios' ? '🍎' : '🤖'}</span>
+                    <span className="device-icon" aria-hidden="true"><AppIcon name={deviceType === 'ios' ? 'profile' : 'settings'} /></span>
                     <h3>{deviceType === 'ios' ? 'iPhone / iPad' : 'Android'}</h3>
                   </div>
                   <ol className="pwa-steps pwa-steps--no-checkbox" start={1}>
@@ -138,8 +170,14 @@ export default function Onboarding() {
                   </button>
                 </div>
                 <div className="pwa-note">
-                  <span aria-hidden="true">💡</span>
-                  Une fois installée, l'app s'ouvre plus vite et garde votre session active.
+                  <span aria-hidden="true"><AppIcon name="star" /></span>
+                  Une fois installee, l'app s'ouvre plus vite et garde ta session active.
+                </div>
+                <div className="onboarding-et-apres">
+                  <p className="onboarding-et-apres-title">Et après ?</p>
+                  <p className="onboarding-et-apres-text">
+                    En cliquant ci-dessous, tu iras sur <strong>Decouvrir</strong> (trouver des profils a matcher). Si tu n'as pas encore cree le profil de ton animal, on t'enverra d'abord sur la page de creation.
+                  </p>
                 </div>
                 <div className="onboarding-actions">
                   <button
@@ -158,7 +196,7 @@ export default function Onboarding() {
             <>
               <section className="onboarding-section onboarding-section--intro" aria-labelledby="good-experience-title">
                 <h2 id="good-experience-title" className="section-title">
-                  Pour une bonne expérience, faites ces 3 choses
+                  Étape 3/4 : À faire pour commencer
                 </h2>
                 <p className="section-desc">
                   Ces étapes sont importantes pour profiter pleinement d'INWOOF : matching, activités et messages.
@@ -167,7 +205,7 @@ export default function Onboarding() {
                   {GOOD_EXPERIENCE_STEPS.map((step, i) => (
                     <li key={step.title} className="good-experience-item">
                       <span className="good-experience-num" aria-hidden="true">{i + 1}</span>
-                      <span className="good-experience-icon" aria-hidden="true">{step.icon}</span>
+                      <span className="good-experience-icon" aria-hidden="true"><AppIcon name={step.icon} /></span>
                       <div className="good-experience-content">
                         <h3>{step.title}</h3>
                         <p>{step.description}</p>
@@ -187,8 +225,8 @@ export default function Onboarding() {
                   Ensuite : comment bien utiliser l'app
                 </h2>
                 <ul className="usage-tips">
-                  <li><strong>Matching</strong> — Swipez les profils, likez et voyez qui vous a liké pour matcher.</li>
-                  <li><strong>Activités</strong> — Consultez les sorties près de chez vous et créez les vôtres.</li>
+                  <li><strong>Matching</strong> — Swipez les profils, likez et voyez qui Tu a liké pour matcher.</li>
+                  <li><strong>Activités</strong> — Consultez les sorties près de chez Tu et créez les vôtres.</li>
                   <li><strong>Messages</strong> — Une fois matché, discutez en privé avec les autres maîtres.</li>
                 </ul>
               </section>
@@ -196,6 +234,10 @@ export default function Onboarding() {
           )}
 
           <div className="onboarding-footer">
+            <p className="onboarding-step-label onboarding-step-label--footer">Étape 4/4 : C'est parti</p>
+            <p className="onboarding-et-apres-text onboarding-et-apres-text--footer">
+              En cliquant ci-dessous, tu iras sur <strong>l'accueil</strong> (hub local). Si tu n'as pas encore cree le profil de ton animal, on te guidera pour le faire.
+            </p>
             <button
               type="button"
               className="link-button"
@@ -204,32 +246,37 @@ export default function Onboarding() {
               Passer et aller à l'accueil
             </button>
             <span className="help-text">
-              Vous pourrez rouvrir ce guide depuis le menu « Profil / Tutoriel ».
+              Tu pourras rouvrir ce guide depuis le menu « Profil / Tutoriel ».
             </span>
           </div>
         </div>
 
         <div className="onboarding-shortcuts">
-          <h3>Accès directs</h3>
+          <h3>Où aller ensuite</h3>
+          <p className="onboarding-shortcuts-desc">Utilisez ces liens pour accomplir les étapes ou accéder aux fonctionnalités.</p>
           <div className="shortcuts-grid">
             <Link to="/pets/new" className="shortcut-card">
-              <span className="icon">🐶</span>
+              <span className="icon"><AppIcon name="pets" /></span>
               <span>Créer un animal</span>
+              <span className="shortcut-card-hint">Profil obligatoire pour le matching</span>
             </Link>
             <Link to="/location" className="shortcut-card">
-              <span className="icon">🧭</span>
+              <span className="icon"><AppIcon name="location" /></span>
               <span>Configurer la localisation</span>
+              <span className="shortcut-card-hint">Ville ou position pour voir les profils</span>
             </Link>
             <Link to="/matching" className="shortcut-card">
-              <span className="icon">💕</span>
+              <span className="icon"><AppIcon name="heart" /></span>
               <span>Lancer le matching</span>
+              <span className="shortcut-card-hint">Découvrir des compagnons</span>
             </Link>
             <Link to="/activities" className="shortcut-card">
-              <span className="icon">📍</span>
+              <span className="icon"><AppIcon name="activities" /></span>
               <span>Voir les activités</span>
+              <span className="shortcut-card-hint">Sorties et balades près de chez Tu</span>
             </Link>
-            <Link to="/" className="shortcut-card">
-              <span className="icon">🏠</span>
+            <Link to="/near-me" className="shortcut-card">
+              <span className="icon"><AppIcon name="home" /></span>
               <span>Retour à l'accueil</span>
             </Link>
           </div>
@@ -238,3 +285,4 @@ export default function Onboarding() {
     </div>
   )
 }
+

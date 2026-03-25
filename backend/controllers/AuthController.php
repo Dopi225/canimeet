@@ -6,6 +6,7 @@ require_once __DIR__ . '/../core/CaptchaService.php';
 require_once __DIR__ . '/../core/DeviceSessionService.php';
 require_once __DIR__ . '/../core/RefreshTokenService.php';
 require_once __DIR__ . '/../services/ConsentService.php';
+require_once __DIR__ . '/../services/AuditService.php';
 
 class AuthController {
     private $db;
@@ -124,6 +125,12 @@ class AuthController {
 
             // Récupérer l'utilisateur créé
             $user = $this->db->fetchOne("SELECT id, email, first_name, last_name, city, profile_picture_url, user_type, role FROM users WHERE id = ?", [$userId]);
+
+            try {
+                (new AuditService())->log('register', ['user_id' => $userId], $userId);
+            } catch (Exception $e) {
+                // Ne pas faire échouer l'inscription
+            }
 
             Response::success([
                 'user' => $user,
@@ -469,6 +476,12 @@ class AuthController {
                     'samesite' => 'Strict' // Protection CSRF
                 ]
             );
+
+            try {
+                (new AuditService())->log('login', ['ip' => $_SERVER['REMOTE_ADDR'] ?? null], $user['id']);
+            } catch (Exception $e) {
+                // Ne pas faire échouer la connexion
+            }
 
             // Ne PAS renvoyer le refresh_token dans la réponse JSON (sécurité)
             Response::success([

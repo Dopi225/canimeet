@@ -583,7 +583,7 @@
       }
 
       &.suggestion-highlight {
-        background: linear-gradient(135deg, rgba(255, 215, 0, 0.1), rgba(255, 165, 0, 0.1));
+        background: linear-gradient(135deg, rgba($primary-color, 0.1), rgba($primary-color, 0.14));
         border-color: $secondary-color;
       }
 
@@ -1253,4 +1253,5 @@
     }
   }
 }
+
 

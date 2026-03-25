@@ -208,7 +208,7 @@ return [
         ],
         // Limites spécifiques par route (optimisées pour 1000+ utilisateurs et utilisation intensive)
         'route_limits' => [
-            '/auth/login' => ['max_requests' => 5, 'window' => 900, 'burst' => 3], // 5 tentatives / 15 min
+            '/auth/login' => ['max_requests' => 30, 'window' => 900, 'burst' => 10],   // 30 / 15 min
             '/auth/register' => ['max_requests' => 3, 'window' => 3600, 'burst' => 2], // 3 inscriptions / heure
             '/auth/refresh' => ['max_requests' => 60, 'window' => 3600, 'burst' => 10], // 60 refresh/heure (augmenté pour éviter les problèmes de rate limiting)
             '/conversations' => ['max_requests' => 1200, 'window' => 3600, 'burst' => 60], // 1200 requêtes/heure (augmenté pour fluidité)

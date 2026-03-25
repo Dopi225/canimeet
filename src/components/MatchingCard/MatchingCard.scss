@@ -37,6 +37,7 @@
       width: 100%;
       height: 100%;
       cursor: pointer;
+      touch-action: pan-y pinch-zoom;
       
       .carousel-image {
         width: 100%;
@@ -225,6 +226,27 @@
         font-size: clamp(0.8rem, 1.6vw, $font-size-sm);
         color: $text-secondary;
         white-space: nowrap;
+      }
+    }
+
+    .card-pedigree {
+      margin-bottom: clamp($spacing-xs, 1vw, $spacing-sm);
+    }
+
+    .pet-compatibility-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: clamp(0.3rem, 1.1vw, $spacing-xs);
+      margin-bottom: clamp($spacing-xs, 1.4vw, $spacing-sm);
+
+      .compatibility-pill {
+        background: rgba($primary-color, 0.1);
+        border: 1px solid rgba($primary-color, 0.25);
+        color: $text-primary;
+        border-radius: $border-radius-full;
+        padding: clamp(0.22rem, 1vw, 0.3rem) clamp(0.55rem, 1.8vw, 0.7rem);
+        font-size: $font-size-xs;
+        font-weight: 600;
       }
     }
 

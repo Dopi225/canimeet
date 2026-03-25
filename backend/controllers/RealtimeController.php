@@ -65,6 +65,9 @@ class RealtimeController {
     /**
      * Endpoint SSE pour recevoir les événements en temps réel
      * GET /api/realtime/events?lastEventId=xxx
+     *
+     * IMPORTANT déploiement : le reverse proxy (Nginx, Apache, etc.) doit avoir un timeout
+     * de lecture ≥ 600–900 s pour cette URL. Voir docs/BACKEND_TIMEOUTS.md.
      */
     public function streamEvents() {
         @set_time_limit(0);

@@ -22,8 +22,8 @@ export default function About() {
             d&apos;animaux de se rencontrer localement et d&apos;organiser des activités ensemble.
           </p>
           <p>
-            Que vous cherchiez un partenaire pour la reproduction de votre animal, des compagnons pour des promenades, 
-            ou simplement une communauté de passionnés, INWOOF vous offre les outils pour créer ces connexions.
+            Que tu cherches un partenaire pour la reproduction de ton animal, des compagnons pour des promenades,
+            ou simplement une communauté de passionnés, INWOOF Tu offre les outils pour créer ces connexions.
           </p>
         </section>
 
@@ -45,7 +45,7 @@ export default function About() {
           <h2>Notre vision</h2>
           <p>
             Nous croyons en une approche <strong>simple et utile</strong>. INWOOF est conçu pour favoriser des rencontres
-            pertinentes autour de votre animal, avec une expérience claire et rassurante.
+            pertinentes autour de ton animal, avec une experience claire et rassurante.
           </p>
           <p>
             Notre objectif est de créer une <strong>communauté de qualité</strong>, où les propriétaires d&apos;animaux
@@ -76,13 +76,13 @@ export default function About() {
         <section>
           <h2>Comment fonctionne INWOOF</h2>
           <p>
-            INWOOF vous aide à faire des rencontres pertinentes autour de votre animal :
+            INWOOF t'aide a faire des rencontres pertinentes autour de ton animal :
           </p>
           <ul>
-            <li>📍 Le matching et les activités s’appuient sur la proximité.</li>
-            <li>✨ On privilégie la pertinence : profils et activités qui ont du sens pour vous.</li>
-            <li>🔒 La sécurité et la modération sont intégrées par défaut.</li>
-            <li>💬 Vos retours aident à améliorer l’expérience au quotidien.</li>
+            <li>Le matching et les activites s’appuient sur la proximite.</li>
+            <li>✨ On privilégie la pertinence : profils et activités qui ont du sens pour Tu.</li>
+            <li>La securite et la moderation sont integrees par defaut.</li>
+            <li>Tes retours aident a ameliorer l’experience au quotidien.</li>
           </ul>
           <p>
             Astuce : un profil complet (photos, description, préférences) et une localisation à jour
@@ -93,12 +93,12 @@ export default function About() {
         <section>
           <h2>Comment contribuer ?</h2>
           <p>
-            Vous pouvez contribuer à faire grandir INWOOF de plusieurs façons :
+            Tu peux contribuer a faire grandir INWOOF de plusieurs facons :
           </p>
           <ul>
             <li><strong>Utilisez la plateforme</strong> : créez des profils complets, participez aux activités</li>
             <li><strong>Faites des retours</strong> : utilisez la fonctionnalité Feedback pour signaler des bugs ou proposer des améliorations</li>
-            <li><strong>Parlez-en autour de vous</strong> : le bouche-à-oreille est notre meilleur allié</li>
+            <li><strong>Parlez-en autour de Tu</strong> : le bouche-à-oreille est notre meilleur allié</li>
             <li><strong>Revenez régulièrement</strong> : de nouvelles suggestions et activités peuvent apparaître.</li>
           </ul>
         </section>
@@ -106,7 +106,7 @@ export default function About() {
         <section>
           <h2>Contact</h2>
           <p>
-            Vous avez des questions sur le projet ? Vous souhaitez en savoir plus ? 
+            Tu as des questions sur le projet ? Tu souhaites en savoir plus ?
             N&apos;hésitez pas à nous contacter :
           </p>
           <p>
@@ -128,4 +128,5 @@ export default function About() {
     </div>
   )
 }
+
 

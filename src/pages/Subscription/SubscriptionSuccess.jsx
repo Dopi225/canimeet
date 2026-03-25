@@ -32,34 +32,34 @@ export default function SubscriptionSuccess() {
         {!loadingDone && isFetching ? (
           <div className="loading-state">
             <div className="spinner"></div>
-            <p>Activation de votre abonnement...</p>
+            <p>Activation de ton abonnement...</p>
           </div>
         ) : (
           <>
-            <div className="success-icon">✅</div>
+            <div className="success-icon">OK</div>
             <h1>Abonnement activé avec succès !</h1>
             <p className="success-message">
               {isPremium
-                ? 'Félicitations ! Votre abonnement Premium est maintenant actif.'
-                : 'Votre paiement a été traité. Votre abonnement sera actif sous quelques instants. Si besoin, rafraîchissez la page ou consultez « Mon abonnement ».'
+                ? 'Felicitations. Ton abonnement Premium est maintenant actif.'
+                : 'Ton paiement a ete traite. Ton abonnement sera actif sous quelques instants. Si besoin, rafraichis la page ou consulte « Mon abonnement ».'
               }
             </p>
             
             {isPremium && (
               <div className="premium-benefits">
-                <h2>Vous pouvez maintenant :</h2>
+                <h2>Tu peux maintenant :</h2>
                 <ul>
-                  <li>✅ Swiper illimité</li>
-                  <li>✅ Voir qui vous a liké</li>
-                  <li>✅ Utiliser les filtres avancés</li>
-                  <li>✅ Accéder à toutes les fonctionnalités premium</li>
+                  <li>Swiper illimite</li>
+                  <li>Voir qui t'a like</li>
+                  <li>Utiliser les filtres avances</li>
+                  <li>Acceder a toutes les fonctionnalites premium</li>
                 </ul>
               </div>
             )}
             
             <div className="actions">
-              <Link to="/matching" className="btn btn-primary btn-lg">
-                Commencer à matcher
+              <Link to="/near-me" className="btn btn-primary btn-lg">
+                Retour à l’accueil
               </Link>
               <Link to="/subscription" className="btn btn-outline">
                 Voir mon abonnement

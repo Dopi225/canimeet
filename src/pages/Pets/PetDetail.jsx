@@ -5,7 +5,7 @@ import { petApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
-import { validateUploadedFiles, compressImageFile } from '@/lib/utils.js'
+import { validateUploadedFiles, compressImageFile, decodeHtmlEntities } from '@/lib/utils.js'
 import logger from '@/lib/logger.js'
 import toast from 'react-hot-toast'
 import './PetDetail.scss'
@@ -430,7 +430,7 @@ export default function PetDetail() {
 
 
   const handleDeleteImage = (imageId) => {
-    if (confirm('Êtes-vous sûr de vouloir supprimer cette image ?')) {
+    if (confirm('Êtes-Tu sûr de vouloir supprimer cette image ?')) {
       deleteImageMutation.mutate(imageId)
     }
   }
@@ -538,7 +538,7 @@ export default function PetDetail() {
           </button>
           <div className="error-state">
             <h2>Animal non trouvé</h2>
-            <p>L'animal que vous recherchez n'existe pas ou a été supprimé.</p>
+            <p>L'animal que Tu recherchez n'existe pas ou a été supprimé.</p>
             <Link to="/pets" className="btn btn-primary">Retour à la liste</Link>
           </div>
         </div>
@@ -552,7 +552,7 @@ export default function PetDetail() {
     const petName = pet?.name || 'cet animal'
     const isActive = pet?.is_matching_active
     const confirmed = window.confirm(
-      `Êtes-vous sûr de vouloir supprimer définitivement ${petName} ?\n\n` +
+      `Êtes-Tu sûr de vouloir supprimer définitivement ${petName} ?\n\n` +
       (isActive 
         ? "⚠️ Cet animal est actuellement actif pour le matching. Un autre animal sera automatiquement activé.\n\n"
         : "") +
@@ -637,7 +637,7 @@ export default function PetDetail() {
                 })}
               </div>
             ) : (
-              <div className="no-image">🐾 Aucune image</div>
+              <div className="no-image">Aucune image</div>
             )}
             {isOwner && (
               <div className="upload-section">
@@ -690,7 +690,7 @@ export default function PetDetail() {
                   />
                 </label>
                 <p className="upload-hint">
-                  La première photo ajoutée devient votre photo principale.
+                  La premiere photo ajoutee devient ta photo principale.
                 </p>
               </div>
             )}
@@ -702,7 +702,7 @@ export default function PetDetail() {
                 <h1>{pet.name}</h1>
                 {pet.is_pedigree && (
                   <span className="pedigree-badge-inline" title="Animal avec pedigree">
-                    🏆 Pedigree / LOF
+                    Pedigree / LOF
                   </span>
                 )}
               </div>
@@ -727,7 +727,7 @@ export default function PetDetail() {
               <div className="pet-readiness-panel">
                 <div className="pet-readiness-panel__top">
                   <div className="pet-readiness-panel__badge">
-                    {readinessScore >= 2 ? '✅' : '📝'} Profil {readinessScore >= 2 ? 'bien avancé' : 'à compléter'} ({readinessScore}/3)
+                    Profil {readinessScore >= 2 ? 'bien avance' : 'a completer'} ({readinessScore}/3)
                   </div>
                   <div className="pet-readiness-panel__hint">
                     Une photo nette + 2 phrases de description suffisent pour démarrer.
@@ -735,9 +735,9 @@ export default function PetDetail() {
                 </div>
 
                 <div className="pet-readiness-panel__items">
-                  <span className={hasPhoto ? 'ok' : 'todo'}>📷 Photo{imagesCount > 1 ? ` (${imagesCount})` : ''}</span>
+                  <span className={hasPhoto ? 'ok' : 'todo'}>Photo{imagesCount > 1 ? ` (${imagesCount})` : ''}</span>
                   <span className={hasDescription ? 'ok' : 'todo'}>✍️ Description</span>
-                  <span className={hasPreferences ? 'ok' : 'todo'}>🎯 Préférences</span>
+                  <span className={hasPreferences ? 'ok' : 'todo'}>Preferences</span>
                 </div>
 
                 <div className="pet-readiness-panel__actions">
@@ -847,7 +847,7 @@ export default function PetDetail() {
             {pet.description && (
               <div className="pet-description">
                 <h3>Description</h3>
-                <p>{pet.description}</p>
+                <p>{decodeHtmlEntities(pet.description)}</p>
               </div>
             )}
 
@@ -958,4 +958,5 @@ export default function PetDetail() {
     </div>
   )
 }
+
 

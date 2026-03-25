@@ -60,12 +60,12 @@ export function usePushNotifications() {
    */
   const subscribe = useCallback(async () => {
     if (!user?.id) {
-      toast.error('Vous devez être connecté')
+      toast.error('Tu dois etre connecte')
       return false
     }
 
     if (!isSupported) {
-      toast.error('Les notifications push ne sont pas supportées sur votre appareil')
+      toast.error('Les notifications push ne sont pas prises en charge sur ton appareil')
       return false
     }
 
@@ -95,7 +95,7 @@ export function usePushNotifications() {
         setIsPermissionDenied(newPermission === 'denied')
 
         if (newPermission !== 'granted') {
-          toast.error('Permission refusée. Activez les notifications dans les paramètres de votre navigateur.')
+          toast.error('Permission refusee. Active les notifications dans les parametres du navigateur.')
           setIsLoading(false)
           return false
         }
@@ -106,7 +106,7 @@ export function usePushNotifications() {
       
       if (success) {
         setIsSubscribed(true)
-        toast.success('Notifications activées ! Vous recevrez des alertes même quand l\'app est fermée.')
+        toast.success('Notifications activees. Tu recevras des alertes meme quand l\'app est fermee.')
         return true
       } else {
         toast.error('Erreur lors de l\'activation des notifications')

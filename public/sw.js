@@ -175,7 +175,8 @@ self.addEventListener('fetch', (event) => {
   if (isSSE) return;
 
   // 🔥 PWA ULTRA-RAPIDE : Cache-First pour assets (instantané en PWA)
-  const isAsset = url.pathname.startsWith('/assets/') || url.pathname.match(/\.(js|css|png|jpg|jpeg|gif|svg|webp|avif|woff2?|ttf|eot|ico)$/i) || url.pathname.startsWith('/icon-');
+  // Exclure /api/ pour que /api/uploads/... soient gérés en NetworkOnly (isApi), pas en cache-first
+  const isAsset = !url.pathname.startsWith('/api/') && (url.pathname.startsWith('/assets/') || url.pathname.match(/\.(js|css|png|jpg|jpeg|gif|svg|webp|avif|woff2?|ttf|eot|ico)$/i) || url.pathname.startsWith('/icon-'));
   const isCriticalChunk = url.pathname.includes('react-vendor') || url.pathname.includes('router-vendor') || url.pathname.includes('query-vendor') || url.pathname.includes('ui-vendor');
   const isMapVendor = url.pathname.includes('map-vendor'); // 🔥 NOUVEAU : Chunk Leaflet (critique pour carte)
   const isImage = url.pathname.match(/\.(png|jpg|jpeg|gif|svg|webp|avif)$/i);

@@ -1,4 +1,5 @@
 import { useState, useEffect, lazy, Suspense, useMemo, useRef } from 'react'
+import { useLocation as useRouteLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { locationApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
@@ -13,6 +14,7 @@ import './Location.scss'
 const LocationMap = lazy(() => import('./LocationMap'))
 
 export default function Location() {
+  const routeLocation = useRouteLocation()
   const queryClient = useQueryClient()
   const { user } = useAuthStore()
   const locationQueryKey = useMemo(() => ['location', user?.id], [user?.id])
@@ -186,14 +188,14 @@ export default function Location() {
       
       // Vérifier d'abord si la géolocalisation est disponible
       if (!isGeolocationAvailable()) {
-        throw new Error('La géolocalisation n\'est pas supportée par votre navigateur')
+        throw new Error('La geolocalisation n\'est pas prise en charge par ton navigateur')
       }
 
       // CORRECTION UX : Vérifier les permissions avant de demander la position
       const permission = await checkLocationPermission()
       if (permission && permission.denied) {
         // Si la permission a été refusée, informer l'utilisateur qu'il doit l'activer dans les paramètres
-        toast.error('Permission de localisation refusée. Vous pouvez saisir votre ville manuellement.', {
+        toast.error('Permission de localisation refusee. Tu peux saisir ta ville manuellement.', {
           duration: 8000,
         })
         setIsGettingLocation(false)
@@ -208,7 +210,7 @@ export default function Location() {
       
       // Vérifier que nous avons au moins les coordonnées
       if (!result.latitude || !result.longitude) {
-        throw new Error('Impossible de récupérer vos coordonnées GPS')
+        throw new Error('Impossible de recuperer tes coordonnees GPS')
       }
       
       // Mettre à jour l'état avec les données récupérées
@@ -238,14 +240,14 @@ export default function Location() {
       setIsGeocoding(false)
       
       // Message d'erreur plus clair selon le type
-      let errorMessage = 'Impossible de récupérer votre position'
+      let errorMessage = 'Impossible de recuperer ta position'
       
       if (error.message.includes('Permission') || error.message.includes('refusée')) {
-        errorMessage = 'Permission de localisation refusée. Vous pouvez saisir votre ville manuellement.'
+        errorMessage = 'Permission de localisation refusee. Tu peux saisir ta ville manuellement.'
       } else if (error.message.includes('timeout') || error.message.includes('délai')) {
-        errorMessage = 'Délai d\'attente dépassé. Vérifiez votre connexion GPS et réessayez.'
+        errorMessage = 'Delai d\'attente depasse. Verifie ta connexion GPS et reessaie.'
       } else if (error.message.includes('indisponible') || error.message.includes('GPS')) {
-        errorMessage = 'Position indisponible. Vous pouvez saisir votre ville manuellement.'
+        errorMessage = 'Position indisponible. Tu peux saisir ta ville manuellement.'
       } else {
         errorMessage = error.message || errorMessage
       }
@@ -260,7 +262,7 @@ export default function Location() {
     
     // Validation : au minimum, la ville doit être renseignée
     if (!location.city || !location.city.trim()) {
-      toast.error('Veuillez renseigner au moins votre ville')
+      toast.error('Renseigne au moins ta ville')
       return
     }
     
@@ -515,8 +517,18 @@ export default function Location() {
     <div className="location-page">
       <div className="container">
         <h1>Ma localisation</h1>
+        <div className="location-intro">
+          <p className="location-intro__main">
+            Indique ta ville ou ta position pour voir des profils et des activites pres de chez toi. Sans localisation, le Decouvrir et les Activites ne peuvent pas fonctionner.
+          </p>
+          {routeLocation.state?.from === '/matching' && (
+            <p className="location-intro__from-matching">
+              Pour debloquer Decouvrir, enregistre ta localisation ci-dessous.
+            </p>
+          )}
+        </div>
         <p className="description">
-          Ajoutez une ville (ou une position si vous le souhaitez) pour améliorer la pertinence du matching et des activités.
+          Ajoutez une ville (ou une position si Tu le souhaitez) pour améliorer la pertinence du matching et des activités.
           Le matching nécessite au moins une ville.
         </p>
 
@@ -531,17 +543,17 @@ export default function Location() {
                 disabled={isGettingLocation || isGeocoding}
               >
                 {isGettingLocation || isGeocoding 
-                  ? 'Récupération de votre position...' 
-                  : '📍 Utiliser ma position actuelle'}
+                  ? 'Recuperation de ta position...'
+                  : 'Utiliser ma position actuelle'}
               </button>
 
               {(isGettingLocation || isGeocoding) && (
                 <div className="geocoding-status">
                   {isGettingLocation && !isGeocoding && (
-                    <p>📍 Récupération de votre position...</p>
+                    <p>Recuperation de ta position...</p>
                   )}
                   {isGeocoding && (
-                    <p>🔍 Recherche de l'adresse correspondante...</p>
+                    <p>Recherche de l'adresse correspondante...</p>
                   )}
                 </div>
               )}
@@ -566,7 +578,7 @@ export default function Location() {
                       <option key={`${suggestion.city}-${suggestion.postalCode}`} value={suggestion.city} label={suggestion.label} />
                     ))}
                   </datalist>
-                  <small>Indiquez votre ville. La ville sera remplie automatiquement si vous utilisez la détection GPS.</small>
+                  <small>Indique ta ville. Elle sera remplie automatiquement si tu utilises la detection GPS.</small>
                   <small>
                     {isSuggestingCity
                       ? 'Recherche de suggestions…'
@@ -583,7 +595,7 @@ export default function Location() {
                     placeholder="Ex: 123 Rue de la Paix, 75001 Paris"
                     className="address-input"
                   />
-                  <small>Optionnel : Vérifiez et modifiez si nécessaire votre adresse complète</small>
+                  <small>Optionnel : verifie et modifie si besoin ton adresse complete</small>
                 </div>
 
                 {/* Afficher la carte si la position est disponible */}
@@ -605,13 +617,13 @@ export default function Location() {
                 <div className="permission-help">
                   <p className="help-text">
                     {locationPermission.denied ? (
-                      <>⚠️ La géolocalisation est désactivée. Activez-la dans les paramètres de votre navigateur, puis cliquez à nouveau sur "Utiliser ma position actuelle".</>
+                      <>La geolocalisation est desactivee. Active-la dans les parametres du navigateur, puis clique a nouveau sur "Utiliser ma position actuelle".</>
                     ) : (
-                      <>📍 Cliquez sur "Utiliser ma position actuelle" pour autoriser la géolocalisation.</>
+                      <>Clique sur "Utiliser ma position actuelle" pour autoriser la geolocalisation.</>
                     )}
                   </p>
                   <p className="help-text-small">
-                    Vous pouvez toujours saisir manuellement votre ville ci-dessus.
+                    Tu peux toujours saisir manuellement ta ville ci-dessus.
                   </p>
                 </div>
               )}
@@ -646,7 +658,7 @@ export default function Location() {
               )}
               {!locationData.data.address_validated && (
                 <p className="validation-warning">
-                  ℹ️ Pour des activités plus proches et des suggestions plus précises, vous pouvez valider votre adresse.
+                  Pour des activites plus proches et des suggestions plus precises, tu peux valider ton adresse.
                 </p>
               )}
             </div>
@@ -659,7 +671,7 @@ export default function Location() {
         <div className="address-modal-overlay" onClick={() => setShowAddressModal(false)}>
           <div className="address-modal" onClick={(e) => e.stopPropagation()}>
             <div className="address-modal-header">
-              <h3>📍 Confirmez votre adresse</h3>
+              <h3>Confirme ton adresse</h3>
               <button 
                 className="address-modal-close"
                 onClick={() => setShowAddressModal(false)}
@@ -670,7 +682,7 @@ export default function Location() {
             </div>
             <div className="address-modal-content">
               <p className="address-modal-description">
-                Veuillez vérifier et confirmer votre adresse. Cette information sera utilisée pour afficher les activités proches de vous.
+                Verifie et confirme ton adresse. Cette information est utilisee pour afficher les activites proches de toi.
               </p>
               <div className="form-group">
                 <label>Adresse complète</label>
@@ -707,4 +719,5 @@ export default function Location() {
     </div>
   )
 }
+
 

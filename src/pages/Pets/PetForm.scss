@@ -5,6 +5,28 @@
     margin-bottom: $spacing-xl;
   }
 
+  .pet-form-guide-banner {
+    margin-bottom: $spacing-lg;
+    padding: $spacing-lg;
+    background: #f0f9ff;
+    border-radius: $border-radius-lg;
+    border: 1px solid #bae6fd;
+  }
+
+  .pet-form-guide-banner__title {
+    font-size: $font-size-lg;
+    font-weight: 700;
+    color: #0369a1;
+    margin: 0 0 0.5rem;
+  }
+
+  .pet-form-guide-banner__text {
+    margin: 0;
+    font-size: $font-size-sm;
+    color: #0c4a6e;
+    line-height: 1.5;
+  }
+
   .pet-form {
     .form-row {
       display: grid;

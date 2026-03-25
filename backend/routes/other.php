@@ -34,3 +34,6 @@ $router->get('/share/activity/{id}', 'ShareController@activity');
 // Exemple: /api/share/activity/123/og.png
 $router->get('/share/activity/{id}/og.png', 'ShareController@activityOgImage');
 
+// Fiche activité publique (landing de partage mobile /a/:id) — sans authentification
+$router->get('/activities/{id}/public', 'ActivityController@getPublic');
+

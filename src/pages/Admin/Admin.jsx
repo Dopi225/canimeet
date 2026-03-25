@@ -31,9 +31,15 @@ const Admin = () => {
   });
   const [auditFilters, setAuditFilters] = useState({
     action: '',
+    user_id: '',
     page: 1,
     limit: 50,
   });
+  const [likesFilters, setLikesFilters] = useState({ user_id: '', date_from: '', date_to: '', page: 1, limit: 50 });
+  const [usersFilters, setUsersFilters] = useState({ search: '', is_active: '', page: 1, limit: 20 });
+  const [petsFilters, setPetsFilters] = useState({ user_id: '', type: '', is_active: '', search: '', page: 1, limit: 20 });
+  const [selectedUserDetail, setSelectedUserDetail] = useState(null);
+  const [exportDates, setExportDates] = useState({ date_from: '', date_to: '' });
   const [feedbackFilters, setFeedbackFilters] = useState({
     status: '',
     type: '',
@@ -70,7 +76,16 @@ const Admin = () => {
     };
   });
 
-  // Query pour les signalements
+  // Abonnements & limites : utilisateur cible et données chargées
+  const [subscriptionUserId, setSubscriptionUserId] = useState('');
+  const [subscriptionTargetId, setSubscriptionTargetId] = useState(null);
+  const [subscriptionData, setSubscriptionData] = useState(null);
+  const [, setLimitsOverrides] = useState(null);
+  const [limitsForm, setLimitsForm] = useState({});
+  const [subscriptionLoading, setSubscriptionLoading] = useState(false);
+  const [subscriptionLoadError, setSubscriptionLoadError] = useState(null);
+
+  // Query pour les signalements 
   const {
     data: reportsResponse,
     isLoading: reportsLoading,
@@ -195,6 +210,36 @@ const Admin = () => {
 
   const monitoringData = monitoringResponse || {};
 
+  const { data: likesResponse, isLoading: likesLoading, error: likesError } = useQuery({
+    queryKey: ['admin-likes', likesFilters],
+    queryFn: () => adminApi.getLikes(likesFilters),
+    enabled: activeTab === 'likes' && user?.role === 'admin',
+  });
+  const likesData = likesResponse?.data ?? [];
+  const likesPagination = likesResponse?.pagination ?? { total: 0, page: 1, limit: 50 };
+
+  const { data: usersResponse, isLoading: usersLoading, error: usersError } = useQuery({
+    queryKey: ['admin-users', usersFilters],
+    queryFn: () => adminApi.getUsers(usersFilters),
+    enabled: activeTab === 'users' && user?.role === 'admin',
+  });
+  const usersData = usersResponse?.data ?? [];
+  const usersPagination = usersResponse?.pagination ?? { total: 0, page: 1, limit: 20 };
+
+  const { data: petsResponse, isLoading: petsLoading, error: petsError } = useQuery({
+    queryKey: ['admin-pets', petsFilters],
+    queryFn: () => adminApi.getPets(petsFilters),
+    enabled: activeTab === 'pets' && user?.role === 'admin',
+  });
+  const petsData = petsResponse?.data ?? [];
+  const petsPagination = petsResponse?.pagination ?? { total: 0, page: 1, limit: 20 };
+
+  const { data: userDetailData, isLoading: userDetailLoading } = useQuery({
+    queryKey: ['admin-user-detail', selectedUserDetail?.id],
+    queryFn: () => adminApi.getUserDetail(selectedUserDetail?.id),
+    enabled: !!selectedUserDetail?.id,
+  });
+
   // Mutation pour les actions sur les signalements
   const actionReportMutation = useMutation({
     mutationFn: ({ id, action }) => adminApi.actionReport(id, action),
@@ -208,7 +253,7 @@ const Admin = () => {
   });
 
   const handleReportAction = (reportId, action) => {
-    if (window.confirm(`Êtes-vous sûr de vouloir ${action === 'resolve' ? 'résoudre' : action === 'reject' ? 'rejeter' : 'assigner'} ce signalement ?`)) {
+    if (window.confirm(`Êtes-Tu sûr de vouloir ${action === 'resolve' ? 'résoudre' : action === 'reject' ? 'rejeter' : 'assigner'} ce signalement ?`)) {
       actionReportMutation.mutate({ id: reportId, action });
     }
   };
@@ -244,6 +289,44 @@ const Admin = () => {
     },
   });
 
+  const updateSubscriptionMutation = useMutation({
+    mutationFn: ({ userId, plan_type }) =>
+      adminApi.updateUserSubscription(userId, { plan_type }),
+    onSuccess: (_, { userId }) => {
+      toast.success('Plan mis à jour');
+      if (Number(subscriptionTargetId) === Number(userId)) {
+        adminApi.getUserSubscription(userId).then((res) => {
+          const data = res?.data ?? res;
+          setSubscriptionData(data);
+        });
+      }
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.message || 'Erreur lors de la mise à jour du plan');
+    },
+  });
+
+  const updateLimitsMutation = useMutation({
+    mutationFn: ({ userId, body }) => adminApi.updateUserLimitOverrides(userId, body),
+    onSuccess: (res, { userId }) => {
+      toast.success('Limites enregistrées');
+      const data = res?.data ?? res;
+      if (data?.overrides) setLimitsOverrides({ overrides: data.overrides });
+      if (Number(subscriptionTargetId) === Number(userId)) {
+        setLimitsForm((prev) => {
+          const next = { ...prev };
+          (data.overrides || []).forEach(({ limit_key, limit_value }) => {
+            next[limit_key] = limit_value;
+          });
+          return next;
+        });
+      }
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.message || 'Erreur lors de l\'enregistrement des limites');
+    },
+  });
+
   const handleAdminUserAction = (report, type) => {
     if (!report.reported_user_id) return;
     const label =
@@ -252,7 +335,7 @@ const Admin = () => {
         : type === 'verify'
         ? 'marquer ce compte comme vérifié'
         : 'annuler la vérification de ce compte';
-    if (window.confirm(`Êtes-vous sûr de vouloir ${label} ?`)) {
+    if (window.confirm(`Êtes-Tu sûr de vouloir ${label} ?`)) {
       setUpdatingStatusId(`user-${report.reported_user_id}`);
       if (type === 'disable') {
         userStatusMutation.mutate({ userId: report.reported_user_id, isActive: false });
@@ -266,7 +349,7 @@ const Admin = () => {
 
   const handleAdminPetAction = (report) => {
     if (!report.reported_pet_id) return;
-    if (window.confirm('Êtes-vous sûr de vouloir désactiver cet animal ?')) {
+    if (window.confirm('Êtes-Tu sûr de vouloir désactiver cet animal ?')) {
       setUpdatingStatusId(`pet-${report.reported_pet_id}`);
       petStatusMutation.mutate({ petId: report.reported_pet_id, isActive: false });
     }
@@ -336,7 +419,7 @@ const Admin = () => {
 
   const handleFeedbackUpdate = (feedbackId, updates) => {
     const isStatusChange = updates?.status === 'resolved' || updates?.status === 'rejected';
-    if (isStatusChange && !window.confirm(`Êtes-vous sûr de vouloir marquer ce feedback comme ${updates.status === 'resolved' ? 'résolu' : 'rejeté'} ?`)) {
+    if (isStatusChange && !window.confirm(`Êtes-Tu sûr de vouloir marquer ce feedback comme ${updates.status === 'resolved' ? 'résolu' : 'rejeté'} ?`)) {
       return;
     }
     feedbackUpdateMutation.mutate({ id: feedbackId, data: updates });
@@ -348,7 +431,7 @@ const Admin = () => {
       <div className="admin-container">
         <div className="admin-error">
           <h2>Accès refusé</h2>
-          <p>Vous devez être administrateur pour accéder à cette page.</p>
+          <p>Tu dois etre administrateur pour acceder a cette page.</p>
         </div>
       </div>
     );
@@ -381,10 +464,34 @@ const Admin = () => {
           Feedback ({feedbackPagination.total || 0})
         </button>
         <button
+          className={`admin-tab ${activeTab === 'likes' ? 'active' : ''}`}
+          onClick={() => setActiveTab('likes')}
+        >
+          Likes
+        </button>
+        <button
+          className={`admin-tab ${activeTab === 'users' ? 'active' : ''}`}
+          onClick={() => setActiveTab('users')}
+        >
+          Utilisateurs
+        </button>
+        <button
+          className={`admin-tab ${activeTab === 'pets' ? 'active' : ''}`}
+          onClick={() => setActiveTab('pets')}
+        >
+          Animaux
+        </button>
+        <button
           className={`admin-tab ${activeTab === 'analytics' ? 'active' : ''}`}
           onClick={() => setActiveTab('analytics')}
         >
           📊 Analytics
+        </button>
+        <button
+          className={`admin-tab ${activeTab === 'export' ? 'active' : ''}`}
+          onClick={() => setActiveTab('export')}
+        >
+          Export
         </button>
         <button
           className={`admin-tab ${activeTab === 'monitoring' ? 'active' : ''}`}
@@ -397,6 +504,12 @@ const Admin = () => {
           onClick={() => setActiveTab('logs')}
         >
           📋 Logs
+        </button>
+        <button
+          className={`admin-tab ${activeTab === 'subscription' ? 'active' : ''}`}
+          onClick={() => setActiveTab('subscription')}
+        >
+          Abonnements & limites
         </button>
       </div>
 
@@ -580,6 +693,13 @@ const Admin = () => {
         <div className="admin-content">
           <div className="admin-filters">
             <input
+              type="number"
+              placeholder="User ID"
+              value={auditFilters.user_id}
+              onChange={(e) => setAuditFilters({ ...auditFilters, user_id: e.target.value, page: 1 })}
+              style={{ width: '100px', marginRight: '0.5rem' }}
+            />
+            <input
               type="text"
               placeholder="Filtrer par action..."
               value={auditFilters.action}
@@ -659,6 +779,67 @@ const Admin = () => {
                   >
                     Suivant
                   </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'likes' && (
+        <div className="admin-content">
+          <div className="admin-filters">
+            <input
+              type="number"
+              placeholder="User ID"
+              value={likesFilters.user_id}
+              onChange={(e) => setLikesFilters({ ...likesFilters, user_id: e.target.value, page: 1 })}
+              style={{ width: '100px', marginRight: '0.5rem' }}
+            />
+            <input
+              type="date"
+              value={likesFilters.date_from}
+              onChange={(e) => setLikesFilters({ ...likesFilters, date_from: e.target.value, page: 1 })}
+              style={{ marginRight: '0.5rem' }}
+            />
+            <input
+              type="date"
+              value={likesFilters.date_to}
+              onChange={(e) => setLikesFilters({ ...likesFilters, date_to: e.target.value, page: 1 })}
+            />
+          </div>
+          {likesLoading && <div className="admin-loading">Chargement...</div>}
+          {likesError && <div className="admin-error">Erreur: {likesError.message}</div>}
+          {!likesLoading && !likesError && likesData.length === 0 && <div className="admin-empty"><p>Aucun like</p></div>}
+          {!likesLoading && !likesError && likesData.length > 0 && (
+            <>
+              <div className="admin-table-container">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>De (user / animal)</th>
+                      <th>Vers (user / animal)</th>
+                      <th>Type</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {likesData.map((row) => (
+                      <tr key={row.id}>
+                        <td>{format(new Date(row.created_at), 'dd/MM/yyyy HH:mm', { locale: fr })}</td>
+                        <td>#{row.from_user_id} / {row.from_pet_name || row.from_pet_id}</td>
+                        <td>#{row.to_user_id} / {row.to_pet_name || row.to_pet_id}</td>
+                        <td>{row.is_liked ? 'Like' : 'Pass'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {likesPagination.total > likesFilters.limit && (
+                <div className="admin-pagination">
+                  <button disabled={likesFilters.page === 1} onClick={() => setLikesFilters({ ...likesFilters, page: likesFilters.page - 1 })}>Précédent</button>
+                  <span>Page {likesFilters.page} / {likesPagination.pages || 1}</span>
+                  <button disabled={likesFilters.page >= (likesPagination.pages || 1)} onClick={() => setLikesFilters({ ...likesFilters, page: likesFilters.page + 1 })}>Suivant</button>
                 </div>
               )}
             </>
@@ -828,7 +1009,7 @@ const Admin = () => {
                     <textarea
                       id="admin-response"
                       rows="4"
-                      placeholder="Votre réponse..."
+                      placeholder="Ton réponse..."
                       defaultValue={selectedFeedback.admin_response || ''}
                     />
                     <div className="form-actions">
@@ -857,6 +1038,174 @@ const Admin = () => {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {activeTab === 'users' && (
+        <div className="admin-content">
+          <div className="admin-filters">
+            <input
+              type="text"
+              placeholder="Recherche (email, nom)"
+              value={usersFilters.search}
+              onChange={(e) => setUsersFilters({ ...usersFilters, search: e.target.value, page: 1 })}
+              style={{ marginRight: '0.5rem' }}
+            />
+            <select
+              value={usersFilters.is_active}
+              onChange={(e) => setUsersFilters({ ...usersFilters, is_active: e.target.value, page: 1 })}
+            >
+              <option value="">Tous</option>
+              <option value="1">Actifs</option>
+              <option value="0">Inactifs</option>
+            </select>
+          </div>
+          {usersLoading && <div className="admin-loading">Chargement...</div>}
+          {usersError && <div className="admin-error">Erreur: {usersError.message}</div>}
+          {!usersLoading && !usersError && usersData.length === 0 && <div className="admin-empty"><p>Aucun utilisateur</p></div>}
+          {!usersLoading && !usersError && usersData.length > 0 && (
+            <>
+              <div className="admin-table-container">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Email</th>
+                      <th>Nom</th>
+                      <th>Rôle</th>
+                      <th>Actif</th>
+                      <th>Créé le</th>
+                      <th>Animaux</th>
+                      <th>Likes</th>
+                      <th>Matches</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {usersData.map((row) => (
+                      <tr key={row.id}>
+                        <td>#{row.id}</td>
+                        <td>{row.email}</td>
+                        <td>{row.first_name} {row.last_name}</td>
+                        <td>{row.role}</td>
+                        <td>{row.is_active ? 'Oui' : 'Non'}</td>
+                        <td>{row.created_at ? format(new Date(row.created_at), 'dd/MM/yyyy', { locale: fr }) : '-'}</td>
+                        <td>{row.nb_pets ?? 0}</td>
+                        <td>{row.nb_likes_sent ?? 0}</td>
+                        <td>{row.nb_matches ?? 0}</td>
+                        <td>
+                          <button className="btn-action btn-view" onClick={() => setSelectedUserDetail({ id: row.id })}>Voir</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {usersPagination.total > usersFilters.limit && (
+                <div className="admin-pagination">
+                  <button disabled={usersFilters.page === 1} onClick={() => setUsersFilters({ ...usersFilters, page: usersFilters.page - 1 })}>Précédent</button>
+                  <span>Page {usersFilters.page} / {usersPagination.pages || 1}</span>
+                  <button disabled={usersFilters.page >= (usersPagination.pages || 1)} onClick={() => setUsersFilters({ ...usersFilters, page: usersFilters.page + 1 })}>Suivant</button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'pets' && (
+        <div className="admin-content">
+          <div className="admin-filters">
+            <input type="number" placeholder="User ID" value={petsFilters.user_id} onChange={(e) => setPetsFilters({ ...petsFilters, user_id: e.target.value, page: 1 })} style={{ width: '80px', marginRight: '0.5rem' }} />
+            <select value={petsFilters.type} onChange={(e) => setPetsFilters({ ...petsFilters, type: e.target.value, page: 1 })}>
+              <option value="">Type</option>
+              <option value="dog">Chien</option>
+              <option value="cat">Chat</option>
+            </select>
+            <input type="text" placeholder="Nom" value={petsFilters.search} onChange={(e) => setPetsFilters({ ...petsFilters, search: e.target.value, page: 1 })} style={{ marginLeft: '0.5rem' }} />
+          </div>
+          {petsLoading && <div className="admin-loading">Chargement...</div>}
+          {petsError && <div className="admin-error">Erreur: {petsError.message}</div>}
+          {!petsLoading && !petsError && petsData.length === 0 && <div className="admin-empty"><p>Aucun animal</p></div>}
+          {!petsLoading && !petsError && petsData.length > 0 && (
+            <>
+              <div className="admin-table-container">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Nom</th>
+                      <th>Type</th>
+                      <th>Propriétaire</th>
+                      <th>Actif</th>
+                      <th>Matching</th>
+                      <th>Créé le</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {petsData.map((row) => (
+                      <tr key={row.id}>
+                        <td>#{row.id}</td>
+                        <td>{row.name}</td>
+                        <td>{row.type}</td>
+                        <td>{row.owner_email || `#${row.user_id}`}</td>
+                        <td>{row.is_active ? 'Oui' : 'Non'}</td>
+                        <td>{row.is_matching_active ? 'Oui' : 'Non'}</td>
+                        <td>{row.created_at ? format(new Date(row.created_at), 'dd/MM/yyyy', { locale: fr }) : '-'}</td>
+                        <td>
+                          <button className="btn-action btn-view" onClick={() => setSelectedUserDetail({ id: row.user_id })}>Voir propriétaire</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {petsPagination.total > petsFilters.limit && (
+                <div className="admin-pagination">
+                  <button disabled={petsFilters.page === 1} onClick={() => setPetsFilters({ ...petsFilters, page: petsFilters.page - 1 })}>Précédent</button>
+                  <span>Page {petsFilters.page} / {petsPagination.pages || 1}</span>
+                  <button disabled={petsFilters.page >= (petsPagination.pages || 1)} onClick={() => setPetsFilters({ ...petsFilters, page: petsFilters.page + 1 })}>Suivant</button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'export' && (
+        <div className="admin-content">
+          <div className="admin-filters">
+            <input type="date" value={exportDates.date_from} onChange={(e) => setExportDates({ ...exportDates, date_from: e.target.value })} />
+            <input type="date" value={exportDates.date_to} onChange={(e) => setExportDates({ ...exportDates, date_to: e.target.value })} />
+          </div>
+          <p style={{ marginTop: '1rem' }}>Télécharger les exports CSV (optionnel : période ci-dessus).</p>
+          <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
+            <button className="btn btn-primary" onClick={async () => {
+              try {
+                const blob = await adminApi.exportUsers(exportDates.date_from || exportDates.date_to ? exportDates : {});
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a'); a.href = url; a.download = 'users_export.csv'; a.click(); URL.revokeObjectURL(url);
+                toast.success('Export users téléchargé');
+              } catch (e) { toast.error(e?.response?.data?.message || 'Erreur export'); }
+            }}>Export utilisateurs</button>
+            <button className="btn btn-primary" onClick={async () => {
+              try {
+                const blob = await adminApi.exportLikes(exportDates.date_from || exportDates.date_to ? exportDates : {});
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a'); a.href = url; a.download = 'likes_export.csv'; a.click(); URL.revokeObjectURL(url);
+                toast.success('Export likes téléchargé');
+              } catch (e) { toast.error(e?.response?.data?.message || 'Erreur export'); }
+            }}>Export likes</button>
+            <button className="btn btn-primary" onClick={async () => {
+              try {
+                const blob = await adminApi.exportAudit(exportDates.date_from || exportDates.date_to ? exportDates : {});
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a'); a.href = url; a.download = 'audit_export.csv'; a.click(); URL.revokeObjectURL(url);
+                toast.success('Export audit téléchargé');
+              } catch (e) { toast.error(e?.response?.data?.message || 'Erreur export'); }
+            }}>Export audit</button>
+          </div>
         </div>
       )}
 
@@ -938,6 +1287,32 @@ const Admin = () => {
                   </div>
                 </div>
               </div>
+
+              {Array.isArray(analyticsData.usage_stats?.funnel_steps) && analyticsData.usage_stats.funnel_steps.length > 0 && (
+                <div className="analytics-section analytics-section-modern" style={{ marginTop: '1.5rem' }}>
+                  <h3 className="analytics-section-title">Parcours / Où les gens s'arrêtent</h3>
+                  <div className="admin-table-container">
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th>Étape</th>
+                          <th>Effectif</th>
+                          <th>Drop-off (vs précédent)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {analyticsData.usage_stats.funnel_steps.map((step) => (
+                          <tr key={step.step}>
+                            <td>{step.label}</td>
+                            <td>{Number(step.count).toLocaleString('fr-FR')}</td>
+                            <td>{step.drop_off_prev != null ? `-${Number(step.drop_off_prev).toLocaleString('fr-FR')}` : '-'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
 
               {/* 🔥 ANALYTICS INTELLIGENT : Funnels de conversion */}
               {analyticsData.usage_stats?.funnels && (
@@ -1427,9 +1802,274 @@ const Admin = () => {
           )}
         </div>
       )}
+
+      {activeTab === 'subscription' && (
+        <div className="admin-content">
+          <div className="admin-filters">
+            <label>
+              ID utilisateur :
+              <input
+                type="number"
+                min="1"
+                value={subscriptionUserId}
+                onChange={(e) => setSubscriptionUserId(e.target.value)}
+                placeholder="ex. 42"
+                style={{ marginLeft: '0.5rem', width: '100px' }}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={async () => {
+                const id = subscriptionUserId.trim() ? Number(subscriptionUserId) : null;
+                if (!id || id < 1) {
+                  toast.error('Saisissez un ID utilisateur valide');
+                  return;
+                }
+                setSubscriptionLoading(true);
+                setSubscriptionLoadError(null);
+                try {
+                  const [subRes, limitsRes] = await Promise.all([
+                    adminApi.getUserSubscription(id),
+                    adminApi.getUserLimitOverrides(id),
+                  ]);
+                  const subData = subRes?.data ?? subRes;
+                  const limitsData = limitsRes?.data ?? limitsRes;
+                  setSubscriptionTargetId(id);
+                  setSubscriptionData(subData);
+                  setLimitsOverrides(limitsData);
+                  const overridesList = limitsData?.overrides || [];
+                  const form = {};
+                  overridesList.forEach(({ limit_key, limit_value }) => {
+                    form[limit_key] = limit_value;
+                  });
+                  setLimitsForm(form);
+                } catch (err) {
+                  setSubscriptionLoadError(err.response?.data?.message || err.message || 'Erreur chargement');
+                  setSubscriptionData(null);
+                  setLimitsOverrides(null);
+                } finally {
+                  setSubscriptionLoading(false);
+                }
+              }}
+            >
+              Charger
+            </button>
+          </div>
+
+          {subscriptionLoading && <div className="admin-loading">Chargement...</div>}
+          {subscriptionLoadError && (
+            <div className="admin-error" style={{ marginTop: '1rem' }}>
+              {subscriptionLoadError}
+            </div>
+          )}
+
+          {!subscriptionLoading && subscriptionData && subscriptionTargetId && (
+            <>
+              <div className="analytics-section analytics-section-modern" style={{ marginTop: '1.5rem' }}>
+                <h3 className="analytics-section-title">Plan actuel</h3>
+                <p>
+                  Utilisateur <strong>#{subscriptionTargetId}</strong> — Plan :{' '}
+                  <strong>{subscriptionData.plan_type || 'free'}</strong>
+                </p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem' }}>
+                  <select
+                    id="admin-plan-select"
+                    value={subscriptionData.plan_type || 'free'}
+                    onChange={(e) =>
+                      setSubscriptionData((prev) => ({ ...prev, plan_type: e.target.value }))
+                    }
+                  >
+                    <option value="free">Gratuit</option>
+                    <option value="premium">Premium</option>
+                    <option value="breeder">Breeder</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      const plan = subscriptionData.plan_type || 'free';
+                      updateSubscriptionMutation.mutate({
+                        userId: subscriptionTargetId,
+                        plan_type: plan,
+                      });
+                    }}
+                    disabled={updateSubscriptionMutation.isPending}
+                  >
+                    Appliquer le plan
+                  </button>
+                </div>
+              </div>
+
+              <div className="analytics-section analytics-section-modern" style={{ marginTop: '1.5rem' }}>
+                <h3 className="analytics-section-title">Limites personnalisées</h3>
+                <p className="admin-subtitle">
+                  Laisser vide pour utiliser la valeur du plan. -1 = illimité pour les nombres.
+                </p>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+                    gap: '1rem',
+                    marginTop: '1rem',
+                  }}
+                >
+                  {[
+                    { key: 'swipes', label: 'Swipes / jour' },
+                    { key: 'likes', label: 'Likes / jour' },
+                    { key: 'photos_per_pet', label: 'Photos par animal' },
+                    { key: 'pets_per_account', label: 'Animaux par compte' },
+                    { key: 'activities_created_per_week', label: 'Activités créées / semaine' },
+                    { key: 'activities_created_per_month', label: 'Activités créées / mois' },
+                    { key: 'rewinds_per_day', label: 'Rewinds / jour' },
+                    { key: 'search_radius_km', label: 'Rayon recherche (km)' },
+                  ].map(({ key, label }) => (
+                    <label key={key}>
+                      {label}
+                      <input
+                        type="number"
+                        min="-1"
+                        value={limitsForm[key] ?? ''}
+                        onChange={(e) =>
+                          setLimitsForm((prev) => ({
+                            ...prev,
+                            [key]: e.target.value === '' ? '' : e.target.value,
+                          }))
+                        }
+                        placeholder="Plan par défaut"
+                        style={{ display: 'block', marginTop: '0.25rem', width: '100%' }}
+                      />
+                    </label>
+                  ))}
+                  {[
+                    { key: 'can_see_who_liked', label: 'Voir qui m\'a liké' },
+                    { key: 'can_use_advanced_filters', label: 'Filtres avancés' },
+                    { key: 'can_see_statistics', label: 'Voir statistiques' },
+                  ].map(({ key, label }) => (
+                    <label key={key} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <input
+                        type="checkbox"
+                        checked={limitsForm[key] === '1' || limitsForm[key] === true}
+                        onChange={(e) =>
+                          setLimitsForm((prev) => ({
+                            ...prev,
+                            [key]: e.target.checked ? '1' : '0',
+                          }))
+                        }
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ marginTop: '1rem' }}
+                  onClick={() => {
+                    const payload = {};
+                    const numKeys = [
+                      'swipes',
+                      'likes',
+                      'photos_per_pet',
+                      'pets_per_account',
+                      'activities_created_per_week',
+                      'activities_created_per_month',
+                      'rewinds_per_day',
+                      'search_radius_km',
+                    ];
+                    const boolKeys = ['can_see_who_liked', 'can_use_advanced_filters', 'can_see_statistics'];
+                    numKeys.forEach((k) => {
+                      if (limitsForm[k] !== undefined && limitsForm[k] !== '') {
+                        const v = Number(limitsForm[k]);
+                        payload[k] = isNaN(v) ? null : v;
+                      } else {
+                        payload[k] = null;
+                      }
+                    });
+                    boolKeys.forEach((k) => {
+                      if (limitsForm[k] !== undefined && limitsForm[k] !== '') {
+                        payload[k] = limitsForm[k] === '1' || limitsForm[k] === true;
+                      } else {
+                        payload[k] = null;
+                      }
+                    });
+                    updateLimitsMutation.mutate({
+                      userId: subscriptionTargetId,
+                      body: payload,
+                    });
+                  }}
+                  disabled={updateLimitsMutation.isPending}
+                >
+                  Enregistrer les limites
+                </button>
+              </div>
+            </>
+          )}
+
+          {!subscriptionLoading && !subscriptionData && !subscriptionLoadError && subscriptionTargetId === null && (
+            <p style={{ marginTop: '1rem', color: 'var(--text-muted, #666)' }}>
+              Saisissez un ID utilisateur et cliquez sur Charger pour gérer son plan et ses limites.
+            </p>
+          )}
+        </div>
+      )}
+
+      {selectedUserDetail?.id && (
+        <div className="admin-modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setSelectedUserDetail(null)}>
+          <div className="admin-modal" style={{ background: 'white', borderRadius: 12, maxWidth: 700, maxHeight: '90vh', overflow: 'auto', padding: '1.5rem' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+              <h2>Fiche utilisateur #{selectedUserDetail.id}</h2>
+              <button type="button" className="btn btn-ghost" onClick={() => setSelectedUserDetail(null)}>Fermer</button>
+            </div>
+            {userDetailLoading && <div className="admin-loading">Chargement...</div>}
+            {userDetailData?.data && (() => {
+              const d = userDetailData.data;
+              const u = d.user || {};
+              return (
+                <div>
+                  <section style={{ marginBottom: '1rem' }}>
+                    <h4>Profil</h4>
+                    <p>Email: {u.email} | Nom: {u.first_name} {u.last_name} | Rôle: {u.role} | Actif: {u.is_active ? 'Oui' : 'Non'} | Vérifié: {u.is_verified ? 'Oui' : 'Non'}</p>
+                    <p>Créé: {u.created_at ? format(new Date(u.created_at), 'dd/MM/yyyy', { locale: fr }) : '-'} | Dernière activité: {u.last_activity_at ? format(new Date(u.last_activity_at), 'dd/MM/yyyy HH:mm', { locale: fr }) : '-'}</p>
+                  </section>
+                  <section style={{ marginBottom: '1rem' }}>
+                    <h4>Animaux</h4>
+                    {(d.pets && d.pets.length) ? d.pets.map((p) => <span key={p.id} style={{ marginRight: '0.5rem' }}>{p.name} (#{p.id})</span>) : 'Aucun'}
+                  </section>
+                  <section style={{ marginBottom: '1rem' }}>
+                    <h4>Localisation</h4>
+                    <p>{d.location ? `${d.location.city || ''} ${d.location.country || ''}`.trim() || '-' : '-'}</p>
+                  </section>
+                  <section style={{ marginBottom: '1rem' }}>
+                    <h4>Abonnement</h4>
+                    <p>{d.subscription ? d.subscription.plan_type : 'free'}</p>
+                  </section>
+                  <section style={{ marginBottom: '1rem' }}>
+                    <h4>Likes envoyés</h4>
+                    <p>{(d.likes_sent && d.likes_sent.length) ? d.likes_sent.length : 0} (50 derniers)</p>
+                  </section>
+                  <section style={{ marginBottom: '1rem' }}>
+                    <h4>Likes reçus</h4>
+                    <p>{(d.likes_received && d.likes_received.length) ? d.likes_received.length : 0}</p>
+                  </section>
+                  <section style={{ marginBottom: '1rem' }}>
+                    <h4>Matches</h4>
+                    <p>{(d.matches && d.matches.length) ? d.matches.length : 0}</p>
+                  </section>
+                  <section style={{ marginBottom: '1rem' }}>
+                    <h4>Timeline (audit)</h4>
+                    <p>{(d.timeline && d.timeline.length) ? d.timeline.length : 0} derniers événements</p>
+                  </section>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
 
 export default Admin;
+
 

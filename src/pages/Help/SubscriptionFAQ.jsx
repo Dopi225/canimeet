@@ -22,18 +22,18 @@ export default function SubscriptionFAQ() {
       question: "Quelle est la différence entre le plan Gratuit et Premium ?",
       answer: (
         <>
-          <p>Le plan <strong>Gratuit</strong> vous permet d'utiliser INWOOF avec des limitations :</p>
+          <p>Le plan <strong>Gratuit</strong> Tu permet d'utiliser INWOOF avec des limitations :</p>
           <ul>
             <li>10 swipes et 10 likes par jour</li>
             <li>Jusqu’à 2 animaux avec 3 photos chacun</li>
             <li>Découverte standard des profils (tri optimisé)</li>
             <li>1 activité par mois</li>
-            <li>Vous ne pouvez pas voir qui vous a liké</li>
+            <li>Tu ne peux pas voir qui t'a like</li>
           </ul>
           <p>Le plan <strong>Premium</strong> (€4.99/mois) offre :</p>
           <ul>
             <li>Swipes et likes illimités</li>
-            <li>Voir qui vous a liké</li>
+            <li>Voir qui Tu a liké</li>
             <li>Filtres avancés</li>
             <li>Jusqu'à 4 animaux avec 10 photos chacun</li>
             <li>Meilleure pertinence et contrôle des préférences</li>
@@ -63,9 +63,9 @@ export default function SubscriptionFAQ() {
       question: "Puis-je annuler mon abonnement à tout moment ?",
       answer: (
         <>
-          <p>Oui, vous pouvez annuler votre abonnement à tout moment, sans frais supplémentaires.</p>
+          <p>Oui, tu peux annuler ton abonnement a tout moment, sans frais supplementaires.</p>
           <ol>
-            <li>Rendez-vous sur la page <Link to="/subscription">Abonnement</Link></li>
+            <li>Rendez-Tu sur la page <Link to="/subscription">Abonnement</Link></li>
             <li>Cliquez sur "Gérer mon abonnement"</li>
             <li>Cliquez sur "Annuler l'abonnement"</li>
           </ol>
@@ -80,13 +80,13 @@ export default function SubscriptionFAQ() {
       question: "Que se passe-t-il si je dépasse ma limite de swipes/likes ?",
       answer: (
         <>
-          <p>Si vous êtes en plan Gratuit et que vous atteignez votre limite quotidienne :</p>
+          <p>Si tu es en plan Gratuit et que tu atteins ta limite quotidienne :</p>
           <ul>
-            <li>Un message vous informera que vous avez atteint votre limite</li>
-            <li>Vous pourrez continuer à utiliser l'application demain (les limites se réinitialisent à minuit)</li>
-            <li>Une option vous sera proposée pour passer Premium et continuer immédiatement</li>
+            <li>Un message t'informera que tu as atteint ta limite</li>
+            <li>Tu pourras continuer a utiliser l'application demain (les limites se reinitialisent a minuit)</li>
+            <li>Une option Tu sera proposée pour passer Premium et continuer immédiatement</li>
           </ul>
-          <p>Avec Premium, vous avez des swipes et likes <strong>illimités</strong>.</p>
+          <p>Avec Premium, Tu avez des swipes et likes <strong>illimités</strong>.</p>
         </>
       )
     },
@@ -95,13 +95,13 @@ export default function SubscriptionFAQ() {
       answer: (
         <>
           <p>Cette fonctionnalité est réservée aux abonnés Premium.</p>
-          <p>Si vous êtes Premium :</p>
+          <p>Si Tu êtes Premium :</p>
           <ol>
-            <li>Rendez-vous sur la page <Link to="/premium/likes">Qui m'a liké</Link></li>
-            <li>Vous verrez tous les profils qui vous ont liké</li>
-            <li>Vous pourrez liker en retour pour créer un match</li>
+            <li>Rendez-Tu sur la page <Link to="/premium/likes">Qui m'a liké</Link></li>
+            <li>Tu verras tous les profils qui t'ont like</li>
+            <li>Tu pourras liker en retour pour creer un match</li>
           </ol>
-          <p>Si vous êtes en plan Gratuit, vous verrez un aperçu flouté de cette fonctionnalité avec une option pour passer Premium.</p>
+          <p>Si Tu êtes en plan Gratuit, Tu verrez un aperçu flouté de cette fonctionnalité avec une option pour passer Premium.</p>
         </>
       )
     },
@@ -109,7 +109,7 @@ export default function SubscriptionFAQ() {
       question: "Puis-je changer de plan (Gratuit → Premium) ?",
       answer: (
         <>
-          <p>Oui, vous pouvez changer de plan à tout moment :</p>
+          <p>Oui, Tu pouvez changer de plan à tout moment :</p>
           <ul>
             <li><strong>Gratuit → Premium :</strong> Accès immédiat, paiement mensuel ou annuel</li>
             <li><strong>Premium → Gratuit :</strong> Annulation depuis l’écran Abonnement</li>
@@ -137,14 +137,14 @@ export default function SubscriptionFAQ() {
       question: "Puis-je obtenir un remboursement ?",
       answer: (
         <>
-          <p>Oui, conformément à la législation européenne, vous disposez d'un <strong>droit de rétractation de 14 jours</strong> à compter de la souscription.</p>
+          <p>Oui, conformément à la législation européenne, Tu disposez d'un <strong>droit de rétractation de 14 jours</strong> à compter de la souscription.</p>
           <p>Pour demander un remboursement :</p>
           <ol>
             <li>Contactez-nous via la page <Link to="/contact">Contact</Link></li>
             <li>Ou utilisez la fonctionnalité Feedback dans l'application</li>
-            <li>Indiquez votre demande de remboursement</li>
+            <li>Indiquez Ton demande de remboursement</li>
           </ol>
-          <p>Le remboursement sera effectué dans un délai de 14 jours sur votre moyen de paiement d'origine.</p>
+          <p>Le remboursement sera effectue dans un delai de 14 jours sur ton moyen de paiement d'origine.</p>
         </>
       )
     },
@@ -152,13 +152,13 @@ export default function SubscriptionFAQ() {
       question: "Que se passe-t-il si mon paiement échoue ?",
       answer: (
         <>
-          <p>Si votre paiement échoue :</p>
+          <p>Si ton paiement echoue :</p>
           <ul>
             <li>Stripe peut tenter automatiquement de réessayer le paiement, selon la configuration de l’abonnement</li>
-            <li>Le statut de votre abonnement dans l’application dépend des informations reçues via Stripe (webhook)</li>
+            <li>Le statut de ton abonnement dans l’application depend des informations recues via Stripe (webhook)</li>
             <li>En cas d’interruption de paiement, l’accès Premium peut ne plus être considéré actif</li>
           </ul>
-          <p>En cas de doute, vérifiez votre moyen de paiement côté Stripe et contactez le support via la page Contact.</p>
+          <p>En cas de doute, verifie ton moyen de paiement cote Stripe et contacte le support via la page Contact.</p>
         </>
       )
     },
@@ -167,7 +167,7 @@ export default function SubscriptionFAQ() {
       answer: (
         <>
           <p>Oui, tous les prix affichés sont <strong>TTC (Toutes Taxes Comprises)</strong>.</p>
-          <p>La TVA est incluse dans le prix affiché et sera détaillée sur votre facture.</p>
+          <p>La TVA est incluse dans le prix affiche et sera detaillee sur ta facture.</p>
         </>
       )
     }
@@ -204,7 +204,7 @@ export default function SubscriptionFAQ() {
 
           <section className="help-section help-section-contact">
             <h2>❓ Une autre question ?</h2>
-            <p>Si vous ne trouvez pas la réponse à votre question :</p>
+            <p>Si Tu ne trouvez pas la réponse à Ton question :</p>
             <ul>
               <li>📧 Contactez-nous via <Link to="/contact">Contact</Link></li>
               <li>💬 Utilisez la fonctionnalité Feedback dans l'application</li>
@@ -216,4 +216,5 @@ export default function SubscriptionFAQ() {
     </div>
   )
 }
+
 

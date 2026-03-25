@@ -46,7 +46,7 @@ export default function ContextualHelp({
       aria-live="polite"
     >
       <div className="contextual-help-content">
-        {icon && (
+        {icon != null && icon !== false && (
           <span className="contextual-help-icon" aria-hidden="true">
             {icon}
           </span>

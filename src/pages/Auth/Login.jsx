@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { clearAllDataOnLogout } from '@/lib/clearStorageOnLogout'
 import toast from 'react-hot-toast'
+import { getSafeInternalRedirectPath } from '@/lib/authRedirect'
 import './Auth.scss'
 
 export default function Login() {
@@ -21,6 +22,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [authError, setAuthError] = useState(null)
   const navigate = useNavigate()
+  const location = useLocation()
   const { setAuth, loginPending: storeLoginPending, setLoginPending } = useAuthStore()
 
   const loginMutation = useMutation({
@@ -33,7 +35,10 @@ export default function Login() {
         toast.success('Connexion réussie !')
         // Court délai pour que le token soit bien en sessionStorage avant les requêtes de la page d'accueil
         requestAnimationFrame(() => {
-          setTimeout(() => navigate('/'), 80)
+          setTimeout(() => {
+            const target = getSafeInternalRedirectPath(location.state?.from) || '/'
+            navigate(target, { replace: true })
+          }, 80)
         })
       }
     },
@@ -89,16 +94,16 @@ export default function Login() {
         <div className="auth-card">
           <h1 className="auth-title">Connexion</h1>
           <p className="auth-subtitle">
-            Bienvenue ! Connectez-vous pour retrouver vos matches et vos conversations.
+            Bienvenue. Connecte-toi pour retrouver tes matches et tes conversations.
           </p>
 
           {/* Alerte pour compte suspendu/banni */}
           {authError && (
             <div className={`auth-alert auth-alert-${authError.type}`}>
               <div className="auth-alert-icon">
-                {authError.type === 'banned' && '🚫'}
-                {authError.type === 'suspended' && '⏸️'}
-                {authError.type === 'error' && '⚠️'}
+                {authError.type === 'banned' && 'Stop'}
+                {authError.type === 'suspended' && 'Pause'}
+                {authError.type === 'error' && 'Info'}
               </div>
               <div className="auth-alert-content">
                 <div className="auth-alert-title">
@@ -163,7 +168,7 @@ export default function Login() {
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                 >
-                  {showPassword ? '🙈' : '👁️'}
+                  {showPassword ? 'Masquer' : 'Afficher'}
                 </button>
               </div>
               <Link to="/forgot-password" className="forgot-password-link">
@@ -181,7 +186,10 @@ export default function Login() {
           </form>
 
           <p className="auth-footer">
-            Pas encore de compte ? <Link to="/register">S'inscrire</Link>
+            Pas encore de compte ?{' '}
+            <Link to="/register" state={location.state}>
+              S'inscrire
+            </Link>
             <br />
             <span>
               Créé par{' '}

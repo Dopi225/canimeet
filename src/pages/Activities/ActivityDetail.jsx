@@ -11,7 +11,10 @@ import { useActivityActions } from '@/hooks/useActivityActions'
 import toast from 'react-hot-toast'
 import { getImageUrl } from '@/lib/imageUtils'
 import LazyImage from '@/components/LazyImage/LazyImage'
-import { copyToClipboard, getAbsoluteUrl, openFacebookShare, tryNativeShare } from '@/lib/share'
+import { buildActivityShareMessage, copyToClipboard, getAbsoluteUrl, openFacebookShare, tryNativeShare } from '@/lib/share'
+import { decodeHtmlEntities } from '@/lib/utils.js'
+import { getPublicActivityUrl } from '@/config/env'
+import QRCode from 'qrcode'
 import './Activities.scss'
 
 // Point d'attention 2025-02 :
@@ -26,6 +29,7 @@ export default function ActivityDetail() {
   const { user } = useAuthStore()
   const queryClient = useQueryClient()
   const [selectedPetId, setSelectedPetId] = useState(null) // Peut être un ID unique ou un tableau d'IDs
+  const [qrCodeDataUrl, setQrCodeDataUrl] = useState('')
   const { joinActivity, leaveActivity, isJoining, isLeaving } = useActivityActions()
   const petSelectRef = useRef(null)
   const joinSectionRef = useRef(null)
@@ -95,6 +99,33 @@ export default function ActivityDetail() {
   // Si l'URL change mais que les données de l'ancienne activité sont encore en cache,
   // on ne doit PAS les afficher (évite le bug où l'écran reste figé sur ActivityDetail)
   const activity = rawActivity && String(rawActivity.id) === String(id) ? rawActivity : null
+
+  useEffect(() => {
+    if (!activity?.id) return undefined
+
+    let isCancelled = false
+    // Canonique : même URL que partage / landing publique /a/:id
+    const shortUrl = getPublicActivityUrl(activity.id)
+    QRCode.toDataURL(shortUrl, {
+      width: 220,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: {
+        dark: '#111827',
+        light: '#FFFFFF',
+      },
+    })
+      .then((dataUrl) => {
+        if (!isCancelled) setQrCodeDataUrl(dataUrl)
+      })
+      .catch(() => {
+        if (!isCancelled) setQrCodeDataUrl('')
+      })
+
+    return () => {
+      isCancelled = true
+    }
+  }, [activity?.id, id])
   
   // CRITIQUE : Afficher un skeleton pendant le refetch si on a déjà des données
   // pour éviter d'afficher des données obsolètes
@@ -189,7 +220,7 @@ export default function ActivityDetail() {
       if (focusTimer) clearTimeout(focusTimer)
       if (clearStateTimer) clearTimeout(clearStateTimer)
     }
-  }, [shouldAutoFocusJoin, activity, isOwner, isParticipating, myPets.length, isLoading, location.state, location.pathname, navigate, isOnActivityRoute])
+  }, [shouldAutoFocusJoin, activity, isOwner, isParticipating, myPets.length, isLoading, location.state, location.pathname, navigate, isOnActivityRoute, id])
 
   const deleteMutation = useMutation({
     mutationFn: (id) => activityApi.delete(id),
@@ -278,7 +309,7 @@ export default function ActivityDetail() {
   const handleJoin = () => {
     // CORRECTION UX : Vérifier qu'on n'est pas le créateur
     if (isOwner) {
-      toast.error('En tant que créateur, vous ne pouvez pas participer à votre propre activité')
+      toast.error('En tant que createur, tu ne peux pas participer a ta propre activite')
       return
     }
     
@@ -342,13 +373,13 @@ export default function ActivityDetail() {
   const handleLeave = () => {
     // CORRECTION UX : Utiliser currentParticipant calculé plus haut
     if (!currentParticipant) {
-      toast.error('Vous ne participez pas à cette activité')
+      toast.error('Tu ne participes pas a cette activite')
       return
     }
     
     // CORRECTION UX : Vérifier qu'on n'est pas le créateur (le créateur ne peut pas se désinscrire)
     if (isOwner) {
-      toast.error('En tant que créateur, vous ne pouvez pas vous désinscrire. Supprimez l\'activité si nécessaire.')
+      toast.error('En tant que créateur, Tu ne pouvez pas Tu désinscrire. Supprimez l\'activité si nécessaire.')
       return
     }
     
@@ -357,7 +388,7 @@ export default function ActivityDetail() {
 
   const handleDelete = () => {
     const confirmed = window.confirm(
-      'Êtes-vous sûr de vouloir supprimer définitivement cette activité ?\n\nCette action est irréversible et supprimera toutes les données associées.'
+      'Êtes-Tu sûr de vouloir supprimer définitivement cette activité ?\n\nCette action est irréversible et supprimera toutes les données associées.'
     )
     if (confirmed) {
       deleteMutation.mutate(id)
@@ -367,80 +398,38 @@ export default function ActivityDetail() {
   const handleShare = async () => {
     if (!activity?.id) return
 
-    // IMPORTANT: on partage l’URL OG (backend) pour avoir un aperçu riche sur Facebook/WhatsApp.
-    // Cette page redirige ensuite vers la SPA /activities/:id pour les humains.
-    const url = getAbsoluteUrl(`/api/share/activity/${activity.id}`)
-
+    const shortUrl = getPublicActivityUrl(activity.id)
+    const ogUrl = getAbsoluteUrl(`/api/share/activity/${activity.id}`)
     const title = activity?.title ? `INWOOF — ${activity.title}` : 'INWOOF — Activité'
-
-    const when = activity?.activity_date
-      ? new Date(activity.activity_date).toLocaleString('fr-FR', {
-          weekday: 'short',
-          day: '2-digit',
-          month: 'short',
-          hour: '2-digit',
-          minute: '2-digit',
-        })
-      : ''
-
-    const where = activity?.location_name ? activity.location_name : ''
-
-    const participantsCount = Array.isArray(acceptedParticipants)
-      ? acceptedParticipants.length
-      : (activity?.participants_count || 0)
-    const maxParticipants = activity?.max_participants || null
-    const spotsLine =
-      maxParticipants != null
-        ? `${participantsCount}/${maxParticipants} participant${participantsCount > 1 ? 's' : ''} déjà inscri${participantsCount > 1 ? 'ts' : 't'} (max ${maxParticipants})`
-        : participantsCount > 0
-          ? `${participantsCount} participant${participantsCount > 1 ? 's' : ''} déjà inscri${participantsCount > 1 ? 'ts' : 't'}`
-          : 'Aucun participant pour le moment — sois le premier à t’inscrire !'
-
-    const intro = isOwner
-      ? 'J’organise une activité pour chiens sur INWOOF. Viens participer avec ton chien :'
-      : 'Je participe à une activité pour chiens sur INWOOF. Rejoins-nous avec ton chien :'
-
-    const lines = [
-      intro,
-      activity?.title ? `• Activité : ${activity.title}` : null,
-      when ? `• Quand : ${when}` : null,
-      where ? `• Où : ${where}` : null,
-      spotsLine ? `• Participants : ${spotsLine}` : null,
-      activity?.description ? `• Description : ${activity.description}` : null,
-      '',
-      'Inscris-toi ici :',
-      url,
-    ].filter(Boolean)
-
-    const text = lines.join('\n')
+    const text = buildActivityShareMessage(activity, shortUrl)
 
     // 1) Mobile / PWA: API native (WhatsApp, SMS, etc.)
-    const didShare = await tryNativeShare({ title, text, url })
+    const didShare = await tryNativeShare({ title, text, url: shortUrl })
     if (didShare) return
 
-    // 2) Fallback: copier le lien + proposer Facebook
+    // 2) Fallback: copier le lien court + proposer Facebook (OG pour aperçu riche)
     try {
-      await copyToClipboard(url)
+      await copyToClipboard(shortUrl)
       toast('Lien copié. Partager sur Facebook ?', {
         duration: 6000,
         action: {
           label: 'Facebook',
-          onClick: () => openFacebookShare(url),
+          onClick: () => openFacebookShare(ogUrl),
         },
       })
     } catch {
       // 3) Dernier recours: ouvrir directement le share Facebook
-      openFacebookShare(url)
+      openFacebookShare(ogUrl)
       toast('Ouverture du partage Facebook…', { duration: 3000 })
     }
   }
 
   const getActivityTypeLabel = (type) => {
     const labels = {
-      walk: '🚶 Promenade',
-      breeding: '💕 Saillie',
-      meetup: '👥 Rencontre',
-      other: '📅 Autre',
+      walk: 'Promenade',
+      breeding: 'Saillie',
+      meetup: 'Rencontre',
+      other: 'Autre',
     }
     return labels[type] || type
   }
@@ -559,12 +548,47 @@ export default function ActivityDetail() {
                   disabled={deleteMutation.isPending}
                   title="Supprimer définitivement cette activité (irréversible)"
                 >
-                  {deleteMutation.isPending ? '⏳ Suppression...' : '🗑️ Supprimer définitivement'}
+                  {deleteMutation.isPending ? 'Suppression...' : 'Supprimer définitivement'}
                 </button>
               )}
             </div>
           )}
         </div>
+
+        {activity?.id && (
+          <div className="activity-qr-share" aria-live="polite">
+            <div className="activity-qr-share__media">
+              {qrCodeDataUrl ? (
+                <img
+                  src={qrCodeDataUrl}
+                  alt="QR code de partage de l'activité"
+                  width="140"
+                  height="140"
+                />
+              ) : (
+                <div className="activity-qr-share__loading">QR...</div>
+              )}
+            </div>
+            <div className="activity-qr-share__content">
+              <h3>Montre ça au parc</h3>
+              <p>Scanne pour rejoindre direct depuis mobile.</p>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={async () => {
+                  try {
+                    await copyToClipboard(getPublicActivityUrl(activity.id))
+                    toast.success('Lien court copié')
+                  } catch {
+                    toast.error('Copie impossible')
+                  }
+                }}
+              >
+                Copier le lien court
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="activity-detail-card">
           <div className="activity-header">
@@ -584,7 +608,7 @@ export default function ActivityDetail() {
               )}
               {activity.status === 'scheduled' && (
                 <span className="activity-status scheduled" title="Cette activité est planifiée">
-                  📅 Planifiée
+                  Planifiée
                 </span>
               )}
             </div>
@@ -787,7 +811,7 @@ export default function ActivityDetail() {
                             to={`/chat/${conversation.id}?type=activity`}
                             className="btn btn-primary btn-sm"
                           >
-                            💬 Discuter
+                            Discuter
                           </Link>
                         ) : null
                       })()}
@@ -806,8 +830,8 @@ export default function ActivityDetail() {
                   <div className="participation-status">
                     <div className="status-icon">✅</div>
                     <div className="status-content">
-                      <h3>Vous participez à cette activité</h3>
-                      <p>Vous êtes inscrit avec {currentParticipant.pet_name || 'votre animal'}</p>
+                      <h3>Tu participes a cette activite</h3>
+                      <p>Tu es inscrit avec {currentParticipant.pet_name || 'ton animal'}</p>
                     </div>
                   </div>
                   <div className="participation-actions">
@@ -816,7 +840,7 @@ export default function ActivityDetail() {
                         to={`/chat/${activity.conversation_id}?type=activity`}
                         className="btn btn-primary"
                       >
-                        <span className="btn-icon">💬</span>
+                        <span className="btn-icon">Chat</span>
                         <span>Discuter avec l'organisateur</span>
                       </Link>
                     )}
@@ -923,7 +947,7 @@ export default function ActivityDetail() {
                                       backgroundColor: '#f0f0f0',
                                       fontSize: '2rem'
                                     }}>
-                                      🐾
+                                      Pet
                                     </div>
                                   )}
                                   <span className="pet-checkbox-text">{pet.name}</span>
@@ -933,7 +957,7 @@ export default function ActivityDetail() {
                           })}
                         </div>
                         <small style={{ color: '#666', fontSize: '0.875rem', display: 'block', marginTop: '0.5rem' }}>
-                          Vous pouvez sélectionner plusieurs animaux pour participer à cette activité.
+                          Tu peux selectionner plusieurs animaux pour participer a cette activite.
                         </small>
                       </div>
                       <button
@@ -944,7 +968,7 @@ export default function ActivityDetail() {
                         }}
                         className={`btn btn-primary btn-large ${isJoining ? 'processing' : ''} ${acceptedParticipants.length >= activity.max_participants ? 'btn-disabled' : ''}`}
                         disabled={isJoining || isLeaving || (!selectedPetId && (!Array.isArray(selectedPetId) || selectedPetId.length === 0)) || acceptedParticipants.length >= activity.max_participants || serverParticipation}
-                        title={(!selectedPetId && (!Array.isArray(selectedPetId) || selectedPetId.length === 0)) ? 'Veuillez sélectionner au moins un animal' : acceptedParticipants.length >= activity.max_participants ? 'Activité complète' : serverParticipation ? 'Vous participez déjà' : ''}
+                        title={(!selectedPetId && (!Array.isArray(selectedPetId) || selectedPetId.length === 0)) ? 'Veuillez sélectionner au moins un animal' : acceptedParticipants.length >= activity.max_participants ? 'Activité complète' : serverParticipation ? 'Tu participez déjà' : ''}
                       >
                         {isJoining ? (
                           <>
@@ -966,14 +990,14 @@ export default function ActivityDetail() {
                     </div>
                   ) : (
                     <div className="no-pets-message">
-                      <div className="no-pets-icon">🐾</div>
-                      <p>Vous devez avoir au moins un animal pour participer à une activité.</p>
+            <div className="no-pets-icon">Pet</div>
+                      <p>Tu dois avoir au moins un animal pour participer a une activite.</p>
                       <Link to="/pets/new" className="btn btn-primary">
                         Créer un animal
                       </Link>
                     </div>
                   )}
-                </div>
+                </div> 
               )}
             </div>
           )}
@@ -1031,7 +1055,7 @@ export default function ActivityDetail() {
                     </div>
                     {petProfileData.data.description && (
                       <p className="pet-profile-modal-description">
-                        {petProfileData.data.description}
+                        {decodeHtmlEntities(petProfileData.data.description)}
                       </p>
                     )}
                   </>
@@ -1052,4 +1076,5 @@ export default function ActivityDetail() {
     </div>
   )
 }
+
 

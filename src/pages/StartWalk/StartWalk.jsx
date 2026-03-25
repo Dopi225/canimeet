@@ -205,14 +205,14 @@ export default function StartWalk() {
       // Utiliser 'active' uniquement pour éviter les boucles infinies
       
       // 🔥 FIX : Message cohérent (GPS sera mis à jour en arrière-plan)
-      toast.success('Balade démarrée ! 🚶 Vous êtes visible sur la carte.', {
+      toast.success('Balade demarree. Tu es visible sur la carte.', {
         duration: 3000,
       })
       // Avertir discrètement si GPS pas encore disponible
       setTimeout(() => {
-        toast('💡 Position GPS en cours de mise à jour...', {
+        toast('Position GPS en cours de mise a jour...', {
           duration: 2000,
-          icon: '📍',
+          icon: 'info',
         })
       }, 500)
       
@@ -232,8 +232,8 @@ export default function StartWalk() {
       
       // 🔥 OBLIGATOIRE : Gérer l'erreur de localisation requise
       if (error?.message === 'LOCATION_REQUIRED') {
-        toast.error('Configurez votre localisation avant de démarrer une balade', {
-          icon: '📍',
+      toast.error('Configure ta localisation avant de demarrer une balade', {
+          icon: 'info',
           duration: 4000,
         })
         navigate('/location', { replace: true })
@@ -274,7 +274,7 @@ export default function StartWalk() {
     // 🔥 FIX CRITIQUE : Vérifier si l'utilisateur a des animaux
     // Ne rediriger vers création QUE si vraiment aucun animal n'existe
     if (!pets || pets.length === 0) {
-      toast.error('Créez d\'abord un profil pour votre animal')
+      toast.error('Cree d\'abord un profil pour ton animal')
       navigate('/pets/new', { replace: true })
       return
     }
@@ -303,8 +303,8 @@ export default function StartWalk() {
     })()
     
     if (!hasValidLocation) {
-      toast.error('Configurez votre localisation avant de démarrer une balade', {
-        icon: '📍',
+      toast.error('Configure ta localisation avant de demarrer une balade', {
+        icon: 'info',
         duration: 4000,
       })
       navigate('/location', { replace: true })
@@ -333,7 +333,7 @@ export default function StartWalk() {
 
     // Sinon, rediriger vers la Home pour sélection
     toast('Sélectionnez un animal pour démarrer la balade', {
-      icon: '🐾',
+      icon: 'pet',
       duration: 3000,
     })
     navigate('/', { replace: true })
@@ -350,9 +350,9 @@ export default function StartWalk() {
         minHeight: '100dvh',
         gap: '16px',
       }}>
-        <div style={{ fontSize: '48px' }}>🚶</div>
+        <div style={{ fontSize: '48px' }}>Go</div>
         <div style={{ fontSize: '18px', color: '#666' }}>
-          {isLoadingPets ? 'Chargement...' : (isGpsUpdating ? '📍 Récupération de votre position...' : 'Démarrage de la balade...')}
+          {isLoadingPets ? 'Chargement...' : (isGpsUpdating ? 'Recuperation de ta position...' : 'Demarrage de la balade...')}
         </div>
         {isGpsUpdating && (
           <div style={{ fontSize: '14px', color: '#999', marginTop: '8px' }}>
@@ -374,7 +374,7 @@ export default function StartWalk() {
       minHeight: '100dvh',
       gap: '16px',
     }}>
-      <div style={{ fontSize: '48px' }}>🚶</div>
+      <div style={{ fontSize: '48px' }}>Go</div>
       <div style={{ fontSize: '18px', color: '#666' }}>Préparation...</div>
     </div>
   )

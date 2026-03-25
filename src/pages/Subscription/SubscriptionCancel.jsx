@@ -8,10 +8,10 @@ export default function SubscriptionCancel() {
         <div className="cancel-icon">😔</div>
         <h1>Paiement annulé</h1>
         <p className="cancel-message">
-          Votre paiement a été annulé. Aucun montant n'a été débité.
+          Ton paiement a été annulé. Aucun montant n'a été débité.
         </p>
         <p className="cancel-hint">
-          Si vous souhaitez passer Premium plus tard, vous pouvez toujours le faire depuis la page d'abonnement.
+          Si Tu souhaitez passer Premium plus tard, Tu pouvez toujours le faire depuis la page d'abonnement.
         </p>
         
         <div className="actions">
@@ -26,4 +26,5 @@ export default function SubscriptionCancel() {
     </div>
   )
 }
+
 

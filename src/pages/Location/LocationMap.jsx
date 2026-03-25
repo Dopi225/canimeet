@@ -25,7 +25,7 @@ export default function LocationMap({ latitude, longitude, city }) {
           icon={createUserIcon()}
         >
           <Popup>
-            <strong>Votre position</strong>
+            <strong>Ton position</strong>
             {city && (
               <>
                 <br />
@@ -38,4 +38,5 @@ export default function LocationMap({ latitude, longitude, city }) {
     </div>
   )
 }
+
 

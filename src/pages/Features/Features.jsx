@@ -29,12 +29,12 @@ export default function Features() {
           <div className="features-grid">
             <div className="feature-card feature-card-primary">
               <div className="feature-icon-wrapper">
-                <div className="feature-icon">💕</div>
+                <div className="feature-icon">Match</div>
               </div>
               <h3>Matching Intelligent</h3>
               <p>
                 Trouvez des partenaires compatibles selon le caractère, la taille, l&apos;âge et
-                les préférences de votre compagnon. Notre algorithme analyse la compatibilité en temps réel.
+                les preferences de ton compagnon. Notre algorithme analyse la compatibilite en temps reel.
               </p>
               <ul className="feature-list">
                 <li>✓ Priorisation par ville et proximité</li>
@@ -45,12 +45,12 @@ export default function Features() {
             </div>
             <div className="feature-card feature-card-secondary">
               <div className="feature-icon-wrapper">
-                <div className="feature-icon">📍</div>
+                <div className="feature-icon">Local</div>
               </div>
               <h3>Activités Locales</h3>
               <p>
                 Organisez des promenades, des rencontres au parc ou des activités avec d&apos;autres
-                propriétaires passionnés. Géolocalisation pour trouver des événements près de chez vous.
+                proprietaires passionnes. Geolocalisation pour trouver des evenements pres de chez toi.
               </p>
               <ul className="feature-list">
                 <li>✓ Carte interactive avec Leaflet</li>
@@ -61,12 +61,12 @@ export default function Features() {
             </div>
             <div className="feature-card feature-card-accent">
               <div className="feature-icon-wrapper">
-                <div className="feature-icon">💬</div>
+                <div className="feature-icon">Chat</div>
               </div>
               <h3>Chat Sécurisé</h3>
               <p>
-                Communiquez en toute sécurité avec les propriétaires de vos matches. 
-                Échangez des messages, partagez des photos et organisez vos rencontres.
+                Communique en toute securite avec les proprietaires de tes matches. 
+                Echange des messages, partage des photos et organise tes rencontres.
               </p>
               <ul className="feature-list">
                 <li>✓ Messages en temps réel</li>
@@ -77,11 +77,11 @@ export default function Features() {
             </div>
             <div className="feature-card">
               <div className="feature-icon-wrapper">
-                <div className="feature-icon">🐶</div>
+                <div className="feature-icon">Profil</div>
               </div>
               <h3>Profils Complets</h3>
               <p>
-                Créez des profils détaillés pour chacun de vos animaux avec photos, 
+                Cree des profils detailles pour chacun de tes animaux avec photos, 
                 informations de santé, préférences et caractère.
               </p>
               <ul className="feature-list">
@@ -93,7 +93,7 @@ export default function Features() {
             </div>
             <div className="feature-card">
               <div className="feature-icon-wrapper">
-                <div className="feature-icon">🧭</div>
+                <div className="feature-icon">Carte</div>
               </div>
               <h3>Géolocalisation</h3>
               <p>
@@ -109,7 +109,7 @@ export default function Features() {
             </div>
             <div className="feature-card">
               <div className="feature-icon-wrapper">
-                <div className="feature-icon">🛡️</div>
+                <div className="feature-icon">Securite</div>
               </div>
               <h3>Sécurité & Confiance</h3>
               <p>
@@ -131,39 +131,39 @@ export default function Features() {
           <div className="section-header">
             <h2>Les avantages INWOOF</h2>
             <p className="section-subtitle">
-              Tout ce dont vous avez besoin pour créer des rencontres réussies
+              Tout ce dont tu as besoin pour creer des rencontres reussies
             </p>
           </div>
           <div className="benefits-grid">
             <div className="benefit-card">
-              <div className="benefit-icon">🎯</div>
+              <div className="benefit-icon">Focus</div>
               <h3>L&apos;essentiel gratuit</h3>
               <p>Les fonctionnalités de base sont gratuites. Un Premium optionnel débloque plus de confort (filtres, visibilité, statistiques).</p>
             </div>
             <div className="benefit-card">
-              <div className="benefit-icon">⚡</div>
+              <div className="benefit-icon">Rapide</div>
               <h3>Rapide & Simple</h3>
               <p>Inscription en 2 minutes, matching en quelques swipes, rencontres organisées facilement. Interface intuitive.</p>
             </div>
             <div className="benefit-card">
-              <div className="benefit-icon">🌍</div>
+              <div className="benefit-icon">Local</div>
               <h3>Communauté Locale</h3>
-              <p>Rencontrez des propriétaires près de chez vous pour des activités régulières et durables. Géolocalisation précise.</p>
+              <p>Rencontre des proprietaires pres de chez toi pour des activites regulieres et durables. Geolocalisation precise.</p>
             </div>
             <div className="benefit-card">
-              <div className="benefit-icon">❤️</div>
+              <div className="benefit-icon">Bienveillance</div>
               <h3>Bienveillance</h3>
               <p>Une communauté respectueuse et bienveillante pour le bien-être de tous les animaux. Modération active.</p>
             </div>
             <div className="benefit-card">
-              <div className="benefit-icon">🔒</div>
+              <div className="benefit-icon">Confidentiel</div>
               <h3>Sécurisé</h3>
-              <p>Vos données sont protégées et la modération est active pour garantir une expérience sûre. Signalement rapide.</p>
+              <p>Tes donnees sont protegees et la moderation est active pour garantir une experience sure. Signalement rapide.</p>
             </div>
             <div className="benefit-card">
-              <div className="benefit-icon">📱</div>
+              <div className="benefit-icon">PWA</div>
               <h3>PWA Optimisée</h3>
-              <p>Installez l&apos;app sur votre téléphone pour une expérience native, même hors ligne. Fonctionne partout.</p>
+              <p>Installe l&apos;app sur ton telephone pour une experience native, meme hors ligne. Fonctionne partout.</p>
             </div>
           </div>
         </section>
@@ -173,29 +173,29 @@ export default function Features() {
           <div className="section-header">
             <h2>Pour tous les besoins</h2>
             <p className="section-subtitle">
-              INWOOF s&apos;adapte à tous vos projets
+              INWOOF s&apos;adapte a tous tes projets
             </p>
           </div>
           <div className="use-cases-grid">
             <div className="use-case-card">
-              <div className="use-case-icon">🐕</div>
+              <div className="use-case-icon">Repro</div>
               <h3>Reproduction</h3>
-              <p>Trouvez des partenaires pour la reproduction de votre animal avec des critères précis de compatibilité.</p>
+              <p>Trouve des partenaires pour la reproduction de ton animal avec des criteres precis de compatibilite.</p>
             </div>
             <div className="use-case-card">
-              <div className="use-case-icon">🚶</div>
+              <div className="use-case-icon">Marche</div>
               <h3>Promenades</h3>
-              <p>Organisez des promenades en groupe avec d&apos;autres propriétaires pour socialiser votre animal.</p>
+              <p>Organise des promenades en groupe avec d&apos;autres proprietaires pour socialiser ton animal.</p>
             </div>
             <div className="use-case-card">
-              <div className="use-case-icon">🎉</div>
+              <div className="use-case-icon">Events</div>
               <h3>Rencontres sociales</h3>
-              <p>Créez des événements et rencontres sociales pour que votre animal se fasse de nouveaux amis.</p>
+              <p>Cree des evenements et rencontres sociales pour que ton animal se fasse de nouveaux amis.</p>
             </div>
             <div className="use-case-card">
-              <div className="use-case-icon">💬</div>
+              <div className="use-case-icon">Chat</div>
               <h3>Échanges</h3>
-              <p>Discutez avec d&apos;autres propriétaires passionnés et partagez vos expériences.</p>
+              <p>Discute avec d&apos;autres proprietaires passionnes et partage tes experiences.</p>
             </div>
           </div>
         </section>
@@ -204,7 +204,7 @@ export default function Features() {
         <section className="features-cta">
           <div className="cta-content">
             <h2>Prêt à commencer ?</h2>
-            <p>Rejoignez INWOOF et découvrez toutes ces fonctionnalités par vous-même !</p>
+            <p>Rejoins INWOOF et decouvre toutes ces fonctionnalites par toi-meme.</p>
             <div className="cta-actions">
               <Link to="/register" className="btn btn-primary btn-lg">
                 Créer mon compte gratuitement

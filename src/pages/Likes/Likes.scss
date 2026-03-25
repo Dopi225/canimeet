@@ -90,7 +90,7 @@
     border-radius: $border-radius-lg;
     overflow: hidden;
     box-shadow: $shadow-md;
-    border: 1px solid rgba(255, 215, 0, 0.1);
+    border: 1px solid rgba($primary-color, 0.1);
     // ❌ PERFORMANCE: Transition simplifiée (seulement transform et opacity)
     transition: transform $transition-fast, opacity $transition-fast, box-shadow $transition-fast;
     position: relative;
@@ -138,7 +138,7 @@
       &:hover {
         transform: translate3d(0, -4px, 0);
         box-shadow: $shadow-lg;
-        border-color: rgba(255, 215, 0, 0.3);
+        border-color: rgba($primary-color, 0.3);
 
         &::before {
           transform: scaleX(1);
@@ -318,6 +318,122 @@
     text-align: center;
     padding: $spacing-2xl;
     color: $text-secondary;
+  }
+
+  .likes-loading-state {
+    text-align: center;
+    padding: 3rem 0;
+  }
+
+  .likes-loading-spinner {
+    margin: 0 auto;
+  }
+
+  .likes-loading-title {
+    margin-top: 1rem;
+    margin-bottom: 0.5rem;
+    color: #1f2937;
+  }
+
+  .likes-loading-subtitle {
+    opacity: 0.7;
+    color: #6b7280;
+  }
+
+  .likes-error-message {
+    margin-bottom: 1rem;
+    color: #6b7280;
+  }
+
+  .likes-info-callout {
+    margin-bottom: 1.5rem;
+    padding: 0.75rem;
+    background-color: #f0f9ff;
+    border-radius: 8px;
+    border: 1px solid #bae6fd;
+  }
+
+  .likes-info-callout-text {
+    margin: 0;
+    font-size: 0.875rem;
+    color: #0369a1;
+    line-height: 1.5;
+  }
+
+  .likes-help-card {
+    margin-bottom: 1.5rem;
+    padding: 1rem;
+    background-color: rgba(255, 107, 53, 0.08);
+    border-radius: 12px;
+    border: 1px solid rgba(255, 107, 53, 0.15);
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+
+  .likes-help-title {
+    font-weight: 600;
+    color: #1f2937;
+    margin-bottom: 0.5rem;
+  }
+
+  .likes-help-body {
+    color: #4b5563;
+  }
+
+  .likes-help-line {
+    margin: 0 0 0.5rem 0;
+  }
+
+  .likes-help-note {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: #6b7280;
+    font-style: italic;
+    padding-top: 0.5rem;
+    border-top: 1px solid rgba(255, 107, 53, 0.1);
+  }
+
+  .likes-empty-actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .like-type-pill {
+    font-size: 0.75rem;
+    padding: 2px 6px;
+    border-radius: 8px;
+    font-weight: 600;
+  }
+
+  .like-type-pill-deferred {
+    background-color: #fef3c7;
+    color: #92400e;
+  }
+
+  .like-type-pill-realtime {
+    background-color: #d1fae5;
+    color: #065f46;
+  }
+
+  .like-city-note {
+    margin-left: 0.5rem;
+    font-size: 0.75rem;
+    color: #6b7280;
+    font-style: italic;
+  }
+
+  .like-deferred-note {
+    font-size: 0.8125rem;
+    color: #92400e;
+    margin-top: 0.5rem;
+    font-style: italic;
+  }
+
+  .like-deferred-note-city {
+    display: block;
+    margin-top: 0.25rem;
   }
 
   .refreshing-indicator {

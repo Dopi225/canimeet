@@ -1,10 +1,11 @@
 import { useMemo, useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { clearAllDataOnLogout } from '@/lib/clearStorageOnLogout'
 import toast from 'react-hot-toast'
+import { getSafeInternalRedirectPath } from '@/lib/authRedirect'
 import './Auth.scss'
 
 export default function Register() {
@@ -29,6 +30,7 @@ export default function Register() {
     breeding: false,
   })
   const navigate = useNavigate()
+  const location = useLocation()
   const { setAuth } = useAuthStore()
   const maxBirthDate = useMemo(() => {
     const today = new Date()
@@ -59,8 +61,21 @@ export default function Register() {
       if (response.success && response.data) {
         queryClient.removeQueries({ queryKey: ['location'], exact: false })
         setAuth(response.data.user, response.data.token)
-        toast.success('Inscription réussie !')
-        navigate('/onboarding')
+        try {
+          sessionStorage.setItem('justRegistered', '1')
+        } catch { /* ignore */ }
+        toast.success('Inscription reussie. Tu vas etre redirige vers le guide de demarrage.')
+        const postAuth = getSafeInternalRedirectPath(location.state?.from)
+        if (postAuth) {
+          try {
+            sessionStorage.setItem('postAuthRedirect', postAuth)
+          } catch {
+            /* ignore */
+          }
+        }
+        navigate('/onboarding', {
+          state: postAuth ? { from: postAuth } : {},
+        })
       }
     },
     onError: (error) => {
@@ -73,12 +88,12 @@ export default function Register() {
     
     // Vérifier les consentements obligatoires
     if (!consents.cgu || !consents.privacy) {
-      toast.error('Vous devez accepter les CGU et la Politique de Confidentialité pour vous inscrire')
+      toast.error('Tu dois accepter les CGU et la politique de confidentialite pour t\'inscrire')
       return
     }
 
     if (!formData.birth_date || !isMajor || !confirmMajor) {
-      toast.error('Vous devez être majeur (18 ans minimum) pour vous inscrire')
+      toast.error('Tu dois etre majeur (18 ans minimum) pour t\'inscrire')
       return
     }
     
@@ -95,7 +110,7 @@ export default function Register() {
         <div className="auth-card">
           <h1 className="auth-title">Créer un compte</h1>
           <p className="auth-subtitle">
-            On vous demande le strict nécessaire pour démarrer. Vous pourrez compléter votre profil plus tard.
+            On te demande le strict necessaire pour demarrer. Tu pourras completer ton profil plus tard.
           </p>
 
           <form onSubmit={handleSubmit} className="auth-form">
@@ -135,18 +150,18 @@ export default function Register() {
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                 >
-                  {showPassword ? '🙈' : '👁️'}
+                  {showPassword ? 'Masquer' : 'Afficher'}
                 </button>
               </div>
               {formData.password && formData.password.length > 0 && formData.password.length < 6 && (
-                <small className="form-hint error">⚠️ Le mot de passe doit contenir au moins 6 caractères</small>
+                <small className="form-hint error">Le mot de passe doit contenir au moins 6 caracteres</small>
               )}
             </div>
 
             <div className="form-group">
               <label htmlFor="first_name">
                 Prénom
-                <span className="form-hint">Utile pour personnaliser vos échanges</span>
+                <span className="form-hint">Utile pour personnaliser tes echanges</span>
               </label>
               <input
                 type="text"
@@ -155,7 +170,7 @@ export default function Register() {
                 onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
                 required
                 disabled={registerMutation.isPending}
-                placeholder="Votre prénom"
+                placeholder="Ton prenom"
                 autoComplete="given-name"
               />
             </div>
@@ -172,7 +187,7 @@ export default function Register() {
                 onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
                 required
                 disabled={registerMutation.isPending}
-                placeholder="Votre nom"
+                placeholder="Ton nom"
                 autoComplete="family-name"
               />
             </div>
@@ -193,7 +208,7 @@ export default function Register() {
                 autoComplete="bday"
               />
               {formData.birth_date && !isMajor && (
-                <small className="form-hint error">⚠️ Vous devez avoir 18 ans minimum</small>
+                <small className="form-hint error">Tu dois avoir 18 ans minimum</small>
               )}
             </div>
 
@@ -217,8 +232,8 @@ export default function Register() {
             <div className="consents-section">
               <h3>Consentements et conditions</h3>
               <p className="form-hint">
-                Pour créer votre compte, vous devez accepter les conditions obligatoires.
-                Les autres consentements sont optionnels et modifiables à tout moment.
+                Pour creer ton compte, tu dois accepter les conditions obligatoires.
+                Les autres consentements sont optionnels et modifiables a tout moment.
               </p>
               
               <div className="consent-item required">
@@ -248,7 +263,7 @@ export default function Register() {
                   />
                   <span>
                     J'accepte la <Link to="/legal/privacy" target="_blank">Politique de Confidentialité</Link> (RGPD) *
-                    <small className="form-hint">Obligatoire - Protection de vos données personnelles</small>
+                    <small className="form-hint">Obligatoire - protection de tes donnees personnelles</small>
                   </span>
                 </label>
               </div>
@@ -264,14 +279,14 @@ export default function Register() {
                   <span>
                     Être contacté pour des demandes de reproduction
                     <small className="form-hint">
-                      Optionnel - Activez uniquement si vous souhaitez être contacté pour la reproduction
+                      Optionnel - Activez uniquement si Tu souhaitez être contacté pour la reproduction
                     </small>
                   </span>
                 </label>
               </div>
 
               <p className="consent-note">
-                * Champs obligatoires. Vos préférences RGPD sont gérables dans Paramètres.
+                * Champs obligatoires. Tes preferences RGPD sont gerables dans Parametres.
               </p>
             </div>
 
@@ -294,7 +309,10 @@ export default function Register() {
           </form>
 
           <p className="auth-footer">
-            Déjà un compte ? <Link to="/login">Se connecter</Link>
+            Déjà un compte ?{' '}
+            <Link to="/login" state={location.state}>
+              Se connecter
+            </Link>
             <br />
             <span>
               Créé par{' '}
@@ -313,4 +331,5 @@ export default function Register() {
     </div>
   )
 }
+
 

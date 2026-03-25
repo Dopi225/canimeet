@@ -52,7 +52,7 @@ export default function Subscription() {
   const cancelSubscription = useMutation({
     mutationFn: () => subscriptionApi.cancel(),
     onSuccess: () => { 
-      toast.success('Votre abonnement a été marqué comme annulé.')
+      toast.success('Ton abonnement a été marqué comme annulé.')
       queryClient.invalidateQueries({ queryKey: ['subscription'] })
       queryClient.invalidateQueries({ queryKey: ['subscription-invoices'] })
     },
@@ -84,7 +84,7 @@ export default function Subscription() {
 
         {PHASE_1 && (
           <div className="premium-info-banner">
-            <div className="info-icon">📍</div>
+            <div className="info-icon">Info</div>
             <div className="info-content">
               <h3>Premium, en pratique</h3>
               <p>
@@ -125,7 +125,7 @@ export default function Subscription() {
                 )}
                 {!subscription?.expires_at && isPremium && (
                   <p className="subscription-hint">
-                    La date de renouvellement peut varier selon votre offre et votre mode de paiement.
+                    La date de renouvellement peut varier selon ton offre et ton mode de paiement.
                   </p>
                 )}
 
@@ -133,7 +133,7 @@ export default function Subscription() {
                   <div id="suivi-paiements" className="subscription-payment-tracking">
                     <h3>Suivi des paiements</h3>
                     <p className="tracking-desc">
-                      Consultez votre prochain prélèvement, l’historique des factures et gérez votre abonnement.
+                      Consulte ton prochain prelevement, l’historique des factures et gere ton abonnement.
                     </p>
                     <div className="tracking-grid">
                       <div className="tracking-card">
@@ -167,7 +167,7 @@ export default function Subscription() {
                       {(status === 'active' || status === 'trial') ? (
                         <>
                           <p>
-                            Vous pouvez annuler à tout moment. L’abonnement restera actif jusqu’à la fin de la période déjà payée.
+                            Tu peux annuler a tout moment. L’abonnement restera actif jusqu’a la fin de la periode deja payee.
                           </p>
                           <button
                             type="button"
@@ -183,7 +183,7 @@ export default function Subscription() {
                       ) : (
                         <>
                           <p>
-                            Votre abonnement est marqué comme annulé ou expiré. Pour repasser Premium, consultez les offres ci-dessous.
+                            Ton abonnement est marqué comme annulé ou expiré. Pour repasser Premium, consultez les offres ci-dessous.
                           </p>
                           <Link to="/tarifs" className="btn btn-primary btn-sm">
                             Découvrir les offres pour reprendre
@@ -202,7 +202,7 @@ export default function Subscription() {
             <section className="subscription-benefits">
               <h2>Avantages Premium</h2>
               <p className="section-subtitle">
-                Vos avantages dépendent de votre plan actuel. En gratuit, vous gardez l’essentiel ; Premium ajoute du confort et des insights.
+                Tes avantages dependent de ton plan actuel. En gratuit, tu gardes l’essentiel ; Premium ajoute du confort et des insights.
               </p>
               <div className="benefits-grid">
                 <div className={`benefit-card ${isPremium ? 'benefit-card--active' : ''}`}>
@@ -211,13 +211,13 @@ export default function Subscription() {
                     <li>✅ Swipes illimités (Premium)</li>
                     <li>✅ Matching prioritaire sur les profils actifs</li>
                     <li>✅ Mise en avant renforcée (Premium)</li>
-                    <li>✅ Mise en avant automatique de votre profil</li>
+                    <li>Mise en avant automatique de ton profil</li>
                   </ul>
                 </div>
                 <div className={`benefit-card ${isPremium ? 'benefit-card--active' : ''}`}>
                   <h3>Contrôle & confort</h3>
                   <ul>
-                    <li>✅ Voir qui vous a liké avant de matcher</li>
+                    <li>Voir qui t'a like avant de matcher</li>
                     <li>✅ Filtres avancés (race, taille, activités, etc.)</li>
                     <li>✅ Mode invisible pour parcourir discrètement</li>
                   </ul>
@@ -227,15 +227,15 @@ export default function Subscription() {
                   <ul>
                   <li>✅ Jusqu’à 2 animaux en Gratuit, jusqu’à 4 en Premium</li>
                   <li>✅ Jusqu’à 3 photos par animal en Gratuit, 10 en Premium</li>
-                    <li>✅ Historique complet de vos likes et matches</li>
+                    <li>Historique complet de tes likes et matches</li>
                   </ul>
                 </div>
                 <div className={`benefit-card ${isPremium ? 'benefit-card--active' : ''}`}>
                   <h3>Statistiques & pilotage</h3>
                   <ul>
-                    <li>✅ Statistiques détaillées de votre profil</li>
+                    <li>Statistiques detaillees de ton profil</li>
                     <li>✅ Taux de réponses et de matches</li>
-                    <li>✅ Outils d’analyse simples pour ajuster votre profil</li>
+                    <li>Outils d’analyse simples pour ajuster ton profil</li>
                   </ul>
                 </div>
               </div>
@@ -249,13 +249,13 @@ export default function Subscription() {
                 de façon professionnelle.
               </p>
               <ul>
-                <li>🔍 Vous gagnez du temps grâce aux filtres avancés et aux suggestions plus pertinentes.</li>
-                <li>💬 Vous entrez en contact plus vite grâce à la vue “Qui m’a liké ?” et à une meilleure mise en avant.</li>
-                <li>📈 Vous suivez l’impact réel de vos profils (visites, likes, matches) avec des statistiques claires.</li>
-                <li>💼 Premium est pensé pour les utilisateurs les plus actifs qui veulent un suivi complet.</li>
+                <li>Tu gagnes du temps grace aux filtres avances et aux suggestions plus pertinentes.</li>
+                <li>Tu entres en contact plus vite grace a la vue “Qui m’a like ?” et a une meilleure mise en avant.</li>
+                <li>Tu suis l’impact reel de tes profils (visites, likes, matches) avec des statistiques claires.</li>
+                <li>Premium est pense pour les utilisateurs les plus actifs qui veulent un suivi complet.</li>
               </ul>
             <p className="soft-copy">
-              Premium est idéal si vous utilisez l’app régulièrement et souhaitez un maximum de confort et de clarté.
+              Premium est idéal si Tu utilisez l’app régulièrement et souhaitez un maximum de confort et de clarté.
             </p>
             </section>
           </section>
@@ -270,7 +270,7 @@ export default function Subscription() {
               <h3>Historique des factures</h3>
               {sortedInvoices.length === 0 ? (
                 <p className="history-empty">
-                  Vos factures et changements de plan apparaîtront ici lorsque la facturation est activée.
+                  Tes factures et changements de plan apparaîtront ici lorsque la facturation est activée.
                 </p>
               ) : (
                 <table className="history-table">
@@ -306,7 +306,7 @@ export default function Subscription() {
               <h3>Confiance & flexibilité</h3>
               <div className="trust-badges">
                 <div className="trust-item">
-                  <span className="trust-icon">🔒</span>
+                  <span className="trust-icon">Securise</span>
                   <p>Paiement sécurisé (Stripe, une fois activé)</p>
                 </div>
                 <div className="trust-item">
@@ -314,11 +314,11 @@ export default function Subscription() {
                   <p>Annulation simple depuis cet écran</p>
                 </div>
                 <div className="trust-item">
-                  <span className="trust-icon">✅</span>
+                  <span className="trust-icon">Valide</span>
                   <p>Essai gratuit (selon offre en cours)</p>
                 </div>
                 <div className="trust-item">
-                  <span className="trust-icon">💰</span>
+                  <span className="trust-icon">Offres</span>
                   <p>Offres ponctuelles (selon disponibilité)</p>
                 </div>
               </div>
@@ -351,7 +351,7 @@ export default function Subscription() {
           <div className="faq-item">
             <h3>Que voient les autres utilisateurs ?</h3>
             <p>
-              Les badges Premium sont déjà gérés : dès qu’un abonnement est actif, votre profil est mis en avant
+              Les badges Premium sont deja geres : des qu’un abonnement est actif, ton profil est mis en avant
               de manière visible mais non intrusive dans le matching, les activités et les conversations.
             </p>
           </div>
@@ -360,4 +360,5 @@ export default function Subscription() {
     </div>
   )
 }
+
 

@@ -142,8 +142,12 @@ export default function Settings() {
     const payload = {
       ...formData,
       max_distance: parseInt(formData.max_distance, 10) || defaultFormData.max_distance,
-      age_range_min: Number(formData.age_range_min) ?? defaultFormData.age_range_min,
-      age_range_max: Number(formData.age_range_max) ?? defaultFormData.age_range_max,
+      age_range_min: Number.isFinite(Number(formData.age_range_min))
+        ? Number(formData.age_range_min)
+        : defaultFormData.age_range_min,
+      age_range_max: Number.isFinite(Number(formData.age_range_max))
+        ? Number(formData.age_range_max)
+        : defaultFormData.age_range_max,
     }
     updateMutation.mutate(payload)
   }
@@ -161,7 +165,7 @@ export default function Settings() {
   })
 
   const handleDeleteAccount = () => {
-    if (window.confirm('Êtes-vous sûr de vouloir supprimer définitivement votre compte ? Cette action est irréversible.')) {
+    if (window.confirm('Êtes-Tu sûr de vouloir supprimer définitivement Ton compte ? Cette action est irréversible.')) {
       deleteAccountMutation.mutate({ confirm: 'DELETE_MY_ACCOUNT' })
     }
   }
@@ -199,7 +203,7 @@ export default function Settings() {
     mutationFn: authApi.changePassword,
     onSuccess: (response) => {
       if (response.success) {
-        toast.success('Mot de passe modifié avec succès. Veuillez vous reconnecter.', {
+        toast.success('Mot de passe modifié avec succès. Veuillez Tu reconnecter.', {
           duration: 3000, // 🔥 Maximum 3s
         })
         setPasswordData({
@@ -284,9 +288,9 @@ export default function Settings() {
           <p style={{ marginBottom: '1rem' }}>
             <Link to="/debug/notifications">Ouvrir Notifications Debug</Link>
           </p>
-        )}
+        )} 
         <p className="settings-subtitle">
-          Gérez vos préférences, vos notifications et vos droits RGPD en toute transparence.
+          Gere tes preferences, tes notifications et tes droits RGPD en toute transparence.
         </p>
 
         <div className="card">
@@ -456,7 +460,7 @@ export default function Settings() {
                         onClick={() => setShowCurrentPassword((prev) => !prev)}
                         aria-label={showCurrentPassword ? 'Masquer le mot de passe actuel' : 'Afficher le mot de passe actuel'}
                       >
-                        {showCurrentPassword ? '🙈' : '👁️'}
+                        {showCurrentPassword ? 'Masquer' : 'Afficher'}
                       </button>
                     </div>
                   </div>
@@ -478,7 +482,7 @@ export default function Settings() {
                         onClick={() => setShowNewPassword((prev) => !prev)}
                         aria-label={showNewPassword ? 'Masquer le nouveau mot de passe' : 'Afficher le nouveau mot de passe'}
                       >
-                        {showNewPassword ? '🙈' : '👁️'}
+                        {showNewPassword ? 'Masquer' : 'Afficher'}
                       </button>
                     </div>
                   </div>
@@ -499,7 +503,7 @@ export default function Settings() {
                         onClick={() => setShowConfirmPassword((prev) => !prev)}
                         aria-label={showConfirmPassword ? 'Masquer la confirmation du mot de passe' : 'Afficher la confirmation du mot de passe'}
                       >
-                        {showConfirmPassword ? '🙈' : '👁️'}
+                        {showConfirmPassword ? 'Masquer' : 'Afficher'}
                       </button>
                     </div>
                   </div>
@@ -546,11 +550,11 @@ export default function Settings() {
             <div className="rgpd-section">
               <h2>Données & RGPD</h2>
               <p className="rgpd-description">
-                Gérez vos consentements et téléchargez vos données personnelles. Vous pouvez modifier ces
+                Gere tes consentements et telecharge tes donnees personnelles. Tu peux modifier ces
                 préférences à tout moment.
               </p>
               <p className="rgpd-meta">
-                Vos consentements sont enregistrés dans votre compte et restent modifiables à tout moment.
+                Tes consentements sont enregistres dans ton compte et restent modifiables a tout moment.
               </p>
 
               <div className="rgpd-consents">
@@ -570,7 +574,7 @@ export default function Settings() {
                   />
                   <span>
                     Partage de localisation pour le matching
-                    <small className="setting-description">Optionnel - Pour trouver des profils près de chez vous</small>
+                    <small className="setting-description">Optionnel - Pour trouver des profils près de chez Tu</small>
                   </span>
                 </label>
 
@@ -582,7 +586,7 @@ export default function Settings() {
                   />
                   <span>
                     Contact pour la reproduction
-                    <small className="setting-description">Optionnel - Si vous souhaitez recevoir ce type de demandes</small>
+                    <small className="setting-description">Optionnel - Si Tu souhaitez recevoir ce type de demandes</small>
                   </span>
                 </label>
 
@@ -622,7 +626,7 @@ export default function Settings() {
 
             <div className="danger-zone">
               <h2>Zone sensible</h2>
-              <p>Supprimez votre compte et vos données personnelles (droit à l'oubli).</p>
+              <p>Supprimez Ton compte et Tes données personnelles (droit à l'oubli).</p>
               <button
                 type="button"
                 className="btn btn-danger"
@@ -638,4 +642,5 @@ export default function Settings() {
     </div>
   )
 }
+
 

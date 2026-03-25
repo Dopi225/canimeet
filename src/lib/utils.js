@@ -68,6 +68,35 @@ export async function retryWithBackoff(fn, maxRetries = 3, initialDelay = 1000, 
 }
 
 /**
+ * Décode les entités HTML dans une chaîne (ex. &#039; → ', &amp;#039; → ')
+ * Gère le double encodage. À utiliser pour l’affichage de textes venant du back (description, etc.).
+ * @param {string} str - Chaîne potentiellement encodée
+ * @returns {string} Chaîne décodée (ou str si pas une string)
+ */
+export function decodeHtmlEntities(str) {
+  if (typeof str !== 'string') return str
+  const named = {
+    '&amp;': '&',
+    '&apos;': "'",
+    '&#39;': "'",
+    '&quot;': '"',
+    '&lt;': '<',
+    '&gt;': '>',
+  }
+  let out = str
+  for (let round = 0; round < 5; round++) {
+    const prev = out
+    Object.entries(named).forEach(([entity, char]) => {
+      out = out.replace(new RegExp(entity.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), char)
+    })
+    out = out.replace(/&#(\d+);/g, (_, code) => String.fromCharCode(parseInt(code, 10)))
+    out = out.replace(/&#x([0-9a-fA-F]+);/g, (_, code) => String.fromCharCode(parseInt(code, 16)))
+    if (out === prev) break
+  }
+  return out
+}
+
+/**
  * Détecte si le navigateur supporte WebP
  * @returns {Promise<boolean>} True si WebP est supporté
  */

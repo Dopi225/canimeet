@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
 require_once __DIR__ . '/../core/SecurityService.php';
+require_once __DIR__ . '/../services/AuditService.php';
 
 class LikeController {
     private $db;
@@ -301,6 +302,17 @@ class LikeController {
                     $subscriptionService->incrementDailyCount($userId, 'likes');
                 }
             }
+
+            try {
+                (new AuditService())->log('like', [
+                    'from_pet_id' => $fromPet['id'],
+                    'to_pet_id' => $toPetId,
+                    'to_user_id' => $toPet['user_id'],
+                    'is_liked' => (bool)($data['is_liked'] ?? true),
+                ], $userId);
+            } catch (Exception $e) {
+                // Ne pas faire échouer le like
+            }
             
             // 🔥 NOUVEAU : Créer une notification spéciale si le like vient de la balade/carte
             // Seulement pour les nouveaux likes (pas les passes) et si source = 'walk' ou 'map'
@@ -470,6 +482,14 @@ class LikeController {
                     );
 
                     $matchId = $this->db->lastInsertId();
+
+                    try {
+                        $audit = new AuditService();
+                        $audit->log('match_created', ['match_id' => $matchId, 'other_user_id' => $toPet['user_id']], $userId);
+                        $audit->log('match_created', ['match_id' => $matchId, 'other_user_id' => $userId], $toPet['user_id']);
+                    } catch (Exception $e) {
+                        // Ne pas faire échouer le match
+                    }
 
                     // Créer la conversation
                     $conversationResult = $this->db->query(

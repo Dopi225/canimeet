@@ -176,12 +176,12 @@ export default function PetPreferences() {
       <div className="container">
         <h1>Préférences de {pet?.name}</h1>
         <p className="page-subtitle">
-          Ajustez les critères pour affiner les suggestions. Vous pouvez revenir ici à tout moment.
+          Ajuste les criteres pour affiner les suggestions. Tu peux revenir ici a tout moment.
         </p>
 
         {!isPremium && (
           <div className="premium-info-banner" style={{ marginBottom: '1.5rem' }}>
-            <div className="info-icon">🔒</div>
+            <div className="info-icon">Info</div>
             <div className="info-content">
               <h3>Fonctionnalité Premium</h3>
               <p>Les préférences avancées (taille, âge, activités, etc.) sont réservées aux abonnés Premium.</p>
@@ -245,7 +245,7 @@ export default function PetPreferences() {
                 <option value="male">Mâle</option>
                 <option value="female">Femelle</option>
               </select>
-              <small>Utile si vous cherchez un compagnon de jeu, une balade… ou un profil compatible pour la reproduction.</small>
+              <small>Utile si Tu cherchez un compagnon de jeu, une balade… ou un profil compatible pour la reproduction.</small>
             </div>
 
             <div className="form-group">
@@ -325,4 +325,5 @@ export default function PetPreferences() {
     </div>
   )
 }
+
 

@@ -5,6 +5,15 @@
   padding-right: calc(env(safe-area-inset-right, 0) + 1rem);
   min-height: calc(100vh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
   min-height: calc(100dvh - env(safe-area-inset-top, 0) - env(safe-area-inset-bottom, 0));
+  max-width: 720px;
+  margin: 0 auto;
+
+  .chat-page__loading-hint {
+    margin-top: 1rem;
+    margin-bottom: 0.5rem;
+    font-size: $font-size-sm;
+    color: $text-secondary;
+  }
   
   // HOTFIX 2025-12-11: Responsive padding
   @media (max-width: $breakpoint-md) {
@@ -27,20 +36,24 @@
     align-items: flex-start;
     margin-bottom: $spacing-xl;
     gap: $spacing-sm;
+    padding: $spacing-lg;
+    border-radius: $border-radius-lg;
+    background: linear-gradient(165deg, rgba($primary-color, 0.07), rgba($secondary-color, 0.05) 50%, transparent);
+    border: 1px solid rgba($primary-color, 0.12);
+    box-shadow: $shadow-sm;
 
     h1 {
       font-size: $font-size-3xl;
-      background: $gradient-primary;
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
+      font-family: var(--font-display, inherit);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: $text-primary;
       margin-bottom: 0;
-      font-weight: 700;
-      
+
       @media (max-width: $breakpoint-md) {
         font-size: $font-size-2xl;
       }
-      
+
       @media (min-width: $breakpoint-md) and (max-width: $breakpoint-lg) {
         font-size: $font-size-2xl;
       }
@@ -51,7 +64,7 @@
       font-size: $font-size-sm;
       color: $text-secondary;
       max-width: 540px;
-      line-height: 1.5;
+      line-height: 1.55;
     }
 
     .page-header-actions {
@@ -105,14 +118,26 @@
           font-size: $font-size-xs;
         }
 
-        .toggle-icon {
-          font-size: $font-size-base;
+        .chat-view-toggle-icon {
+          width: 18px;
+          height: 18px;
+          flex-shrink: 0;
+        }
+
+        &:focus-visible {
+          outline: 2px solid $primary-color;
+          outline-offset: -2px;
+          z-index: 1;
         }
 
         &.active {
           background: $primary-color;
           color: #fff;
           font-weight: 600;
+
+          .chat-view-toggle-icon {
+            color: #fff;
+          }
         }
 
         &:hover:not(.active) {
@@ -871,27 +896,24 @@
     }
   }
 
-  .empty-state {
-    text-align: center;
-    padding: $spacing-2xl;
-    background-color: $bg-primary;
-    border-radius: $border-radius-lg;
-    box-shadow: $shadow;
+  &__empty-state {
+    margin-top: $spacing-md;
+    width: 100%;
+    max-width: 560px;
+    margin-left: auto;
+    margin-right: auto;
 
-    .empty-icon {
-      font-size: 5rem;
-      margin-bottom: $spacing-lg;
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: $spacing-xs;
     }
 
-    h2 {
-      font-size: $font-size-2xl;
-      color: $text-primary;
-      margin-bottom: $spacing-md;
-    }
-
-    p {
-      color: $text-secondary;
-      margin-bottom: $spacing-xl;
+    .btn-leading-icon {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
     }
   }
 

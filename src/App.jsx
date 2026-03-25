@@ -23,6 +23,8 @@ const PetDetail = lazy(() => import('./pages/Pets/PetDetail'))
 const PetForm = lazy(() => import('./pages/Pets/PetForm'))
 const PetPreferences = lazy(() => import('./pages/Pets/PetPreferences'))
 const PetHeatPeriod = lazy(() => import('./pages/Pets/PetHeatPeriod'))
+const NearMeHub = lazy(() => import('./pages/NearMe/NearMeHub'))
+const MeHub = lazy(() => import('./pages/Me/MeHub'))
 const Matching = lazy(() => import('./pages/Matching/Matching'))
 const Matches = lazy(() => import('./pages/Matches/Matches'))
 const Likes = lazy(() => import('./pages/Likes/Likes'))
@@ -33,6 +35,7 @@ const Location = lazy(() => import('./pages/Location/Location'))
 const Activities = lazy(() => import('./pages/Activities/Activities'))
 const ActivityForm = lazy(() => import('./pages/Activities/ActivityForm'))
 const ActivityDetail = lazy(() => import('./pages/Activities/ActivityDetail'))
+const ActivityShareLanding = lazy(() => import('./pages/Activities/ActivityShareLanding'))
 const Admin = lazy(() => import('./pages/Admin/Admin'))
 const Onboarding = lazy(() => import('./pages/Onboarding/Onboarding'))
 const CGU = lazy(() => import('./pages/Legal/CGU'))
@@ -107,12 +110,12 @@ function App() {
       <Suspense fallback={<LoadingFallback />}>
         <main id="app-main" role="main">
           <Routes>
-        <Route path="/" element={!isAuthenticated ? <Landing /> : <Navigate to="/matching" replace />} />
-        <Route path="/login" element={!isAuthenticated ? <Login /> : <Navigate to="/matching" replace />} />
-        <Route path="/register" element={!isAuthenticated ? <Register /> : <Navigate to="/matching" replace />} />
-        <Route path="/forgot-password" element={!isAuthenticated ? <ForgotPassword /> : <Navigate to="/matching" replace />} />
-        <Route path="/reset-password" element={!isAuthenticated ? <ResetPassword /> : <Navigate to="/matching" replace />} />
-        <Route path="/verify-email" element={!isAuthenticated ? <VerifyEmail /> : <Navigate to="/matching" replace />} />
+        <Route path="/" element={!isAuthenticated ? <Landing /> : <Navigate to="/near-me" replace />} />
+        <Route path="/login" element={!isAuthenticated ? <Login /> : <Navigate to="/near-me" replace />} />
+        <Route path="/register" element={!isAuthenticated ? <Register /> : <Navigate to="/near-me" replace />} />
+        <Route path="/forgot-password" element={!isAuthenticated ? <ForgotPassword /> : <Navigate to="/near-me" replace />} />
+        <Route path="/reset-password" element={!isAuthenticated ? <ResetPassword /> : <Navigate to="/near-me" replace />} />
+        <Route path="/verify-email" element={!isAuthenticated ? <VerifyEmail /> : <Navigate to="/near-me" replace />} />
         <Route path="/onboarding" element={isAuthenticated ? <Onboarding /> : <Navigate to="/login" replace />} />
         
         {/* Pages publiques - accessibles sans authentification */}
@@ -128,9 +131,12 @@ function App() {
         <Route path="/legal/mentions" element={<Mentions />} />
         <Route path="/legal/moderation" element={<Moderation />} />
         <Route path="/legal/animal-rules" element={<AnimalRules />} />
+        <Route path="/a/:id" element={<ActivityShareLanding />} />
 
         <Route element={isAuthenticated ? <Layout /> : <Navigate to="/" replace />}>
           {/* <Route path="/home" element={<Home />} /> */}
+          <Route path="/near-me" element={<NearMeHub />} />
+          <Route path="/me" element={<MeHub />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/pets" element={<Pets />} />
           <Route path="/pets/new" element={<PetForm />} />
@@ -165,7 +171,7 @@ function App() {
           <Route path="/admin" element={<Admin />} />
         </Route>
 
-        <Route path="*" element={<Navigate to={isAuthenticated ? '/matching' : '/'} replace />} />
+        <Route path="*" element={<Navigate to={isAuthenticated ? '/near-me' : '/'} replace />} />
           </Routes>
           <CookieConsentBanner />
         </main>

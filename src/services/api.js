@@ -536,6 +536,15 @@ export const activityApi = {
       throw error;
     }
   },
+  getPublic: async (id) => {
+    try {
+      const response = await api.get(`/activities/${id}/public`);
+      return response.data;
+    } catch (error) {
+      logger.error('[activityApi.getPublic] Erreur:', error);
+      throw error;
+    }
+  },
   create: async (data) => {
     try {
       const response = await api.post('/activities', data);
@@ -893,12 +902,165 @@ export const adminApi = {
       throw error;
     }
   },
+  getLikes: async (params) => {
+    try {
+      const response = await api.get('/admin/likes', { params });
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.getLikes] Erreur:', error);
+      throw error;
+    }
+  },
+  getUserActivity: async (userId, params) => {
+    try {
+      const response = await api.get(`/admin/users/${userId}/activity`, { params: params || {} });
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.getUserActivity] Erreur:', error);
+      throw error;
+    }
+  },
+  getUsers: async (params) => {
+    try {
+      const response = await api.get('/admin/users', { params });
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.getUsers] Erreur:', error);
+      throw error;
+    }
+  },
+  getUserDetail: async (userId) => {
+    try {
+      const response = await api.get(`/admin/users/${userId}`);
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.getUserDetail] Erreur:', error);
+      throw error;
+    }
+  },
+  getPets: async (params) => {
+    try {
+      const response = await api.get('/admin/pets', { params });
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.getPets] Erreur:', error);
+      throw error;
+    }
+  },
+  deleteLike: async (likeId) => {
+    try {
+      const response = await api.delete(`/admin/likes/${likeId}`);
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.deleteLike] Erreur:', error);
+      throw error;
+    }
+  },
+  updateMatchStatus: async (matchId, data) => {
+    try {
+      const response = await api.put(`/admin/matches/${matchId}`, data);
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.updateMatchStatus] Erreur:', error);
+      throw error;
+    }
+  },
+  cancelActivity: async (activityId) => {
+    try {
+      const response = await api.delete(`/admin/activities/${activityId}`);
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.cancelActivity] Erreur:', error);
+      throw error;
+    }
+  },
+  getConversations: async (params) => {
+    try {
+      const response = await api.get('/admin/conversations', { params });
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.getConversations] Erreur:', error);
+      throw error;
+    }
+  },
+  getConversationMessages: async (conversationId) => {
+    try {
+      const response = await api.get(`/admin/conversations/${conversationId}/messages`);
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.getConversationMessages] Erreur:', error);
+      throw error;
+    }
+  },
+  exportUsers: async (params = {}) => {
+    try {
+      const response = await api.get('/admin/export/users', { params, responseType: 'blob' });
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.exportUsers] Erreur:', error);
+      throw error;
+    }
+  },
+  exportLikes: async (params = {}) => {
+    try {
+      const response = await api.get('/admin/export/likes', { params, responseType: 'blob' });
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.exportLikes] Erreur:', error);
+      throw error;
+    }
+  },
+  exportAudit: async (params = {}) => {
+    try {
+      const response = await api.get('/admin/export/audit', { params, responseType: 'blob' });
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.exportAudit] Erreur:', error);
+      throw error;
+    }
+  },
   updateUserStatus: async (id, data) => {
     try {
       const response = await api.put(`/admin/users/${id}/status`, data);
       return response.data;
     } catch (error) {
       logger.error('[adminApi.updateUserStatus] Erreur:', error);
+      throw error;
+    }
+  },
+  getUserSubscription: async (userId) => {
+    try {
+      const response = await api.get(`/admin/users/${userId}/subscription`);
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.getUserSubscription] Erreur:', error);
+      throw error;
+    }
+  },
+  updateUserSubscription: async (userId, data) => {
+    try {
+      const response = await api.put(`/admin/users/${userId}/subscription`, data);
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.updateUserSubscription] Erreur:', error);
+      throw error;
+    }
+  },
+  getUserLimitOverrides: async (userId) => {
+    try {
+      const response = await api.get(`/admin/users/${userId}/limits`);
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.getUserLimitOverrides] Erreur:', error);
+      throw error;
+    }
+  },
+  updateUserLimitOverrides: async (userId, data) => {
+    try {
+      const response = await api.put(`/admin/users/${userId}/limits`, data);
+      return response.data;
+    } catch (error) {
+      logger.error('[adminApi.updateUserLimitOverrides] Erreur:', error);
       throw error;
     }
   },

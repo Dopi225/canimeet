@@ -573,7 +573,7 @@ export default function LiveMap() {
               if (durationMinutes >= maxDurationMinutes - 15 && durationMinutes < maxDurationMinutes) {
                 const remainingMinutes = maxDurationMinutes - durationMinutes
                 toast(
-                  `⏱️ Votre balade va expirer automatiquement dans ${remainingMinutes} min. Si vous êtes encore en balade, terminez-la manuellement.`,
+                  `⏱️ Ton balade va expirer automatiquement dans ${remainingMinutes} min. Si Tu êtes encore en balade, terminez-la manuellement.`,
                   {
                     duration: 8000,
                     icon: '⚠️',
@@ -781,7 +781,7 @@ export default function LiveMap() {
                   🎉 Intérêt mutuel !
                 </div>
                 <div style={{ fontSize: '0.875rem', color: '#666' }}>
-                  Vous pouvez maintenant échanger
+                  Tu peux maintenant echanger
                 </div>
               </div>
             ),
@@ -798,7 +798,7 @@ export default function LiveMap() {
           }, 2000)
         } else {
           // 🔥 FEEDBACK INSTANTANÉ : Toast de succès discret mais visible
-          toast.success('Intérêt envoyé. Si c\'est réciproque, vous pourrez échanger.', {
+          toast.success('Intérêt envoyé. Si c\'est réciproque, Tu pourrez échanger.', {
             duration: 3000,
             icon: '❤️',
             className: 'success-feedback', // Animation de succès
@@ -2519,7 +2519,7 @@ export default function LiveMap() {
             fontWeight: 500,
             maxWidth: '90%'
           }}>
-            📍 Aucune localisation configurée en base de données. Configurez votre ville, adresse ou position GPS pour voir les utilisateurs près de chez vous.
+            Aucune localisation configuree en base de donnees. Configure ta ville, adresse ou position GPS pour voir les utilisateurs pres de chez toi.
           </div>
         )}
         
@@ -3078,7 +3078,7 @@ export default function LiveMap() {
                 </div>
                 <div style={{ fontSize: '0.8125rem', lineHeight: '1.5', color: '#047857' }}>
                   • Intérêt mutuel instantané si c'est réciproque<br/>
-                  • Vous pourrez échanger immédiatement<br/>
+                  • Tu pourras echanger immediatement<br/>
                   • Plus pressant, plus actif
                 </div>
               </div>
@@ -3183,4 +3183,5 @@ export default function LiveMap() {
     </div>
   )
 }
+
 

@@ -7,12 +7,12 @@ export default function PaymentHelp() {
       <div className="container">
         <h1>Aide aux Paiements</h1>
         <p className="page-subtitle">
-          Tout ce que vous devez savoir sur les paiements INWOOF
+          Tout ce que Tu devez savoir sur les paiements INWOOF
         </p>
 
         <div className="help-content">
           <section className="help-section">
-            <h2>💳 Méthodes de Paiement</h2>
+            <h2>Methodes de paiement</h2>
             <p>Nous acceptons les méthodes de paiement suivantes :</p>
             <ul>
               <li>✅ Cartes bancaires (Visa, Mastercard, American Express)</li>
@@ -25,11 +25,11 @@ export default function PaymentHelp() {
           </section>
 
           <section className="help-section">
-            <h2>🔒 Sécurité des Paiements</h2>
-            <p>Vos paiements sont 100% sécurisés :</p>
+            <h2>Securite des paiements</h2>
+            <p>Tes paiements sont 100% sécurisés :</p>
             <ul>
               <li>✅ <strong>Stripe</strong> : Notre partenaire de paiement est certifié PCI-DSS niveau 1 (le plus haut niveau de sécurité)</li>
-              <li>✅ <strong>Aucune donnée bancaire stockée</strong> : Vos informations de carte ne sont jamais stockées sur nos serveurs</li>
+              <li>✅ <strong>Aucune donnée bancaire stockée</strong> : Tes informations de carte ne sont jamais stockées sur nos serveurs</li>
               <li>✅ <strong>Chiffrement SSL</strong> : Toutes les communications sont chiffrées</li>
               <li>✅ <strong>3D Secure</strong> : Protection supplémentaire pour les paiements en ligne</li>
             </ul>
@@ -43,15 +43,15 @@ export default function PaymentHelp() {
                 <h4>Mon paiement a été refusé</h4>
                 <p><strong>Causes possibles :</strong></p>
                 <ul>
-                  <li>Fonds insuffisants sur votre compte</li>
+                  <li>Fonds insuffisants sur Ton compte</li>
                   <li>Carte expirée ou invalide</li>
                   <li>Limite de crédit atteinte</li>
-                  <li>Blocage par votre banque (sécurité)</li>
+                  <li>Blocage par Ton banque (sécurité)</li>
                 </ul>
                 <p><strong>Solutions :</strong></p>
                 <ol>
-                  <li>Vérifiez que votre carte est valide et dispose de fonds suffisants</li>
-                  <li>Contactez votre banque pour vérifier qu'il n'y a pas de blocage</li>
+                  <li>Verifie que ta carte est valide et dispose de fonds suffisants</li>
+                  <li>Contacte ta banque pour verifier qu'il n'y a pas de blocage</li>
                   <li>Essayez avec une autre carte bancaire</li>
                   <li>Contactez-nous si le problème persiste</li>
                 </ol>
@@ -59,33 +59,33 @@ export default function PaymentHelp() {
 
               <div className="troubleshooting-item">
                 <h4>Je n'ai pas reçu de confirmation de paiement</h4>
-                <p>Si vous n'avez pas reçu d'email de confirmation :</p>
+                <p>Si Tu n'avez pas reçu d'email de confirmation :</p>
                 <ol>
-                  <li>Vérifiez votre dossier spam/courrier indésirable</li>
+                  <li>Verifie ton dossier spam/courrier indesirable</li>
                   <li>Vérifiez que l'email utilisé est correct</li>
                   <li>Attendez quelques minutes (l'email peut prendre jusqu'à 5 minutes)</li>
-                  <li>Vérifiez votre statut d'abonnement sur la page <Link to="/subscription">Abonnement</Link></li>
+                  <li>Verifie ton statut d'abonnement sur la page <Link to="/subscription">Abonnement</Link></li>
                   <li>Contactez-nous si le problème persiste</li>
                 </ol>
               </div>
 
               <div className="troubleshooting-item">
                 <h4>Mon abonnement n'a pas été activé</h4>
-                <p>Si votre paiement a été accepté mais que votre abonnement n'est pas actif :</p>
+                <p>Si ton paiement a ete accepte mais que ton abonnement n'est pas actif :</p>
                 <ol>
                   <li>Attendez quelques minutes (l'activation peut prendre jusqu'à 5 minutes)</li>
                   <li>Rafraîchissez la page <Link to="/subscription">Abonnement</Link></li>
-                  <li>Déconnectez-vous et reconnectez-vous</li>
-                  <li>Vérifiez votre email pour une confirmation</li>
-                  <li>Contactez-nous avec votre numéro de transaction Stripe</li>
+                  <li>Déconnectez-Tu et reconnectez-Tu</li>
+                  <li>Verifie ton email pour une confirmation</li>
+                  <li>Contacte-nous avec ton numero de transaction Stripe</li>
                 </ol>
               </div>
 
               <div className="troubleshooting-item">
                 <h4>J'ai été facturé deux fois</h4>
-                <p>Si vous avez été facturé en double :</p>
+                <p>Si Tu avez été facturé en double :</p>
                 <ol>
-                  <li>Vérifiez vos relevés bancaires pour confirmer</li>
+                  <li>Vérifiez Tes relevés bancaires pour confirmer</li>
                   <li>Contactez-nous immédiatement avec les détails des transactions</li>
                   <li>Nous procéderons à un remboursement immédiat du doublon</li>
                 </ol>
@@ -97,63 +97,63 @@ export default function PaymentHelp() {
           </section>
 
           <section className="help-section">
-            <h2>💰 Facturation</h2>
+            <h2>Facturation</h2>
             
             <div className="help-info-box">
               <h4>Facturation Mensuelle</h4>
-              <p>Si vous choisissez le plan mensuel :</p>
+              <p>Si Tu choisissez le plan mensuel :</p>
               <ul>
-                <li>Vous serez facturé chaque mois à la même date</li>
-                <li>Vous recevrez une facture par email à chaque paiement</li>
-                <li>Vous pouvez annuler à tout moment (pas de frais)</li>
+                <li>Tu seras facture chaque mois a la meme date</li>
+                <li>Tu recevras une facture par email a chaque paiement</li>
+                <li>Tu peux annuler a tout moment (pas de frais)</li>
               </ul>
             </div>
 
             <div className="help-info-box">
               <h4>Facturation Annuelle</h4>
-              <p>Si vous choisissez le plan annuel :</p>
+              <p>Si Tu choisissez le plan annuel :</p>
               <ul>
-                <li>Vous serez facturé une fois par an</li>
-                <li>Vous économisez 2 mois par rapport au plan mensuel</li>
-                <li>Vous recevrez une facture par email</li>
-                <li>Vous pouvez annuler à tout moment (remboursement au prorata)</li>
+                <li>Tu seras facture une fois par an</li>
+                <li>Tu economises 2 mois par rapport au plan mensuel</li>
+                <li>Tu recevras une facture par email</li>
+                <li>Tu peux annuler a tout moment (remboursement au prorata)</li>
               </ul>
             </div>
 
             <div className="help-info-box">
               <h4>Accès aux Factures</h4>
-              <p>Vous pouvez accéder à toutes vos factures :</p>
+              <p>Tu peux acceder a toutes tes factures :</p>
               <ul>
-                <li>Dans votre email (reçu à chaque paiement)</li>
-                <li>Sur votre tableau de bord Stripe (lien dans l'email)</li>
-                <li>En nous contactant si vous avez besoin d'une copie</li>
+                <li>Dans ton email (recu a chaque paiement)</li>
+                <li>Sur Ton tableau de bord Stripe (lien dans l'email)</li>
+                <li>En nous contactant si Tu avez besoin d'une copie</li>
               </ul>
             </div>
           </section>
 
           <section className="help-section">
-            <h2>🔄 Remboursements</h2>
-            <p>Conformément à la législation européenne, vous disposez d'un <strong>droit de rétractation de 14 jours</strong>.</p>
+            <h2>Remboursements</h2>
+            <p>Conformément à la législation européenne, Tu disposez d'un <strong>droit de rétractation de 14 jours</strong>.</p>
             
             <div className="help-info-box">
               <h4>Comment demander un remboursement ?</h4>
               <ol>
                 <li>Contactez-nous via la page <Link to="/contact">Contact</Link></li>
                 <li>Ou utilisez la fonctionnalité Feedback dans l'application</li>
-                <li>Indiquez votre demande de remboursement et la raison</li>
-                <li>Nous traiterons votre demande dans les 48 heures</li>
+                <li>Indique ta demande de remboursement et la raison</li>
+                <li>Nous traiterons ta demande dans les 48 heures</li>
               </ol>
             </div>
 
             <div className="help-info-box">
               <h4>Délai de Remboursement</h4>
-              <p>Le remboursement sera effectué dans un délai de <strong>14 jours</strong> sur votre moyen de paiement d'origine.</p>
+              <p>Le remboursement sera effectue dans un delai de <strong>14 jours</strong> sur ton moyen de paiement d'origine.</p>
             </div>
           </section>
 
           <section className="help-section">
-            <h2>📞 Besoin d'Aide Supplémentaire ?</h2>
-            <p>Si vous avez d'autres questions sur les paiements :</p>
+            <h2>Besoin d'aide supplementaire ?</h2>
+            <p>Si Tu avez d'autres questions sur les paiements :</p>
             <ul>
               <li>📧 Contactez-nous via <Link to="/contact">Contact</Link></li>
               <li>💬 Utilisez la fonctionnalité Feedback dans l'application</li>
@@ -166,4 +166,5 @@ export default function PaymentHelp() {
     </div>
   )
 }
+
 

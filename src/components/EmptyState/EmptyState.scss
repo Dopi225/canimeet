@@ -1,0 +1,88 @@
+@use '../../styles/variables' as *;
+
+.empty-state-panel {
+  text-align: center;
+  padding: $spacing-2xl $spacing-lg;
+  background: $bg-primary;
+  border-radius: $border-radius-lg;
+  box-shadow: $shadow-md;
+  border: 1px solid $border-color;
+  max-width: 520px;
+  margin-left: auto;
+  margin-right: auto;
+
+  &__visual {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: $spacing-lg;
+    color: $primary-color;
+
+    .app-icon {
+      width: 56px;
+      height: 56px;
+      stroke-width: 1.5;
+    }
+  }
+
+  &__title {
+    font-family: var(--font-display, inherit);
+    font-size: $font-size-2xl;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: $text-primary;
+    margin: 0 0 $spacing-md;
+    line-height: 1.25;
+  }
+
+  &__desc {
+    margin: 0 0 $spacing-lg;
+    font-size: $font-size-sm;
+    color: $text-secondary;
+    line-height: 1.55;
+    max-width: 38ch;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  &__tip {
+    text-align: left;
+    margin-bottom: $spacing-lg;
+    padding: $spacing-md $spacing-md;
+    border-radius: $border-radius;
+    border: 1px solid transparent;
+
+    &--success {
+      background: rgba($success-color, 0.08);
+      border-color: rgba($success-color, 0.22);
+    }
+
+    &--accent {
+      background: rgba($primary-color, 0.07);
+      border-color: rgba($primary-color, 0.18);
+    }
+  }
+
+  &__tip-title {
+    margin: 0 0 $spacing-xs;
+    font-size: $font-size-sm;
+    font-weight: 700;
+    color: $text-primary;
+  }
+
+  &__tip-body {
+    margin: 0;
+    font-size: $font-size-sm;
+    color: $text-secondary;
+    line-height: 1.5;
+    white-space: pre-line;
+  }
+
+  &__actions {
+    display: flex;
+    gap: $spacing-sm;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+  }
+}

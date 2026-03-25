@@ -124,7 +124,7 @@ export function useErrorHandler() {
    */
   const handleNetworkError = useCallback((error, retryFn, maxRetries = 3) => {
     if (!navigator.onLine) {
-      toast.error('Vous êtes hors ligne. Vérifiez votre connexion internet.', {
+      toast.error('Tu es hors ligne. Verifie ta connexion internet.', {
         duration: 5000,
         icon: '📡'
       })
@@ -132,7 +132,7 @@ export function useErrorHandler() {
     }
 
     return handleError(error, {
-      defaultMessage: 'Problème de connexion. Vérifiez votre réseau.',
+      defaultMessage: 'Probleme de connexion. Verifie ton reseau.',
       onRetry: retryFn,
       maxRetries,
       showToast: true

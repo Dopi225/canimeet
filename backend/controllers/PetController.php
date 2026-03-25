@@ -4,6 +4,7 @@ require_once __DIR__ . '/../core/Cache.php';
 require_once __DIR__ . '/../core/CacheService.php';
 require_once __DIR__ . '/../core/CacheKeyBuilder.php';
 require_once __DIR__ . '/../core/ControllerHelper.php';
+require_once __DIR__ . '/../services/AuditService.php';
 
 class PetController {
     private $db;
@@ -480,6 +481,12 @@ class PetController {
                 'user_id' => $userId
             ]);
         }
+
+        try {
+            (new AuditService())->log('pet_created', ['pet_id' => (int)$pet['id']], $userId);
+        } catch (Exception $e) {
+            // Ne pas faire échouer la création
+        }
         
         Response::success($pet, 'Animal créé', 201);
     }
@@ -710,6 +717,12 @@ class PetController {
             'pet_id' => $petId,
             'pet' => $pet
         ]);
+
+        try {
+            (new AuditService())->log('pet_updated', ['pet_id' => (int)$petId], $userId);
+        } catch (Exception $e) {
+            // Ne pas faire échouer la mise à jour
+        }
         
         Response::success($pet, 'Animal mis à jour');
     }
