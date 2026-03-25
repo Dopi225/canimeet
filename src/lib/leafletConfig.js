@@ -3,15 +3,17 @@
  * Optimisations de performance et personnalisation
  */
 import L from 'leaflet'
-
-// Icônes dans public/leaflet (même origine, cache SW / PWA, pas de CDN)
-const leafletIconBase = `${import.meta.env.BASE_URL}leaflet`
+// Imports Vite → URLs dans /assets/… en prod : évite les 404 quand le serveur renvoie index.html
+// pour toutes les routes hors fichiers statiques (fallback SPA sur /leaflet/*.png).
+import markerIcon2xUrl from 'leaflet/dist/images/marker-icon-2x.png'
+import markerIconUrl from 'leaflet/dist/images/marker-icon.png'
+import markerShadowUrl from 'leaflet/dist/images/marker-shadow.png'
 
 delete L.Icon.Default.prototype._getIconUrl
 L.Icon.Default.mergeOptions({
-  iconRetinaUrl: `${leafletIconBase}/marker-icon-2x.png`,
-  iconUrl: `${leafletIconBase}/marker-icon.png`,
-  shadowUrl: `${leafletIconBase}/marker-shadow.png`,
+  iconRetinaUrl: markerIcon2xUrl,
+  iconUrl: markerIconUrl,
+  shadowUrl: markerShadowUrl,
 })
 
 // Configuration par défaut pour toutes les cartes INWOOF

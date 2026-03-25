@@ -3513,8 +3513,45 @@
   }
 }
 
+// Hauteur explicite : évite une carte à 0px si le navigateur ignore min() (WebViews, anciens moteurs).
+.activities-map .leaflet-container.activities-map__leaflet {
+  position: relative;
+  z-index: 0;
+  width: 100%;
+  min-height: 320px;
+  max-height: 440px;
+  height: 50vh;
+  // hidden : évite tuiles / panes qui débordent sur la légende ou le reste de la page.
+  overflow: hidden;
+
+  @supports (height: min(1vh, 1px)) {
+    height: min(52vh, 440px);
+  }
+
+  // Au-dessus des contrôles zoom Leaflet (~1000), sans créer des conflits avec toute la page.
+  .leaflet-popup-pane {
+    z-index: 1100;
+  }
+}
+
 .activities-map__leaflet {
   border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+// Colonne carte : en-tête / tiroir puis carte, espacement vertical régulier.
+.activities-page .activities-map {
+  position: relative;
+  z-index: 0;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-sm;
+
+  .map-panel-head,
+  .map-layers-drawer {
+    position: relative;
+    z-index: 2;
+    flex-shrink: 0;
+  }
 }
 
 .map-hint--error {
@@ -3567,47 +3604,243 @@
   }
 }
 
+// Popups lieux (Overpass) : carte lisible, hiérarchie, tactile
+.activities-map .leaflet-container .leaflet-popup.map-spot-popup--leaflet {
+  .leaflet-popup-content-wrapper {
+    padding: 0;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #fff;
+    border: 1px solid rgba(15, 23, 42, 0.1);
+    box-shadow:
+      0 4px 6px rgba(15, 23, 42, 0.06),
+      0 18px 44px rgba(15, 23, 42, 0.14);
+  }
+
+  .leaflet-popup-tip {
+    box-shadow: 0 2px 4px rgba(15, 23, 42, 0.08);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+  }
+
+  .leaflet-popup-content {
+    margin: 0;
+    min-width: 0;
+    line-height: 1.45;
+  }
+}
+
 .map-spot-popup {
-  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem 1.05rem 0.95rem;
+  max-width: 18.5rem;
+  min-width: 0;
   text-align: left;
+  box-sizing: border-box;
+
+  &__badge {
+    align-self: flex-start;
+    display: inline-block;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #166534;
+    background: rgba(34, 197, 94, 0.14);
+    border: 1px solid rgba(34, 197, 94, 0.28);
+  }
 
   &__title {
-    display: block;
-    margin-bottom: 0.25rem;
-    font-size: 0.95rem;
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 800;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
     color: #0f172a;
   }
 
-  &__type {
-    margin: 0 0 0.35rem;
-    font-size: 0.78rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: #64748b;
-  }
-
   &__hint {
-    margin: 0 0 0.65rem;
-    font-size: 0.8rem;
-    line-height: 1.4;
-    color: #475569;
+    margin: 0;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: #64748b;
   }
 
   &__cta {
     display: block;
     width: 100%;
-    padding: 0.45rem 0.65rem;
+    margin-top: 0.15rem;
+    min-height: 44px;
+    padding: 0.55rem 0.85rem;
     border: none;
-    border-radius: 8px;
+    border-radius: 10px;
     background: #e46a4e;
     color: #fff;
     font-weight: 700;
-    font-size: 0.8rem;
+    font-size: 0.875rem;
     cursor: pointer;
+    box-shadow: 0 6px 18px rgba(228, 106, 78, 0.35);
+    transition: filter 0.15s ease, transform 0.12s ease;
 
     &:hover {
-      filter: brightness(1.05);
+      filter: brightness(1.06);
     }
+
+    &:active {
+      transform: scale(0.98);
+    }
+
+    &:focus-visible {
+      outline: 2px solid rgba(228, 106, 78, 0.65);
+      outline-offset: 2px;
+    }
+  }
+
+  &--sheet {
+    max-width: none;
+    padding: 0;
+    gap: 0.65rem;
+
+    .map-spot-popup__badge {
+      font-size: 0.72rem;
+      padding: 0.25rem 0.65rem;
+    }
+
+    .map-spot-popup__title {
+      font-size: 1.2rem;
+      line-height: 1.25;
+      padding-right: 0;
+    }
+
+    .map-spot-popup__hint {
+      font-size: 0.875rem;
+    }
+
+    .map-spot-popup__cta {
+      min-height: 48px;
+      font-size: 0.9375rem;
+      border-radius: 12px;
+      margin-top: 0.35rem;
+    }
+  }
+}
+
+// Panneau fixe mobile : fiche lieu (layout grille — rien ne se superpose au titre)
+.map-spot-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 20050;
+  pointer-events: none;
+
+  &__backdrop {
+    pointer-events: auto;
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+    cursor: pointer;
+    background: rgba(15, 23, 42, 0.48);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  &__panel {
+    pointer-events: auto;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    max-height: min(88vh, 560px);
+    padding: 0 0 env(safe-area-inset-bottom, 0px);
+    background: #fff;
+    border-radius: 20px 20px 0 0;
+    box-shadow:
+      0 -12px 40px rgba(15, 23, 42, 0.18),
+      0 -1px 0 rgba(255, 255, 255, 0.9) inset;
+    animation: mapSpotSheetSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    box-sizing: border-box;
+  }
+
+  &__topbar {
+    display: grid;
+    grid-template-columns: 44px 1fr 44px;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 0.5rem 0.75rem 0.35rem;
+    gap: 0.25rem;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  }
+
+  &__topbar-spacer {
+    width: 44px;
+    height: 1px;
+  }
+
+  &__handle {
+    justify-self: center;
+    width: 40px;
+    height: 5px;
+    border-radius: 3px;
+    background: rgba(148, 163, 184, 0.55);
+  }
+
+  &__topbar-actions {
+    justify-self: end;
+    display: flex;
+    align-items: center;
+  }
+
+  &__close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 12px;
+    background: rgba(248, 250, 252, 0.98);
+    color: #475569;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    -webkit-tap-highlight-color: transparent;
+
+    &:active {
+      background: rgba(241, 245, 249, 1);
+      transform: scale(0.96);
+    }
+
+    &:focus-visible {
+      outline: 2px solid rgba(228, 106, 78, 0.55);
+      outline-offset: 2px;
+    }
+  }
+
+  &__body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding: 0.75rem 1.1rem 1.1rem;
+  }
+}
+
+@keyframes mapSpotSheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }

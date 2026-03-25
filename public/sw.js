@@ -33,7 +33,7 @@ if (IS_DEV) {
 } else {
   // Service Worker INWOOF PWA - VERSION ULTRA PERFORMANTE
 // ⚠️ À CHAQUE DÉPLOIEMENT : incrémenter CACHE_VERSION ci-dessous pour invalider les caches clients (ex. v21 → v22).
-const CACHE_VERSION = 'v21';
+const CACHE_VERSION = 'v22';
 const CACHE_NAME = `inwoof-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `inwoof-runtime-${CACHE_VERSION}`;
 const OFFLINE_QUEUE = 'inwoof-offline-queue';
@@ -122,6 +122,14 @@ self.addEventListener('fetch', (event) => {
 
   if (request.method !== 'GET') return; // Ignore POST/PUT/DELETE
 
+  // Ne pas intercepter les requêtes cross-origin (tuiles OSM, Overpass, CDNs, etc.).
+  // Avant : pathname *.png matchait aussi https://tile.openstreetmap.org/.../z/x/y.png → branche
+  // « asset » cache-first ; les réponses CORS ne sont pas `type === 'basic'` donc mal / pas mises
+  // en cache, et en PWA la carte peut rester grise ou sans icônes. Le navigateur gère mieux seul.
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
   // NAVIGATION (SPA) : Network First + Navigation Preload + fallback cache (app shell)
   // -> Rend l'app "instantanée" au relancement et robuste hors ligne pour toutes les routes
   const isSameOrigin = url.origin === self.location.origin;
@@ -178,13 +186,8 @@ self.addEventListener('fetch', (event) => {
   // Exclure /api/ pour que /api/uploads/... soient gérés en NetworkOnly (isApi), pas en cache-first
   const isAsset = !url.pathname.startsWith('/api/') && (url.pathname.startsWith('/assets/') || url.pathname.match(/\.(js|css|png|jpg|jpeg|gif|svg|webp|avif|woff2?|ttf|eot|ico)$/i) || url.pathname.startsWith('/icon-'));
   const isCriticalChunk = url.pathname.includes('react-vendor') || url.pathname.includes('router-vendor') || url.pathname.includes('query-vendor') || url.pathname.includes('ui-vendor');
-  const isMapVendor = url.pathname.includes('map-vendor'); // 🔥 NOUVEAU : Chunk Leaflet (critique pour carte)
+  const isMapVendor = url.pathname.includes('map-vendor'); // Chunk Leaflet (critique pour carte)
   const isImage = url.pathname.match(/\.(png|jpg|jpeg|gif|svg|webp|avif)$/i);
-  
-  // 🔥 NOUVEAU : Détecter les tuiles Leaflet (OpenStreetMap) pour cache agressif
-  const isLeafletTile = url.hostname.includes('tile.openstreetmap.org') || 
-                        url.hostname.includes('tile.openstreetmap.fr') ||
-                        url.pathname.match(/\/\d+\/\d+\/\d+\.png$/); // Format /z/x/y.png
 
   if (isAsset) {
     event.respondWith(
@@ -192,11 +195,7 @@ self.addEventListener('fetch', (event) => {
         // 🔥 CACHE-FIRST : Servir depuis le cache immédiatement (0ms en PWA)
         const cached = await cache.match(request);
         if (cached) {
-          // Pour les tuiles Leaflet : cache permanent (ne changent jamais)
-          if (isLeafletTile) {
-            return cached; // Pas de mise à jour en arrière-plan pour les tuiles
-          }
-          // Pour les images, servir immédiatement sans mise à jour en arrière-plan
+          // Images : servir immédiatement sans mise à jour en arrière-plan
           if (isImage) {
             return cached;
           }
@@ -226,21 +225,10 @@ self.addEventListener('fetch', (event) => {
         try {
           const networkResp = await fetch(request, (isCriticalChunk || isMapVendor) ? { priority: 'high', cache: 'default' } : {});
           if (networkResp && networkResp.status === 200 && networkResp.type === 'basic') {
-            // 🔥 NOUVEAU : Cache agressif pour tuiles Leaflet (cache permanent)
-            if (isLeafletTile) {
-              // Les tuiles ne changent jamais, cache permanent
-              cache.put(request, networkResp.clone()).catch(() => {});
-            } else {
-              cache.put(request, networkResp.clone()).catch(() => {});
-            }
+            cache.put(request, networkResp.clone()).catch(() => {});
           }
           return ensureResponse(networkResp);
         } catch {
-          // Pour les tuiles Leaflet, essayer de servir depuis le cache même si fetch échoue
-          if (isLeafletTile) {
-            const cachedTile = await cache.match(request);
-            if (cachedTile) return cachedTile;
-          }
           return new Response('Asset non disponible', { status: 503 });
         }
       })

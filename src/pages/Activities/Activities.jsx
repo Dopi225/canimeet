@@ -1,7 +1,9 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { activityApi, petApi, locationApi } from '@/services/api'
+import L from 'leaflet'
 import { MapContainer, TileLayer, Marker, Popup, useMap, GeoJSON, Circle, useMapEvents } from 'react-leaflet'
 import {
   defaultMapOptions,
@@ -134,9 +136,14 @@ function MapBounds({ activities, userLocation, activitiesGeocodedCoords }) {
           }
         }
 
-        // Double rAF : laisser le layout se stabiliser après commit React (réduit reflows forcés)
+        applyView()
         requestAnimationFrame(() => {
-          requestAnimationFrame(applyView)
+          if (cancelled) return
+          try {
+            map.invalidateSize({ pan: false, animate: false })
+          } catch {
+            /* ignore */
+          }
         })
       })
     }, 150)
@@ -205,7 +212,6 @@ function ResilientTileLayer({ isSlowNetwork }) {
 
   return (
     <TileLayer
-      key={tileUrl}
       url={tileUrl}
       {...tileLayerOptions}
       updateWhenIdle={Boolean(isSlowNetwork)}
@@ -233,6 +239,210 @@ function spotTypeLabel(category) {
   return m[category] || 'Lieu'
 }
 
+const MAP_SPOT_POPUP_HINT =
+  'Repéré sur la carte communautaire — un bon prétexte pour une sortie avec ton compagnon.'
+
+const SPOT_SHEET_MQ = '(max-width: 699px)'
+
+const SPOT_POPUP_LEAFLET_OPTS = {
+  maxWidth: 360,
+  minWidth: 280,
+  autoPan: true,
+  autoPanPadding: [24, 24],
+  autoPanPaddingTopLeft: [24, 24],
+  autoPanPaddingBottomRight: [24, 24],
+  keepInView: true,
+  className: 'map-spot-popup--leaflet',
+}
+
+function useNarrowSpotSheet() {
+  const [narrow, setNarrow] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia(SPOT_SHEET_MQ).matches : false
+  )
+  useEffect(() => {
+    const mq = window.matchMedia(SPOT_SHEET_MQ)
+    const onChange = () => setNarrow(mq.matches)
+    onChange()
+    mq.addEventListener?.('change', onChange)
+    return () => mq.removeEventListener?.('change', onChange)
+  }, [])
+  return narrow
+}
+
+function MapSpotPopupContent({ name, category, lat, lng, onCreateAtSpot, variant = 'popup' }) {
+  const title = name || spotTypeLabel(category)
+  const typeLabel = spotTypeLabel(category)
+  const rootClass = variant === 'sheet' ? 'map-spot-popup map-spot-popup--sheet' : 'map-spot-popup'
+  return (
+    <div className={rootClass}>
+      <span className="map-spot-popup__badge">{typeLabel}</span>
+      <h3
+        className="map-spot-popup__title"
+        id={variant === 'sheet' ? 'map-spot-sheet-title' : undefined}
+      >
+        {title}
+      </h3>
+      <p className="map-spot-popup__hint">{MAP_SPOT_POPUP_HINT}</p>
+      {onCreateAtSpot && (
+        <button
+          type="button"
+          className="map-spot-popup__cta"
+          onClick={() =>
+            onCreateAtSpot({
+              lat,
+              lng,
+              name,
+              category,
+            })
+          }
+        >
+          Organiser une sortie ici
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** Popup DOM pour GeoJSON (évite innerHTML avec noms OSM non fiables). */
+function bindPolygonSpotPopup(layer, feature, onCreateAtSpot) {
+  const category = feature?.properties?.category ?? null
+  const name = feature?.properties?.name ?? null
+
+  const root = document.createElement('div')
+  root.className = 'map-spot-popup'
+
+  const badgeEl = document.createElement('span')
+  badgeEl.className = 'map-spot-popup__badge'
+  badgeEl.textContent = spotTypeLabel(category)
+
+  const titleEl = document.createElement('h3')
+  titleEl.className = 'map-spot-popup__title'
+  titleEl.textContent = name || spotTypeLabel(category)
+
+  const hintEl = document.createElement('p')
+  hintEl.className = 'map-spot-popup__hint'
+  hintEl.textContent = MAP_SPOT_POPUP_HINT
+
+  root.appendChild(badgeEl)
+  root.appendChild(titleEl)
+  root.appendChild(hintEl)
+
+  if (onCreateAtSpot) {
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'map-spot-popup__cta'
+    btn.textContent = 'Organiser une sortie ici'
+    btn.addEventListener('click', () => {
+      let lat
+      let lng
+      const b = layer.getBounds?.()
+      if (b?.getCenter) {
+        const c = b.getCenter()
+        lat = c.lat
+        lng = c.lng
+      }
+      if (lat == null || lng == null) return
+      layer.closePopup?.()
+      onCreateAtSpot({ lat, lng, name, category })
+    })
+    root.appendChild(btn)
+  }
+
+  layer.bindPopup(root, SPOT_POPUP_LEAFLET_OPTS)
+}
+
+/** Mobile : pas de bindPopup, clic → panneau (géré par React). */
+function bindPolygonSpotSheetOnly(layer, feature, openSpotSheet) {
+  layer.off('click')
+  layer.on('click', (e) => {
+    try {
+      e?.originalEvent?.stopPropagation?.()
+    } catch {
+      /* ignore */
+    }
+    const category = feature?.properties?.category ?? null
+    const name = feature?.properties?.name ?? null
+    let lat
+    let lng
+    const b = layer.getBounds?.()
+    if (b?.getCenter) {
+      const c = b.getCenter()
+      lat = c.lat
+      lng = c.lng
+    }
+    if (lat == null || lng == null) return
+    openSpotSheet({ lat, lng, name, category })
+  })
+}
+
+function MapSpotSheetPortal({ spot, onClose, onCreateAtSpot }) {
+  useEffect(() => {
+    if (!spot) return undefined
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prev
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [spot, onClose])
+
+  if (typeof document === 'undefined' || !spot) return null
+
+  return createPortal(
+    <div className="map-spot-sheet">
+      <button
+        type="button"
+        className="map-spot-sheet__backdrop"
+        aria-label="Fermer la fiche lieu"
+        onClick={onClose}
+      />
+      <div
+        className="map-spot-sheet__panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="map-spot-sheet-title"
+      >
+        <div className="map-spot-sheet__topbar">
+          <span className="map-spot-sheet__topbar-spacer" aria-hidden />
+          <span className="map-spot-sheet__handle" aria-hidden />
+          <div className="map-spot-sheet__topbar-actions">
+            <button
+              type="button"
+              className="map-spot-sheet__close"
+              aria-label="Fermer"
+              onClick={onClose}
+            >
+              ×
+            </button>
+          </div>
+        </div>
+        <div className="map-spot-sheet__body">
+          <MapSpotPopupContent
+            variant="sheet"
+            name={spot.name}
+            category={spot.category}
+            lat={spot.lat}
+            lng={spot.lng}
+            onCreateAtSpot={
+              onCreateAtSpot
+                ? (payload) => {
+                    onCreateAtSpot(payload)
+                    onClose()
+                  }
+                : undefined
+            }
+          />
+        </div>
+      </div>
+    </div>,
+    document.body
+  )
+}
+
 function getOverpassDebounceMs() {
   if (isSlowOrSaveData()) return 1800
   const quality = getNetworkQuality()
@@ -249,6 +459,9 @@ function DogSpotsLayer({ enabled, spotLayers, onDataLoaded, onCreateAtSpot }) {
   const [error, setError] = useState(null)
   const abortRef = useRef(null)
   const debounceRef = useRef(null)
+  const narrowSpotSheet = useNarrowSpotSheet()
+  const [spotSheet, setSpotSheet] = useState(null)
+  const closeSpotSheet = useCallback(() => setSpotSheet(null), [])
 
   const loadFromMap = useCallback(
     async (map) => {
@@ -343,6 +556,24 @@ function DogSpotsLayer({ enabled, spotLayers, onDataLoaded, onCreateAtSpot }) {
     },
   })
 
+  const openSpotSheet = useCallback(
+    (payload) => {
+      if (payload?.lat == null || payload?.lng == null) return
+      try {
+        map?.closePopup?.()
+      } catch {
+        /* ignore */
+      }
+      setSpotSheet({
+        lat: payload.lat,
+        lng: payload.lng,
+        name: payload.name ?? null,
+        category: payload.category ?? null,
+      })
+    },
+    [map]
+  )
+
   useEffect(() => {
     scheduleLoad(map)
     return () => {
@@ -363,36 +594,21 @@ function DogSpotsLayer({ enabled, spotLayers, onDataLoaded, onCreateAtSpot }) {
 
   return (
     <>
+      <MapSpotSheetPortal spot={spotSheet} onClose={closeSpotSheet} onCreateAtSpot={onCreateAtSpot} />
+
       {zones && (
         <GeoJSON
+          key={narrowSpotSheet ? 'zones-sheet' : 'zones-popup'}
           data={zones}
           style={(feature) =>
             categoryStyleRef.current?.(feature?.properties?.category) || {}
           }
           onEachFeature={(feature, layer) => {
-            layer.on('click', (e) => {
-              try {
-                e?.originalEvent?.stopPropagation?.()
-              } catch {
-                /* ignore */
-              }
-              if (!onCreateAtSpot) return
-              let lat
-              let lng
-              const b = layer.getBounds?.()
-              if (b && b.getCenter) {
-                const c = b.getCenter()
-                lat = c.lat
-                lng = c.lng
-              }
-              if (lat == null || lng == null) return
-              onCreateAtSpot({
-                lat,
-                lng,
-                name: feature?.properties?.name || null,
-                category: feature?.properties?.category || null,
-              })
-            })
+            if (narrowSpotSheet) {
+              bindPolygonSpotSheetOnly(layer, feature, openSpotSheet)
+            } else {
+              bindPolygonSpotPopup(layer, feature, onCreateAtSpot)
+            }
           }}
         />
       )}
@@ -407,8 +623,37 @@ function DogSpotsLayer({ enabled, spotLayers, onDataLoaded, onCreateAtSpot }) {
             fillColor: '#22c55e',
             fillOpacity: 0.06,
             weight: 1,
+            interactive: true,
           }}
-        />
+          eventHandlers={
+            narrowSpotSheet
+              ? {
+                  click: (e) => {
+                    const domEv = e?.originalEvent ?? e
+                    if (domEv) L.DomEvent.stopPropagation(domEv)
+                    openSpotSheet({
+                      lat: point.latitude,
+                      lng: point.longitude,
+                      name: point.name,
+                      category: point.category,
+                    })
+                  },
+                }
+              : undefined
+          }
+        >
+          {!narrowSpotSheet && (
+            <Popup {...SPOT_POPUP_LEAFLET_OPTS}>
+              <MapSpotPopupContent
+                name={point.name}
+                category={point.category}
+                lat={point.latitude}
+                lng={point.longitude}
+                onCreateAtSpot={onCreateAtSpot}
+              />
+            </Popup>
+          )}
+        </Circle>
       ))}
 
       {pawMarkers.map((point) => (
@@ -416,34 +661,34 @@ function DogSpotsLayer({ enabled, spotLayers, onDataLoaded, onCreateAtSpot }) {
           key={`paw-${point.id}`}
           position={[point.latitude, point.longitude]}
           icon={createInwoofIcon(point.category === 'dog_park' ? '#15803d' : '#16a34a')}
-        >
-          <Popup>
-            <div className="map-spot-popup">
-              <strong className="map-spot-popup__title">
-                {point.name || spotTypeLabel(point.category)}
-              </strong>
-              <p className="map-spot-popup__type">{spotTypeLabel(point.category)}</p>
-              <p className="map-spot-popup__hint">
-                Repéré sur la carte communautaire — un bon prétexte pour une sortie avec ton compagnon.
-              </p>
-              {onCreateAtSpot && (
-                <button
-                  type="button"
-                  className="map-spot-popup__cta"
-                  onClick={() =>
-                    onCreateAtSpot({
+          eventHandlers={
+            narrowSpotSheet
+              ? {
+                  click: (e) => {
+                    const domEv = e?.originalEvent ?? e
+                    if (domEv) L.DomEvent.stopPropagation(domEv)
+                    openSpotSheet({
                       lat: point.latitude,
                       lng: point.longitude,
                       name: point.name,
                       category: point.category,
                     })
-                  }
-                >
-                  Organiser une sortie ici
-                </button>
-              )}
-            </div>
-          </Popup>
+                  },
+                }
+              : undefined
+          }
+        >
+          {!narrowSpotSheet && (
+            <Popup {...SPOT_POPUP_LEAFLET_OPTS}>
+              <MapSpotPopupContent
+                name={point.name}
+                category={point.category}
+                lat={point.latitude}
+                lng={point.longitude}
+                onCreateAtSpot={onCreateAtSpot}
+              />
+            </Popup>
+          )}
         </Marker>
       ))}
 
@@ -698,34 +943,6 @@ export default function Activities() {
   }
 
   const userLocation = locationData?.data
-
-  /**
-   * Éviter de remonter MapContainer à chaque changement de liste d’activités ou micro-mouvement GPS :
-   * chaque remount relance DogSpotsLayer → rafale vers overpass-api.de.
-   * Même logique que le centre : ville géocodée prioritaire, sinon position utilisateur.
-   */
-  const activitiesMapInstanceKey = useMemo(() => {
-    const useCity =
-      cityCoordinates?.latitude != null &&
-      cityCoordinates?.longitude != null &&
-      !Number.isNaN(Number(cityCoordinates.latitude)) &&
-      !Number.isNaN(Number(cityCoordinates.longitude))
-    const lat = useCity ? cityCoordinates.latitude : userLocation?.latitude
-    const lon = useCity ? cityCoordinates.longitude : userLocation?.longitude
-    if (lat != null && lon != null) {
-      const a = Number(lat)
-      const b = Number(lon)
-      if (!Number.isNaN(a) && !Number.isNaN(b)) {
-        return `amap-${a.toFixed(2)}_${b.toFixed(2)}`
-      }
-    }
-    return 'amap-default'
-  }, [
-    cityCoordinates?.latitude,
-    cityCoordinates?.longitude,
-    userLocation?.latitude,
-    userLocation?.longitude,
-  ])
 
   const myPets = petsData?.data || []
   const hasExactLocation = !!(
@@ -1359,7 +1576,6 @@ export default function Activities() {
             </div>
                 
             <MapContainer
-              key={activitiesMapInstanceKey}
               center={(() => {
                 // PRIORITÉ 1 : Utiliser les coordonnées de la ville géocodée (plus précises)
                 if (cityCoordinates?.latitude && cityCoordinates?.longitude) {
@@ -1404,10 +1620,9 @@ export default function Activities() {
               zoom={cityCoordinates || userLocation ? 11 : filteredActivities.length > 0 ? 10 : 5}
               className="activities-map__leaflet"
               style={{
-                height: 'min(52dvh, 440px)',
-                minHeight: '320px',
                 width: '100%',
-                borderRadius: '16px',
+                minHeight: 320,
+                borderRadius: 16,
               }}
               {...defaultMapOptions}
             >
